@@ -1267,24 +1267,13 @@ func (a *Agent) restoreBeforePicaFromLocked(previous map[string][]byte) error {
 				}
 				continue
 			}
-			restored, ok := restoreOwnedFile(now, wired, nil, false, path, a.ID)
-			if !ok {
-				if !present {
-					return fmt.Errorf("restore %s: the file was absent before Pica connected and no longer matches Pica's wiring; left it as it is", path)
-				}
+			if present {
 				if err := edit.WriteAtomic(path, wasAtDisconnect); err != nil {
 					return err
 				}
 				return fmt.Errorf("restore %s: the file has changes Pica cannot merge with its ownership snapshot; the pre-disconnect file was restored", path)
 			}
-			if restored == nil {
-				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-					return err
-				}
-			} else if err := edit.WriteAtomic(path, restored); err != nil {
-				return err
-			}
-			continue
+			return fmt.Errorf("restore %s: the file was absent before Pica connected and no longer matches Pica's wiring; left it as it is", path)
 		}
 		// Pica itself removed the file before Disconnect: the original
 		// belongs back, even though Disconnect began with the file absent.

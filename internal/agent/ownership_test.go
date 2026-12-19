@@ -732,6 +732,9 @@ func TestOwnershipOperationLockScopesByAgent(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "pica")
 	a := ownershipProbe(t, dir, "http://127.0.0.1:4425")
 	b := &Agent{ID: "other", Name: "Other", Path: filepath.Join(t.TempDir(), "other.json")}
+	wasWait := ownershipLockWait
+	ownershipLockWait = 0
+	t.Cleanup(func() { ownershipLockWait = wasWait })
 	first, err := ownershipOperationLock(a)
 	if err != nil {
 		t.Fatal(err)
