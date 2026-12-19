@@ -151,7 +151,8 @@ func TestWSLKeyInPath(t *testing.T) {
 
 // The gateway on loopback also listens at each address Windows has on a
 // WSL network, comes or goes with it, and stops when sharing puts it on
-// every address anyway. [::1] stands for the WSL network's address here.
+// every address anyway. 127.0.0.2 stands for a second local address here;
+// ::1 is already reachable through the IPv6 loopback listener on Linux.
 func TestServeWSLListensBesideLoopback(t *testing.T) {
 	fresh(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -160,11 +161,6 @@ func TestServeWSLListensBesideLoopback(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	t.Setenv("PICA_ADDR", ln.Addr().String())
-	if l6, err := net.Listen("tcp6", "[::1]:0"); err != nil {
-		t.Skip("no IPv6 loopback")
-	} else {
-		l6.Close()
-	}
 	old, oldW := wslServeEverywhere, wslWatch
 	wslServeEverywhere, wslWatch = true, 20*time.Millisecond
 	t.Cleanup(func() { wslServeEverywhere, wslWatch = old, oldW })
@@ -183,7 +179,7 @@ func TestServeWSLListensBesideLoopback(t *testing.T) {
 	go func() { s.serveWSL(ctx, srv); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; srv.Close() })
 
-	at := "http://" + net.JoinHostPort("::1", Port()) + "/"
+	at := "http://" + net.JoinHostPort("127.0.0.2", Port()) + "/"
 	answers := func() bool {
 		c := &http.Client{Timeout: time.Second}
 		res, err := c.Get(at)
@@ -206,11 +202,11 @@ func TestServeWSLListensBesideLoopback(t *testing.T) {
 	if answers() {
 		t.Fatal("answering before any WSL network")
 	}
-	setNets([]*net.IPNet{{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)}})
+	setNets([]*net.IPNet{{IP: net.ParseIP("127.0.0.2"), Mask: net.CIDRMask(32, 32)}})
 	waitFor(true, "WSL network up")
 	setNets(nil)
 	waitFor(false, "WSL network gone")
-	setNets([]*net.IPNet{{IP: net.ParseIP("::1"), Mask: net.CIDRMask(128, 128)}})
+	setNets([]*net.IPNet{{IP: net.ParseIP("127.0.0.2"), Mask: net.CIDRMask(32, 32)}})
 	waitFor(true, "WSL network back")
 	// shared: the gateway listens on every address itself
 	all, err := net.Listen("tcp", "0.0.0.0:0")
@@ -315,17 +311,12 @@ func TestServeWSLListensAtVia(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	t.Setenv("PICA_ADDR", ln.Addr().String())
-	if l6, err := net.Listen("tcp6", "[::1]:0"); err != nil {
-		t.Skip("no IPv6 loopback")
-	} else {
-		l6.Close()
-	}
 	old, oldW := wslServeEverywhere, wslWatch
 	wslServeEverywhere, wslWatch = true, time.Hour // only SetWSLVia's nudge looks again
 	t.Cleanup(func() { wslServeEverywhere, wslWatch = old, oldW })
 	fakeWSLNet(t)
 	oldOwn := ownIP
-	ownIP = func(ip net.IP) bool { return ip.Equal(net.IPv6loopback) }
+	ownIP = func(ip net.IP) bool { return ip.Equal(net.ParseIP("127.0.0.2")) }
 	t.Cleanup(func() { ownIP = oldOwn; SetWSLVia(nil, nil) })
 
 	s := &Server{}
@@ -336,7 +327,7 @@ func TestServeWSLListensAtVia(t *testing.T) {
 	go func() { s.serveWSL(ctx, srv); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; srv.Close() })
 
-	at := "http://" + net.JoinHostPort("::1", Port()) + "/"
+	at := "http://" + net.JoinHostPort("127.0.0.2", Port()) + "/"
 	answers := func() bool {
 		res, err := (&http.Client{Timeout: time.Second}).Get(at)
 		if err != nil {
@@ -356,11 +347,11 @@ func TestServeWSLListensAtVia(t *testing.T) {
 	if answers() {
 		t.Fatal("answering before any via")
 	}
-	if err := SetWSLVia(nil, []string{"::1", "10.9.9.9"}); err != nil { // the second isn't this computer's
+	if err := SetWSLVia(nil, []string{"127.0.0.2", "10.9.9.9"}); err != nil { // the second isn't this computer's
 		t.Fatal(err)
 	}
 	waitFor(true, "via set")
-	if err := SetWSLVia([]string{"::1"}, nil); err != nil {
+	if err := SetWSLVia([]string{"127.0.0.2"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(true, "the one tried kept")
