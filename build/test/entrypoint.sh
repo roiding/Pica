@@ -24,6 +24,7 @@ export GOTOOLCHAIN=local
 export GIT_TERMINAL_PROMPT=0
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_SYSTEM=/dev/null
 export GIT_ASKPASS=/bin/false
 export GIT_SSH_COMMAND=false
 export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}
@@ -37,6 +38,10 @@ unset GH_TOKEN GITHUB_TOKEN GITLAB_TOKEN SSH_AUTH_SOCK 2>/dev/null || true
 die() {
     printf 'pica-test: %s\n' "$*" >&2
     exit 2
+}
+
+git_safe() {
+    git -c core.fsmonitor=false -c core.untrackedCache=false "$@"
 }
 
 usage() {
@@ -85,25 +90,25 @@ clone_repo() {
         || die "PICA_REPO_URL must be a public GitHub HTTPS URL without credentials or whitespace"
 
     mkdir -p "$SRC_DIR"
-    git init -q "$SRC_DIR"
-    git -C "$SRC_DIR" remote add origin "$repo"
+    git_safe init -q "$SRC_DIR"
+    git_safe -C "$SRC_DIR" remote add origin "$repo"
 
     printf '==> clone %s at %s\n' "$repo" "$sha"
-    if ! git -C "$SRC_DIR" -c core.askPass= fetch --depth=1 --no-tags \
+    if ! git_safe -C "$SRC_DIR" -c core.askPass= fetch --depth=1 --no-tags \
         --no-recurse-submodules origin "$sha" 2>&1 | tee "$LOG_DIR/clone.log"; then
         die "could not fetch $sha from $repo (public HTTPS clone only; no token is used)"
     fi
 
-    git -C "$SRC_DIR" -c advice.detachedHead=false checkout --detach --quiet FETCH_HEAD
+    git_safe -C "$SRC_DIR" -c advice.detachedHead=false checkout --detach --quiet FETCH_HEAD
     local actual
-    actual=$(git -C "$SRC_DIR" rev-parse HEAD)
+    actual=$(git_safe -C "$SRC_DIR" rev-parse HEAD)
     if [[ "$actual" != "$sha" ]]; then
         die "checkout mismatch: got $actual, expected $sha"
     fi
-    if [[ -n "$(git -C "$SRC_DIR" status --porcelain)" ]]; then
+    if [[ -n "$(git_safe -C "$SRC_DIR" status --porcelain --untracked-files=all)" ]]; then
         die "checkout is not clean: $actual"
     fi
-    printf '==> HEAD %s (%s)\n' "$actual" "$(git -C "$SRC_DIR" log -1 --format=%s)"
+    printf '==> HEAD %s (%s)\n' "$actual" "$(git_safe -C "$SRC_DIR" log -1 --format=%s)"
     printf '==> toolchain: %s; node %s; bun %s\n' \
         "$(go version)" "$(node --version)" "$(bun --version)"
 }
@@ -161,9 +166,10 @@ run_site() {
         npm ci --prefix site --ignore-scripts --no-audit --no-fund
     run_logged site-installer-shell-check sh -n site/public/install.sh
     run_logged site-index node site/search-index.mjs
-    if ! git diff --quiet -- site/docs-index.sums site/public/llms-full.txt \
+    if ! git_safe diff --quiet -- site/docs-index.sums site/public/llms-full.txt \
         site/public/search site/public/sitemap.xml site/sitemap-dates.tsv; then
-        git --no-pager diff --stat -- site/docs-index.sums site/public/llms-full.txt \
+        git --no-pager -c core.fsmonitor=false -c core.untrackedCache=false \
+            diff --stat -- site/docs-index.sums site/public/llms-full.txt \
             site/public/search site/public/sitemap.xml site/sitemap-dates.tsv >&2
         die "generated site files are out of date; update the checked-in artifacts"
     fi
@@ -176,18 +182,11 @@ prepare_host_ui() {
     [[ -n "$tools" ]] || die "PICA_TEST_TOOLS_DIR is required for direct-host UI tests"
     local package_dir="$SRC_DIR/build/test"
     local package_lock="$package_dir/package-lock.json"
-    local current_lock
-    current_lock=$(sha256sum "$package_lock" | awk '{print $1}')
     local cli="$tools/node_modules/.bin/playwright"
     mkdir -p "$tools"
-    if [[ ! -x "$cli" || ! -f "$tools/.pica-playwright-lock" || \
-        "$(cat "$tools/.pica-playwright-lock" 2>/dev/null || true)" != "$current_lock" ]]; then
-        cp "$package_dir/package.json" "$package_lock" "$tools/"
-        NPM_CONFIG_USERCONFIG=/dev/null NPM_CONFIG_CACHE="$CACHE_ROOT/npm" \
-            npm ci --prefix "$tools" --omit=dev --ignore-scripts --no-audit --no-fund
-        sudo -n "$cli" install-deps chromium webkit
-        printf '%s\n' "$current_lock" > "$tools/.pica-playwright-lock"
-    fi
+    cp "$package_dir/package.json" "$package_lock" "$tools/"
+    NPM_CONFIG_USERCONFIG=/dev/null NPM_CONFIG_CACHE="$CACHE_ROOT/npm" \
+        npm ci --prefix "$tools" --omit=dev --ignore-scripts --no-audit --no-fund
     PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" "$cli" install chromium webkit
 }
 
@@ -268,20 +267,20 @@ run_ui() {
 
     local base_ref=${PICA_UI_BASE_SHA:-}
     if [[ -z "$base_ref" ]]; then
-        base_ref=$(git -C "$SRC_DIR" show -s --format=%P HEAD | awk '{print $1}')
+        base_ref=$(git_safe -C "$SRC_DIR" show -s --format=%P HEAD | awk '{print $1}')
     fi
     if [[ -n "$base_ref" ]]; then
         [[ "$base_ref" =~ ^[0-9a-fA-F]{40}$ ]] \
             || die "PICA_UI_BASE_SHA must be an exact 40-character commit SHA"
         base_ref="${base_ref,,}"
-        if ! git -C "$SRC_DIR" cat-file -e "${base_ref}^{commit}" 2>/dev/null; then
+        if ! git_safe -C "$SRC_DIR" cat-file -e "${base_ref}^{commit}" 2>/dev/null; then
             printf '==> fetching pinned screenshot baseline %s (depth 1)\n' "$base_ref"
-            if ! git -C "$SRC_DIR" fetch --depth=1 --no-tags origin "$base_ref" 2>&1 \
+            if ! git_safe -C "$SRC_DIR" fetch --depth=1 --no-tags origin "$base_ref" 2>&1 \
                 | tee "$LOG_DIR/baseline.log"; then
                 die "could not fetch pinned UI baseline $base_ref"
             fi
         fi
-        git -C "$SRC_DIR" cat-file -e "${base_ref}^{commit}" 2>/dev/null \
+        git_safe -C "$SRC_DIR" cat-file -e "${base_ref}^{commit}" 2>/dev/null \
             || die "UI baseline $base_ref is not available in the checkout"
     fi
 
@@ -381,9 +380,21 @@ for tool in go node bun git; do
     command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 done
 
+mkdir -p "$CACHE_ROOT" 2>/dev/null \
+    || die "cannot create cache root $CACHE_ROOT (check volume ownership)"
+touch "$CACHE_ROOT/.write-test" 2>/dev/null \
+    || die "cache root $CACHE_ROOT is not writable by uid $(id -u); fix its ownership or mode (the runner does not chmod it)"
+rm -f "$CACHE_ROOT/.write-test"
+
 for dir in "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" \
-    "$XDG_STATE_HOME" "$TMPDIR" "$GOCACHE" "$GOMODCACHE" "$GOTMPDIR" "$LOG_DIR"; do
+    "$XDG_STATE_HOME" "$TMPDIR" "$GOCACHE" "$GOMODCACHE" "$GOTMPDIR" "$LOG_DIR" \
+    "$CACHE_ROOT/npm"; do
     mkdir -p "$dir" 2>/dev/null || die "cannot create $dir (check volume ownership)"
+done
+for dir in "$GOCACHE" "$GOMODCACHE" "$CACHE_ROOT/npm"; do
+    touch "$dir/.write-test" 2>/dev/null \
+        || die "cache directory $dir is not writable by uid $(id -u); fix its ownership or mode (the runner does not chmod it)"
+    rm -f "$dir/.write-test"
 done
 touch "$LOG_DIR/.write-test" 2>/dev/null || die "log directory $LOG_DIR is not writable"
 rm -f "$LOG_DIR/.write-test"

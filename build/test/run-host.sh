@@ -7,10 +7,51 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 for name in "${!GIT_@}"; do
     unset "$name"
 done
+export GIT_TERMINAL_PROMPT=0
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_SYSTEM=/dev/null
+export GIT_ASKPASS=/bin/false
+export GIT_SSH_COMMAND=false
 
 die() {
     printf 'pica-test-host: %s\n' "$*" >&2
     exit 2
+}
+
+git_safe() {
+    git -c core.fsmonitor=false -c core.untrackedCache=false "$@"
+}
+
+check_owned_path() {
+    local path=$1
+    [[ ! -e "$path" ]] && return 0
+    [[ "$(stat -c '%u' -- "$path")" == "$(id -u)" ]] \
+        || die "$path is owned by uid $(stat -c '%u' -- "$path"), not $(id -u); set PICA_STATE_DIR to a directory you own"
+}
+
+check_cache_writable_by_host() {
+    local dir=$1 owner group mode probe
+    [[ -w "$dir" && -x "$dir" ]] \
+        || {
+            printf 'pica-test-host: cache %s is not writable by uid %s; fix its ownership or mode (the runner does not chmod it)\n' \
+                "$dir" "$(id -u)" | tee -a "$run_dir/output.log" >&2
+            return 1
+        }
+    read -r owner group mode < <(stat -c '%u %g %a' -- "$dir")
+    probe="$dir/.pica-write-test.$$"
+    if ! mkdir -- "$probe" 2>/dev/null; then
+        printf 'pica-test-host: cache %s (owner=%s:%s mode=%s) cannot create a directory as uid %s; fix its ownership or mode (the runner does not chmod it)\n' \
+            "$dir" "$owner" "$group" "$mode" "$(id -u)" | tee -a "$run_dir/output.log" >&2
+        return 1
+    fi
+    rmdir -- "$probe" || {
+        printf 'pica-test-host: cache %s left probe %s behind\n' "$dir" "$probe" \
+            | tee -a "$run_dir/output.log" >&2
+        return 1
+    }
+    printf 'pica-test-host: cache=%s owner=%s:%s mode=%s\n' \
+        "$dir" "$owner" "$group" "$mode" | tee -a "$run_dir/output.log"
 }
 
 if [[ "$(uname -s)" != Linux ]]; then
@@ -40,13 +81,24 @@ case "$mode" in
 esac
 [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] || die "expected an exact 40-character commit SHA"
 sha=${sha,,}
-runner_root=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
+runner_root=$(git_safe -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
     || die "run-host.sh must be inside a clean Pica Git checkout"
-runner_sha=$(git -C "$runner_root" rev-parse HEAD)
+runner_sha=$(git_safe -C "$runner_root" rev-parse HEAD)
 [[ "$runner_sha" == "$sha" ]] \
     || die "runner checkout is $runner_sha, but the requested test SHA is $sha"
-[[ -z "$(git -C "$runner_root" status --porcelain --untracked-files=all)" ]] \
+runner_rel=${SCRIPT_DIR#"$runner_root"/}
+[[ "$runner_rel" != "$SCRIPT_DIR" && -n "$runner_rel" ]] \
+    || die "run-host.sh is not inside the Pica checkout"
+while IFS= read -r entry; do
+    [[ "${entry:0:1}" == H ]] \
+        || die "$runner_rel has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
+done < <(git_safe -C "$runner_root" ls-files -v -- "$runner_rel")
+[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all -- "$runner_rel")" ]] \
     || die "runner checkout must be clean so its code matches $sha"
+git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD -- "$runner_rel" \
+    || die "$runner_rel differs from HEAD"
+[[ -z "$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")" ]] \
+    || die "$runner_rel contains ignored untracked files"
 case "$mode" in
     go-vet|go-test|ui)
         for arg in "$@"; do
@@ -62,7 +114,7 @@ case "$mode" in
         ;;
 esac
 
-for tool in go node bun git tee; do
+for tool in go node bun git tee env; do
     command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 done
 
@@ -75,9 +127,15 @@ if [[ -n "${PICA_GOPROXY:-}" ]]; then
 fi
 
 state_dir=${PICA_STATE_DIR:-/data/pica-test}
+if [[ -z "${PICA_STATE_DIR:-}" ]]; then
+    check_owned_path "$state_dir"
+fi
 mkdir -p "$state_dir"
 state_dir=$(cd -- "$state_dir" && pwd -P)
 log_root=${PICA_LOG_DIR:-$state_dir/runs}
+if [[ -z "${PICA_LOG_DIR:-}" ]]; then
+    check_owned_path "$log_root"
+fi
 mkdir -p "$log_root"
 log_root=$(cd -- "$log_root" && pwd -P)
 if command -v flock >/dev/null 2>&1; then
@@ -100,11 +158,14 @@ if [[ -n "${PICA_CACHE_DIR:-}" ]]; then
     mkdir -p -- "$PICA_CACHE_DIR" || die "PICA_CACHE_DIR must be creatable"
     cache_dir=$(cd -- "$PICA_CACHE_DIR" && pwd -P)
 fi
-tools_dir="$state_dir/tools"
-browser_dir=${PICA_PLAYWRIGHT_BROWSERS_DIR:-$state_dir/browsers}
+tools_dir="$work_dir/tools"
+browser_dir="$work_dir/browsers"
 tmp_dir="$state_dir/tmp/r$$"
 mkdir -p "$run_dir/logs" "$work_dir" "$home_dir" "$cache_dir" "$tmp_dir" "$tools_dir" "$browser_dir"
+chmod 0700 "$run_dir" "$run_dir/logs"
 : > "$run_dir/output.log"
+chmod 0600 "$run_dir/output.log"
+check_cache_writable_by_host "$cache_dir" || exit 2
 
 cleanup() {
     rm -rf "$work_dir" "$home_dir" "$tmp_dir"
@@ -125,11 +186,6 @@ export PLAYWRIGHT_BROWSERS_PATH="$browser_dir"
 export NODE_PATH="$tools_dir/node_modules"
 export GOTOOLCHAIN=local
 export GOPROXY=${PICA_GOPROXY:-https://proxy.golang.org,direct}
-export GIT_TERMINAL_PROMPT=0
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_ASKPASS=/bin/false
-export GIT_SSH_COMMAND=false
 export NPM_CONFIG_UPDATE_NOTIFIER=false
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
@@ -143,8 +199,43 @@ export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 
 printf 'pica-test-host: mode=%s sha=%s runner_sha=%s repo=%s\n' \
     "$mode" "$sha" "$runner_sha" "$repo_url" | tee -a "$run_dir/output.log"
+runner_env=(
+    "PATH=$PATH"
+    "HOME=$HOME"
+    "PICA_REPO_URL=$PICA_REPO_URL"
+    "PICA_WORK_DIR=$PICA_WORK_DIR"
+    "PICA_SRC_DIR=$PICA_SRC_DIR"
+    "PICA_TEST_CACHE_ROOT=$PICA_TEST_CACHE_ROOT"
+    "PICA_TEST_HOME=$PICA_TEST_HOME"
+    "PICA_TEST_TMP_DIR=$PICA_TEST_TMP_DIR"
+    "PICA_TEST_LOG_DIR=$PICA_TEST_LOG_DIR"
+    "PICA_TEST_TOOLS_DIR=$PICA_TEST_TOOLS_DIR"
+    "PICA_SETUP_PLAYWRIGHT=$PICA_SETUP_PLAYWRIGHT"
+    "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"
+    "NODE_PATH=$NODE_PATH"
+    "GOTOOLCHAIN=$GOTOOLCHAIN"
+    "GOPROXY=$GOPROXY"
+    "GIT_TERMINAL_PROMPT=$GIT_TERMINAL_PROMPT"
+    "GIT_CONFIG_NOSYSTEM=$GIT_CONFIG_NOSYSTEM"
+    "GIT_CONFIG_GLOBAL=$GIT_CONFIG_GLOBAL"
+    "GIT_CONFIG_SYSTEM=$GIT_CONFIG_SYSTEM"
+    "GIT_ASKPASS=$GIT_ASKPASS"
+    "GIT_SSH_COMMAND=$GIT_SSH_COMMAND"
+    "NPM_CONFIG_UPDATE_NOTIFIER=$NPM_CONFIG_UPDATE_NOTIFIER"
+    "NPM_CONFIG_USERCONFIG=$NPM_CONFIG_USERCONFIG"
+    "NPM_CONFIG_REGISTRY=$NPM_CONFIG_REGISTRY"
+    "LANG=$LANG"
+    "LC_ALL=$LC_ALL"
+)
+for name in CI PICA_RACE PICA_GO_TIMEOUT PICA_BROWSER PICA_UI_BASE_SHA \
+    PICA_UI_SHARD PICA_UI_BATCH_SIZE PICA_UI_CONCURRENCY PICA_UI_TIMEOUT_MS PICA_UI_REPORTER; do
+    if [[ -n "${!name:-}" ]]; then
+        runner_env+=("$name=${!name}")
+    fi
+done
 set +e
-"$SCRIPT_DIR/entrypoint.sh" "$mode" "$sha" "$@" 2>&1 | tee -a "$run_dir/output.log"
+env -i "${runner_env[@]}" \
+    "$SCRIPT_DIR/entrypoint.sh" "$mode" "$sha" "$@" 2>&1 | tee -a "$run_dir/output.log"
 rc=${PIPESTATUS[0]}
 set -e
 {
@@ -152,6 +243,7 @@ set -e
     printf 'sha=%s\n' "$sha"
     printf 'runner_sha=%s\n' "$runner_sha"
     printf 'repo_url=%s\n' "$repo_url"
+    printf 'cache=%s\n' "$cache_dir"
     printf 'exit_code=%s\n' "$rc"
     printf 'started=%s\n' "$started"
     printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

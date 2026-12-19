@@ -6,9 +6,47 @@ umask 022
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
+for name in "${!GIT_@}"; do
+    unset "$name"
+done
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_SYSTEM=/dev/null
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS=/bin/false
+export GIT_SSH_COMMAND=false
+
 die() {
     printf 'pica-test: %s\n' "$*" >&2
     exit 2
+}
+
+git_safe() {
+    git -c core.fsmonitor=false -c core.untrackedCache=false "$@"
+}
+
+check_owned_path() {
+    local path=$1
+    [[ ! -e "$path" ]] && return 0
+    [[ "$(stat -c '%u' -- "$path")" == "$(id -u)" ]] \
+        || die "$path is owned by uid $(stat -c '%u' -- "$path"), not $(id -u); set PICA_STATE_DIR to a directory you own"
+}
+
+check_cache_writable_by_container() {
+    local dir=$1 owner group mode user_bits group_bits other_bits
+    read -r owner group mode < <(stat -c '%u %g %a' -- "$dir")
+    user_bits=$(( (8#$mode >> 6) & 7 ))
+    group_bits=$(( (8#$mode >> 3) & 7 ))
+    other_bits=$(( 8#$mode & 7 ))
+    if (( owner == 10001 && (user_bits & 3) == 3 )) ||
+        (( (group == 10001 || group == host_gid) && (group_bits & 3) == 3 )) ||
+        (( (other_bits & 3) == 3 )); then
+        printf 'pica-test: cache=%s owner=%s:%s mode=%s\n' "$dir" "$owner" "$group" "$mode"
+        return 0
+    fi
+    printf 'pica-test: cache=%s owner=%s:%s mode=%s is not writable by container uid 10001/gid %s; fix its ownership or mode (the runner does not chmod it)\n' \
+        "$dir" "$owner" "$group" "$mode" "$host_gid" >&2
+    return 1
 }
 
 usage() {
@@ -97,16 +135,28 @@ esac
 command -v docker >/dev/null 2>&1 || die "docker CLI is required on the Linux host"
 command -v git >/dev/null 2>&1 || die "git is required on the Linux host"
 
-runner_root=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
+runner_root=$(git_safe -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
     || die "run.sh must be inside a clean Pica Git checkout"
-runner_sha=$(git -C "$runner_root" rev-parse HEAD)
+runner_sha=$(git_safe -C "$runner_root" rev-parse HEAD)
 [[ "$runner_sha" == "$sha" ]] \
     || die "runner checkout is $runner_sha, but the requested test SHA is $sha"
-[[ -z "$(git -C "$runner_root" status --porcelain --untracked-files=all)" ]] \
+runner_rel=${SCRIPT_DIR#"$runner_root"/}
+[[ "$runner_rel" != "$SCRIPT_DIR" && -n "$runner_rel" ]] \
+    || die "run.sh is not inside the Pica checkout"
+while IFS= read -r entry; do
+    [[ "${entry:0:1}" == H ]] \
+        || die "$runner_rel has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
+done < <(git_safe -C "$runner_root" ls-files -v -- "$runner_rel")
+[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all -- "$runner_rel")" ]] \
     || die "runner checkout must be clean so its code matches $sha"
+git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD -- "$runner_rel" \
+    || die "$runner_rel differs from HEAD"
+[[ -z "$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")" ]] \
+    || die "$runner_rel contains ignored untracked files that the Docker build would copy"
 
 image=${PICA_IMAGE:-pica-test:local}
 [[ -n "$image" ]] || die "PICA_IMAGE is empty"
+host_gid=$(id -g)
 
 cpus=${PICA_CPUS:-4}
 [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "PICA_CPUS must be a number"
@@ -130,11 +180,15 @@ if [[ -n "$cache_dir" ]]; then
     mkdir -p "$cache_dir"
     cache_dir=$(cd -- "$cache_dir" && pwd -P)
     cache_mount=(--mount "type=bind,source=$cache_dir,target=/cache")
+    cache_desc="bind:$cache_dir"
+    check_cache=1
 else
     cache_volume=${PICA_CACHE_VOLUME:-pica-test-cache}
     [[ "$cache_volume" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] \
         || die "PICA_CACHE_VOLUME must be a Docker volume name"
     cache_mount=(--mount "type=volume,source=$cache_volume,target=/cache")
+    cache_desc="volume:$cache_volume"
+    check_cache=
 fi
 
 repo_url=${PICA_REPO_URL:-https://github.com/roiding/Pica.git}
@@ -170,10 +224,16 @@ if [[ -n "$ui_shard" ]]; then
 fi
 
 state_dir=${PICA_STATE_DIR:-/var/tmp/pica-test}
+if [[ -z "${PICA_STATE_DIR:-}" ]]; then
+    check_owned_path "$state_dir"
+fi
 mkdir -p "$state_dir"
 state_dir=$(cd "$state_dir" && pwd)
 
 log_root=${PICA_LOG_DIR:-$state_dir/runs}
+if [[ -z "${PICA_LOG_DIR:-}" ]]; then
+    check_owned_path "$log_root"
+fi
 mkdir -p "$log_root"
 log_root=$(cd "$log_root" && pwd)
 
@@ -189,9 +249,10 @@ started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 run_id="$(date -u +%Y%m%dT%H%M%SZ)-${mode}-${sha:0:12}-$$"
 run_dir="$log_root/$run_id"
 mkdir -p "$run_dir/logs"
-chmod 0755 "$run_dir"
-chmod 0777 "$run_dir/logs"
+chmod 0700 "$run_dir"
+chmod 2730 "$run_dir/logs"
 : > "$run_dir/output.log"
+chmod 0600 "$run_dir/output.log"
 image_id=
 
 finish() {
@@ -202,6 +263,7 @@ finish() {
         printf 'sha=%s\n' "$sha"
         printf 'runner_sha=%s\n' "$runner_sha"
         printf 'repo_url=%s\n' "$repo_url"
+        printf 'cache=%s\n' "$cache_desc"
         [[ -z "$ui_shard" ]] || printf 'ui_shard=%s\n' "$ui_shard"
         printf 'image=%s\n' "$image"
         [[ -z "$image_id" ]] || printf 'image_id=%s\n' "$image_id"
@@ -214,9 +276,16 @@ finish() {
     exit "$rc"
 }
 
+if [[ -n "$check_cache" ]]; then
+    if ! check_cache_writable_by_container "$cache_dir" 2>&1 | tee -a "$run_dir/output.log"; then
+        finish 2
+    fi
+fi
+
 {
     printf 'pica-test: mode=%s sha=%s runner_sha=%s repo=%s image=%s\n' \
         "$mode" "$sha" "$runner_sha" "$repo_url" "$image"
+    printf 'pica-test: cache=%s\n' "$cache_desc"
     printf 'pica-test: limits cpus=%s memory=%s pids=%s shm=%s\n' \
         "$cpus" "$memory" "$pids" "$shm"
 } | tee -a "$run_dir/output.log"
@@ -288,6 +357,7 @@ docker run --rm --init \
     --cap-drop=ALL \
     --security-opt=no-new-privileges:true \
     --user=10001:10001 \
+    --group-add="$host_gid" \
     --network=bridge \
     --cpus="$cpus" \
     --memory="$memory" \

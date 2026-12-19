@@ -17,9 +17,12 @@ image ID once the image builds and passes both inspections. The direct runner
 additionally
 refuses to run unless `/etc/instabox/identity` exists, so it cannot silently
 be used as an unisolated Linux-host runner. The OCI container receives no
-credentials or tokens. The direct Instabox runner uses a per-run HOME and
-clears Git configuration sources (including environment-injected config),
-tokens and SSH agent variables; the sandbox itself has no host-Mac access.
+credentials or tokens. The direct Instabox runner uses an allowlisted
+environment, per-run HOME, Playwright CLI and browser directory; it clears Git
+configuration sources, tokens and SSH agent variables. It does not invoke
+`sudo`: the Instabox sandbox already trusts commands run inside it, so browser
+system dependencies are expected to be present there. The sandbox itself has
+no host-Mac access.
 
 Push the reviewed commit to the public repository before testing. Each runner
 fetches that exact SHA, never a moving branch or the local working tree.
@@ -69,8 +72,9 @@ PICA_UI_SHARD=1/20 PICA_BROWSER=chromium build/test/run-host.sh ui "$SHA"
 
 `run.sh` builds the image from `build/test` on every invocation. Docker's
 layer cache avoids reinstalling pinned dependencies when the runner source is
-unchanged. The launcher validates the image's runner SHA label and invokes
-the immutable image ID it inspected, not the mutable tag.
+unchanged. The launcher clears host `GIT_*` overrides before verifying the
+runner checkout, validates the image's runner SHA label and invokes the
+immutable image ID it inspected, not the mutable tag.
 
 ## Modes
 
@@ -123,10 +127,12 @@ PICA_BROWSER=webkit PICA_UI_BATCH_SIZE=1 PICA_UI_CONCURRENCY=1 \
   `/var/run/docker.sock`), no published ports, no host network, and no host
   `HOME`;
 - `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, and a non-root
-  container user (`10001:10001`);
+  container user (`10001:10001`); its supplementary host group is granted only
+  so it can write the dedicated log bind mount;
 - a default bridge network with outbound access and no egress allowlist;
 - a disposable container (`--rm --init`) with a fresh `HOME`, `TMPDIR`, and
-  checkout; `/logs` is a host bind mount, while `/cache` uses the default
+  checkout; `/logs` is a `2730` setgid host bind mount, while the run directory
+  and `output.log` stay private to the launching user; `/cache` uses the default
   Docker named volume or the explicit `PICA_CACHE_DIR` host bind mount;
 - resource limits: `--cpus=4`, `--memory=6g` with swap disabled,
   `--pids-limit=2048`, and `--shm-size=1g`;
@@ -141,12 +147,17 @@ independent of the Mac and host home; remove it with
 settings cannot be combined.
 
 `run-host.sh` is only for the already-isolated Instabox sandbox. It does not
-use Docker. It fetches the SHA to a temporary checkout, gives it a fresh HOME,
-keeps Go/npm caches, Playwright browsers, state, and logs under
-`PICA_STATE_DIR` (default `/data/pica-test`), then removes the checkout on
-normal exit and handled interrupts. In UI mode it installs the pinned
-Playwright package outside the checkout and asks passwordless `sudo` to
-install browser system dependencies once.
+use Docker. It fetches the SHA to a temporary checkout, gives it a fresh HOME
+and an allowlisted environment, keeps Go/npm caches, state, and logs under
+`PICA_STATE_DIR` (default `/data/pica-test`), then removes the checkout,
+per-run Playwright CLI and browsers on normal exit and handled interrupts. In
+UI mode it installs the pinned Playwright package and both browsers anew. It
+does not use `sudo`; the sandbox image must already supply their system
+dependencies.
+
+The default state roots (`/var/tmp/pica-test` on OCI and `/data/pica-test` on
+Instabox) must belong to the invoking user. Both launchers reject an existing
+root with another owner instead of using a predictable path someone else made.
 
 The runner keeps `TMPDIR` and `GOTMPDIR` on the same short per-run directory.
 Tests that start their own binary validate that its temporary HOME is within
@@ -203,7 +214,7 @@ silently skipped for missing common tools and GUI tests render CJK text.
 | `PICA_REPO_URL` | `https://github.com/roiding/Pica.git` | Public GitHub HTTPS clone URL; credentials (`@`), whitespace and non-GitHub hosts are rejected. The exact URL is recorded in the run result. |
 | `PICA_IMAGE` | `pica-test:local` | Local image tag. |
 | `PICA_CACHE_VOLUME` | `pica-test-cache` | OCI Docker volume for `GOCACHE` and `GOMODCACHE`; mutually exclusive with `PICA_CACHE_DIR`. |
-| `PICA_CACHE_DIR` | Instabox `$PICA_STATE_DIR/cache`; OCI unset | Cache path for both modes. OCI bind-mounts it at `/cache` (writable by uid `10001`); Instabox stores caches directly there. |
+| `PICA_CACHE_DIR` | Instabox `$PICA_STATE_DIR/cache`; OCI unset | Cache path for both modes. OCI bind-mounts it at `/cache`; its ownership or mode must let uid `10001` and group gid `$(id -g)` write it. Instabox stores caches directly there and probes that it can create a directory. OCI preflights a bind-mounted path and records owner/mode; the container entrypoint then checks the mounted cache again. Neither launcher runs `chmod`. |
 | `PICA_STATE_DIR` | Instabox `/data/pica-test`; OCI `/var/tmp/pica-test` | Runner lock/state root. |
 | `PICA_LOG_DIR` | `$PICA_STATE_DIR/runs` | Host run/log root; on OCI it must be traversable by container uid `10001`. |
 | `PICA_CPUS` | `4` | OCI Docker CPU limit; ignored by Instabox. |

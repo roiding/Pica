@@ -43,7 +43,8 @@ The complete usage and safety contract are in
   runner. It clones the public GitHub HTTPS repository at an exact
   40-character commit SHA, verifies the box marker, uses a fresh HOME, and
   keeps state, caches, and logs under `PICA_STATE_DIR` (default
-  `/data/pica-test`).
+  `/data/pica-test`). It passes an allowlisted test environment and installs
+  Playwright into a per-run tools directory.
 - [`build/test/run.sh`](../build/test/run.sh) — OCI host launcher; builds the
   Docker image, applies resource and isolation limits, and preserves logs and
   exit codes.
