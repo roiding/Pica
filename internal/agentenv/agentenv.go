@@ -16,9 +16,9 @@
 // cannot import internal/agent, which imports it, to ask which variables
 // there are; this is the list they all clear. A name here is one magpie
 // reads, and TestVarsAreRead says so, so a variable magpie stopped reading
-// does not linger — that is how GEMINI_CLI_HOME and OPENCODE_CONFIG came to
-// be cleared by a sandbox while OPENCODE_CONFIG_DIR, the one magpie reads,
-// was not. What is deliberately not here: APPDATA and LOCALAPPDATA, Windows'
+// does not linger — that is how OPENCODE_CONFIG came to be cleared by a
+// sandbox while OPENCODE_CONFIG_DIR, the one magpie reads, was not. What is
+// deliberately not here: APPDATA and LOCALAPPDATA, Windows'
 // folders rather than an agent's, which a sandbox sets to a folder of its
 // own instead of clearing; and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, a
 // behaviour flag whose one test sets it on purpose to read what magpie then
@@ -39,8 +39,6 @@ var Vars = []string{
 	"MAGPIE_ZED_BIN", "MAGPIE_ZED_CONFIG_DIR", "MAGPIE_ZED_PROCESS_NAMES",
 	// Codex's state database, when it is kept apart from CODEX_HOME
 	"CODEX_SQLITE_HOME",
-	// Gemini CLI's session/config home
-	"GEMINI_CLI_HOME",
 	// Antigravity's gateway, which wins over its settings.json
 	"AGY_LLM_GATEWAY_URL",
 	// the WSL distro the Antigravity app runs its language server in
