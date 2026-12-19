@@ -2307,6 +2307,8 @@ func configMayNameMagpie(raw []byte) bool {
 		[]byte("magpie"),
 		[]byte(legacyID),
 		[]byte("local-"),
+		[]byte("anthropic_base_url"),
+		[]byte("google_gemini_base_url"),
 		[]byte("openai_base_url"),
 		[]byte(":4410"),
 		[]byte(gateway.CodexPath),
