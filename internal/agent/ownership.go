@@ -1628,6 +1628,9 @@ func mergeOwnedTOMLWithRetained(now, wired, before []byte, beforeExists bool, re
 			return nil, false
 		}
 	}
+	if beforeExists && len(original) == 0 && len(bytes.TrimSpace(before)) == 0 && len(bytes.TrimSpace(now)) == 0 {
+		return cloneBytes(before), true
+	}
 	var puts []edit.KV
 	for path, wire := range after {
 		was, wiredOK := original[path]

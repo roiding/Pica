@@ -587,9 +587,7 @@ func TestForeignOwnerSeesAnotherMagpiesCraft(t *testing.T) {
     "baseUrl":"http://127.0.0.1:4410/agent/craft-agents/v1","defaultModel":"deepseek/pro",
     "models":[{"id":"deepseek/pro"}],"createdAt":1}],
   "defaultLlmConnection":"magpie"}`
-	if err := os.WriteFile(path, []byte(craft), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, path, craft)
 	a := craftAgents(home)
 	if owner := foreignOwner(a); owner == nil {
 		t.Fatal("another Magpie's Craft Agents connection was treated as this Pica's")

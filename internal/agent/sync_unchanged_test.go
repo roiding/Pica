@@ -1,8 +1,12 @@
 package agent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,16 +46,56 @@ func TestSecondSyncWritesNothing(t *testing.T) {
 	if files < 20 {
 		t.Fatalf("only %d files under home: agents weren't connected", files)
 	}
+	ownershipBefore, _ := os.ReadFile(ownershipPath())
 	SyncCatalog()
 	dshWiredOnce()
+	ownershipAfter, _ := os.ReadFile(ownershipPath())
+	ownershipDiff := ownershipRecordDiff(ownershipBefore, ownershipAfter)
 	filepath.WalkDir(home, func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
 		}
 		rel, _ := filepath.Rel(home, p)
 		if st, err := os.Stat(p); err == nil && !st.ModTime().Equal(old) {
-			t.Errorf("second sync wrote %s", rel)
+			t.Errorf("second sync wrote %s; ownership record changed: %s", rel, ownershipDiff)
 		}
 		return nil
 	})
+}
+
+func ownershipRecordDiff(before, after []byte) string {
+	var previous, current map[string]agentOwnership
+	if json.Unmarshal(before, &previous) != nil || json.Unmarshal(after, &current) != nil {
+		return "could not compare records"
+	}
+	ids := map[string]bool{}
+	for id := range previous {
+		ids[id] = true
+	}
+	for id := range current {
+		ids[id] = true
+	}
+	var changes []string
+	for id := range ids {
+		old, hadOld := previous[id]
+		new, hasNew := current[id]
+		if !hadOld || !hasNew {
+			changes = append(changes, id+": added or removed")
+			continue
+		}
+		oldValue := reflect.ValueOf(old)
+		newValue := reflect.ValueOf(new)
+		var fields []string
+		for i := 0; i < oldValue.NumField(); i++ {
+			if !reflect.DeepEqual(oldValue.Field(i).Interface(), newValue.Field(i).Interface()) {
+				fields = append(fields, oldValue.Type().Field(i).Name)
+			}
+		}
+		if len(fields) > 0 {
+			sort.Strings(fields)
+			changes = append(changes, id+": "+strings.Join(fields, ","))
+		}
+	}
+	sort.Strings(changes)
+	return strings.Join(changes, "; ")
 }
