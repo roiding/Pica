@@ -145,14 +145,15 @@ runner_rel=${SCRIPT_DIR#"$runner_root"/}
     || die "run.sh is not inside the Pica checkout"
 while IFS= read -r entry; do
     [[ "${entry:0:1}" == H ]] \
-        || die "$runner_rel has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
-done < <(git_safe -C "$runner_root" ls-files -v -- "$runner_rel")
-[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all -- "$runner_rel")" ]] \
+        || die "runner checkout has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
+done < <(git_safe -C "$runner_root" ls-files -v)
+[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all)" ]] \
     || die "runner checkout must be clean so its code matches $sha"
-git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD -- "$runner_rel" \
-    || die "$runner_rel differs from HEAD"
-[[ -z "$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")" ]] \
-    || die "$runner_rel contains ignored untracked files that the Docker build would copy"
+git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD \
+    || die "runner checkout differs from HEAD"
+ignored_runner_files=$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")
+[[ -z "$ignored_runner_files" ]] \
+    || die "runner context contains ignored untracked files: $ignored_runner_files"
 
 image=${PICA_IMAGE:-pica-test:local}
 [[ -n "$image" ]] || die "PICA_IMAGE is empty"
@@ -300,10 +301,28 @@ if (( rc != 0 )); then
     finish "$rc"
 fi
 
-inspected_image_id=$(docker image inspect --format '{{.Id}}' "$image") || finish 2
-image_runner_sha=$(docker image inspect \
-    --format '{{ index .Config.Labels "org.pica.runner-sha" }}' "$image") \
+image_inspect=$(docker image inspect \
+    --format '{{.Id}}|{{ index .Config.Labels "org.pica.runner-sha" }}' "$image") \
     || finish 2
+IFS='|' read -r inspected_image_id image_runner_sha extra <<< "$image_inspect" \
+    || finish 2
+[[ -z "$extra" ]] \
+    || {
+        printf 'pica-test: image inspect returned extra fields: %s\n' "$image_inspect" \
+            | tee -a "$run_dir/output.log" >&2
+        finish 2
+    }
+[[ "$inspected_image_id" =~ ^sha256:[0-9a-fA-F]{64}$ ]] \
+    || {
+        printf 'pica-test: image inspect returned an invalid ID: %s\n' "$inspected_image_id" \
+            | tee -a "$run_dir/output.log" >&2
+        finish 2
+    }
+if [[ -z "$image_runner_sha" || "$image_runner_sha" == '<no value>' ]]; then
+    printf 'pica-test: image is missing the org.pica.runner-sha label\n' \
+        | tee -a "$run_dir/output.log" >&2
+    finish 2
+fi
 if [[ "$image_runner_sha" != "$runner_sha" ]]; then
     printf 'pica-test: image runner SHA %s does not match checkout %s; rebuild the image\n' \
         "$image_runner_sha" "$runner_sha" | tee -a "$run_dir/output.log" >&2

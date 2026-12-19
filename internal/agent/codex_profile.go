@@ -239,13 +239,13 @@ func codexScopeField(at place, self func() *Agent, connected func() bool) Field 
 // again as it was.
 func codexRescope(at place, a *Agent, scope string) error {
 	was, old := a.Values(), stashLoad()[at.key(codexScopeKey)]
-	if err := a.Disconnect(); err != nil {
+	if err := a.disconnectLocked(); err != nil {
 		return err
 	}
 	stash(map[string]string{at.key(codexScopeKey): scope})
-	if err := codexConnectOn(codexIn(at), was); err != nil {
+	if err := codexConnectOnLocked(codexIn(at), was); err != nil {
 		stash(map[string]string{at.key(codexScopeKey): old})
-		codexConnectOn(codexIn(at), was)
+		codexConnectOnLocked(codexIn(at), was)
 		return err
 	}
 	return nil
@@ -254,15 +254,24 @@ func codexRescope(at place, a *Agent, scope string) error {
 // codexConnectOn connects b on the model and effort was had, when the
 // model is one of magpie's, else as Connect picks.
 func codexConnectOn(b *Agent, was map[string]string) error {
+	unlock, err := ownershipOperationLock(b)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return codexConnectOnLocked(b, was)
+}
+
+func codexConnectOnLocked(b *Agent, was map[string]string) error {
 	if f := b.Field("model"); f != nil && was["model"] != "" && magpieValue(b, *f, was["model"], was) {
-		if err := b.Pick("model", was["model"]); err != nil {
+		if err := b.pickLocked("model", was["model"]); err != nil {
 			return err
 		}
-	} else if err := b.Connect(); err != nil {
+	} else if _, err := b.connectHowLocked(); err != nil {
 		return err
 	}
 	if e := was["effort"]; e != "" && b.Values()["effort"] != e {
-		return b.Apply("effort", e)
+		return b.applyLocked("effort", e, false)
 	}
 	return nil
 }

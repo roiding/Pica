@@ -488,7 +488,7 @@ func Generate(req GenRequest) (GenResult, error) {
 
 	a := genAgent(wslKindOf(k.id), run, req.Version)
 	res := GenResult{Agent: k.id}
-	c, err := a.connect()
+	c, err := a.ConnectHow()
 	if err != nil {
 		return GenResult{}, err
 	}

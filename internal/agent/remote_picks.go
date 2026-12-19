@@ -130,6 +130,15 @@ func remoteKey(id, key string) string { return id + "." + key + ".remote" }
 // is on. ok is false when no remote has a pick this magpie lists, or the
 // picks leave a not connected.
 func (a *Agent) connectRemote() (c Connection, ok bool, err error) {
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return Connection{}, false, err
+	}
+	defer unlock()
+	return a.connectRemoteLocked()
+}
+
+func (a *Agent) connectRemoteLocked() (c Connection, ok bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), remoteAsk)
 	defer cancel()
 	picks := remotePicks(ctx, FollowRemoteEvery)
@@ -145,7 +154,7 @@ func (a *Agent) connectRemote() (c Connection, ok bool, err error) {
 		if !found {
 			continue
 		}
-		if err := a.Apply(f.Key, o.Value); err != nil {
+		if err := a.applyLocked(f.Key, o.Value, false); err != nil {
 			return Connection{}, false, err
 		}
 		if c.Field == "" {

@@ -32,9 +32,10 @@ origin alone is neither a reason to keep nor remove them.
 
 The runner code and tested source are both tied to the same commit. Invoke a
 runner only from a clean checkout whose `HEAD` equals the requested SHA. The
-runner refuses a dirty or mismatched checkout; OCI results also record the
-runner SHA, source repository URL, and, once both image inspections pass, the
-Docker image ID.
+runner refuses tracked changes anywhere in the checkout and ignored files in
+the runner context; OCI results also record the
+runner SHA, source repository URL, and the Docker image ID read in the same
+inspection as that SHA label.
 
 The complete usage and safety contract are in
 [`build/test/README.md`](../build/test/README.md). The main pieces are:

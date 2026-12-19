@@ -137,7 +137,7 @@ func TestGenerateIsTheAdapters(t *testing.T) {
 				t.Fatal(err)
 			}
 			was := genTree(t, home2)
-			c, err := a.connect()
+			c, err := a.ConnectHow()
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -164,11 +164,7 @@ func disconnect(a *agent.Agent) error {
 	err := a.Leave()
 	var off *agent.RuntimeUnavailableError
 	if errors.As(err, &off) && off.Offline == agent.OfflineDisconnect && a.Native != nil && a.Native.ExecuteOffline != nil {
-		plan, perr := a.Native.Disconnect()
-		if perr != nil {
-			return perr
-		}
-		return a.Native.ExecuteOffline(plan)
+		return a.DisconnectOffline()
 	}
 	return err
 }

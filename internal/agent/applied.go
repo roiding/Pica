@@ -122,10 +122,19 @@ func record(id, key, v string) {
 // which read as changed outside magpie, and the drift kept the row up
 // among the connected ones while it said Not connected (#834).
 func (a *Agent) Apply(key, v string) error {
-	return a.apply(key, v, false)
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return a.applyLocked(key, v, false)
 }
 
 func (a *Agent) apply(key, v string, reapply bool) error {
+	return a.applyLocked(key, v, reapply)
+}
+
+func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	if !reapply {
 		if err := foreignOwnerChecked(a); err != nil {
 			return err
@@ -545,6 +554,15 @@ func orDefault(v string) string {
 // catches. A replaced field brings back the others magpie set with it.
 // Either way the record is renewed, so a use before now no longer counts.
 func (a *Agent) Reapply() error {
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return a.reapplyLocked()
+}
+
+func (a *Agent) reapplyLocked() error {
 	if a.Disconnected() {
 		return nil
 	}
@@ -571,12 +589,12 @@ func (a *Agent) Reapply() error {
 	if d != nil && d.Kind == "replaced" {
 		rec := appliedOf(a.ID)
 		// the model first: the others (an effort) are checked against it
-		if err := a.apply(d.Field, d.Want, true); err != nil {
+		if err := a.applyLocked(d.Field, d.Want, true); err != nil {
 			return err
 		}
 		for _, f := range a.Fields {
 			if v, ok := rec.Fields[f.Key]; ok && f.Key != d.Field && f.Get() != v {
-				if err := a.apply(f.Key, v, true); err != nil {
+				if err := a.applyLocked(f.Key, v, true); err != nil {
 					return err
 				}
 			}
@@ -590,7 +608,7 @@ func (a *Agent) Reapply() error {
 		// left out, Reconnect set the tiers again and never the gateway
 		// Check found off (dumplings on Discord)
 		if v := vals[f.Key]; v != "" && !f.owns(v) && (d != nil && f.Key == d.Field || v == magpieID || magpieValue(a, f, v, vals)) {
-			if err := a.apply(f.Key, v, true); err != nil {
+			if err := a.applyLocked(f.Key, v, true); err != nil {
 				return err
 			}
 		}
@@ -693,6 +711,15 @@ func (a *Agent) Wired() bool {
 // model picked in magpie in one click, both): the agent gets magpie's whole
 // list, and Disconnect puts back what it had before.
 func (a *Agent) Pick(key, v string) error {
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return a.pickLocked(key, v)
+}
+
+func (a *Agent) pickLocked(key, v string) error {
 	if err := foreignOwnerChecked(a); err != nil {
 		return err
 	}
@@ -701,7 +728,7 @@ func (a *Agent) Pick(key, v string) error {
 		if err != nil {
 			return err
 		}
-		return a.Apply(key, value)
+		return a.applyLocked(key, value, false)
 	}
 	if f := a.Field(key); f != nil && f.Rewire != nil {
 		return f.Rewire(v)
@@ -711,12 +738,12 @@ func (a *Agent) Pick(key, v string) error {
 		vals := a.Values()
 		vals[key] = v
 		if v == magpieID || magpieValue(a, *f, v, vals) {
-			if _, err := a.connect(); err != nil {
+			if _, err := a.connectLocked(); err != nil {
 				return err
 			}
 		}
 	}
-	return a.Apply(key, v)
+	return a.applyLocked(key, v, false)
 }
 
 // Connect puts magpie into the agent's config, the Agents page's switch
@@ -792,6 +819,15 @@ func (a *Agent) rewired(err error) {
 
 // ConnectHow is Connect, saying how the model was chosen.
 func (a *Agent) ConnectHow() (c Connection, err error) {
+	unlock, lockErr := ownershipOperationLock(a)
+	if lockErr != nil {
+		return Connection{}, lockErr
+	}
+	defer unlock()
+	return a.connectHowLocked()
+}
+
+func (a *Agent) connectHowLocked() (c Connection, err error) {
 	defer func() { a.rewired(err) }()
 	// A config another gateway instance already owns is not ours to take
 	// over. Pica and Magpie can run on one machine, so an endpoint on
@@ -821,7 +857,7 @@ func (a *Agent) ConnectHow() (c Connection, err error) {
 		}
 		return Connection{How: "kept"}, nil
 	}
-	c, err = a.connect()
+	c, err = a.connectLocked()
 	if err == nil {
 		err = a.markOwned(beforePica)
 	}
@@ -856,7 +892,7 @@ func (a *Agent) noModelLeft() error {
 	return nil
 }
 
-func (a *Agent) connect() (connection Connection, err error) {
+func (a *Agent) connectLocked() (connection Connection, err error) {
 	if err := foreignOwnerChecked(a); err != nil {
 		return Connection{}, err
 	}
@@ -908,7 +944,7 @@ func (a *Agent) connect() (connection Connection, err error) {
 	// the models the Remote magpie's same agent is on (remote_picks.go);
 	// not for files made for another computer (gen.go)
 	if !isGenKey(a.ID) {
-		if c, ok, err := a.connectRemote(); ok || err != nil {
+		if c, ok, err := a.connectRemoteLocked(); ok || err != nil {
 			return c, err
 		}
 	}
@@ -948,7 +984,7 @@ func (a *Agent) connect() (connection Connection, err error) {
 	sameRank, alikeRank := -1, -1
 	for _, o := range opts {
 		if o.Value == magpieID {
-			if err := a.Apply(f.Key, magpieID); err != nil {
+			if err := a.applyLocked(f.Key, magpieID, false); err != nil {
 				return Connection{}, err
 			}
 			// an app whose picker gets magpie's models as listed for it
@@ -1003,7 +1039,7 @@ func (a *Agent) connect() (connection Connection, err error) {
 	if pick == "" {
 		return Connection{}, fmt.Errorf("magpie has no models %s can use: add a subscription or a provider first", a.Name)
 	}
-	return Connection{How: how, Field: f.Key, Value: pick}, a.Apply(f.Key, pick)
+	return Connection{How: how, Field: f.Key, Value: pick}, a.applyLocked(f.Key, pick, false)
 }
 
 // pickField is the first of the agent's fields with an option that is
@@ -1082,13 +1118,22 @@ func connectWas(v string, opts []Option) string {
 // each one magpie set that reads as magpie set it (an effort). What magpie
 // remembered setting is forgotten.
 func (a *Agent) Disconnect() (err error) {
+	unlock, lockErr := ownershipOperationLock(a)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
+	return a.disconnectLocked()
+}
+
+func (a *Agent) disconnectLocked() (err error) {
 	defer func() { a.rewired(err) }()
 	var ownershipBefore map[string][]byte
 	pending := false
 	unwired := false
 	if a.Native == nil {
 		var snapshotErr error
-		ownershipBefore, pending, unwired, snapshotErr = a.pendingOwnershipDisconnect()
+		ownershipBefore, pending, unwired, snapshotErr = a.ownershipDisconnectPoint()
 		if snapshotErr != nil {
 			return snapshotErr
 		}
@@ -1111,14 +1156,14 @@ func (a *Agent) Disconnect() (err error) {
 			if snapshotErr != nil {
 				return snapshotErr
 			}
-			ownershipBefore, snapshotErr = a.beginOwnershipDisconnect(ownershipBefore)
+			ownershipBefore, snapshotErr = a.beginOwnershipDisconnectLocked(ownershipAgentPath(a), ownershipBefore)
 			if snapshotErr != nil {
 				return snapshotErr
 			}
 		}
 		defer func() {
 			if err == nil {
-				if restoreErr := a.restoreBeforePicaFrom(ownershipBefore); restoreErr != nil {
+				if restoreErr := a.restoreBeforePicaFromLocked(ownershipBefore); restoreErr != nil {
 					err = restoreErr
 				} else if finishErr := a.finishOwnershipAfterDisconnect(); finishErr != nil {
 					err = finishErr
@@ -1251,14 +1296,28 @@ func (a *Agent) DisconnectOffline() error {
 	if a.Native == nil || a.Native.ExecuteOffline == nil {
 		return fmt.Errorf("%s does not support offline disconnect", a.Name)
 	}
+	unlock, lockErr := ownershipOperationLock(a)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	plan, err := a.Native.Disconnect()
 	if err != nil {
 		return err
 	}
-	return a.ExecuteDisconnectOffline(plan)
+	return a.executeDisconnectOfflineLocked(plan)
 }
 
 func (a *Agent) ExecuteDisconnectOffline(plan *DisconnectPlan) error {
+	unlock, lockErr := ownershipOperationLock(a)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
+	return a.executeDisconnectOfflineLocked(plan)
+}
+
+func (a *Agent) executeDisconnectOfflineLocked(plan *DisconnectPlan) error {
 	if a.Native == nil || a.Native.ExecuteOffline == nil {
 		return fmt.Errorf("%s does not support offline disconnect", a.Name)
 	}
@@ -1281,6 +1340,11 @@ func (a *Agent) Stage(key, value string) error {
 	if a.Native == nil || a.Native.Stage == nil {
 		return fmt.Errorf("%s does not support staged settings", a.Name)
 	}
+	unlock, lockErr := ownershipOperationLock(a)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	if err := foreignOwnerChecked(a); err != nil {
 		return err
 	}
@@ -1352,7 +1416,7 @@ func (a *Agent) reconnect(now map[string]string) (bool, error) {
 	for _, k := range keys {
 		v := rec.Magpie[k]
 		if v != a.Values()[k] {
-			if err := a.Apply(k, v); err != nil {
+			if err := a.applyLocked(k, v, false); err != nil {
 				return true, err
 			}
 		} else {

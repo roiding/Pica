@@ -11,9 +11,11 @@ the commit/branch state.
 The runner code and tested source must use the same exact commit SHA. Both
 launchers require a clean checkout whose `HEAD` is the requested
 40-character SHA, then fetch that SHA from a public GitHub HTTPS URL and
-verify the cloned `HEAD`. Both results record the runner SHA and source URL;
+verify the cloned `HEAD`. Both reject tracked changes anywhere in the
+checkout; ignored untracked files are rejected only under the runner context.
+Both results record the runner SHA and source URL;
 the OCI image carries the runner SHA as a label, and OCI results record the
-image ID once the image builds and passes both inspections. The direct runner
+immutable image ID read in the same inspection as that label. The direct runner
 additionally
 refuses to run unless `/etc/instabox/identity` exists, so it cannot silently
 be used as an unisolated Linux-host runner. The OCI container receives no
@@ -73,8 +75,9 @@ PICA_UI_SHARD=1/20 PICA_BROWSER=chromium build/test/run-host.sh ui "$SHA"
 `run.sh` builds the image from `build/test` on every invocation. Docker's
 layer cache avoids reinstalling pinned dependencies when the runner source is
 unchanged. The launcher clears host `GIT_*` overrides before verifying the
-runner checkout, validates the image's runner SHA label and invokes the
-immutable image ID it inspected, not the mutable tag.
+whole tracked checkout, checks ignored files only in the Docker build context,
+reads the image ID and runner SHA label in one
+inspection, and invokes that immutable image ID, not the mutable tag.
 
 ## Modes
 
@@ -172,7 +175,7 @@ Every accepted invocation creates a run directory. Instabox defaults to
 ```text
 ${PICA_LOG_DIR:-<runner-state-dir>/runs}/<timestamp>-<mode>-<sha12>-<pid>/
   output.log      # combined runner output; OCI also includes image build output
-  result.txt      # source SHA, runner SHA, repo URL, exit and timestamps; OCI adds image ID after both inspections pass
+  result.txt      # source SHA, runner SHA, repo URL, exit and timestamps; OCI adds the image ID read with its runner SHA
   exit-code       # exact exit code returned by the launcher
   logs/           # clone.log, step logs, ui-<engine>-<batch>.log
 ```

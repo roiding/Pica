@@ -100,10 +100,6 @@ func syncRound() {
 	}
 	for _, a := range agents {
 		syncStep(a.ID, func() {
-			if err := foreignOwnerChecked(a); err != nil {
-				warnForeign(a)
-				return
-			}
 			if a.Disconnected() {
 				return
 			}

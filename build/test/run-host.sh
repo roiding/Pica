@@ -91,14 +91,15 @@ runner_rel=${SCRIPT_DIR#"$runner_root"/}
     || die "run-host.sh is not inside the Pica checkout"
 while IFS= read -r entry; do
     [[ "${entry:0:1}" == H ]] \
-        || die "$runner_rel has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
-done < <(git_safe -C "$runner_root" ls-files -v -- "$runner_rel")
-[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all -- "$runner_rel")" ]] \
+        || die "runner checkout has a skip-worktree, assume-unchanged or other non-normal index entry: $entry"
+done < <(git_safe -C "$runner_root" ls-files -v)
+[[ -z "$(git_safe -C "$runner_root" status --porcelain --untracked-files=all)" ]] \
     || die "runner checkout must be clean so its code matches $sha"
-git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD -- "$runner_rel" \
-    || die "$runner_rel differs from HEAD"
-[[ -z "$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")" ]] \
-    || die "$runner_rel contains ignored untracked files"
+git_safe -C "$runner_root" diff --no-ext-diff --no-textconv --quiet HEAD \
+    || die "runner checkout differs from HEAD"
+ignored_runner_files=$(git_safe -C "$runner_root" ls-files --others --ignored --exclude-standard -- "$runner_rel")
+[[ -z "$ignored_runner_files" ]] \
+    || die "runner context contains ignored untracked files: $ignored_runner_files"
 case "$mode" in
     go-vet|go-test|ui)
         for arg in "$@"; do
@@ -165,12 +166,53 @@ mkdir -p "$run_dir/logs" "$work_dir" "$home_dir" "$cache_dir" "$tmp_dir" "$tools
 chmod 0700 "$run_dir" "$run_dir/logs"
 : > "$run_dir/output.log"
 chmod 0600 "$run_dir/output.log"
-check_cache_writable_by_host "$cache_dir" || exit 2
 
 cleanup() {
-    rm -rf "$work_dir" "$home_dir" "$tmp_dir"
+    if ! rm -rf "$work_dir" "$home_dir" "$tmp_dir"; then
+        printf 'pica-test-host: warning: temporary files could not all be removed\n' \
+            | tee -a "$run_dir/output.log" >&2 || true
+    fi
 }
-trap cleanup EXIT
+
+write_result() {
+    local rc=$1
+    [[ -z "$result_written" ]] || return 0
+    result_written=1
+    {
+        printf 'mode=%s\n' "$mode"
+        printf 'sha=%s\n' "$sha"
+        printf 'runner_sha=%s\n' "$runner_sha"
+        printf 'repo_url=%s\n' "$repo_url"
+        printf 'cache=%s\n' "$cache_dir"
+        printf 'exit_code=%s\n' "$rc"
+        printf 'started=%s\n' "$started"
+        printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf 'output_log=%s\n' "$run_dir/output.log"
+    } > "$run_dir/result.txt"
+    printf '%s\n' "$rc" > "$run_dir/exit-code"
+    printf 'pica-test-host: exit=%d log=%s\n' "$rc" "$run_dir/output.log" >&2
+}
+
+on_exit() {
+    local rc=$?
+    trap - EXIT INT HUP TERM
+    write_result "$rc"
+    cleanup
+}
+
+on_signal() {
+    local signal=$1 rc=$2
+    trap - INT HUP TERM
+    printf 'pica-test-host: interrupted by SIG%s\n' "$signal" \
+        | tee -a "$run_dir/output.log" >&2
+    exit "$rc"
+}
+
+result_written=
+trap on_exit EXIT
+trap 'on_signal INT 130' INT
+trap 'on_signal HUP 129' HUP
+trap 'on_signal TERM 143' TERM
 
 export HOME="$home_dir"
 export PICA_REPO_URL="$repo_url"
@@ -197,6 +239,7 @@ export NPM_CONFIG_UPDATE_NOTIFIER=false
 export NPM_CONFIG_USERCONFIG=/dev/null
 export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 
+check_cache_writable_by_host "$cache_dir" || exit 2
 printf 'pica-test-host: mode=%s sha=%s runner_sha=%s repo=%s\n' \
     "$mode" "$sha" "$runner_sha" "$repo_url" | tee -a "$run_dir/output.log"
 runner_env=(
@@ -238,17 +281,4 @@ env -i "${runner_env[@]}" \
     "$SCRIPT_DIR/entrypoint.sh" "$mode" "$sha" "$@" 2>&1 | tee -a "$run_dir/output.log"
 rc=${PIPESTATUS[0]}
 set -e
-{
-    printf 'mode=%s\n' "$mode"
-    printf 'sha=%s\n' "$sha"
-    printf 'runner_sha=%s\n' "$runner_sha"
-    printf 'repo_url=%s\n' "$repo_url"
-    printf 'cache=%s\n' "$cache_dir"
-    printf 'exit_code=%s\n' "$rc"
-    printf 'started=%s\n' "$started"
-    printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf 'output_log=%s\n' "$run_dir/output.log"
-} > "$run_dir/result.txt"
-printf '%s\n' "$rc" > "$run_dir/exit-code"
-printf 'pica-test-host: exit=%d log=%s\n' "$rc" "$run_dir/output.log" >&2
 exit "$rc"

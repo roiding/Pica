@@ -2,6 +2,8 @@ package agent
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -726,6 +728,39 @@ func TestOwnershipChangesWaitForAnotherProcess(t *testing.T) {
 	}
 }
 
+func TestOwnershipOperationLockScopesByAgent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pica")
+	a := ownershipProbe(t, dir, "http://127.0.0.1:4425")
+	b := &Agent{ID: "other", Name: "Other", Path: filepath.Join(t.TempDir(), "other.json")}
+	first, err := ownershipOperationLock(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ownershipOperationLock(b)
+	if err != nil {
+		first()
+		t.Fatalf("different agents shared an operation lock: %v", err)
+	}
+	second()
+	first()
+	if unlock, err := ownershipOperationLock(a); err != nil {
+		t.Fatalf("same agent did not reacquire after release: %v", err)
+	} else {
+		unlock()
+	}
+
+	sum := sha256.Sum256([]byte(a.ID))
+	path := filepath.Join(dir, "agent-"+hex.EncodeToString(sum[:8])+".lock")
+	external, held := filelock.Lock(path, 0)
+	if !held {
+		t.Fatal("couldn't take the agent operation lock for the test")
+	}
+	defer external()
+	if _, err := ownershipOperationLock(a); err == nil || !strings.Contains(err.Error(), "another Pica held it") {
+		t.Fatalf("operation lock ignored another holder: %v", err)
+	}
+}
+
 // Two agents record their ownership in one file. Each change must read the
 // other's record again after taking the lock; a change made from a copy
 // read before the lock loses one of them.
@@ -1308,6 +1343,60 @@ func TestRestoreRefusesToRemoveAChangedPicaMadeFile(t *testing.T) {
 	}
 }
 
+func TestRestoreRecoversUserEditToPicaCreatedFileDeletedByDisconnect(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := filepath.Join(filepath.Dir(a.Path), "settings.json")
+	wired := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	userEdit := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}},"user":true}`)
+	if err := os.WriteFile(path, userEdit, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:  "pica",
+		Path:   ownershipAgentPath(a),
+		Files:  map[string][]byte{a.Path: []byte(`{}`)},
+		Absent: map[string]bool{path: true},
+		Wired:  map[string][]byte{path: wired},
+	})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	err := a.restoreBeforePicaFrom(map[string][]byte{path: userEdit})
+	if err == nil || !strings.Contains(err.Error(), "pre-disconnect file was restored") {
+		t.Fatalf("restore error = %v, want restored user-edit conflict", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, userEdit) {
+		t.Fatalf("restore lost the user's pre-disconnect edit: %q %v", got, err)
+	}
+}
+
+func TestRestoreKeepsUneditedPicaCreatedFileDeletedByDisconnect(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := filepath.Join(filepath.Dir(a.Path), "settings.json")
+	wired := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:  "pica",
+		Path:   ownershipAgentPath(a),
+		Files:  map[string][]byte{a.Path: []byte(`{}`)},
+		Absent: map[string]bool{path: true},
+		Wired:  map[string][]byte{path: wired},
+	})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.restoreBeforePicaFrom(map[string][]byte{path: wired}); err != nil {
+		t.Fatalf("restore of an unedited Pica-created file: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restore recreated an unedited Pica-created file: %v", err)
+	}
+}
+
 func TestRestoreDistinguishesEmptyFilesFromMissingFiles(t *testing.T) {
 	for _, c := range []struct {
 		ext   string
@@ -1420,6 +1509,26 @@ func TestOwnershipMigratesLegacyResolvedPath(t *testing.T) {
 	if m[a.ID].Path != ownershipAgentPath(a) {
 		t.Fatalf("saved path = %q, want %q", m[a.ID].Path, ownershipAgentPath(a))
 	}
+	if m[a.ID].Target != filepath.Clean(resolved) {
+		t.Fatalf("saved target = %q, want %q", m[a.ID].Target, filepath.Clean(resolved))
+	}
+	otherTarget := filepath.Join(dir, "other-target.yaml")
+	otherContents := []byte("model: user-target\n")
+	if err := os.WriteFile(otherTarget, otherContents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(otherTarget, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.restoreBeforePica(); err != nil {
+		t.Fatalf("restore after symlink retarget: %v", err)
+	}
+	if got, err := os.ReadFile(otherTarget); err != nil || !bytes.Equal(got, otherContents) {
+		t.Fatalf("restore changed the symlink's new target: %q %v", got, err)
+	}
 }
 
 func TestOwnershipRefusesABrokenLegacyPath(t *testing.T) {
@@ -1441,7 +1550,7 @@ func TestOwnershipRefusesABrokenLegacyPath(t *testing.T) {
 	if _, err := ownershipEntry(a); err == nil || !strings.Contains(err.Error(), "verify ownership record path") {
 		t.Fatalf("a broken legacy path was silently ignored: %v", err)
 	}
-	if _, err := a.pendingOwnershipDisconnect(); err == nil || !strings.Contains(err.Error(), "verify ownership record path") {
+	if _, _, _, err := a.pendingOwnershipDisconnect(); err == nil || !strings.Contains(err.Error(), "verify ownership record path") {
 		t.Fatalf("pending Disconnect ignored a broken legacy path: %v", err)
 	}
 }
@@ -1482,6 +1591,45 @@ func TestPendingDisconnectRefusesSync(t *testing.T) {
 	}
 	if !m[a.ID].Disconnecting || !bytes.Equal(m[a.ID].DisconnectBefore[path], wired) {
 		t.Fatalf("refresh changed a pending Disconnect record: %+v", m[a.ID])
+	}
+}
+
+// A field change must not re-enter a client halfway through a Disconnect.
+// The pending marker is checked before the field's Set writes anything.
+func TestPendingDisconnectRefusesApply(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	wired := []byte(`{"model":"magpie/relay/m1","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setCalls := 0
+	a.Fields = []Field{{
+		Key:   "model",
+		Label: "Model",
+		Get:   func() string { return "magpie/relay/model" },
+		Set: func(string) error {
+			setCalls++
+			return nil
+		},
+	}}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:            "pica",
+		Path:             ownershipAgentPath(a),
+		Files:            map[string][]byte{path: []byte(`{"model":"old-model"}`)},
+		Wired:            map[string][]byte{path: wired},
+		Disconnecting:    true,
+		DisconnectBefore: map[string][]byte{path: wired},
+	})
+	if err := a.Apply("model", "magpie/relay/m1"); err == nil || !strings.Contains(err.Error(), "unfinished disconnect") {
+		t.Fatalf("Apply during a pending Disconnect: %v", err)
+	}
+	if setCalls != 0 {
+		t.Fatalf("Apply wrote the field %d time(s) during a pending Disconnect", setCalls)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, wired) {
+		t.Fatalf("Apply changed the client during a pending Disconnect: %q %v", got, err)
 	}
 }
 

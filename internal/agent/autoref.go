@@ -48,6 +48,15 @@ func setToFoundGroups() map[string]bool {
 // group/auto-<slug>, or to an auto/<model> it is listed by no longer,
 // onto the group's auto/<model> now, the agent's prefix and suffix kept. It answers whether it moved any.
 func (a *Agent) renameFoundGroups() bool {
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return false
+	}
+	defer unlock()
+	return a.renameFoundGroupsLocked()
+}
+
+func (a *Agent) renameFoundGroupsLocked() bool {
 	if a.Native != nil || len(a.Fields) == 0 {
 		return false
 	}
@@ -68,7 +77,7 @@ func (a *Agent) renameFoundGroups() bool {
 		if !ok {
 			continue
 		}
-		if a.Apply(f.Key, now) == nil {
+		if a.applyLocked(f.Key, now, false) == nil {
 			moved = true
 			vals = a.Values()
 		}

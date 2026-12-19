@@ -36,17 +36,35 @@ both refuse the change before any client file is written. Each
 read-modify-write holds a file lock for the
 whole change (`agent-ownership.json.lock`), so a terminal Pica and a long
 running gateway can both record agents without one losing the other's
-record. Connect, Disconnect, Reapply, the Agents page's MarkReady, and
-background sync all propagate an ownership error to the user and leave the
-client config as it is; `/api/state` reports the error as `foreignError` on
-the Agents page. Restore is structural for JSON, JSONC, TOML and YAML, not a
-whole-file rollback: only values Pica changed are put back, and later user
-keys or edits stay. A JSONC file merged this way is written as plain JSON:
-comments and formatting are kept only when the whole document can be
-restored byte for byte. If the formats cannot be merged -- a YAML shape whose
-sequence was edited, or a file that did not exist before Pica and has since
-been edited by the user -- disconnect refuses to delete or rewrite it and
-returns the reason instead.
+record. A longer client operation -- Connect, Reapply, Pick, Apply,
+Disconnect (live, offline, or staged), background sync, and the rename a
+sync makes -- holds an operation lock for the whole read/write instead
+(`agent-<sha256(id)[:8]>.lock`). It is also in-process, so a nested call
+makes the second change wait or fail rather than see an ownership stage
+changed halfway. The lock covers native clients too, since their Connect/
+Apply/Disconnect also update ownership records and may write client files.
+Without ownership to record (a generated agent), the operation lock is a
+process lock only. Ownership errors are propagated to the user, and the
+client config is left as it is; `/api/state` reports the error as
+`foreignError` on the Agents page. Restore is structural for JSON, JSONC,
+TOML and YAML, not a whole-file rollback: only values Pica changed are put
+back, and later user keys or edits stay. A JSONC file merged this way is
+written as plain JSON: comments and formatting are kept only when the whole
+document can be restored byte for byte. If the formats cannot be merged --
+a YAML shape whose sequence was edited, or a file that did not exist before
+Pica and has since been edited by the user -- disconnect refuses to delete
+or rewrite it and returns the reason instead; a file that existed at
+Disconnect start is written back first, so its later edits are not lost.
+
+An agent config path that is a symlink is recorded with the resolved
+target beside its logical path. Migration from an older record that saved
+only the resolved path saves that target the first time the record is
+read; a later link pointing somewhere else is a different file and does not
+inherit the old ownership. A pending Disconnect may still match the saved
+identity after Unwire removes the link, and, once `DisconnectUnwired` is
+set, after restore writes the original bytes at the logical path. Outside
+that pending case a missing link or a regular file there does not match the
+old record.
 
 Before a file-backed Disconnect changes the client, it saves that attempt's
 config snapshot and a pending marker in the ownership record. If the adapter
@@ -56,6 +74,9 @@ removed file for a user deletion or rerunning an adapter side effect. Connect
 refuses to replace that recovery point until Disconnect completes. An unsafe
 merge restores the pre-attempt file when possible, reports the conflict, and
 keeps the recovery record for a later retry after the conflict is resolved.
+That includes a file Pica created after its first connect and the adapter
+later removed: the pre-Disconnect copy, with the user's edits, is put back
+rather than silently deleted or replaced by an older snapshot.
 
 `magpie <agent>` shows the current settings. `magpie <agent> disconnect` puts
 a connected agent back on its previous settings and leaves an already
