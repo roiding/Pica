@@ -272,6 +272,9 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 				t.Fatal("no field takes magpie's models")
 			}
 			if err := a.Apply(f.Key, want); err != nil {
+				if owner := foreignOwner(a); owner != nil {
+					t.Fatalf("Apply refused an unexpected gateway %q: %v", owner.Endpoint, err)
+				}
 				t.Fatal(err)
 			}
 			if d := a.Drift(); d != nil {
