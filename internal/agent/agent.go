@@ -236,8 +236,13 @@ type Agent struct {
 	Unwire func() error
 	// Restore, for an agent whose files magpie copied aside before its
 	// first write (beforeMagpie), puts them back as they were where what
-	// Disconnect left says the same. Disconnect runs it last.
+	// Disconnect left says the same. Disconnect runs it before Pica's
+	// ownership restore.
 	Restore func() error
+	// AfterRestore, when set, runs after Disconnect restores Pica's
+	// ownership snapshot, for a config rule that snapshot must not undo
+	// (Claude Code's no magpie model on Anthropic's endpoint).
+	AfterRestore func() error
 	// Left, for an agent magpie made something for outside its config
 	// (Claude Desktop's Claude Magpie.app), takes that away once the user
 	// has disconnected it (Leave). A pause's or a quit's Disconnect, which

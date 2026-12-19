@@ -2129,6 +2129,45 @@ func codexIn(at place) *Agent {
 		// usage.AgentOf reads a name up to its first "/". The gateway
 		// names it Codex's (gateway.codexNames).
 		UA: []string{"codex", "acp-extension-codex"},
+		// Keep the model and user catalog written while magpie was
+		// connected: ownership restore puts the pre-connect scalars back
+		// over values it doesn't recognise, and a model list key that
+		// names no file would keep Codex from loading its config.
+		Restore: func() error {
+			if m := get("model"); m != "" && !isMagpie(m) {
+				stash(map[string]string{at.key("codex.restore.model"): m})
+			} else {
+				forget(at.key("codex.restore.model"))
+			}
+			if c := get("model_catalog_json"); c != "" && !ownCatalog(c) && !deskCatalog(c) {
+				stash(map[string]string{at.key("codex.restore.catalog"): c})
+			} else {
+				forget(at.key("codex.restore.catalog"))
+			}
+			return nil
+		},
+		AfterRestore: func() error {
+			key := at.key("codex.restore.model")
+			peeked := peek(key)
+			if m := peeked[key]; m != "" && get("model") != m {
+				if err := edit.SetTOMLTop(path, edit.KV{Path: "model", Value: m}); err != nil {
+					return err
+				}
+			}
+			forgetValues(peeked)
+			ckey := at.key("codex.restore.catalog")
+			cpeeked := peek(ckey)
+			if c := cpeeked[ckey]; c != "" && get("model_catalog_json") != c {
+				if err := edit.SetTOMLTop(path, edit.KV{Path: "model_catalog_json", Value: c}); err != nil {
+					return err
+				}
+			}
+			forgetValues(cpeeked)
+			if c := get("model_catalog_json"); c != "" && theirListGone(c) {
+				return edit.DelTOMLTop(path, "model_catalog_json")
+			}
+			return nil
+		},
 		// Codex as it was before magpie: its default puts it back as
 		// installed, OpenAI and its default model, where this brings back
 		// the provider and model the user had

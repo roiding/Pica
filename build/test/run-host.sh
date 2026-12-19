@@ -171,8 +171,16 @@ if [[ -n "${PICA_CACHE_DIR:-}" ]]; then
 fi
 tools_dir="$work_dir/tools"
 browser_dir="$work_dir/browsers"
-tmp_dir="$state_dir/tmp/r$$"
-mkdir -p "$run_dir/logs" "$work_dir" "$home_dir" "$cache_dir" "$tmp_dir" "$tools_dir" "$browser_dir"
+tmp_root="/var/tmp/pica-test-$(id -u)"
+[[ ! -L "$tmp_root" ]] || die "temporary root must not be a symlink: $tmp_root"
+check_owned_path "$tmp_root"
+mkdir -p "$tmp_root"
+tmp_root=$(cd -- "$tmp_root" && pwd -P)
+chmod 0700 "$tmp_root"
+tmp_dir="$tmp_root/r$$"
+[[ ! -e "$tmp_dir" && ! -L "$tmp_dir" ]] || die "temporary directory already exists: $tmp_dir"
+mkdir -m 0700 "$tmp_dir"
+mkdir -p "$run_dir/logs" "$work_dir" "$home_dir" "$cache_dir" "$tools_dir" "$browser_dir"
 chmod 0700 "$run_dir" "$run_dir/logs"
 : > "$run_dir/output.log"
 chmod 0600 "$run_dir/output.log"

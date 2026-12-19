@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1410,7 +1411,7 @@ func (a *Agent) finishOwnershipAfterDisconnect() error {
 			if err != nil {
 				return false, err
 			}
-			if hasForeignGatewayEndpoint(files) {
+			if hasForeignGatewayEndpoint(a, files) {
 				entry.Owner = "foreign"
 				entry.PreviousOwner = ""
 				entry.Files = files
@@ -2188,14 +2189,31 @@ func (e *ForeignOwnedError) Error() string {
 // endpoint is. Reusing sameGateway keeps localhost/127.0.0.1 equivalence
 // and avoids a second address parser.
 func foreignOwnerChecked(a *Agent) error {
-	return foreignOwnerCheckedWithPendingDisconnect(a, false)
+	return foreignOwnerCheckedMode(a, ownershipCheck{})
 }
 
 func foreignOwnerCheckedForDisconnect(a *Agent) error {
-	return foreignOwnerCheckedWithPendingDisconnect(a, true)
+	return foreignOwnerCheckedMode(a, ownershipCheck{allowPendingDisconnect: true})
 }
 
-func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect bool) error {
+// ownershipCheck records the disconnect retry exception for the ownership guard.
+type ownershipCheck struct {
+	allowPendingDisconnect bool
+}
+
+func foreignOwnerCheckedForApply(a *Agent) error {
+	return foreignOwnerChecked(a)
+}
+
+func foreignOwnerCheckedForReapply(a *Agent) error {
+	return foreignOwnerChecked(a)
+}
+
+func foreignOwnerCheckedForSync(a *Agent) error {
+	return foreignOwnerChecked(a)
+}
+
+func foreignOwnerCheckedMode(a *Agent, mode ownershipCheck) error {
 	if a == nil || a.Path == "" {
 		return nil
 	}
@@ -2203,7 +2221,7 @@ func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect b
 	if err != nil {
 		return fmt.Errorf("read ownership for %s: %w", a.Name, err)
 	}
-	if entry.Owner == "pica" && entry.Disconnecting && !allowPendingDisconnect {
+	if entry.Owner == "pica" && entry.Disconnecting && !mode.allowPendingDisconnect {
 		return fmt.Errorf("%s has an unfinished disconnect; retry Disconnect before changing it", a.Name)
 	}
 	paths, err := a.configFiles()
@@ -2235,15 +2253,7 @@ func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect b
 	}
 	endpoints = append(endpoints, envEndpoints...)
 	for _, endpoint := range endpoints {
-		if endpointOwnedByPica(endpoint, entry) {
-			// Owner/Wired is positive evidence that this address is the
-			// Pica wiring, ahead of a foreign guess from a path or port.
-			continue
-		}
-		if ownsGatewayEndpoint(endpoint) {
-			continue
-		}
-		if entry.Owner == "" && a.manualProviderUnused() {
+		if endpointAccepted(a, entry, endpoint) {
 			continue
 		}
 		if parsed, err := url.Parse(endpoint); err == nil && parsed.Scheme != "" && parsed.Host != "" {
@@ -2258,7 +2268,7 @@ func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect b
 	}
 	if a.ForeignEndpoint != nil {
 		endpoint := strings.TrimSpace(a.ForeignEndpoint())
-		if endpoint != "" && !endpointOwnedByPica(endpoint, entry) && !ownsGatewayEndpoint(endpoint) && !(entry.Owner == "foreign" && entry.Ready && endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
+		if endpoint != "" && !endpointAccepted(a, entry, endpoint) && !(entry.Owner == "foreign" && entry.Ready && endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
 			if parsed, err := url.Parse(endpoint); err == nil && parsed.Scheme != "" && parsed.Host != "" {
 				if err := rememberForeign(a); err != nil {
 					return fmt.Errorf("remember the gateway owning %s: %w", a.Name, err)
@@ -2268,6 +2278,66 @@ func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect b
 		}
 	}
 	return nil
+}
+
+// endpointAccepted is every way endpoint may belong to this Pica or to the
+// user without being another gateway's.
+func endpointAccepted(a *Agent, entry agentOwnership, endpoint string) bool {
+	if endpointOwnedByPica(endpoint, entry) {
+		// Owner/Wired is positive evidence that this address is the
+		// Pica wiring, ahead of a foreign guess from a path or port.
+		return true
+	}
+	if ownsGatewayEndpoint(endpoint) || ownsAgentGatewayEndpoint(a, endpoint) {
+		return true
+	}
+	if entry.Owner == "foreign" && entry.Ready && (endpointOwnedBy(endpoint, entry.Files) || endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
+		return true
+	}
+	return false
+}
+
+// ownsAgentGatewayEndpoint says endpoint is the gateway as this agent
+// reaches it: a WSL distro's way to Windows, or an address a WSL distro
+// reached Windows at now or before.
+func ownsAgentGatewayEndpoint(a *Agent, endpoint string) bool {
+	if a != nil && a.ID != "codex" && a.Gateway != nil {
+		if base := strings.TrimSpace(a.Gateway()); base != "" && endpointMatchesGateway(endpoint, base) {
+			return true
+		}
+	}
+	return wslGatewayEndpoint(endpoint)
+}
+
+func wslGatewayEndpoint(endpoint string) bool {
+	current, err := url.Parse(gateway.URL())
+	if err != nil || current.Scheme == "" || current.Host == "" {
+		return false
+	}
+	wsl.Lock()
+	defer wsl.Unlock()
+	for _, d := range wsl.seen {
+		if d == nil {
+			continue
+		}
+		hosts := append([]string{d.host()}, d.Was...)
+		for _, host := range hosts {
+			host = strings.Trim(strings.TrimSpace(host), "[]")
+			if host == "" {
+				continue
+			}
+			base := *current
+			if port := current.Port(); port != "" {
+				base.Host = net.JoinHostPort(host, port)
+			} else {
+				base.Host = host
+			}
+			if endpointMatchesGateway(endpoint, base.String()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // endpointOwnedByPica says endpoint is what this Pica wired into the
@@ -2359,7 +2429,7 @@ func configGatewayEndpointsChecked(raw []byte, path string) ([]string, error) {
 		return nil, fmt.Errorf("%s does not parse", path)
 	}
 	var out []string
-	walkGatewayEndpoints(root, false, false, &out)
+	walkGatewayEndpoints(root, false, false, nil, &out)
 	return out, nil
 }
 
@@ -2368,6 +2438,9 @@ func decodeConfigValue(raw []byte, path string) (any, bool) {
 	switch ext {
 	case ".toml":
 		var v any
+		if bytes.Contains(raw, []byte("[projects.")) {
+			raw = edit.TOMLWithout(raw, "projects")
+		}
 		if edit.UnmarshalTOML(raw, &v) != nil {
 			return nil, false
 		}
@@ -2402,10 +2475,10 @@ func decodeConfigValue(raw []byte, path string) (any, bool) {
 	return nil, false
 }
 
-func walkGatewayEndpoints(v any, underMagpie, inherited bool, out *[]string) {
+func walkGatewayEndpoints(v any, underMagpie, inherited bool, path []string, out *[]string) {
 	switch x := v.(type) {
 	case map[string]any:
-		objMagpie := inherited || mapGatewayIdentity(x)
+		objMagpie := inherited || mapGatewayIdentity(x, path)
 		for k, child := range x {
 			if s, ok := child.(string); ok && endpointKey(k) && isHTTPURL(s) {
 				if underMagpie || gatewayIdentity(k) || objMagpie || codexGatewayPath(k, s) || gatewayEnvEndpoint(k, s, x) {
@@ -2426,11 +2499,12 @@ func walkGatewayEndpoints(v any, underMagpie, inherited bool, out *[]string) {
 				// provider in it.
 				childInherited = false
 			}
-			walkGatewayEndpoints(child, childUnder, childInherited, out)
+			childPath := append(path, k)
+			walkGatewayEndpoints(child, childUnder, childInherited, childPath, out)
 		}
 	case []any:
 		for _, child := range x {
-			walkGatewayEndpoints(child, underMagpie, inherited, out)
+			walkGatewayEndpoints(child, underMagpie, inherited, path, out)
 		}
 	}
 }
@@ -2531,17 +2605,23 @@ func agentEnvGatewayEndpoints(a *Agent) ([]string, error) {
 	return []string{strings.ToLower(strings.TrimSpace(endpoint))}, nil
 }
 
-func mapGatewayIdentity(m map[string]any) bool {
+func mapGatewayIdentity(m map[string]any, path []string) bool {
 	for k, v := range m {
 		switch strings.ToLower(k) {
-		// slug is Craft Agents' name for a connection (craftagents.go)
-		case "provider", "provider_id", "providerid", "model_provider", "modelprovider", "name", "id", "slug":
+		case "model_provider", "modelprovider", "name", "id", "slug", "provider":
+			if strings.EqualFold(k, "provider") && hermesModelObject(path) {
+				continue
+			}
 			if s, ok := v.(string); ok && gatewayIdentity(s) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func hermesModelObject(path []string) bool {
+	return len(path) == 1 && strings.EqualFold(path[0], "model")
 }
 
 func gatewayIdentity(s string) bool {
@@ -2619,7 +2699,7 @@ func (a *Agent) syncAsOwnerLocked() error {
 	if a.handWired() {
 		return nil
 	}
-	if err := foreignOwnerChecked(a); err != nil {
+	if err := foreignOwnerCheckedForSync(a); err != nil {
 		warnForeign(a)
 		return err
 	}
@@ -2649,18 +2729,6 @@ func (a *Agent) syncAsOwnerLocked() error {
 	return err
 }
 
-func (a *Agent) manualProviderUnused() bool {
-	if !a.handWired() || a.Spelled == nil {
-		return false
-	}
-	for _, field := range a.Fields {
-		if a.Spelled(field.Get()) {
-			return false
-		}
-	}
-	return true
-}
-
 func endpointOwnedBy(endpoint string, files map[string][]byte) bool {
 	for path, contents := range files {
 		for _, saved := range configGatewayEndpoints(contents, path) {
@@ -2672,10 +2740,10 @@ func endpointOwnedBy(endpoint string, files map[string][]byte) bool {
 	return false
 }
 
-func hasForeignGatewayEndpoint(files map[string][]byte) bool {
+func hasForeignGatewayEndpoint(a *Agent, files map[string][]byte) bool {
 	for path, contents := range files {
 		for _, endpoint := range configGatewayEndpoints(contents, path) {
-			if !ownsGatewayEndpoint(endpoint) {
+			if !ownsGatewayEndpoint(endpoint) && !ownsAgentGatewayEndpoint(a, endpoint) {
 				return true
 			}
 		}

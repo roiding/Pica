@@ -99,8 +99,15 @@ func agyHandover(at place, f pluggedFile) (pluggedStash, bool) {
 	}
 	b := agyIn(at)
 	if usesMagpie(jsonGet(b.Path, "model")()) {
-		if err := b.syncOwned(); err != nil {
-			return pluggedStash{}, false
+		switch {
+		case !b.handWired():
+			if err := b.syncOwned(); err != nil {
+				return pluggedStash{}, false
+			}
+		case !b.Disconnected() && agyOldStash(b.Path):
+			if err := b.Sync(); err != nil {
+				return pluggedStash{}, false
+			}
 		}
 	}
 	model, _ := f.get("model")
@@ -117,4 +124,12 @@ func agyHandover(at place, f pluggedFile) (pluggedStash, bool) {
 		Value: model,
 		Wrote: map[string]string{"modelProvider": "gemini"},
 	}, true
+}
+
+// agyOldStash reports whether an older built-in agy left what the user
+// had before it wired settings.json at path. A model of magpie's the
+// user wrote there by hand has no such stash and is theirs (handWired).
+func agyOldStash(path string) bool {
+	s := stashShared()
+	return s["agy:"+path+":model"] != "" || s["agy:"+path+":modelProvider"] != ""
 }

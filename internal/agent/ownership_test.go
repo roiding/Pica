@@ -350,6 +350,250 @@ func TestReapplyRefusesForeignRetargetingAfterPicaConnect(t *testing.T) {
 	}
 }
 
+// A provider named magpie written by hand is still another gateway's when
+// it points at one: Pica must neither take it over nor disconnect it, and
+// leaves its config bytes alone.
+func TestHandWrittenMagpieProviderAtForeignEndpointIsRefused(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	const foreign = "http://127.0.0.1:4410/v1"
+	operations := []struct {
+		name string
+		run  func(*Agent) error
+	}{
+		{name: "Connect", run: func(a *Agent) error { return a.Connect() }},
+		{name: "Disconnect", run: func(a *Agent) error { return a.Disconnect() }},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			a := ownershipProbe(t, t.TempDir(), foreign)
+			a.ID = "handwired-" + strings.ToLower(operation.name)
+			a.Spelled = prefixed
+			if !a.handWired() {
+				t.Fatal("precondition: config is not a hand-written magpie provider")
+			}
+			before := readFile(a.Path)
+			if err := operation.run(a); !foreignOwned(err) {
+				t.Fatalf("%s error = %v, want foreign-owner refusal", operation.name, err)
+			}
+			if got := readFile(a.Path); got != before {
+				t.Fatalf("%s changed foreign config:\n%s\nwant\n%s", operation.name, got, before)
+			}
+		})
+	}
+}
+
+// A host a WSL distro reaches Windows at is only this gateway on its own
+// port: another gateway on the same host is still foreign.
+func TestWSLKnownHostAtAnotherPortIsForeign(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	config := `model = "magpie/relay/m1"
+model_provider = "magpie"
+
+[model_providers.magpie]
+name = "magpie"
+base_url = "http://172.20.0.1:4410/v1"
+`
+	home, _ := codexHome(t, "", config)
+	ownership := t.TempDir()
+	wasOwnership := ownershipDir
+	ownershipDir = func() string { return ownership }
+	t.Cleanup(func() { ownershipDir = wasOwnership })
+	d := fakeDistro(home, false)
+	a := wslCodex(d)
+	wsl.Lock()
+	seen := wsl.seen
+	wsl.seen = map[string]*distro{d.Name: &d}
+	wsl.Unlock()
+	t.Cleanup(func() {
+		wsl.Lock()
+		wsl.seen = seen
+		wsl.Unlock()
+	})
+	owner := foreignOwner(a)
+	if owner == nil {
+		t.Fatal("another gateway on a known WSL host was treated as this Pica")
+	}
+	if owner.Endpoint != "http://172.20.0.1:4410" {
+		t.Fatalf("foreign endpoint = %q, want http://172.20.0.1:4410", owner.Endpoint)
+	}
+}
+
+// A Pica ownership record does not excuse a config the user retargeted to
+// another gateway, even after its model stopped reading as wired.
+func TestDisconnectRefusesPicaOwnedConfigRetargetedToForeignWhenUnwired(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	original := `{"model":"own-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:3425/v1","apiKey":"magpie"}}}`
+	wired := `{"model":"magpie/relay/model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1","apiKey":"magpie"}}}`
+	foreign := `{"model":"own-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4410/v1","apiKey":"magpie"}}}`
+	if err := os.WriteFile(path, []byte(foreign), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.Fields = []Field{{Key: "model", Get: func() string { return "own-model" }}}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:          "pica",
+		Path:           ownershipAgentPath(a),
+		Files:          map[string][]byte{path: []byte(original)},
+		Wired:          map[string][]byte{path: []byte(wired)},
+		EndpointBefore: "http://127.0.0.1:3425",
+		EndpointWired:  "http://127.0.0.1:4425",
+		Ready:          true,
+	})
+	if a.Wired() {
+		t.Fatal("precondition: model still reads as wired")
+	}
+	if err := a.Disconnect(); !foreignOwned(err) {
+		t.Fatalf("Disconnect error = %v, want foreign-owner refusal", err)
+	}
+	if got := readFile(path); got != foreign {
+		t.Fatalf("refused Disconnect changed config:\n%s\nwant\n%s", got, foreign)
+	}
+}
+
+// Codex's own URL path does not prove that a Pica-owned client still points
+// at this gateway: a current URL outside the saved wiring and not proven by
+// a probe must stay foreign on Reapply.
+func TestReapplyDoesNotTreatPicaOwnedCodexForeignURLAsLocalGateway(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	wired := `model = "magpie/relay/m1"
+model_provider = "magpie"
+
+[model_providers.magpie]
+name = "magpie"
+base_url = "http://127.0.0.1:4425/v1"
+experimental_bearer_token = "magpie"
+`
+	foreign := `model = "magpie/relay/m1"
+model_provider = "magpie"
+openai_base_url = "https://foreign-gateway.example/backend-api/codex"
+
+[model_providers.magpie]
+name = "magpie"
+base_url = "https://foreign-gateway.example/v1"
+experimental_bearer_token = "magpie"
+`
+	home, _ := codexHome(t, "", wired)
+	ownership := filepath.Join(home, ".config", "pica")
+	if err := os.MkdirAll(ownership, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	was := ownershipDir
+	ownershipDir = func() string { return ownership }
+	t.Cleanup(func() { ownershipDir = was })
+	a, err := Find("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := `model = "gpt-5.5"
+`
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:          "pica",
+		Path:           ownershipAgentPath(a),
+		Files:          map[string][]byte{a.Path: []byte(original)},
+		Wired:          map[string][]byte{a.Path: []byte(wired)},
+		EndpointBefore: "http://127.0.0.1:3425",
+		EndpointWired:  "http://127.0.0.1:4425",
+		Ready:          true,
+	})
+	if err := os.WriteFile(a.Path, []byte(foreign), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeMagpieAt(t, nil)
+	if err := a.Reapply(); !foreignOwned(err) {
+		t.Fatalf("Reapply error = %v, want foreign-owner refusal", err)
+	}
+	if got := readFile(a.Path); got != foreign {
+		t.Fatalf("Reapply changed foreign Codex config:\n%s\nwant\n%s", got, foreign)
+	}
+}
+
+// Pica's ownership record does not make a client retargeted to another
+// gateway Pica's to sync: a remote endpoint or another loopback port stays
+// untouched even when the model is the user's own.
+func TestSyncCatalogLeavesRetargetedPicaOwnedConfigAlone(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	for _, c := range []struct{ name, endpoint string }{
+		{name: "remote", endpoint: "https://foreign.example/v1"},
+		{name: "another loopback", endpoint: "http://127.0.0.1:9999/v1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			syncHome(t)
+			ownership := t.TempDir()
+			wasOwnership := ownershipDir
+			ownershipDir = func() string { return ownership }
+			t.Cleanup(func() { ownershipDir = wasOwnership })
+			path := filepath.Join(t.TempDir(), "probe.json")
+			original := `{"model":"own-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:3425/v1","apiKey":"magpie"}}}`
+			wired := `{"model":"magpie/relay/model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1","apiKey":"magpie"}}}`
+			retargeted := `{"model":"own-model","provider":{"magpie":{"baseUrl":"` + c.endpoint + `","apiKey":"magpie"}}}`
+			writeFile(t, path, retargeted)
+			syncCalls := 0
+			a := &Agent{
+				ID:     "retargeted-" + strings.ReplaceAll(c.name, " ", "-"),
+				Name:   "Retargeted",
+				Path:   path,
+				Fields: []Field{{Key: "model", Get: func() string { return "own-model" }}},
+				Sync: func() error {
+					syncCalls++
+					return os.WriteFile(path, []byte(wired), 0o600)
+				},
+			}
+			saveTestOwnership(t, a, agentOwnership{
+				Owner:          "pica",
+				Path:           ownershipAgentPath(a),
+				Files:          map[string][]byte{path: []byte(original)},
+				Wired:          map[string][]byte{path: []byte(wired)},
+				EndpointBefore: "http://127.0.0.1:3425",
+				EndpointWired:  "http://127.0.0.1:4425",
+				Ready:          true,
+			})
+			if a.Wired() {
+				t.Fatal("precondition: model still reads as wired")
+			}
+			previous := syncAgents
+			syncAgents = func() []*Agent { return []*Agent{a} }
+			t.Cleanup(func() { syncAgents = previous })
+			SyncCatalog()
+			if syncCalls != 0 {
+				t.Fatalf("retargeted Pica-owned config synced %d times", syncCalls)
+			}
+			if got := readFile(path); got != retargeted {
+				t.Fatalf("SyncCatalog changed retargeted config:\n%s\nwant\n%s", got, retargeted)
+			}
+		})
+	}
+}
+
+// Hermes's model.provider names which provider a model picks; the user's
+// own model.base_url beside model.provider = magpie is not another
+// Magpie gateway.
+func TestHermesUserModelBaseURLIsNotForeign(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	home := syncHome(t)
+	ownership := t.TempDir()
+	was := ownershipDir
+	ownershipDir = func() string { return ownership }
+	t.Cleanup(func() { ownershipDir = was })
+	a := hermes(home)
+	config := `model:
+  default: kimi-k3
+  provider: magpie
+  base_url: https://openrouter.ai/api/v1
+providers:
+  mine:
+    base_url: https://api.moonshot.ai/v1
+    api_key: sk-mine
+`
+	writeFile(t, a.Path, config)
+	if owner := foreignOwner(a); owner != nil {
+		t.Fatalf("Hermes's own model.base_url was read as another gateway: %+v", owner)
+	}
+	if got := readFile(a.Path); got != config {
+		t.Fatalf("reading Hermes's config changed it:\n%s\nwant\n%s", got, config)
+	}
+}
+
 func TestSetAgainRefusesForeignAgent(t *testing.T) {
 	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
 	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:3425")
@@ -982,6 +1226,11 @@ func TestOwnershipFindsNestedProviderObjects(t *testing.T) {
 		{
 			name:    "provider object with options",
 			config:  `{"provider":{"id":"magpie","options":{"baseURL":"http://127.0.0.1:4410/v1"}}}`,
+			foreign: true,
+		},
+		{
+			name:    "provider string with baseUrl",
+			config:  `{"provider":"magpie","baseUrl":"https://foreign.example/v1"}`,
 			foreign: true,
 		},
 		{

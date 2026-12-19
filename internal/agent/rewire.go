@@ -112,7 +112,7 @@ func RekeyHere(as []*Agent) (moved []string, err error) {
 // magpie, and says the names of those it set and what one failed with.
 func setAgain(as []*Agent) (moved []string, errs []error) {
 	for _, a := range as {
-		if err := foreignOwnerChecked(a); err != nil {
+		if err := foreignOwnerCheckedForReapply(a); err != nil {
 			warnForeign(a)
 			errs = append(errs, fmt.Errorf("%s: %w", a.Name, err))
 			continue

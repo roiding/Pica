@@ -444,6 +444,7 @@ func stepcodeIn(at place) *Agent {
 		Aliases: []string{"step"},
 		Dir:     dir,
 		Path:    path,
+		Gateway: at.base,
 		Spelled: prefixed,
 		UA:      []string{"stepcode"},
 		detect: func() bool {

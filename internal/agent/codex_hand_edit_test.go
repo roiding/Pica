@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/edit"
 )
 
 // Disconnect puts back only what magpie changed: a key the user edited by
@@ -62,6 +64,27 @@ func TestCodexDisconnectPutsBackWhatMagpieChanged(t *testing.T) {
 	}
 	if strings.Contains(cfg, "model_catalog_json") || strings.Contains(cfg, "model_provider =") {
 		t.Errorf("magpie's keys left:\n%s", cfg)
+	}
+}
+
+// A model the user changed by hand while magpie owned Codex's config
+// stays theirs after Disconnect, even when it is neither what magpie
+// wired nor what Codex was on before.
+func TestCodexDisconnectKeepsHandEditedModel(t *testing.T) {
+	home, read := codexHome(t, "", "model = \"gpt-5.5\"\n")
+	cx := codex(home)
+	if err := cx.Apply("model", "fake/m1"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".codex", "config.toml")
+	if err := edit.SetTOMLTop(path, edit.KV{Path: "model", Value: "gpt-6.1-sol"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cx.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := read(); !strings.Contains(cfg, "model = \"gpt-6.1-sol\"\n") {
+		t.Fatalf("the user's model was overwritten:\n%s", cfg)
 	}
 }
 

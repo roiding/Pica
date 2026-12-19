@@ -394,6 +394,28 @@ func TestAgyOldWiringHandedToPlugin(t *testing.T) {
 	profilesAre(t, home, mine, rcs)
 }
 
+// A magpie model the user wrote into settings.json by hand, with no
+// older built-in stash, is theirs: installing the plugin leaves it as it
+// is rather than migrating it as an old built-in's wiring.
+func TestAgyHandWrittenModelNotHandedOver(t *testing.T) {
+	const mine = `{"model": "magpie/deepseek/pro", "modelProvider": "gemini", "customModelsConfig": {"customModels": {"magpie/deepseek/pro": {"apiProvider": "API_PROVIDER_GOOGLE_GEMINI", "modelName": "deepseek/pro"}}}}`
+	home, path, _, _ := agyPluginHome(t, mine)
+	var want map[string]any
+	json.Unmarshal([]byte(mine), &want)
+	moveAgy(t, home)
+	a, err := Find("agy")
+	if err != nil || a == nil || a.Plugin == "" {
+		t.Fatalf("moved: %+v %v", a, err)
+	}
+	if a.Wired() {
+		t.Fatal("a hand-written model was taken over")
+	}
+	if c := settingsOf(t, path); !reflect.DeepEqual(c, want) {
+		t.Fatalf("settings.json changed: %v", c)
+	}
+	fileGone(t, overOf(path))
+}
+
 // A user the built-in wired with no settings.json of their own: Disconnect
 // on the plugin takes magpie's file away and makes no settings.json.
 func TestAgyHandedOverUnwire(t *testing.T) {

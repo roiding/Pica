@@ -136,7 +136,7 @@ func (a *Agent) apply(key, v string, reapply bool) error {
 
 func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	if !reapply {
-		if err := foreignOwnerChecked(a); err != nil {
+		if err := foreignOwnerCheckedForApply(a); err != nil {
 			return err
 		}
 	}
@@ -181,13 +181,15 @@ func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	// the CLI) connects it again
 	if a.Wired() {
 		forget(a.ID + disconnectedKey)
-		entry, err := ownershipEntry(a)
-		if err != nil {
-			return err
-		}
-		if entry.Owner == "pica" || !wasWired {
-			if err := a.markOwned(beforePica); err != nil {
+		if !f.owns(v) {
+			entry, err := ownershipEntry(a)
+			if err != nil {
 				return err
+			}
+			if entry.Owner == "pica" || !wasWired {
+				if err := a.markOwned(beforePica); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -566,7 +568,7 @@ func (a *Agent) reapplyLocked() error {
 	if a.Disconnected() {
 		return nil
 	}
-	if err := foreignOwnerChecked(a); err != nil {
+	if err := foreignOwnerCheckedForReapply(a); err != nil {
 		return err
 	}
 	if a.Native != nil {
@@ -1138,8 +1140,18 @@ func (a *Agent) disconnectLocked() (err error) {
 			return snapshotErr
 		}
 	}
-	if err := foreignOwnerCheckedForDisconnect(a); err != nil {
-		return err
+	owned := false
+	if a.Native == nil && ownershipHeld(a) {
+		entry, err := ownershipEntry(a)
+		if err != nil {
+			return fmt.Errorf("read ownership for %s: %w", a.Name, err)
+		}
+		owned = entry.Owner == "pica"
+	}
+	if a.Native != nil || a.Wired() || pending || owned || a.handWired() {
+		if err := foreignOwnerCheckedForDisconnect(a); err != nil {
+			return err
+		}
 	}
 	if a.Native == nil {
 		if !pending {
@@ -1165,7 +1177,15 @@ func (a *Agent) disconnectLocked() (err error) {
 			if err == nil {
 				if restoreErr := a.restoreBeforePicaFromLocked(ownershipBefore); restoreErr != nil {
 					err = restoreErr
-				} else if finishErr := a.finishOwnershipAfterDisconnect(); finishErr != nil {
+					return
+				}
+				if a.AfterRestore != nil {
+					if afterErr := a.AfterRestore(); afterErr != nil {
+						err = afterErr
+						return
+					}
+				}
+				if finishErr := a.finishOwnershipAfterDisconnect(); finishErr != nil {
 					err = finishErr
 				}
 			}

@@ -119,6 +119,10 @@ func TestClaudeOffLeavesNoMagpieModel(t *testing.T) {
 			t.Fatal(err)
 		}
 		noMagpieOnAnthropic(t, path, "after Disconnect")
+		get := func(k string) string { v, _ := edit.GetJSON(path, k); return v }
+		if get("model") != "claude-opus-5-5" || get("env.ANTHROPIC_DEFAULT_SONNET_MODEL") != "claude-sonnet-4-6" || get("env.MY_OWN") != "x" {
+			t.Fatalf("the user's own values went:\n%s", readFile(path))
+		}
 		// and again: nothing of magpie's was kept to come back
 		if err := a.Connect(); err != nil {
 			t.Fatal(err)
@@ -163,19 +167,20 @@ func TestClaudeOffLeavesNoMagpieModel(t *testing.T) {
 	})
 
 	t.Run("an older gateway address", func(t *testing.T) {
-		// magpie's wiring at an address it no longer serves (a port
-		// changed): its key, so magpie's, and all of it goes
-		a, path := claudeOffHome(t, `{"model": "relay/claude-opus-5-5", "env": {
+		// magpie's wiring at an address Pica doesn't serve, with no Pica
+		// ownership record: its key is another gateway's, so Disconnect
+		// refuses it and leaves the config as it is
+		before := `{"model": "relay/claude-opus-5-5", "env": {
 			"ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
 			"ANTHROPIC_AUTH_TOKEN": "`+gateway.Token+`",
 			"ANTHROPIC_DEFAULT_OPUS_MODEL": "relay/claude-opus-5-5",
-			"ANTHROPIC_SMALL_FAST_MODEL": "relay/claude-haiku-4-5"}}`)
-		if err := a.Disconnect(); err != nil {
-			t.Fatal(err)
+			"ANTHROPIC_SMALL_FAST_MODEL": "relay/claude-haiku-4-5"}}`
+		a, path := claudeOffHome(t, before)
+		if err := a.Disconnect(); !foreignOwned(err) {
+			t.Fatalf("Disconnect error = %v, want foreign-owner refusal", err)
 		}
-		noMagpieOnAnthropic(t, path, "after Disconnect")
-		if v, has := edit.GetJSON(path, "env.ANTHROPIC_AUTH_TOKEN"); has {
-			t.Fatalf("magpie's key left: %q\n%s", v, readFile(path))
+		if got := readFile(path); got != before {
+			t.Fatalf("Disconnect changed another gateway's config:\n%s", got)
 		}
 	})
 

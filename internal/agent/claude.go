@@ -3095,6 +3095,9 @@ func claudeIn(at place) *Agent {
 			forget(at.key("claude.model"))
 			return nil
 		},
+		AfterRestore: func() error {
+			return dropStray()
+		},
 		// the catalog's models, with their levels, as Claude Code is told
 		// them, while magpie's are the ones it has
 		Sync: func() error {

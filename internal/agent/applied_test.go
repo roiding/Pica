@@ -2,6 +2,7 @@ package agent
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -272,8 +273,9 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 				t.Fatal("no field takes magpie's models")
 			}
 			if err := a.Apply(f.Key, want); err != nil {
-				if owner := foreignOwner(a); owner != nil {
-					t.Fatalf("Apply refused an unexpected gateway %q: %v", owner.Endpoint, err)
+				var foreign *ForeignOwnedError
+				if errors.As(err, &foreign) {
+					t.Fatalf("Apply refused an unexpected gateway %q: %v", foreign.Endpoint, err)
 				}
 				t.Fatal(err)
 			}

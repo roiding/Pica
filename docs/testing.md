@@ -28,14 +28,6 @@ that a Pica-specific change is covered, or duplicate an unchanged test under
 a Pica name. Magpie-origin tests are useful when they still test Pica; their
 origin alone is neither a reason to keep nor remove them.
 
-For each inherited test, first verify that its production path is reachable in
-the Pica release build. Keep reachable behavior and explicitly retained
-compatibility contracts, update assertions when behavior changes, and remove
-only tests whose feature or path was actually removed. An unchecked `[ ]`
-item in `UPSTREAM.md` is a proposal, not permission to delete a test. Keep one
-boundary test for each behavior instead of copying an unchanged Magpie test
-under a second Pica name.
-
 ## Remote runners
 
 The runner code and tested source are both tied to the same commit. Invoke a
@@ -51,9 +43,10 @@ The complete usage and safety contract are in
 - [`build/test/run-host.sh`](../build/test/run-host.sh) — direct Instabox
   runner. It clones the public GitHub HTTPS repository at an exact
   40-character commit SHA, verifies the box marker, uses a fresh HOME, and
-  keeps state, caches, and logs under `PICA_STATE_DIR` (default
-  `/data/pica-test`). It passes an allowlisted test environment and installs
-  Playwright into a per-run tools directory.
+  keeps state and logs under `PICA_STATE_DIR` (default `/data/pica-test`),
+  with caches at `PICA_CACHE_DIR` (default `/data/pica-test/cache`). It passes
+  an allowlisted test environment and installs Playwright into a per-run
+  tools directory.
 - [`build/test/run.sh`](../build/test/run.sh) — OCI host launcher; builds the
   Docker image, applies resource and isolation limits, and preserves logs and
   exit codes.
@@ -104,13 +97,14 @@ paths remain the only positional arguments; arbitrary Go flags are not
 accepted.
 
 Instabox Free provides 4 vCPU / 8 GiB and one machine; an initial running
-window is 120 minutes. Keep its persistent cache, state, and logs under
-`/data`:
+window is 120 minutes. Keep state and logs under `/data`; put caches under
+`/var/tmp/pica-test-<uid>/cache` to use the larger root disk. The host runner
+puts disposable compiler temporary files under `/var/tmp/pica-test-<uid>` too:
 
 ```sh
 PICA_STATE_DIR=/data/pica-test \
 PICA_LOG_DIR=/data/pica-test/runs \
-PICA_CACHE_DIR=/data/pica-test/cache \
+PICA_CACHE_DIR="/var/tmp/pica-test-$(id -u)/cache" \
 build/test/run-host.sh go "$SHA"
 ```
 

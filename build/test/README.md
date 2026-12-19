@@ -156,11 +156,15 @@ settings cannot be combined.
 `run-host.sh` is only for the already-isolated Instabox sandbox. It does not
 use Docker. It fetches the SHA to a temporary checkout, gives it a fresh HOME
 and an allowlisted environment, keeps Go/npm caches, state, and logs under
-`PICA_STATE_DIR` (default `/data/pica-test`), then removes the checkout,
-per-run Playwright CLI and browsers on normal exit and handled interrupts. In
-UI mode it installs the pinned Playwright package and both browsers anew. It
-does not use `sudo`; the sandbox image must already supply their system
-dependencies.
+`PICA_STATE_DIR` (default `/data/pica-test`), unless `PICA_CACHE_DIR` selects
+another cache path. It puts per-run compiler temporary files under
+`/var/tmp/pica-test-<uid>` on the root disk. On Instabox, setting
+`PICA_CACHE_DIR` to `/var/tmp/pica-test-<uid>/cache` keeps state and logs on
+the persistent `/data` disk while using root-disk space for Go/npm caches. It
+removes the checkout, temporary files, per-run Playwright CLI and browsers on
+normal exit and handled interrupts. In UI mode it installs the pinned
+Playwright package and both browsers anew. It does not use `sudo`; the
+sandbox image must already supply their system dependencies.
 
 The default state roots (`/var/tmp/pica-test` on OCI and `/data/pica-test` on
 Instabox) must belong to the invoking user. Both launchers reject an existing
