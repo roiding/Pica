@@ -12,8 +12,8 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// agentFiles reads every file under home but magpie's own (its settings,
-// stash and caches): what an agent reads its config from.
+// agentFiles reads every client file under home, not Pica's own config or
+// cache: what an agent reads its config from.
 func agentFiles(t *testing.T, home string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -23,7 +23,7 @@ func agentFiles(t *testing.T, home string) map[string]string {
 		}
 		rel, _ := filepath.Rel(home, p)
 		if e.IsDir() {
-			if rel == filepath.Join(".config", "magpie") || rel == ".cache" {
+			if rel == filepath.Join(".config", "pica") || rel == ".cache" {
 				return filepath.SkipDir
 			}
 			return nil

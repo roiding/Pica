@@ -20,6 +20,7 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2/unstable"
 	"github.com/tidwall/jsonc"
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/filelock"
 	"github.com/yetone/magpie/internal/gateway"
@@ -78,8 +79,10 @@ func ownershipOperationLock(a *Agent) (func(), error) {
 	if !ownershipHeld(a) {
 		return unlockProcess, nil
 	}
-	sum := sha256.Sum256([]byte(a.ID))
-	path := filepath.Join(ownershipDir(), "agent-"+hex.EncodeToString(sum[:8])+".lock")
+	dirSum := sha256.Sum256([]byte(filepath.Clean(ownershipDir())))
+	agentSum := sha256.Sum256([]byte(a.ID))
+	lockDir := filepath.Join(appdir.Cache(), "agent-locks", hex.EncodeToString(dirSum[:8]))
+	path := filepath.Join(lockDir, "agent-"+hex.EncodeToString(agentSum[:8])+".lock")
 	unlockFile, held := filelock.Lock(path, ownershipLockWait)
 	if !held {
 		unlockProcess()
@@ -1275,6 +1278,12 @@ func (a *Agent) restoreBeforePicaFromLocked(previous map[string][]byte) error {
 				continue
 			}
 			if present {
+				if bytes.Equal(wasAtDisconnect, wired) {
+					if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+						return err
+					}
+					continue
+				}
 				if err := edit.WriteAtomic(path, wasAtDisconnect); err != nil {
 					return err
 				}
@@ -1693,6 +1702,9 @@ func mergeOwnedTOMLWithRetained(now, wired, before []byte, beforeExists bool, re
 	out, err := os.ReadFile(name)
 	if err != nil {
 		return nil, false
+	}
+	if beforeExists && len(original) == 0 && len(bytes.TrimSpace(before)) == 0 && len(bytes.TrimSpace(out)) == 0 {
+		return cloneBytes(before), true
 	}
 	return cloneBytes(out), true
 }

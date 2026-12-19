@@ -1421,15 +1421,6 @@ func TestRestoreDistinguishesEmptyFilesFromMissingFiles(t *testing.T) {
 				Files: map[string][]byte{path: []byte{}},
 				Wired: map[string][]byte{path: c.wired},
 			})
-			if c.ext == ".toml" {
-				entries, loadErr := ownershipLoad()
-				if loadErr != nil {
-					t.Fatal(loadErr)
-				}
-				value, exists := entries[a.ID].Files[path]
-				t.Logf("empty TOML ownership snapshot: exists=%t nil=%t absent=%t", exists, value == nil, entries[a.ID].Absent[path])
-			}
-
 			err := a.restoreBeforePica()
 			if c.want == nil {
 				if err == nil {
