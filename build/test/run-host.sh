@@ -186,7 +186,6 @@ export PLAYWRIGHT_BROWSERS_PATH="$browser_dir"
 export NODE_PATH="$tools_dir/node_modules"
 export GOTOOLCHAIN=local
 export GOPROXY=${PICA_GOPROXY:-https://proxy.golang.org,direct}
-export NPM_CONFIG_UPDATE_NOTIFIER=false
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
 unset GH_TOKEN GITHUB_TOKEN GITLAB_TOKEN SSH_AUTH_SOCK HTTP_PROXY HTTPS_PROXY ALL_PROXY \
@@ -194,6 +193,7 @@ unset GH_TOKEN GITHUB_TOKEN GITLAB_TOKEN SSH_AUTH_SOCK HTTP_PROXY HTTPS_PROXY AL
 for name in "${!NPM_CONFIG_@}" "${!npm_config_@}"; do
     unset "$name"
 done
+export NPM_CONFIG_UPDATE_NOTIFIER=false
 export NPM_CONFIG_USERCONFIG=/dev/null
 export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 
