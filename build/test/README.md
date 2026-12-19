@@ -53,6 +53,10 @@ build/test/run.sh site "$SHA"
 # Optional race detector (whole default package set, or pass packages after SHA).
 PICA_RACE=1 build/test/run.sh go-test "$SHA" ./internal/gateway/
 
+# Optional precise selection inside the selected package.
+PICA_GO_TEST_RUN='^TestForeignOwnerSeesClaudeEnvMagpieEndpoint$' \
+  build/test/run-host.sh go-test "$SHA" ./internal/agent/
+
 # Everything in the Go mode, in order: vet, build, test.
 build/test/run.sh go "$SHA"
 
@@ -85,7 +89,7 @@ inspection, and invokes that immutable image ID, not the mutable tag.
 | --- | --- |
 | `go-vet` | `go vet -tags nogui ./...`, or the package paths after `<sha>`. |
 | `go-build` | `CGO_ENABLED=0 go build -trimpath -tags "nogui grpcnotrace" -ldflags "-s -w -X main.version=dev"` for the root CLI, matching `make cli`'s tags. |
-| `go-test` | `go test -tags nogui -count=1 -timeout 30m ./...`, or the package paths after `<sha>`. `PICA_RACE=1` adds `-race`. |
+| `go-test` | `go test -tags nogui -count=1 -timeout 30m ./...`, or the package paths after `<sha>`. `PICA_GO_TEST_RUN` selects tests with Go's `-run`; `PICA_RACE=1` adds `-race`. |
 | `go` | `go-vet`, then `go-build`, then `go-test`; stops at the first failure. |
 | `guards` | The three no-browser GUI source guards: `nav-timeout`, `i18n-keys`, `i18n-en-no-cjk`. |
 | `site` | Installs dependencies from `site/package-lock.json`, syntax-checks the installer, regenerates documentation indexes and fails if checked-in generated files drift, then runs `node --test site/*.test.mjs`. |
@@ -226,6 +230,7 @@ silently skipped for missing common tools and GUI tests render CJK text.
 | `PICA_SHM_SIZE` | `1g` | `/dev/shm` size for browsers. |
 | `PICA_RACE` | `0` | `1` adds `-race` to `go-test` (and `go`'s test step). |
 | `PICA_GO_TIMEOUT` | `30m` | `go test -timeout` value. |
+| `PICA_GO_TEST_RUN` | unset | Bounded Go `-run` regular expression for `go-test` and `go`; newlines and values over 512 characters are rejected. |
 | `PICA_GOPROXY` | image default | Optional Go proxy list; whitespace and credentials are rejected. |
 | `PICA_BROWSER` | `both` | `both`, `chromium`, or `webkit`. |
 | `PICA_UI_BASE_SHA` | First parent of tested SHA | Exact 40-character commit used for UI screenshot baselines; required when the tested SHA has no parent. |

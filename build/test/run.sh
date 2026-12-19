@@ -56,7 +56,7 @@ Usage: build/test/run.sh <mode> <40-hex-sha> [paths...]
 Modes:
   go-vet    go vet -tags nogui [packages...]
   go-build  CGO_ENABLED=0 go build -tags "nogui grpcnotrace" (root CLI)
-  go-test   go test -tags nogui -count=1 [packages...] (PICA_RACE=1 adds -race)
+  go-test   go test -tags nogui -count=1 [packages...] (PICA_GO_TEST_RUN selects tests; PICA_RACE=1 adds -race)
   go        go-vet, go-build, then go-test
   guards    GUI source guards that need no browser
   site      regenerate docs indexes and run site tests
@@ -75,6 +75,7 @@ Environment:
   PICA_SHM_SIZE=1g
   PICA_RACE=1         Add -race to go-test (and go's test step)
   PICA_GO_TIMEOUT     go test -timeout (default 30m)
+  PICA_GO_TEST_RUN    Go -run regular expression for go-test (and go's test step)
   PICA_GOPROXY        Optional GOPROXY override (no credentials in URL)
   PICA_BROWSER        both (default), chromium, or webkit
   PICA_UI_BASE_SHA    exact screenshot baseline SHA (defaults to tested SHA's first parent)
@@ -201,6 +202,16 @@ if [[ -n "${PICA_GOPROXY:-}" ]]; then
         || die "PICA_GOPROXY must not contain whitespace or credentials"
 fi
 
+go_test_run=${PICA_GO_TEST_RUN:-}
+if [[ -n "$go_test_run" ]]; then
+    [[ "$mode" == go-test || "$mode" == go ]] \
+        || die "PICA_GO_TEST_RUN is only valid for go-test or go mode"
+    [[ ${#go_test_run} -le 512 ]] \
+        || die "PICA_GO_TEST_RUN must be at most 512 characters"
+    [[ "$go_test_run" != *$'\n'* && "$go_test_run" != *$'\r'* ]] \
+        || die "PICA_GO_TEST_RUN must not contain newlines"
+fi
+
 race=${PICA_RACE:-0}
 [[ "$race" == 0 || "$race" == 1 ]] || die "PICA_RACE must be 0 or 1"
 
@@ -265,6 +276,7 @@ finish() {
         printf 'runner_sha=%s\n' "$runner_sha"
         printf 'repo_url=%s\n' "$repo_url"
         printf 'cache=%s\n' "$cache_desc"
+        [[ -z "$go_test_run" ]] || printf 'go_test_run=%s\n' "$go_test_run"
         [[ -z "$ui_shard" ]] || printf 'ui_shard=%s\n' "$ui_shard"
         printf 'image=%s\n' "$image"
         [[ -z "$image_id" ]] || printf 'image_id=%s\n' "$image_id"
@@ -357,6 +369,9 @@ if [[ -n "${PICA_GOPROXY:-}" ]]; then
 fi
 if [[ -n "${PICA_GO_TIMEOUT:-}" ]]; then
     env_args+=(--env "PICA_GO_TIMEOUT=$PICA_GO_TIMEOUT")
+fi
+if [[ -n "$go_test_run" ]]; then
+    env_args+=(--env "PICA_GO_TEST_RUN=$go_test_run")
 fi
 if [[ -n "${PICA_UI_BATCH_SIZE:-}" ]]; then
     env_args+=(--env "PICA_UI_BATCH_SIZE=$PICA_UI_BATCH_SIZE")

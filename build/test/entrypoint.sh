@@ -51,7 +51,7 @@ Usage: pica-test <mode> <40-hex-sha> [paths...]
 Modes:
   go-vet    go vet -tags nogui [packages...]
   go-build  CGO_ENABLED=0 go build -tags "nogui grpcnotrace" (root CLI)
-  go-test   go test -tags nogui -count=1 [packages...] (PICA_RACE=1 adds -race)
+  go-test   go test -tags nogui -count=1 [packages...] (PICA_GO_TEST_RUN selects tests; PICA_RACE=1 adds -race)
   go        go-vet, go-build, then go-test
   guards    GUI source guards that need no browser
   site      regenerate docs indexes and run site tests
@@ -135,6 +135,13 @@ run_go_test() {
         || die "PICA_GO_TIMEOUT must be a Go duration such as 30m"
 
     local args=(-tags nogui -count=1 -timeout "$timeout")
+    if [[ -n "${PICA_GO_TEST_RUN:-}" ]]; then
+        [[ ${#PICA_GO_TEST_RUN} -le 512 ]] \
+            || die "PICA_GO_TEST_RUN must be at most 512 characters"
+        [[ "$PICA_GO_TEST_RUN" != *$'\n'* && "$PICA_GO_TEST_RUN" != *$'\r'* ]] \
+            || die "PICA_GO_TEST_RUN must not contain newlines"
+        args+=(-run "$PICA_GO_TEST_RUN")
+    fi
     case "${PICA_RACE:-0}" in
         0) ;;
         1) args+=(-race) ;;

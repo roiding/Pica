@@ -127,6 +127,16 @@ if [[ -n "${PICA_GOPROXY:-}" ]]; then
         || die "PICA_GOPROXY must not contain whitespace or credentials"
 fi
 
+go_test_run=${PICA_GO_TEST_RUN:-}
+if [[ -n "$go_test_run" ]]; then
+    [[ "$mode" == go-test || "$mode" == go ]] \
+        || die "PICA_GO_TEST_RUN is only valid for go-test or go mode"
+    [[ ${#go_test_run} -le 512 ]] \
+        || die "PICA_GO_TEST_RUN must be at most 512 characters"
+    [[ "$go_test_run" != *$'\n'* && "$go_test_run" != *$'\r'* ]] \
+        || die "PICA_GO_TEST_RUN must not contain newlines"
+fi
+
 state_dir=${PICA_STATE_DIR:-/data/pica-test}
 if [[ -z "${PICA_STATE_DIR:-}" ]]; then
     check_owned_path "$state_dir"
@@ -270,7 +280,7 @@ runner_env=(
     "LANG=$LANG"
     "LC_ALL=$LC_ALL"
 )
-for name in CI PICA_RACE PICA_GO_TIMEOUT PICA_BROWSER PICA_UI_BASE_SHA \
+for name in CI PICA_RACE PICA_GO_TIMEOUT PICA_GO_TEST_RUN PICA_BROWSER PICA_UI_BASE_SHA \
     PICA_UI_SHARD PICA_UI_BATCH_SIZE PICA_UI_CONCURRENCY PICA_UI_TIMEOUT_MS PICA_UI_REPORTER; do
     if [[ -n "${!name:-}" ]]; then
         runner_env+=("$name=${!name}")

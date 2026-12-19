@@ -28,6 +28,14 @@ that a Pica-specific change is covered, or duplicate an unchanged test under
 a Pica name. Magpie-origin tests are useful when they still test Pica; their
 origin alone is neither a reason to keep nor remove them.
 
+For each inherited test, first verify that its production path is reachable in
+the Pica release build. Keep reachable behavior and explicitly retained
+compatibility contracts, update assertions when behavior changes, and remove
+only tests whose feature or path was actually removed. An unchecked `[ ]`
+item in `UPSTREAM.md` is a proposal, not permission to delete a test. Keep one
+boundary test for each behavior instead of copying an unchanged Magpie test
+under a second Pica name.
+
 ## Remote runners
 
 The runner code and tested source are both tied to the same commit. Invoke a
@@ -87,6 +95,13 @@ sequential engine passes, serial file execution (`PICA_UI_CONCURRENCY=1`), and
 baseline defaults to the tested commit's first parent; set `PICA_UI_BASE_SHA`
 to an exact 40-character SHA to override it. A root commit must supply that
 variable. UI tests never follow a moving `main` branch.
+
+`go-test` and `go` accept the optional `PICA_GO_TEST_RUN` environment variable
+as a bounded Go `-run` regular expression, for example
+`PICA_GO_TEST_RUN='^TestForeignOwnerSeesClaudeEnvMagpieEndpoint$'`. The value
+is passed as one argument and is never evaluated as shell syntax. Package
+paths remain the only positional arguments; arbitrary Go flags are not
+accepted.
 
 Instabox Free provides 4 vCPU / 8 GiB and one machine; an initial running
 window is 120 minutes. Keep its persistent cache, state, and logs under
