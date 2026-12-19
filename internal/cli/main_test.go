@@ -30,14 +30,6 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	// With MAGPIE_CLI_TEST_SERVE_MEMORY set, it is `magpie serve`
-	// keeping memory (serve_memory_test.go).
-	if os.Getenv(serveMemoryEnv) != "" {
-		if os.Getenv(testenv.Marker) == "" {
-			os.Exit(2)
-		}
-		os.Exit(serveMemoryChild())
-	}
 	// With MAGPIE_CLI_TEST_SOFT_LIMIT set, it is `magpie serve` or
 	// `magpie web` setting its memory limit (softlimit_test.go).
 	if which := os.Getenv(softLimitEnv); which != "" {

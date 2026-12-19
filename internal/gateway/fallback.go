@@ -440,9 +440,7 @@ func keepAtOnce(n int, out, aside []candidate) ([]candidate, []candidate) {
 }
 
 // accountsOn are the accounts of p (signed in: p.Account) a request may
-// take, in the user's order (provider.AccountsOn). A search API that
-// signs in as a plugin's provider takes its accounts so too
-// (search_signin.go).
+// take, in the user's order (provider.AccountsOn).
 func accountsOn(p provider.Provider, model string) []candidate {
 	var all []candidate
 	for _, a := range p.AccountsOn() {
@@ -2010,11 +2008,8 @@ func spentAfter(cs []candidate) bool {
 // resting after the vendor said it is out of quota or credit (the
 // account's, or its model's own pool), or with a window that counts the
 // model used up. back is when the first of them is, zero when none says.
-// A model magpie picks for a call of its own (AutoVision, autoSearcher)
-// is one routing would still try: a turn's own model goes to the one
-// candidate it has all the same, but the describer or searcher picked in
-// its place can be another (#1801). Unknown allowance, or a rest for a
-// rate limit or an error, is not spent.
+// A turn's own model goes to the one candidate it has all the same.
+// Unknown allowance, or a rest for a rate limit or an error, is not spent.
 func spentModel(p provider.Provider, model string, from provider.Protocol, now time.Time) (back time.Time, spent bool) {
 	out, aside, _, barred := perKeyBarred(p, model, from)
 	soonest := func(t time.Time) {
@@ -3601,14 +3596,6 @@ type holdWriter struct {
 	// before it was complete" and its 429 halfway went to the summary
 	// as the only answer, the next account never asked
 	wantWhole bool
-	// review: held whole for the group's reviewer (review.go) only while
-	// it is an answer: the first tool call lets it go as it comes, as a
-	// reply not held whole would, and a Responses reply cut short goes
-	// to the agent as it would have
-	review bool
-	// reviewCalls: held whole for the reviewer's stall check (review.go,
-	// reviewStall) tool calls and all, the step read before it goes
-	reviewCalls bool
 
 	// upstreamKeys are the headers of the vendor's reply heardUpstream put
 	// in header (#4145)
@@ -4143,14 +4130,6 @@ func (h *holdWriter) scan() {
 			break
 		}
 		h.scanned += end
-		if h.review && !h.reviewCalls && callBegins(rest[:end]) {
-			// a tool call, which streamEvent can take for the reply's
-			// lead: no answer to review, and the rest goes as it comes
-			h.review, h.wantWhole = false, false
-			h.spoke = true
-			h.flow()
-			return
-		}
 		switch kind, status, msg := streamEvent(rest[:end]); kind {
 		case eventLead:
 			continue
@@ -4193,7 +4172,7 @@ func (h *holdWriter) scan() {
 		}
 		h.spoke = true
 		if h.wantWhole {
-			if why, ok := endedIncomplete(rest[:end]); ok && !h.review {
+			if why, ok := endedIncomplete(rest[:end]); ok {
 				h.failure, h.failMsg = http.StatusBadGateway, why
 				return
 			}

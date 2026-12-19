@@ -28,7 +28,7 @@ func TestGatewayStartSaysAReservedPort(t *testing.T) {
 	sandboxHome(t)
 	port := freePort(t)
 	addr := "127.0.0.1:" + strconv.Itoa(port)
-	t.Setenv("MAGPIE_ADDR", addr)
+	t.Setenv("PICA_ADDR", addr)
 	was := gateway.ListenTCP
 	gateway.ListenTCP = func(network, a string) (net.Listener, error) {
 		if a == addr {
@@ -61,7 +61,7 @@ func TestGatewayStartSaysAReservedPort(t *testing.T) {
 // has still as that.
 func TestReservedPortsAreNotCalledTaken(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// the gateway's own port one nothing answers on, not this machine's
 	// 3425
 	cur := settings.Load()

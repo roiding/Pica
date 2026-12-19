@@ -16,7 +16,7 @@ func TestSaveKeepsCorruptSettings(t *testing.T) {
 		{"truncated", `{"theme":"dark","githubToken":"` + token + `"`},
 		{"theme type", `{"theme":7,"githubToken":"` + token + `"}`},
 		{"proxy type", `{"proxy":7,"githubToken":"` + token + `"}`},
-		{"nested type", `{"otel":{"headers":7},"githubToken":"` + token + `"}`},
+		{"nested type", `{"modelHeaders":{"m1":7},"githubToken":"` + token + `"}`},
 		{"BOM truncated", "\ufeff" + `{"theme":"dark","githubToken":"` + token + `"`},
 		{"BOM type", "\ufeff" + `{"theme":7,"githubToken":"` + token + `"}`},
 		{"non-JSON whitespace", "\u00a0" + `{"theme":"dark","githubToken":"` + token + `"}`},

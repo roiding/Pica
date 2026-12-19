@@ -3,8 +3,9 @@ package gateway
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -40,7 +41,7 @@ func TestCheckImageDrawsOneDot(t *testing.T) {
 	}
 	st.ImageGen = "off"
 	settings.Save(st)
-	if c := s.CheckPipeline(context.Background(), PipelineImage); c.OK || !c.Unset || len(e.got("/v1/images/generations")) != 1 {
+	if c := s.CheckPipeline(context.Background(), PipelineImage); c.OK || !c.Unset || c.Error != "No model draws images" || len(e.got("/v1/images/generations")) != 1 {
 		t.Fatalf("off: %+v", c)
 	}
 }
@@ -52,7 +53,7 @@ func TestCheckSpeechSaysAWord(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	sent, _ := sp.got()
-	if len(sent) != 1 || !bytes.Contains(sent[0], []byte(`"model":"gpt-4o-mini-tts"`)) || !bytes.Contains(sent[0], []byte(`"input":"Hi."`)) {
+	if len(sent) != 1 || !bytes.Contains(sent[0], []byte(`"model":"gpt-4o-mini-tts"`)) || !bytes.Contains(sent[0], []byte(`"input":"Hi."`)) || !bytes.Contains(sent[0], []byte(`"voice":"alloy"`)) {
 		t.Fatalf("vendor was sent %q", sent)
 	}
 }
@@ -82,8 +83,36 @@ func TestCheckTranscriptionSendsASecondOfSilence(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	sent, types := sc.got("/v1/audio/transcriptions")
-	if len(sent) != 1 || !strings.HasPrefix(types[0], "multipart/form-data") || !bytes.Contains(sent[0], []byte("RIFF")) || !bytes.Contains(sent[0], []byte("whisper-1")) {
+	if len(sent) != 1 || !strings.HasPrefix(types[0], "multipart/form-data") {
 		t.Fatalf("vendor was sent %d %v", len(sent), types)
+	}
+	_, params, err := mime.ParseMediaType(types[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := multipart.NewReader(bytes.NewReader(sent[0]), params["boundary"]).ReadForm(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer form.RemoveAll()
+	if models := form.Value["model"]; len(models) != 1 || models[0] != "whisper-1" {
+		t.Fatalf("vendor was sent model %q", models)
+	}
+	files := form.File["file"]
+	if len(files) != 1 || files[0].Filename != "silence.wav" {
+		t.Fatalf("vendor was sent files %+v", files)
+	}
+	f, err := files[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio, err := io.ReadAll(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(audio, []byte("RIFF")) || len(audio) != 44+32000 {
+		t.Fatalf("vendor was sent %d bytes, want a one-second 16 kHz WAV", len(audio))
 	}
 	if n := len(silentWAV(1e9)); n != 44+32000 {
 		t.Errorf("a second of 16 kHz 16-bit mono is %d bytes", n)
@@ -332,132 +361,4 @@ func pluginWithAudioChatModelsOnly(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return "fakeco"
-}
-
-func TestCheckSearchAsksOnce(t *testing.T) {
-	fresh(t)
-	st := settings.Load()
-	st.Searcher = "off"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
-	if c := s.CheckPipeline(context.Background(), PipelineSearch); c.OK || !c.Unset {
-		t.Fatalf("no search API: %+v", c)
-	}
-	f := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(f.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	if c := s.CheckPipeline(context.Background(), PipelineSearch); !c.OK || c.Error != "" {
-		t.Fatalf("%+v", c)
-	}
-	f.mu.Lock()
-	asked := f.asked
-	f.mu.Unlock()
-	if len(asked) != 1 || asked[0] != "tavily: magpie" {
-		t.Fatalf("asked %v", asked)
-	}
-	f.mu.Lock()
-	f.broken = true
-	f.mu.Unlock()
-	if c := s.CheckPipeline(context.Background(), PipelineSearch); c.OK || c.Unset || c.Error == "" {
-		t.Fatalf("broken: %+v", c)
-	}
-}
-
-// With several search APIs, the check asks each of them once and says what
-// each found, read as Settings reads it: a search stops at the first that
-// answers, so a check made as a search said ok while the second was down
-// (heyiwei5 on X).
-func TestCheckSearchAsksEveryAPI(t *testing.T) {
-	fresh(t)
-	st := settings.Load()
-	st.Searcher = "off"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	f := newSearchAPIs(t)
-	for _, a := range []provider.SearchAPI{f.api("exa", "exa-k"), f.api("tavily", "tvly-k")} {
-		if err := provider.SetSearchAPI(a); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f.mu.Lock()
-	f.broken = true // tavily, the second
-	f.mu.Unlock()
-	b, _ := json.Marshal(New().CheckPipeline(context.Background(), PipelineSearch))
-	var got struct {
-		OK       bool
-		Unset    bool
-		Searches []struct {
-			Name  string
-			OK    bool
-			Error string
-		}
-	}
-	if err := json.Unmarshal(b, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.OK || got.Unset {
-		t.Errorf("a broken API reads as ok: %s", b)
-	}
-	if len(got.Searches) != 2 || got.Searches[0].Name != "Exa" || !got.Searches[0].OK ||
-		got.Searches[1].Name != "Tavily" || got.Searches[1].OK || got.Searches[1].Error == "" {
-		t.Fatalf("each API's own row: %s", b)
-	}
-	f.mu.Lock()
-	asked := slices.Clone(f.asked)
-	f.mu.Unlock()
-	slices.Sort(asked)
-	if !slices.Equal(asked, []string{"exa: magpie", "tavily: magpie"}) {
-		t.Fatalf("one call each: asked %v", asked)
-	}
-}
-
-// A search API row's Test (Settings › Models › Web search) asks that API
-// alone, once, one switched off included, and says what it found as the
-// check's one part.
-func TestCheckSearchAPIAsksOnlyIt(t *testing.T) {
-	fresh(t)
-	f := newSearchAPIs(t)
-	for _, a := range []provider.SearchAPI{f.api("exa", "exa-k"), f.api("tavily", "tvly-k")} {
-		if err := provider.SetSearchAPI(a); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := provider.SwitchSearchAPI("tavily", false); err != nil {
-		t.Fatal(err)
-	}
-	asked := func() []string {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		a := slices.Clone(f.asked)
-		f.asked = nil
-		return a
-	}
-	s := New()
-	c := s.CheckSearchAPI(context.Background(), "exa")
-	if !c.OK || c.Error != "" || len(c.Searches) != 1 || c.Searches[0].Name != "Exa" || !c.Searches[0].OK {
-		t.Fatalf("exa: %+v", c)
-	}
-	if got := asked(); !slices.Equal(got, []string{"exa: magpie"}) {
-		t.Fatalf("exa's Test asked %v", got)
-	}
-	f.mu.Lock()
-	f.broken = true
-	f.mu.Unlock()
-	c = s.CheckSearchAPI(context.Background(), "tavily")
-	if c.OK || c.Error == "" || len(c.Searches) != 1 || c.Searches[0].Name != "Tavily" || c.Searches[0].OK {
-		t.Fatalf("tavily, off and down: %+v", c)
-	}
-	if got := asked(); !slices.Equal(got, []string{"tavily: magpie"}) {
-		t.Fatalf("tavily's Test, switched off, asked %v", got)
-	}
-	if c := s.CheckSearchAPI(context.Background(), "brave"); c.OK || !strings.Contains(c.Error, "no such search API") {
-		t.Fatalf("one not added: %+v", c)
-	}
-	if got := asked(); len(got) != 0 {
-		t.Fatalf("one not added asked %v", got)
-	}
 }

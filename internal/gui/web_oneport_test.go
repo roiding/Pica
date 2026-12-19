@@ -22,7 +22,7 @@ func onePortHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 }
@@ -168,7 +168,7 @@ func forwarded(t *testing.T, gw func(string, int, string, string, string, string
 		gw("forwarded to "+host+": models", want, "GET", "/v1/models", peer, host, "")
 		gw("forwarded to "+host+": Gemini", want, "GET", "/v1beta/models", peer, host, "")
 		gw("forwarded to "+host+": an MCP server", want, "POST", "/mcp/github", peer, host, "")
-		gw("forwarded to "+host+": magpie's web search MCP", want, "POST", "/mcp/magpie/web-search", peer, host, "")
+		gw("forwarded to "+host+": magpie's image MCP", want, "POST", "/mcp/magpie/image", peer, host, "")
 		gw("forwarded to "+host+": the Codex backend", want, "POST", gateway.CodexPath+"/responses", peer, host, "")
 	}
 	gw("forwarded, a browser's marks", want, "POST", "/v1/chat/completions", peer, "127.0.0.1:3430", "", chromeMarks...)
@@ -206,7 +206,7 @@ func TestWebOnePortServedElsewhere(t *testing.T) {
 	other := httptest.NewServer(gateway.New().Front())
 	t.Cleanup(other.Close)
 	u, _ := url.Parse(other.URL)
-	t.Setenv("MAGPIE_ADDR", u.Host)
+	t.Setenv("PICA_ADDR", u.Host)
 	prev := served.Swap(nil)
 	t.Cleanup(func() { served.Store(prev) })
 	var reached bool
@@ -247,7 +247,7 @@ func TestWebOnePortAgentsHereUseTheGatewayPort(t *testing.T) {
 		t.Fatalf("with MAGPIE_TRUST_PROXY, the page's port: %d: %s", w.Code, w.Body.String())
 	}
 	key := onePortKey(t)
-	if w := onePortCall(t, page, "POST", "/mcp/magpie/web-search", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
+	if w := onePortCall(t, page, "POST", "/mcp/magpie/image", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
 		t.Fatalf("with MAGPIE_TRUST_PROXY, shared, the page's port's MCP without a key: %d: %s", w.Code, w.Body.String())
 	}
 	if w := onePortCall(t, page, "GET", "/v1/models", "127.0.0.1:50001", "127.0.0.1", "", "Authorization", "Bearer "+key); w.Code != 200 {

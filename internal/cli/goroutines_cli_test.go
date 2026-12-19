@@ -22,7 +22,7 @@ func TestGoroutinesHelpAndBadArgsWriteNothing(t *testing.T) {
 	asked := false
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 	before := tree(t, root)
 	for _, args := range [][]string{{"goroutines", "--help"}, {"goroutines", "-h"}, {"goroutines", "help"}, {"goroutines", "out.txt", "--help"}} {
 		out, err := runOut(t, args...)
@@ -50,7 +50,7 @@ func TestGoroutinesWritesTheRunningGatewaysDump(t *testing.T) {
 	_, dir := heapDir(t)
 	gw := httptest.NewServer(gateway.New().Handler())
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 
 	out, err := runOut(t, "goroutines", "stuck.txt")
 	if err != nil {
@@ -97,7 +97,7 @@ func TestGoroutinesWithAnOlderOrNoGateway(t *testing.T) {
 	_, dir := heapDir(t)
 	old := httptest.NewServer(http.NotFoundHandler())
 	defer old.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(old.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(old.URL, "http://"))
 	if _, err := runOut(t, "goroutines", "x.txt"); err == nil || !strings.Contains(err.Error(), "older than this one") {
 		t.Fatalf("an older magpie: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestGoroutinesWithAnOlderOrNoGateway(t *testing.T) {
 			c.Close()
 		}
 	}()
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	if _, err := runOut(t, "goroutines", "x.txt"); err == nil || !strings.Contains(err.Error(), "is magpie running") {
 		t.Fatalf("no magpie: %v", err)
 	}

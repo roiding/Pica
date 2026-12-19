@@ -32,8 +32,8 @@ const QUOTAS = [
 ];
 
 // with folds: the Library's tabs that have an Advanced fold, each with
-// something in it (adv-fold-layout): billion-context's settings, Memory's
-// digest, a subagent and a rule to open in their editors
+// something in it (adv-fold-layout): billion-context's settings, a
+// subagent and a rule to open in their editors
 const FOLD_LIB = {
   hooks: [], hookAgents: [], commands: [], commandAgents: [], subagentModels: [],
   subagents: [{ name: "reviewer", description: "Reviews a diff for bugs.", prompt: "Review the diff.", skills: [], mcp: [], agents: ["claude"] }],
@@ -46,12 +46,6 @@ const BILI_SET = {
   path: "/u/.config/billion-context/billion-context.json", growth: 0, nudge: false, summary: false, targets: [], recipes: ["claude/claude-haiku"],
   philosophy: "", risk: false, markers: true, running: 1, models: [{ id: "gpt-5.4-mini", name: "GPT-5.4 mini", provider: "codex", providerName: "Codex" }],
 };
-const MEMORY = {
-  memories: [{ id: "m1", text: "Use pnpm, never npm, in this repo", kind: "rule", scope: "global", origin: "user", status: "active", created: "2026-11-01T10:00:00Z", updated: "2026-11-02T10:00:00Z" }],
-  projects: {}, digest: true, agents: ["claude"],
-  // what memory suggests, a card of its own over the list (card-gap)
-  suggestions: [{ key: "skill:m1", to: "skill", ids: ["m1"], text: "Use pnpm, never npm, in this repo", uses: 6 }],
-};
 // RTK's and context-mode's tabs (card-gap)
 const RTK = { path: "/u/.local/bin/rtk", version: "0.51.0", url: "https://www.rtk-ai.app", agents: [{ id: "claude", name: "Claude Code", icon: "", on: true }], gain: { commands: 42, input: 9000, saved: 8000, pct: 88.9 } };
 const CTXMODE = {
@@ -59,9 +53,6 @@ const CTXMODE = {
   node: "24.15.0", nodeMin: "24.15.0", nodeOK: true, url: "https://github.com/mksglu/context-mode", latest: "2.2.17",
   agents: [{ id: "claude", name: "Claude Code", icon: "", on: true, version: "2.2.17" }],
 };
-const DISTILL = { on: false, model: "", auto: "", running: false, efforts: [], effort: "", days: 0, ranges: [7, 30], models: [] };
-const SEMANTIC = { on: false, installed: false, size: 135137323, downloading: false, done: 0, read: 0, of: 0, reading: false };
-
 function server(lang, { folds } = {}) {
   const listings = [
     { package: RIVER, name: "River", providers: ["river"], community: true, github: { stars: 7, owner: "a" }, summary: { en: "River pay-as-you-go inference." } },
@@ -103,9 +94,6 @@ function server(lang, { folds } = {}) {
     if (folds && url.pathname === "/api/library/bili/settings") return json(BILI_SET);
     if (folds && url.pathname === "/api/library/rtk") return json(RTK);
     if (folds && url.pathname === "/api/library/ctxmode") return json(CTXMODE);
-    if (folds && url.pathname === "/api/memory") return json(MEMORY);
-    if (folds && url.pathname.startsWith("/api/memory/distill")) return json(DISTILL);
-    if (folds && url.pathname === "/api/memory/semantic") return json(SEMANTIC);
     if (url.pathname === "/api/library/mcp/check") return json({ servers: {} });
     if (url.pathname === "/api/plugins") return json(pstate);
     if (url.pathname === "/api/plugins/listings") return json({ listings });

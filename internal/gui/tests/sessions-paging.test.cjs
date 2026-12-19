@@ -29,7 +29,6 @@ const sessions = Array.from({ length: N }, (_, i) => ({
   last: new Date(to.getTime() - (i + 1) * 60e3).toISOString(),
   input: 1000 + i, output: 100, cache_read: 0, cache_write: 0, cost: 0.01, priced: true,
   models: [{ model: i % 25 === 0 ? "claude-opus-4" : "claude-sonnet-5", input: 1000 + i, output: 100, cost: 0.01, priced: true }],
-  resume: "claude --resume s" + i,
 }));
 const days = Array.from({ length: DAYS }, (_, i) => {
   const d = new Date(to); d.setDate(d.getDate() - (DAYS - 1 - i));
@@ -44,8 +43,7 @@ function serve(lang) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json(state);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions, dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions });
     if (url.pathname === "/api/sessions/stats") return json({ from: days[0].date, to: iso(to), days, agents: { claude: "Claude Code" } });
     if (url.pathname === "/api/sessions/overview") return json({
       count: N, median: 120000, p90: 880000, days: days.map(() => 1),

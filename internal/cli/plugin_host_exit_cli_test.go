@@ -48,7 +48,7 @@ func TestOneShotCommandsStartNoPluginHost(t *testing.T) {
 		{"plugin", "dump"}, {"plugin", "dump", "--json"}, {"plugin", "registry"}, {"plugin", "builtin"},
 		{"github", "preview"}, {"github"}, {"webdav"}, {"s3"}, {"azure"},
 		{"ls"}, {"status"}, {"presets"}, {"visible"}, {"search"}, {"sessions"}, {"gateway-key"},
-		{"library"}, {"artifacts"}, {"profiles"},
+		{"library"}, {"profiles"},
 	} {
 		// the host stopped and the plugins not asked since, as in a
 		// magpie just started

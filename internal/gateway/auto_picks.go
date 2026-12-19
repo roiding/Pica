@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,49 +12,32 @@ import (
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/steady"
-	"github.com/yetone/magpie/internal/usage"
 )
+
+const slotVideo = "video"
 
 // What magpie picks by itself for a slot Settings leaves on Automatic —
-// Image recognition (AutoVision), Web search (autoSearcher), Image
-// generation (AutoDrawer) and Video generation (AutoVideomaker) — is held
-// to the provider it first picked, in auto-picks.json, while that provider
-// can still serve it. A provider added later never takes a slot over:
-// hxy920830 on X added a Claude account for account switching alone, and
-// every agent's images and web searches went to it, as a Claude account
-// ranks first in both picks. A default fills only a slot nothing serves:
-// the held provider removed, turned off or left with no model for it, or
-// nothing held yet. Settings › Models shows the pick as Automatic · <model>,
-// and picking a model there is the user's own choice, which no hold
-// touches. One with allowance left still goes before the held one out of
-// it, as before (#1801): that is for the moment, and the hold stays.
-const (
-	slotVision   = "vision"
-	slotSearcher = "searcher"
-	slotDrawer   = "drawer"
-	slotVideo    = "video"
-)
-
+// Image generation (AutoDrawer) and Video generation (AutoVideomaker) — is
+// held to the provider it first picked, in auto-picks.json, while that
+// provider can still serve it. A provider added later never takes a slot
+// over. A default fills only a slot nothing serves: the held provider
+// removed, turned off or left with no model for it, or nothing held yet.
+// Settings shows the pick as Automatic · <model>; picking a model there is
+// the user's own choice, which no hold touches.
 // autoPicksFile is auto-picks.json: each slot's held provider, and whether
 // the ledger was read for the picks made before holds were kept (Seeded).
 // Nothing is held until it is: until then each pick is made as before.
 type autoPicksFile struct {
-	Vision   string `json:"vision,omitempty"`
-	Searcher string `json:"searcher,omitempty"`
-	Drawer   string `json:"drawer,omitempty"`
-	Video    string `json:"video,omitempty"`
-	Seeded   bool   `json:"seeded,omitempty"`
+	Drawer string `json:"drawer,omitempty"`
+	Video  string `json:"video,omitempty"`
+	Seeded bool   `json:"seeded,omitempty"`
 }
 
 func (f *autoPicksFile) slot(s string) *string {
 	switch s {
-	case slotVision:
-		return &f.Vision
-	case slotSearcher:
-		return &f.Searcher
-	case slotDrawer:
+	case "drawer":
 		return &f.Drawer
-	case slotVideo:
+	case "video":
 		return &f.Video
 	}
 	return nil
@@ -164,31 +146,9 @@ func providerOfRef(ref string) string {
 // holds were kept.
 const pickedSince = 30 * 24 * time.Hour
 
-// pickBefore is the provider a slot was served by before the provider
-// that serves it now (current) took it over, read from rows, the slot's
-// successful calls in the order they were made: the one that served the
-// call just before current's first. "" when current served the slot from
-// the first row read (nothing was taken over that the ledger shows), or
-// when no call was made: current is kept then. When current made no call,
-// the one that served the last call.
-func pickBefore(rows []string, current string) string {
-	i := slices.Index(rows, current)
-	switch {
-	case len(rows) == 0 || i == 0:
-		return ""
-	case i < 0:
-		return rows[len(rows)-1]
-	}
-	return rows[i-1]
-}
-
-// seedAutoPicks begins the holds, once: each Automatic slot is held to
-// what served it before a provider added later took it over, when the
-// ledger shows it (pickBefore) and that provider can still serve it, else
-// to magpie's pick now. Image recognition and Web search are read from the
-// ledger's Image description and Web search calls; Image and Video
-// generation, which no call of the ledger names as Automatic's, are held
-// to the pick now.
+// seedAutoPicks begins the holds once: video and image generation are
+// held to the provider that serves them now, since usage rows do not name
+// an Automatic pick for either.
 func seedAutoPicks() {
 	heldPicks.Lock()
 	f, ok := readAutoPicks()
@@ -196,56 +156,16 @@ func seedAutoPicks() {
 	if !ok || f.Seeded {
 		return
 	}
-	var vision, search []string
-	usage.Visit(time.Now().Add(-pickedSince), func(r usage.Record) {
-		if r.Provider == "" || r.Status < 200 || r.Status > 299 || r.IsRejected() {
-			return
-		}
-		switch {
-		case r.Kind == "vision":
-			vision = append(vision, r.Provider)
-		case r.Kind == "web_search" && r.Source != usage.SourceSearch:
-			// the searcher's model, not a search API or a provider's
-			// own search for its own model (logNativeSearches)
-			search = append(search, r.Provider)
-		}
-	})
-	seed := autoPicksFile{Seeded: true}
-	cur := providerOfRef(AutoVision())
-	seed.Vision = cur
-	if prev := pickBefore(vision, cur); prev != "" && seesFor(prev) {
-		seed.Vision = prev
+	seed := autoPicksFile{
+		Seeded: true,
+		Drawer: providerOfRef(AutoDrawer()),
+		Video:  providerOfRef(AutoVideomaker()),
 	}
-	if p, _, ok := autoSearcher(); ok {
-		seed.Searcher = p.ID
-		if prev := pickBefore(search, p.ID); prev != "" && searcherFor(prev) {
-			seed.Searcher = prev
-		}
-	}
-	seed.Drawer = providerOfRef(AutoDrawer())
-	seed.Video = providerOfRef(AutoVideomaker())
 	heldPicks.Lock()
 	defer heldPicks.Unlock()
 	if f, ok := readAutoPicks(); ok && !f.Seeded {
 		writeAutoPicks(seed)
 	}
-}
-
-// seesFor is whether provider pid could be Image recognition's Automatic
-// pick: it is on and has a model that sees (seersRanked).
-func seesFor(pid string) bool {
-	return slices.ContainsFunc(seersRanked(nil), func(r rankedSeer) bool { return providerOfRef(r.model) == pid })
-}
-
-// searcherFor is whether provider pid could be Web search's Automatic
-// pick: it is on, magpie may search with it, and it has a model to.
-func searcherFor(pid string) bool {
-	p, err := provider.Find(pid)
-	if err != nil || !p.On() || searchRank(*p) < 0 {
-		return false
-	}
-	m, _ := searcherReady(*p)
-	return m != ""
 }
 
 // KeepAutoPicksHeld begins the holds once the gateway serves.
@@ -266,7 +186,7 @@ func moveAutoPicks(from, to string) error {
 		return nil // unknown: not written over
 	}
 	moved := false
-	for _, slot := range []string{slotVision, slotSearcher, slotDrawer, slotVideo} {
+	for _, slot := range []string{"drawer", "video"} {
 		if p := f.slot(slot); *p != "" {
 			if n := provider.MovedRef(*p, from, to, true); n != *p {
 				*p, moved = n, true

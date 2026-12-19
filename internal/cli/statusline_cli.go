@@ -38,7 +38,7 @@ const statuslineUsage = `usage: magpie statusline [<provider|account>…]
   magpie claude statusline on), which writes ~/.claude/settings.json's statusLine
   unless a status line of your own (claude-hud, a script) is there; or add it yourself:
     "statusLine": {"type": "command", "command": "magpie statusline"}
-  It asks the gateway on this computer (the port in Settings' Gateway address, or MAGPIE_ADDR), never
+  It asks the gateway on this computer (the port in Settings' Gateway address, or PICA_ADDR), never
   a vendor, and prints nothing when the gateway isn't running.
   Kimi Code (0.30 on) runs it as tui.toml's [status_line] command, its modes and model
   leading the line: turn it on with the status line square on Kimi Code's row (or

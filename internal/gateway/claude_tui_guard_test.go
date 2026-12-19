@@ -150,7 +150,7 @@ func guardServer(t *testing.T) *Server {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll) // before srv.Close: a run's MCP call holds a request open
-	t.Setenv("MAGPIE_ADDR", srv.Listener.Addr().String())
+	t.Setenv("PICA_ADDR", srv.Listener.Addr().String())
 	return s
 }
 

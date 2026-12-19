@@ -48,7 +48,7 @@ func seedKeptPlan(t *testing.T, up string) {
 // first, and another machine is told it only with a gateway key.
 func TestStatuslineEndpoint(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"ok","model":"m1","choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
@@ -166,7 +166,7 @@ func seedKeptPlans(t *testing.T) {
 // told; a key held to nothing, and this computer, see every account.
 func TestStatuslineHeldKeyScope(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	seedKeptPlans(t)
 	p, err := provider.Find("alpha")
 	if err != nil {

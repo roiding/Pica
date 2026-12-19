@@ -1,8 +1,8 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // #2278: over a long history the server takes a long time over a sessions
-// overview, and the app grew to 85 GB while the Sessions page asked for
+// overview, and the app grew to 85 GB while Usage › Sessions asked for
 // the same overview again before the last was answered. A filter's read of
-// the overview and the page's fifteen-second reload ask for the same one
+// the overview and the tab's fifteen-second reload ask for the same one
 // here, and it is asked for once while the first is under way. The API is
 // faked, holding the filtered overview; the fifteen seconds are the page
 // clock's, run forward.
@@ -15,7 +15,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 const today = new Date().toISOString().slice(0, 10);
 const at = today + "T08:00:00Z";
-const session = (agent, id, name) => ({ agent, id, name, title: name + " work", cwd: "/work", start: at, last: at, models: [], input: 10, output: 1, cost: 0, resume: "", path: "/test/" + id });
+const session = (agent, id, name) => ({ agent, id, name, title: name + " work", cwd: "/work", start: at, last: at, models: [], input: 10, output: 1, cost: 0 });
 
 function serve(lang, seen, held) {
   return async (route) => {
@@ -25,8 +25,7 @@ function serve(lang, seen, held) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window={};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: [session("claude", "a", "Claude Code"), session("codex", "b", "Codex")], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [session("claude", "a", "Claude Code"), session("codex", "b", "Codex")] });
     if (url.pathname === "/api/sessions/stats") {
       seen.stats++;
       return json({ from: today, to: today, days: [], agents: { claude: "Claude Code", codex: "Codex" } });

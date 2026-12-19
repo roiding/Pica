@@ -45,12 +45,12 @@ func launchProgram(t *testing.T) string {
 	return html.UnescapeString(string(m[1]))
 }
 
-// `magpie autostart on` from magpie-cli-darwin names magpie.app's program,
+// `pica autostart on` from pica-cli-darwin names Pica.app's program,
 // /Applications' before ~/Applications'; with no app, it says so and
 // writes nothing (#5308).
 func TestTerminalBuildNamesTheMacApp(t *testing.T) {
 	home, sysApps := macHome(t)
-	cli := filepath.Join(home, ".local", "bin", "magpie")
+	cli := filepath.Join(home, ".local", "bin", "pica")
 	writeFile(t, cli, machO(libSys))
 	executable = func() (string, error) { return cli, nil }
 	guiBuild = false
@@ -62,7 +62,7 @@ func TestTerminalBuildNamesTheMacApp(t *testing.T) {
 		t.Fatal("on with no app wrote a launch agent")
 	}
 
-	own := filepath.Join(home, "Applications", "magpie.app", "Contents", "MacOS", "magpie")
+	own := filepath.Join(home, "Applications", "Pica.app", "Contents", "MacOS", "pica")
 	writeFile(t, own, machO(libSys, webKit))
 	if err := Set(true); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestTerminalBuildNamesTheMacApp(t *testing.T) {
 	if got := launchProgram(t); got != own {
 		t.Fatalf("the launch agent starts %s; want %s", got, own)
 	}
-	sys := filepath.Join(sysApps, "magpie.app", "Contents", "MacOS", "magpie")
+	sys := filepath.Join(sysApps, "Pica.app", "Contents", "MacOS", "pica")
 	writeFile(t, sys, machO(libSys, webKit))
 	if err := Set(true); err != nil {
 		t.Fatal(err)
@@ -83,19 +83,19 @@ func TestTerminalBuildNamesTheMacApp(t *testing.T) {
 	}
 }
 
-// The app opening names itself in a launch agent an older magpie-cli-darwin
+// The app opening names itself in a launch agent an older pica-cli-darwin
 // wrote, which exits at login; one naming any other program stays.
 func TestRefreshRepairsATerminalBuildsLaunchAgent(t *testing.T) {
 	home, sysApps := macHome(t)
-	app := filepath.Join(sysApps, "magpie.app", "Contents", "MacOS", "magpie")
+	app := filepath.Join(sysApps, "Pica.app", "Contents", "MacOS", "pica")
 	writeFile(t, app, machO(libSys, webKit))
-	cli := filepath.Join(home, ".local", "bin", "magpie")
+	cli := filepath.Join(home, ".local", "bin", "pica")
 	writeFile(t, cli, machO(libSys))
-	other := filepath.Join(home, "Applications", "magpie.app", "Contents", "MacOS", "magpie")
+	other := filepath.Join(home, "Applications", "Pica.app", "Contents", "MacOS", "pica")
 	writeFile(t, other, machO(libSys, webKit))
-	wrapper := filepath.Join(home, ".nix-profile", "bin", "magpie")
-	writeFile(t, wrapper, []byte("#!/bin/sh\nexec /nix/store/x/bin/.magpie-wrapped \"$@\"\n"))
-	gone := filepath.Join(home, "gone", "magpie")
+	wrapper := filepath.Join(home, ".nix-profile", "bin", "pica")
+	writeFile(t, wrapper, []byte("#!/bin/sh\nexec /nix/store/x/bin/.pica-wrapped \"$@\"\n"))
+	gone := filepath.Join(home, "gone", "pica")
 
 	for _, c := range []struct{ was, want string }{
 		{cli, app},

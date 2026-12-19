@@ -224,3 +224,129 @@ func TestCodexSubagentModelHeldKeyKeepsTheAsked(t *testing.T) {
 		t.Fatalf("trace: %+v", r.Subagent)
 	}
 }
+
+// Codex's spawned subagents are recorded against their own thread and,
+// for nested subagents, their immediate parent. The lineage comes from
+// the request headers or body metadata, never from local session files.
+func TestCodexSubagentUsageRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		headers     map[string]string
+		clientMeta  string
+		sub, parent string
+	}{
+		{
+			name: "direct child",
+			headers: map[string]string{
+				"thread-id":                "codex-child-1",
+				"x-openai-subagent":        "collab_spawn",
+				"x-codex-parent-thread-id": "codex-root",
+			},
+			sub: "codex-child-1",
+		},
+		{
+			name: "nested grandchild by headers",
+			headers: map[string]string{
+				"thread-id":                "codex-grand-1",
+				"x-openai-subagent":        "collab_spawn",
+				"x-codex-parent-thread-id": "codex-child-1",
+			},
+			sub:    "codex-grand-1",
+			parent: "codex-child-1",
+		},
+		{
+			name:       "nested grandchild by client metadata",
+			clientMeta: `{"thread_id":"codex-grand-2","parent_thread_id":"codex-child-1","x-openai-subagent":"thread_spawn"}`,
+			sub:        "codex-grand-2",
+			parent:     "codex-child-1",
+		},
+		{
+			name:       "nested grandchild by turn metadata",
+			clientMeta: `{"x-codex-turn-metadata":"{\"session_id\":\"codex-root\",\"thread_id\":\"codex-grand-3\",\"parent_thread_id\":\"codex-child-1\",\"subagent_kind\":\"collab_spawn\"}"}`,
+			sub:        "codex-grand-3",
+			parent:     "codex-child-1",
+		},
+		{
+			name:    "lead",
+			headers: map[string]string{"thread-id": "codex-root"},
+		},
+		{
+			name: "guardian helper",
+			headers: map[string]string{
+				"thread-id":                "codex-guard-1",
+				"x-openai-subagent":        "guardian",
+				"x-codex-parent-thread-id": "codex-child-1",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh(t)
+			f := &fake{t: t, reply: sse(
+				`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
+				`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":3,"output_tokens":1}}}`)}
+			setup(t, provider.Responses, f)
+			body := `{"model":"fake/m1","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"work"}]}]`
+			if tc.clientMeta != "" {
+				body += `,"client_metadata":` + tc.clientMeta
+			}
+			body += `}`
+			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("User-Agent", "codex_cli_rs/0.164.0 (Mac OS 26.2.0; arm64)")
+			req.Header.Set("Originator", "codex_cli_rs")
+			req.Header.Set("session-id", "codex-root")
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			New().Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			got := lastRecord(t)
+			if got.Subagent != tc.sub || got.ParentAgent != tc.parent {
+				t.Fatalf("subagent %q parent %q, want %q %q", got.Subagent, got.ParentAgent, tc.sub, tc.parent)
+			}
+		})
+	}
+}
+
+// Codex turns that go straight to the ChatGPT backend bypass serve; their
+// subagent lineage still reaches the usage ledger.
+func TestCodexSubagentUsageOnChatGPTSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		name, path string
+		v1         bool
+	}{
+		{"v1", "/v1/responses", true},
+		{"CodexPath", CodexPath + "/responses", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			codexOwnOffMagpieSetup(t, false)
+			body := `{"model":"gpt-6.1-sol","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"work"}]}],` +
+				`"client_metadata":{"thread_id":"codex-grand-1","parent_thread_id":"codex-child-1","x-openai-subagent":"collab_spawn"}}`
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("User-Agent", "codex_cli_rs/0.164.0 (Mac OS 26.2.0; arm64)")
+			req.Header.Set("Originator", "codex_cli_rs")
+			req.Header.Set("session-id", "codex-root")
+			if tc.v1 {
+				req.RemoteAddr = "127.0.0.1:51000"
+				req.Header.Set("Authorization", "Bearer "+Token)
+				req.Header.Set("X-Openai-Actor-Authorization", "magpie")
+			} else {
+				req.Header.Set("Authorization", "Bearer chatgpt-token")
+				req.Header.Set("chatgpt-account-id", "acct-1")
+			}
+			rec := httptest.NewRecorder()
+			New().Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			got := lastRecord(t)
+			if got.Subagent != "codex-grand-1" || got.ParentAgent != "codex-child-1" {
+				t.Fatalf("subagent %q parent %q, want codex-grand-1 codex-child-1", got.Subagent, got.ParentAgent)
+			}
+		})
+	}
+}

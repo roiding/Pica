@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memory"
 )
 
 func instrOut(t *testing.T, args ...string) (string, error) {
@@ -195,70 +194,6 @@ func TestLibraryInstructionsExtraTwinGoesToOwner(t *testing.T) {
 	// the owner itself named: no note
 	if out, err = instrOut(t, "extra", r.Agent, "Be terse"); err != nil || strings.Contains(out, "kept for") {
 		t.Errorf("owner: %q %v", out, err)
-	}
-}
-
-// memory on|off and memory why on|off switch what the Memory page's
-// switches do.
-func TestLibraryInstructionsMemoryCmd(t *testing.T) {
-	projectSandbox(t)
-	if _, err := instrOut(t, "agents", "claude"); err != nil {
-		t.Fatal(err)
-	}
-	text, kind := "The user prefers short answers", memory.Preference
-	if _, _, err := memory.Save(memory.Input{Text: &text, Kind: &kind}, memory.FromUser, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	// on first, so off below has a summary in the file to take out
-	if _, err := instrOut(t, "memory", "on"); err != nil {
-		t.Fatal(err)
-	}
-	path := instrRowOf(t, "claude").Path
-	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), "short answers") {
-		t.Fatalf("on, the file has no memory: %q %v", b, err)
-	}
-	if _, err := instrOut(t, "memory", "off"); err != nil {
-		t.Fatal(err)
-	}
-	if on, _, err := library.MemoryInInstructions(); err != nil || on {
-		t.Fatalf("off: %v %v", on, err)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "short answers") {
-		t.Errorf("off, the file still has memory: %q", b)
-	}
-	out, err := instrOut(t, "memory")
-	if err != nil || !strings.Contains(out, "instructions: off") {
-		t.Errorf("show: %q %v", out, err)
-	}
-	if _, err := instrOut(t, "memory", "on"); err != nil {
-		t.Fatal(err)
-	}
-	if on, _, err := library.MemoryInInstructions(); err != nil || !on {
-		t.Fatalf("on: %v %v", on, err)
-	}
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "short answers") {
-		t.Errorf("on, the file has no memory: %q", b)
-	}
-
-	if _, err := instrOut(t, "memory", "why", "off"); err != nil {
-		t.Fatal(err)
-	}
-	if omit, err := memory.DigestOmitWhy(); err != nil || !omit {
-		t.Errorf("why off: omit %v %v", omit, err)
-	}
-	if out, err := instrOut(t, "memory", "why"); err != nil || !strings.Contains(out, "why: off") {
-		t.Errorf("why show: %q %v", out, err)
-	}
-	if _, err := instrOut(t, "memory", "why", "on"); err != nil {
-		t.Fatal(err)
-	}
-	if omit, err := memory.DigestOmitWhy(); err != nil || omit {
-		t.Errorf("why on: omit %v %v", omit, err)
-	}
-	for _, bad := range [][]string{{"memory", "maybe"}, {"memory", "why", "x"}, {"memory", "on", "off"}} {
-		if _, err := instrOut(t, bad...); err == nil {
-			t.Errorf("%v taken", bad)
-		}
 	}
 }
 

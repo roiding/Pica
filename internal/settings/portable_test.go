@@ -9,9 +9,9 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// A data folder beside magpie takes every file of its own (#508): the
-// settings land in it, whatever HOME and XDG_CONFIG_HOME say, and the
-// files of an install from before the rename aren't copied in.
+// A pica-data folder beside pica takes every file of its own (#508): the
+// settings land in it, whatever HOME and XDG_CONFIG_HOME say, and neither
+// magpie's data folder nor its profile folders are touched.
 func TestPortableSettings(t *testing.T) {
 	r, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -24,8 +24,15 @@ func TestPortableSettings(t *testing.T) {
 	t.Cleanup(func() { appdir.UseExecutable("") })
 
 	exe := filepath.Join(r, "Magpie", "magpie.exe")
-	data := filepath.Join(r, "Magpie", "data")
+	data := filepath.Join(r, "Magpie", "pica-data")
 	if err := os.MkdirAll(data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldMagpieData := filepath.Join(r, "Magpie", "data")
+	if err := os.MkdirAll(oldMagpieData, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldMagpieData, "providers.json"), []byte(`{"old":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(exe, nil, 0o755); err != nil {
@@ -36,6 +43,13 @@ func TestPortableSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(old, "settings.json"), []byte(`{"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldMagpie := filepath.Join(r, "home", ".config", "magpie")
+	if err := os.MkdirAll(oldMagpie, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldMagpie, "settings.json"), []byte(`{"theme":"sepia"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,13 +69,19 @@ func TestPortableSettings(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, "settings.json")); err != nil {
 		t.Fatalf("settings not saved in the data folder: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(r, "home", ".config", "magpie")); !os.IsNotExist(err) {
-		t.Fatalf("the profile's ~/.config/magpie was touched: %v", err)
+	if _, err := os.Stat(filepath.Join(r, "home", ".config", "pica")); !os.IsNotExist(err) {
+		t.Fatalf("the profile's ~/.config/pica was touched: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(oldMagpie, "settings.json")); err != nil || string(b) != `{"theme":"sepia"}` {
+		t.Fatalf("magpie's ~/.config/magpie changed: %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(oldMagpieData, "providers.json")); err != nil || string(b) != `{"old":true}` {
+		t.Fatalf("magpie's data folder changed: %q, %v", b, err)
 	}
 
 	// without the data folder it's the profile again
 	appdir.UseExecutable("")
-	if got, want := Path(), filepath.Join(r, "home", ".config", "magpie", "settings.json"); got != want {
+	if got, want := Path(), filepath.Join(r, "home", ".config", "pica", "settings.json"); got != want {
 		t.Fatalf("installed Path() = %q, want %q", got, want)
 	}
 }

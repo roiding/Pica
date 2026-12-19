@@ -59,8 +59,8 @@ type File struct {
 
 // settled is the defaults plugins.yml is settled to now. 1: All, where
 // from 10-13 a new install had been written Essentials, which left
-// Sessions, the Library, routing groups, warm-ups and Observability off
-// for every new user, who then never knew they were there.
+// Sessions, the Library, routing groups and warm-ups off for every new
+// user, who then never knew they were there.
 const settled = 1
 
 // Row is the user's own say about one plugin: only what they set.

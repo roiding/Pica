@@ -30,8 +30,8 @@ func (systemd) logs() string { return "journalctl --user -u " + Name + " -f" }
 // unitText is the unit running exe with args, with env set in it.
 func unitText(exe string, args, env []string) string {
 	var b strings.Builder
-	b.WriteString("# Written by `magpie daemon install`; `magpie daemon uninstall` removes it.\n")
-	b.WriteString("[Unit]\nDescription=magpie gateway\nWants=network-online.target\nAfter=network-online.target\n\n")
+	b.WriteString("# Written by `pica daemon install`; `pica daemon uninstall` removes it.\n")
+	b.WriteString("[Unit]\nDescription=Pica gateway\nWants=network-online.target\nAfter=network-online.target\n\n")
 	b.WriteString("[Service]\nType=simple\n")
 	b.WriteString("ExecStart=" + unitQuote(exe))
 	for _, a := range args {
@@ -143,7 +143,7 @@ func (systemd) reachable() error {
 		return nil
 	}
 	if errors.Is(err, exec.ErrNotFound) {
-		advice := "this system has no systemd (systemctl isn't on PATH): run `magpie serve` under the service manager it has"
+		advice := "this system has no systemd (systemctl isn't on PATH): run `pica serve` under the service manager it has"
 		if wsl() {
 			advice += "; on WSL, turn systemd on with [boot] systemd=true in /etc/wsl.conf, then `wsl --shutdown`"
 		}

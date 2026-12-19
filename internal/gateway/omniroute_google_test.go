@@ -20,20 +20,15 @@ const poeGoogleRefusal = `[400]: This bot does not support these request fields:
 // omniRoute is a local multi-backend router (OmniRoute on the LAN, #7935)
 // serving poe/gemini-4-hydrogen, a Gemini-looking id on a private host
 // that geminiCompat takes for Gemini's own, and g4h, an alias of the same
-// Poe model. A request that hasn't had a tool result yet is answered with
-// a web_search call, one after it with text. A body with extra_body (the
-// thinking_config) gets Poe's 400. One with a tool call's extra_content
-// gets nested's reply: a 500 "Internal server error" as the reporter saw,
-// which magpie can't learn from, or Poe's 400 again. Only the full id is
-// refused: OmniRoute is told the alias's backend another way, which is
-// what the reporter saw (g4h answered).
+// Poe model. A body with extra_body (the thinking_config) gets Poe's 400.
+// One with a tool call's extra_content gets nested's reply: a 500 "Internal
+// server error" as the reporter saw, which magpie can't learn from, or Poe's
+// 400 again. Only the full id is refused: OmniRoute is told the alias's
+// backend another way, which is what the reporter saw (g4h answered).
 type omniRoute struct {
 	mu     sync.Mutex
 	bodies []map[string]any
 	nested func(w http.ResponseWriter)
-	// gemini is a LAN proxy in front of Gemini 3 instead: it takes no
-	// extra_body, and a replayed call must carry its signature
-	gemini bool
 }
 
 func (o *omniRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,37 +39,16 @@ func (o *omniRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	o.bodies = append(o.bodies, b)
 	o.mu.Unlock()
 	model, _ := b["model"].(string)
-	msgs, _ := b["messages"].([]any)
-	afterTool := false
-	if len(msgs) > 0 {
-		last, _ := msgs[len(msgs)-1].(map[string]any)
-		afterTool = last["role"] == "tool"
-	}
-	switch {
-	case o.gemini && b["extra_body"] != nil:
-		w.WriteHeader(400)
-		io.WriteString(w, `{"error":{"message":"Unrecognized request argument supplied: extra_body","type":"invalid_request_error"}}`)
-		return
-	case o.gemini && afterTool && !bytes.Contains(raw, []byte(`"thought_signature"`)):
-		w.WriteHeader(400)
-		io.WriteString(w, `{"error":{"code":400,"message":"Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly.","status":"INVALID_ARGUMENT"}}`)
-		return
-	case !o.gemini && model == "poe/gemini-4-hydrogen" && b["extra_body"] != nil:
+	if model == "poe/gemini-4-hydrogen" && b["extra_body"] != nil {
 		w.WriteHeader(400)
 		io.WriteString(w, poeGoogleRefusal)
 		return
-	case !o.gemini && model == "poe/gemini-4-hydrogen" && bytes.Contains(raw, []byte(`"extra_content"`)):
+	}
+	if model == "poe/gemini-4-hydrogen" && bytes.Contains(raw, []byte(`"extra_content"`)) {
 		o.nested(w)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
-	if !afterTool {
-		io.WriteString(w, sse(
-			`data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"IANA example domains\"}"}}]}}]}`,
-			`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":7}}`,
-			`data: [DONE]`))
-		return
-	}
 	io.WriteString(w, sse(
 		`data: {"id":"d","choices":[{"index":0,"delta":{"role":"assistant","content":"example.com is reserved by IANA."}}]}`,
 		`data: {"id":"d","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`,
@@ -113,111 +87,6 @@ func callExtra(b map[string]any) string {
 		}
 	}
 	return ""
-}
-
-// serveOmniRoute saves the OmniRoute provider and a search API, and gives
-// a Codex-shaped web search turn on model.
-func serveOmniRoute(t *testing.T, o *omniRoute) func(model, reasoning string) (int, string) {
-	t.Helper()
-	fresh(t)
-	up := httptest.NewServer(o)
-	t.Cleanup(up.Close)
-	apis := newSearchAPIs(t)
-	// a LAN address as the reporter's: 127.0.0.1 takes geminiCompat's
-	// same branch (loopback or private)
-	if err := provider.Save(provider.Provider{ID: "home-c", Name: "OmniRoute", Key: "k",
-		Models: []string{"poe/gemini-4-hydrogen", "g4h"}, Chat: up.URL}); err != nil {
-		t.Fatal(err)
-	}
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
-	return func(model, reasoning string) (int, string) {
-		return postTo(t, s, "/v1/responses", `{"model":"home-c/`+model+`","stream":true,`+reasoning+`
-			"input":[{"role":"user","content":"Use built-in web search once for IANA example domains, then give me one sourced fact."}],
-			"tools":[{"type":"web_search"}]}`)
-	}
-}
-
-const codexReasoning = `"reasoning":{"effort":"high","summary":"auto"},`
-
-func searchedTurnDone(t *testing.T, what string, code int, out string) {
-	t.Helper()
-	if code != 200 || !strings.Contains(out, "response.web_search_call.completed") || !strings.Contains(out, "example.com is reserved by IANA.") ||
-		!strings.Contains(out, "response.completed") || strings.Contains(out, "response.failed") {
-		t.Fatalf("%s: the searched turn didn't finish: %d %s", what, code, out)
-	}
-}
-
-// #7935: Codex on a Gemini-named OmniRoute model (Poe behind it). The
-// first ask's thinking_config got Poe's 400 and was dropped (#7821), but
-// the web_search call replayed after the search still carried
-// extra_content.google.thought_signature, and the turn ended in
-// response.failed server_error "Internal server error" after
-// response.web_search_call.completed. Poe's refusal said it takes no
-// google field, so the replayed call goes without one; g4h, with no
-// gemini in it, never had one.
-func TestWebSearchAfterGoogleRefused(t *testing.T) {
-	o := &omniRoute{nested: func(w http.ResponseWriter) {
-		w.WriteHeader(500)
-		io.WriteString(w, `{"error":{"message":"Internal server error","type":"server_error"}}`)
-	}}
-	ask := serveOmniRoute(t, o)
-	for _, model := range []string{"poe/gemini-4-hydrogen", "g4h"} {
-		code, out := ask(model, codexReasoning)
-		searchedTurnDone(t, model, code, out)
-		after := o.afterSearch()
-		if len(after) == 0 {
-			t.Fatalf("%s: nothing was asked after the search", model)
-		}
-		for _, b := range after {
-			if x := callExtra(b); x != "" {
-				t.Fatalf("%s: the replayed search call went out with extra_content %s", model, x)
-			}
-			if b["extra_body"] != nil {
-				t.Fatalf("%s: the ask after the search went out with extra_body", model)
-			}
-		}
-	}
-}
-
-// A turn that asks for no thinking sends no thinking_config to learn the
-// refusal from: the replayed call's extra_content.google is the one Poe
-// turns away, and that refusal is learned instead, asked again once
-// without, and not sent again for the model.
-func TestWebSearchGoogleRefusedWithoutThinking(t *testing.T) {
-	o := &omniRoute{nested: func(w http.ResponseWriter) {
-		w.WriteHeader(400)
-		io.WriteString(w, poeGoogleRefusal)
-	}}
-	ask := serveOmniRoute(t, o)
-	code, out := ask("poe/gemini-4-hydrogen", "")
-	searchedTurnDone(t, "first turn", code, out)
-	after := o.afterSearch()
-	if len(after) != 2 || callExtra(after[0]) == "" || callExtra(after[1]) != "" {
-		t.Fatalf("want the replayed call once with its signature, refused, then once without; got %d asks after the search: %v", len(after), after)
-	}
-	code, out = ask("poe/gemini-4-hydrogen", "")
-	searchedTurnDone(t, "second turn", code, out)
-	if after = o.afterSearch(); len(after) != 3 || callExtra(after[2]) != "" {
-		t.Fatalf("the second turn's replayed call: %d asks after the search: %v", len(after), after[len(after)-1])
-	}
-}
-
-// A proxy on the LAN in front of Gemini 3 that turns thinking_config
-// away for its own reasons is still Gemini behind: the replayed call keeps
-// its thought signature, which Gemini 3 turns the round away without.
-// Only a refusal saying there is no google field at all drops it.
-func TestWebSearchSignatureKeptWhereOnlyThinkingConfigRefused(t *testing.T) {
-	o := &omniRoute{gemini: true}
-	ask := serveOmniRoute(t, o)
-	code, out := ask("poe/gemini-4-hydrogen", codexReasoning)
-	searchedTurnDone(t, "gemini proxy", code, out)
-	after := o.afterSearch()
-	if len(after) != 1 || !strings.Contains(callExtra(after[0]), skipSignature) {
-		t.Fatalf("the replayed call lost its signature: %v", after)
-	}
 }
 
 // A Chat client's own history on the same route (passthrough): magpie

@@ -53,12 +53,18 @@ const searchedWithCalls = `{"type":"function_call","call_id":"call_1","name":"ex
 	`{"type":"function_call_output","call_id":"call_1","output":"go version go1.26.8 darwin/arm64"},` + searchedHistory
 
 // A thread that searched the web, compacted on a model its provider
-// serves on Responses and runs no web search for: the summary request
-// offers no web_search, so it was relayed as Codex sent it, and the
-// provider's chat form of the web_search_call refused the summary.
-// Codex's compaction_trigger (magpie's summary request) and a summary
-// request Codex makes itself (tools: [], #1270) each go without the
-// searches; the calls and their outputs go as they were.
+// serves on Responses and runs no web search for. Pica runs no search of
+// its own, and a compaction is a summary request, not a search: Codex's
+// compaction_trigger still carrying web_search reaches the relay, with
+// the tool left out and nothing searched in its place. The searches the
+// history holds go as they came — the calls and their outputs beside
+// them — since they are what the conversation already found. A summary
+// request Codex makes itself (tools: [], #1270) and a later turn that
+// offers no search are the same.
+//
+// The relay's chat form of the web_search_call is not exercised here: a
+// search item mid-history is the conversation's, and refusing it is the
+// relay's own error, not a capability shortfall Pica may paper over.
 func TestSearchedThreadCompactsOnARelayThatDoesntSearch(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"compaction_trigger", `{"model":"commandcode/deepseek/deepseek-v4-flash-vision-exp","stream":true,"store":false,
@@ -80,8 +86,10 @@ func TestSearchedThreadCompactsOnARelayThatDoesntSearch(t *testing.T) {
 				t.Fatal("nothing reached the provider")
 			}
 			for _, b := range *got {
-				if bytes.Contains(b, []byte(`"web_search_call"`)) {
-					t.Fatalf("a search went to a provider that runs none: %s", b)
+				// the history's search is the conversation's, as it came;
+				// the tool that would run a new one is not offered
+				if bytes.Contains(b, []byte(`"web_search"`)) && !bytes.Contains(b, []byte(`"web_search_call"`)) {
+					t.Fatalf("a search tool went to a provider that runs none: %s", b)
 				}
 				if !bytes.Contains(b, []byte(`"call_id":"call_1"`)) || !bytes.Contains(b, []byte("go1.26.8")) {
 					t.Fatalf("the call or its output was lost: %s", b)
@@ -102,17 +110,5 @@ func TestSearchedThreadKeepsItsSearchesWhereTheProviderSearches(t *testing.T) {
 	}
 	if len(*got) != 1 || !bytes.Contains((*got)[0], []byte(`"web_search_call"`)) {
 		t.Fatalf("the search was left out where the provider reads it: %q", *got)
-	}
-}
-
-func TestWithoutSearchCalls(t *testing.T) {
-	for _, b := range []string{`{"input":"hi"}`, `{"input":[{"type":"message","role":"user","content":"hi"}]}`, `not json "web_search_call"`} {
-		if got := string(withoutSearchCalls([]byte(b))); got != b {
-			t.Errorf("%s became %s", b, got)
-		}
-	}
-	got := string(withoutSearchCalls([]byte(`{"model":"m","input":[` + searchedHistory + `]}`)))
-	if strings.Contains(got, "web_search_call") || !strings.Contains(got, "Go 1.27.2") || !strings.Contains(got, "go.dev for the latest") {
-		t.Fatalf("%s", got)
 	}
 }

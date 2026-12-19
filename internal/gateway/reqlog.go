@@ -73,7 +73,7 @@ func failedWith(rec *usage.Record, status int, msg, errType string) {
 
 // canceledAs marks the record an observer is given of a call or a try its
 // agent canceled, which carries the status and not the message, as the
-// agent's cancel, so an observer (the OTLP export) tells it from a failure.
+// agent's cancel, so an observer tells it from a failure.
 func canceledAs(rec *usage.Record, status int, msg string) {
 	if usage.CanceledBy(status, msg) {
 		rec.ErrType = usage.CanceledErrType

@@ -11,7 +11,6 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // keyHeldToMCP is a gateway key (and its secret) held to the MCP servers
@@ -25,51 +24,33 @@ func keyHeldToMCP(t *testing.T, name string, mcp ...string) string {
 	return secrets[0]
 }
 
-// A key held to some MCP servers and tools (wakaka on Discord) is held on
-// magpie's own servers: a server it isn't given answers 403, a server it
-// is given some tools of lists those alone and refuses a call of another
-// before it runs, and OwnMCPPath leaves the others out. A key held to
-// nothing, and a request with no key, see every tool as before.
+// Gateway keys are held to magpie's own MCP servers and tools too: a
+// server the key isn't given is refused, a tool it isn't given is hidden
+// and refused, and OwnMCPPath and the limit endpoint expose only its scope.
 func TestKeyMCPOwnServer(t *testing.T) {
-	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	s, e := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
+	t.Cleanup(s.imageStore.running.Wait)
 	h := lanGuard(s.Handler())
-	fetchOnly := keyHeldToMCP(t, "Fetch", "magpie-web-search/web_fetch")
+	imageOnly := keyHeldToMCP(t, "Image", imageServerName+"/"+GenerateImageTool)
 	other := keyHeldToMCP(t, "Other", "github")
 	free := keyHeldToMCP(t, "Free")
 	auth := func(secret string) []string { return []string{"Authorization", "Bearer " + secret} }
 
-	if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, auth(fetchOnly)...))); !slices.Equal(got, []string{fetchMCPTool}) {
-		t.Fatalf("a key given web_fetch alone lists %v", got)
+	if got := listedNames(t, readMCP(t, imagePost(h, here, toolsList, auth(imageOnly)...))); !slices.Equal(got, []string{GenerateImageTool}) {
+		t.Fatalf("a key given generate_image lists %v", got)
 	}
-	m := readMCP(t, mcpPost(h, here, mcpSearchCall, auth(fetchOnly)...))
-	if m.Error == nil || m.Error.Code != -32602 || !strings.Contains(m.Error.Message, `"Fetch" may not use the tool web_search`) {
-		t.Fatalf("a call of web_search: %+v", m)
+	m := readMCP(t, imagePost(h, here, imageToolCall(GenerateVideoTool, map[string]any{"prompt": "x"}), auth(imageOnly)...))
+	if m.Error == nil || m.Error.Code != -32602 || !strings.Contains(m.Error.Message, "may not use the tool "+GenerateVideoTool) || len(e.got("/v1/videos")) != 0 {
+		t.Fatalf("a call of generate_video: %+v, vendor calls %v", m, e.got("/v1/videos"))
 	}
-	// in a batch, the refused call is refused alone
-	w := mcpPost(h, here, `[`+toolsList+`,`+mcpSearchCall+`]`, auth(fetchOnly)...)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"web_fetch"`) || strings.Contains(w.Body.String(), `"name":"web_search"`) || !strings.Contains(w.Body.String(), "may not use the tool web_search") {
-		t.Fatalf("a batch: %d %s", w.Code, w.Body)
+	if w := imagePost(h, here, toolsList, auth(other)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "may not use the MCP server "+imageServerName) {
+		t.Fatalf("a key not given the image server: %d %s", w.Code, w.Body)
 	}
-	if w := mcpPost(h, here, mcpSearchCall, auth(other)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "may not use the MCP server magpie-web-search") {
-		t.Fatalf("a key not given the server: %d %s", w.Code, w.Body)
-	}
-	if len(apis.asked) != 0 {
-		t.Fatalf("searched for a refused call: %q", apis.asked)
-	}
-	for _, hdr := range [][]string{auth(free), nil} {
-		if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, hdr...))); !slices.Equal(got, []string{searchMCPTool, fetchMCPTool}) {
-			t.Fatalf("%v lists %v", hdr, got)
+	for _, secret := range []string{free, ""} {
+		if got := listedNames(t, readMCP(t, imagePost(h, here, toolsList, auth(secret)...))); len(got) != 3 {
+			t.Fatalf("%q lists %v", secret, got)
 		}
-	}
-	if m := readMCP(t, mcpPost(h, here, mcpSearchCall, auth(free)...)); m.Error != nil || m.Result.IsError {
-		t.Fatalf("a key held to nothing: %+v", m)
 	}
 
 	own := func(hdr ...string) []string {
@@ -81,37 +62,40 @@ func TestKeyMCPOwnServer(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		var got struct{ Servers []OwnMCP }
-		json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatalf("%s: %d %s", OwnMCPPath, w.Code, w.Body)
+		}
 		var names []string
-		for _, o := range got.Servers {
-			names = append(names, o.Name)
+		for _, server := range got.Servers {
+			names = append(names, server.Name)
 		}
 		return names
 	}
-	if got := own(auth(other)...); slices.Contains(got, "magpie-web-search") {
-		t.Errorf("a key not given web search is told of it: %v", got)
+	if got := own(auth(other)...); slices.Contains(got, imageServerName) {
+		t.Errorf("a key not given the image server is told of it: %v", got)
 	}
-	if got := own(auth(fetchOnly)...); !slices.Contains(got, "magpie-web-search") {
-		t.Errorf("a key given web_fetch isn't told of its server: %v", got)
+	if got := own(auth(imageOnly)...); !slices.Contains(got, imageServerName) {
+		t.Errorf("a key given generate_image isn't told of its server: %v", got)
 	}
-	if got := own(); !slices.Contains(got, "magpie-web-search") {
+	if got := own(); !slices.Contains(got, imageServerName) {
 		t.Errorf("no key: %v", got)
 	}
 
 	r := httptest.NewRequest("GET", "/v1/magpie/limit", nil)
 	r.RemoteAddr = here
-	r.Header.Set("Authorization", "Bearer "+fetchOnly)
+	r.Header.Set("Authorization", "Bearer "+imageOnly)
 	lw := httptest.NewRecorder()
 	h.ServeHTTP(lw, r)
-	if !strings.Contains(lw.Body.String(), `"mcp":["magpie-web-search/web_fetch"]`) {
-		t.Errorf("the key isn't told its MCP list: %s", lw.Body)
+	if lw.Code != http.StatusOK || !strings.Contains(lw.Body.String(), `"mcp":["`+imageServerName+`/`+GenerateImageTool+`"]`) {
+		t.Errorf("the key isn't told its MCP list: %d %s", lw.Code, lw.Body)
 	}
 }
 
-// Through the hub, a key is given the tools of the Library's servers it
-// may use alone: listed, named in the instructions, found and run on
-// demand, and by a name the hub asks the server for (hubToolNamed's
-// fallback); any other is unknown and never runs.
+// A key held to some MCP servers and tools (wakaka on Discord) is held on
+// magpie's own servers: a server it isn't given answers 403, a server it
+// is given some tools of lists those alone and refuses a call of another
+// before it runs, and OwnMCPPath leaves the others out. A key held to
+// nothing, and a request with no key, see every tool as before.
 func TestKeyMCPHub(t *testing.T) {
 	fresh(t)
 	tools := []HubTool{

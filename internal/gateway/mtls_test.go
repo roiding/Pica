@@ -22,7 +22,7 @@ import (
 func mtlsHome(t *testing.T, on bool) string {
 	t.Helper()
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(AllowIPsEnv, "")
 	t.Setenv(TLSCertEnv, "")
 	t.Setenv(TLSKeyEnv, "")

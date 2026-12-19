@@ -23,7 +23,7 @@ func TestPiGooglePluginModels(t *testing.T) {
 		Models: []plugin.Model{{ID: "gemini-3-flash", Name: "Gemini 3 Flash", NPM: "@ai-sdk/google"}}}})
 	t.Cleanup(plugin.Settle)
 	const gw = "http://127.0.0.1:17325"
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:17325")
+	t.Setenv("PICA_ADDR", "127.0.0.1:17325")
 	for _, a := range []*Agent{pi(home), omo(home), primeAgent(home), stepcode(home)} {
 		t.Run(a.ID, func(t *testing.T) {
 			if err := a.Field("model").Set("magpie/google-plugin/gemini-3-flash"); err != nil {

@@ -40,9 +40,9 @@ const (
 )
 
 // Hidden are the settings whose values are never read here: a proxy's
-// address may carry its password, OpenTelemetry's headers a token, and
-// the words to mask are the user's secrets by design.
-var Hidden = []string{"proxy", "pluginProxy", "updateProxy", "syncProxy", "otel", "redactWords"}
+// address may carry its password, and the words to mask are the user's
+// secrets by design.
+var Hidden = []string{"proxy", "pluginProxy", "updateProxy", "syncProxy", "redactWords"}
 
 // Writable are the settings set_setting changes, each with what it is:
 // Settings › Models' choices, which the gateway reads on each request and
@@ -53,8 +53,6 @@ var Writable = map[string]string{
 	"replyModel":      "how a reply names the model that wrote it",
 	"retryAfterCap":   "the most seconds a Retry-After passed on to an agent says, unset to pass it as it is",
 	"keepHeldAfter":   "seconds a held stream waits before its agent is sent the stream's 200 and kept alive, -1 never, unset for 3",
-	"vision":          "the model that describes an image to a model that can't see: a model id, \"off\", or empty for magpie's pick",
-	"visionEffort":    "how hard the image recognition model thinks, empty for thinking off where the model can go without",
 	"translate":       "the model the Plugins page's and the Library's listings are translated with: a model id, \"off\" to show them as written, or empty for magpie's pick, which the user is asked for first",
 	"groupDraft":      "the model that drafts routing groups from a description: a model id, or empty for magpie's pick",
 	"imageGen":        "the model an image request that names none is drawn with: a model id, \"off\", or empty for magpie's pick",
@@ -68,10 +66,6 @@ var Writable = map[string]string{
 	"groupFirstToken": "seconds a group member may take to its first token, 0 to wait, for groups that say nothing of their own",
 	"groupPatience":   "seconds a request is kept while every member of a group is busy, 0 for the default, -1 for off",
 	"fallback":        "where every provider's requests go on to, in order, once the provider and its own fallbacks can't take them: model ids and routing groups (group/<id>) from list_models",
-	"searcher":        "the provider or model a model that can't search the web is searched for with, \"off\" for search APIs only, empty for magpie's pick",
-	"searcherThen":    "the searchers tried next, in order, when the first fails",
-	"searcherEffort":  "how hard the searcher's model thinks, empty for none",
-	"searchFirst":     "what is searched with first when both a provider and a search API can",
 }
 
 type tools struct{}

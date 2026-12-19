@@ -131,12 +131,11 @@ func TestStrayFlagLeavesValues(t *testing.T) {
 		{"provider", "key", "fake", "-"},
 		{"provider", "key", "fake", "--stdin"},
 		{"gateway-key", "limit", "k", "day", "--cost", "-1"},
-		{"sessions", "search", "--", "--literal"},
 		{"provider", "models", "fake", "-m1", "+m2"},
 		{"library", "mcp", "add", "fs", "npx", "-y", "@modelcontextprotocol/server-filesystem", "--root"},
 		{"library", "mcp", "here", "fs", "npx", "-y", "server", "--port"},
 		{"tool", "generate_image", "--whatever", "x"},
-		{"mcp", "browser", "--anything"},
+		{"mcp", "image", "--anything"},
 		{"-Embedding"},
 		{"gateway-key", "add", "work", "--key=sk-1"},
 	} {
@@ -166,8 +165,6 @@ func TestKnownFlagNeverSavedAsValue(t *testing.T) {
 			return groupCmd(args)
 		case "library":
 			return libraryCmd(args)
-		case "search":
-			return searchCmd(args[1:])
 		case "settings":
 			return settingsCmd(args[1:])
 		case "model":
@@ -192,7 +189,6 @@ func TestKnownFlagNeverSavedAsValue(t *testing.T) {
 		{"gateway-key", "groups", "add", "--json", "fake/a"},
 		{"group", "add", "--json", "models=fake/m1"},
 		{"library", "mcp", "add", "--json", "npx", "server"},
-		{"search", "add", "tavily", "--json"},
 		{"settings", "set", "lang", "--json"},
 		{"model", "name", "fake/m1", "--json"},
 		{"model", "wire", "fake/m1", "--json"},

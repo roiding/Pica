@@ -19,7 +19,7 @@ import (
 // side keeps them.
 func TestRemoteMagpieCardsCarryTheirWholes(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetBalances()
 	t.Cleanup(provider.ForgetBalances)
 	was := provider.ReckonHolds

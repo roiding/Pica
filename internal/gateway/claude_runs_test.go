@@ -63,7 +63,7 @@ func runsUntil(t *testing.T, srv *Server, what string, ok func(ClaudeRuns) bool)
 // when magpie keeps it, and drops it once it ends.
 func TestClaudeRunsNamesEachProcess(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 
 	t.Run("kept for its next turn", func(t *testing.T) {

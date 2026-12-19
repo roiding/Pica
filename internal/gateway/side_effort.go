@@ -5,13 +5,9 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
-// The reasoning level picked in Settings for a model magpie asks on its
-// own, beside the model in use: Image recognition's and the searcher's
-// (MOMO on Discord, "外置模型能不能提供思考深度选项"). Only those calls
-// are asked so; every other request goes as it did.
+// Helpers for the reasoning level of calls magpie makes on its own.
 
 // ModelEfforts are the reasoning levels model ("<provider>/<model>") has,
 // weakest first, for Settings to offer beside it; none for one whose
@@ -35,53 +31,6 @@ func sideEffort(model, want string) string {
 	return fitEffort(want, levels)
 }
 
-// VisionEffortNow is the level the Image recognition model in use is
-// asked at when one is picked in Settings ("" when none is): the picked
-// one fitted to the model's levels, for the row to show.
-func VisionEffortNow() string {
-	m, ok := seer()
-	if !ok {
-		return ""
-	}
-	return sideEffort(m, provider.HeldSettings().VisionEffort)
-}
-
-// VisionEfforts are the levels of the model that describes images now.
-func VisionEfforts() []string {
-	if m, ok := seer(); ok {
-		return ModelEfforts(m)
-	}
-	return nil
-}
-
-// searchEffort is the level the searcher's model, provider p's model, is
-// asked to search at: the one picked in Settings fitted to its levels,
-// or "" to send none.
-func searchEffort(p provider.Provider, model string) string {
-	if model == "" || model == codexSearchModel {
-		return ""
-	}
-	return sideEffort(p.ID+"/"+model, settings.Shared().SearcherEffort)
-}
-
-// SearchEffortNow is the level the searcher in use is asked at, when one
-// is picked in Settings.
-func SearchEffortNow() string {
-	if p, m, ok := searcher(); ok {
-		return searchEffort(p, m)
-	}
-	return ""
-}
-
-// SearchEfforts are the levels of the model that searches now: none for
-// a Kimi Code plan's search service, which has no model.
-func SearchEfforts() []string {
-	if p, m, ok := searcher(); ok && m != "" && m != codexSearchModel {
-		return ModelEfforts(p.ID + "/" + m)
-	}
-	return nil
-}
-
 // replyRoom is the reply limit a side call asked to think at effort is
 // sent with: its usual limit with room for the thinking above it, so a
 // level picked higher doesn't spend the reply on thinking and leave no
@@ -102,10 +51,10 @@ func replyRoom(usual int, effort string) int {
 func SideEffort(model, want string) string { return sideEffort(model, want) }
 
 // WithSideEffort is an Anthropic Messages request magpie makes on its own
-// with model (an artifact page's sample) asked to reason at want, fitted
-// to the model's levels, with room above the reply's usual limit to think
-// in whatever API the model is reached on: the page's call has no second
-// try behind it, so the room stays where it was.
+// with model asked to reason at want, fitted to the model's levels, with
+// room above the reply's usual limit to think in whatever API the model is
+// reached on: the call has no second try behind it, so the room stays
+// where it was.
 func WithSideEffort(body []byte, model, want string) []byte {
 	return withSideEffort(provider.Anthropic, body, model, sideEffort(model, want), true)
 }

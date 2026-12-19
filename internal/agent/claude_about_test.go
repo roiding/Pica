@@ -64,6 +64,10 @@ func claudeAboutLeft(path string) map[string]string {
 func TestClaudeTierNamesGoWithTheirModel(t *testing.T) {
 	for _, out := range []string{"default", "disconnect"} {
 		t.Run(out, func(t *testing.T) {
+			wasOwnershipDir := ownershipDir
+			dir := t.TempDir()
+			ownershipDir = func() string { return dir }
+			t.Cleanup(func() { ownershipDir = wasOwnershipDir })
 			home, path, parse := claudeAboutHome(t, claudeAboutSetup)
 			want := parse()
 			a := claude(home)

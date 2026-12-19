@@ -29,23 +29,23 @@ func freeAddr(t *testing.T) string {
 const clientShellEnv = "MAGPIE_TEST_CLIENT_SHELL_CONFIG"
 
 // The serving process writes down where it listens and who it is, so a
-// command run in another shell without MAGPIE_ADDR (ljlwlcz on X) finds it;
+// command run in another shell without PICA_ADDR (ljlwlcz on X) finds it;
 // the note goes when it ends.
 //
 // The other shell is another process: this test binary started again with
-// MAGPIE_ADDR unset. Cleared in the serving process, it moved the gateway
+// PICA_ADDR unset. Cleared in the serving process, it moved the gateway
 // itself, whose follow loop read settings' 127.0.0.1:3425 in its place
 // and listened there before ClientURL asked (#8967).
 func TestServingWritesDownWhereItListens(t *testing.T) {
 	if dir := os.Getenv(clientShellEnv); dir != "" {
 		t.Setenv("XDG_CONFIG_HOME", dir)
-		t.Setenv("MAGPIE_ADDR", "")
+		t.Setenv("PICA_ADDR", "")
 		fmt.Printf("client-url=%s\n", ClientURL())
 		return
 	}
 	fresh(t)
 	addr := freeAddr(t)
-	t.Setenv("MAGPIE_ADDR", addr)
+	t.Setenv("PICA_ADDR", addr)
 	was := Serves
 	Serves = "web"
 	t.Cleanup(func() { Serves = was })
@@ -62,10 +62,10 @@ func TestServingWritesDownWhereItListens(t *testing.T) {
 	if !ok || l.Addr != addr || l.Pid != os.Getpid() || l.Serves != "web" {
 		t.Fatalf("while serving: %+v %v (want %s)", l, ok, addr)
 	}
-	// what a client without MAGPIE_ADDR is told, in another shell
+	// what a client without PICA_ADDR is told, in another shell
 	cmd := proc.CommandContext(t.Context(), os.Args[0], "-test.run=^TestServingWritesDownWhereItListens$")
 	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "MAGPIE_ADDR=")
+		return strings.HasPrefix(kv, "PICA_ADDR=")
 	}), clientShellEnv+"="+os.Getenv("XDG_CONFIG_HOME"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -107,7 +107,7 @@ func TestEndingLeavesAnotherPidsNote(t *testing.T) {
 // address to ask.
 func TestUnreadableNoteIsUnknown(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	os.MkdirAll(ListeningPath()[:strings.LastIndex(ListeningPath(), string(os.PathSeparator))], 0o700)
 	for _, body := range []string{`{"addr":"127.0.0.1:99`, `{"addr":"nope","pid":5}`, `{"addr":"127.0.0.1:9","pid":0}`, ``} {
 		os.WriteFile(ListeningPath(), []byte(body), 0o600)
@@ -130,7 +130,7 @@ func TestRelistenMovesTheNote(t *testing.T) {
 	}
 	s.ln = first
 	to := freeAddr(t)
-	t.Setenv("MAGPIE_ADDR", to)
+	t.Setenv("PICA_ADDR", to)
 	if err := s.Relisten(); err != nil {
 		t.Fatal(err)
 	}

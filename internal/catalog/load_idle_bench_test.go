@@ -25,7 +25,7 @@ func BenchmarkProviderAfterIdle(b *testing.B) {
 	}
 	dir := b.TempDir()
 	b.Setenv("XDG_CACHE_HOME", dir)
-	if err := os.MkdirAll(filepath.Join(dir, "magpie"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(CachePath()), 0o755); err != nil {
 		b.Fatal(err)
 	}
 	if err := os.WriteFile(CachePath(), raw, 0o644); err != nil {

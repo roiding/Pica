@@ -82,7 +82,7 @@ func TestOwnerReconnectReachesTheServingMagpie(t *testing.T) {
 	withHub(t, hub)
 	srv := httptest.NewServer(New().Handler())
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	if err := OwnerReconnect(context.Background(), "fake"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +98,11 @@ func TestOwnerReconnectReachesTheServingMagpie(t *testing.T) {
 
 	old := httptest.NewServer(http.NotFoundHandler())
 	defer old.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(old.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(old.URL, "http://"))
 	if err := OwnerReconnect(context.Background(), "fake"); err == nil || !strings.Contains(err.Error(), "older version") {
 		t.Fatalf("an older magpie: %v", err)
 	}
-	t.Setenv("MAGPIE_ADDR", "192.168.0.9:3425")
+	t.Setenv("PICA_ADDR", "192.168.0.9:3425")
 	if err := OwnerReconnect(context.Background(), "fake"); err == nil || !strings.Contains(err.Error(), "not on this computer's loopback") {
 		t.Fatalf("another host: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestOwnerReconnectCarriesTheKeyHere(t *testing.T) {
 	// Front, as the gateway serves: lanGuard asks the key
 	srv := httptest.NewServer(New().Front())
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	setKeyHere(t, true)
 	if err := OwnerReconnect(context.Background(), "fake"); err != nil {
 		t.Fatal(err)

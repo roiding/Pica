@@ -72,7 +72,7 @@ func TestOwnerUnrestReachesTheServingMagpie(t *testing.T) {
 	fresh(t)
 	srv := httptest.NewServer(New().Handler())
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 
 	const key = "agy-cli@a@example.com"
 	plantRest(key)
@@ -98,7 +98,7 @@ func TestOwnerUnrestReachesTheServingMagpie(t *testing.T) {
 
 	old := httptest.NewServer(http.NotFoundHandler())
 	defer old.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(old.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(old.URL, "http://"))
 	if _, err := OwnerUnrest(context.Background(), key, false); err == nil || !strings.Contains(err.Error(), "older version") {
 		t.Fatalf("an older magpie: %v", err)
 	}
@@ -106,12 +106,12 @@ func TestOwnerUnrestReachesTheServingMagpie(t *testing.T) {
 	gone := httptest.NewServer(http.NotFoundHandler())
 	addr := strings.TrimPrefix(gone.URL, "http://")
 	gone.Close()
-	t.Setenv("MAGPIE_ADDR", addr)
+	t.Setenv("PICA_ADDR", addr)
 	if _, err := OwnerUnrest(context.Background(), key, false); err == nil || !strings.Contains(err.Error(), "no magpie answers") {
 		t.Fatalf("nothing serving: %v", err)
 	}
 
-	t.Setenv("MAGPIE_ADDR", "192.168.0.9:3425")
+	t.Setenv("PICA_ADDR", "192.168.0.9:3425")
 	if _, err := OwnerUnrest(context.Background(), key, false); err == nil || !strings.Contains(err.Error(), "not on this computer's loopback") {
 		t.Fatalf("another host: %v", err)
 	}

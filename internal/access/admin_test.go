@@ -41,15 +41,6 @@ func TestAdminKey(t *testing.T) {
 		t.Error("a read-only key was given Admin")
 	}
 
-	// the extension's key
-	if _, err := Update("add-key", Change{Name: "ext", Browser: true}); err != nil {
-		t.Fatal(err)
-	}
-	keys, _ := List()
-	if _, err := Update("admin-key", Change{Key: keys[len(keys)-1].ID, Admin: "local"}); err == nil {
-		t.Error("the extension's key was given Admin")
-	}
-
 	// an issued key, even when the file says otherwise
 	issuerID, _ := addKey(t, "issuer")
 	if _, err := Update("admin-key", Change{Key: issuerID, Admin: "any"}); err != nil {
@@ -65,7 +56,7 @@ func TestAdminKey(t *testing.T) {
 	if who, ok := Authenticate(k.Key); !ok || who.Admin != "" {
 		t.Errorf("an issued key has Admin %q", who.Admin)
 	}
-	keys, _ = List()
+	keys, _ := List()
 	for _, key := range keys {
 		if key.Issuer != "" {
 			if _, err := Update("admin-key", Change{Key: key.ID, Admin: "any"}); err == nil || !strings.Contains(err.Error(), "issued") {

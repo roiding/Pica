@@ -1107,7 +1107,6 @@ func codexListedIf(shown []Entry, members func(id string) []Member, listed func(
 	// named among all shown: the account's own, which the backend lists,
 	// are in Codex's picker beside these
 	labels := LabelsFor("codex", shown)
-	seen := described()
 	s := settings.Load().ForAgent("codex")
 	find := func(id string) (Group, []Member, bool) { return Group{}, members(id), true }
 	apart := codexApart(shown, labels, listed)
@@ -1120,7 +1119,7 @@ func codexListedIf(shown []Entry, members func(id string) []Member, listed func(
 		// with the kinds its source lists, audio among them, which
 		// codexcat says to a Codex that knows the word (codexcat.inputKinds)
 		inputs, _ := e.Modalities()
-		m := catalog.Model{ID: e.ID, Name: labels[i], Efforts: CodexEfforts(e), Images: e.Images || seen, InputModalities: inputs, Context: e.Context, AgentsV2: e.AgentsV2, Codex: e.Codex, Apart: apart[i]}
+		m := catalog.Model{ID: e.ID, Name: labels[i], Efforts: CodexEfforts(e), Images: e.Images, InputModalities: inputs, Context: e.Context, AgentsV2: e.AgentsV2, Codex: e.Codex, Apart: apart[i]}
 		if e.Group != "" {
 			// the group's members, as the ids they are served under here:
 			// codexcat gives the group its members' instructions when they

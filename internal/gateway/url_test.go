@@ -14,7 +14,7 @@ import (
 )
 
 func TestPublicURL(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	if err := os.Unsetenv("MAGPIE_PUBLIC_URL"); err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestPublicURLWarningOnce(t *testing.T) {
 	writer := log.Writer()
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(writer) })
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	PublicURL()
 	if logs.Len() != 0 {
@@ -128,7 +128,7 @@ func TestPublicURLWarningOnce(t *testing.T) {
 	}
 }
 
-// OnNetwork: MAGPIE_ADDR puts the gateway beyond loopback, shared or not,
+// OnNetwork: PICA_ADDR puts the gateway beyond loopback, shared or not,
 // so callers from elsewhere need a gateway key — the console says so, as
 // keyNote does.
 func TestOnNetwork(t *testing.T) {
@@ -152,7 +152,7 @@ func TestOnNetwork(t *testing.T) {
 		{"10.0.0.5:3425", false, true},
 		{"10.0.0.5:3425", true, true},
 	} {
-		t.Setenv("MAGPIE_ADDR", c.addr)
+		t.Setenv("PICA_ADDR", c.addr)
 		if err := settings.Save(settings.Settings{LAN: c.lan}); err != nil {
 			t.Fatal(err)
 		}

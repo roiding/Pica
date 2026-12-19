@@ -21,7 +21,7 @@ func TestLibrarySameNameSkill(t *testing.T) {
 	}
 	own := filepath.Join(h, ".claude/skills/aside-browser")
 	write(t, filepath.Join(own, "SKILL.md"), "---\nname: aside-browser\ndescription: Mine\n---\n")
-	m := press(t, model{w: 120, h: 40}, "6")
+	m := press(t, model{w: 120, h: 40}, "5")
 	i := slices.IndexFunc(m.lib, func(r libRow) bool { return r.kind == "same-skill" && r.name == "aside-browser" })
 	if i < 0 {
 		t.Fatalf("claude's own isn't listed: %+v", m.lib)

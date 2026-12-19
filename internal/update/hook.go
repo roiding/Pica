@@ -20,7 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Hook is the update webhook a magpie in a container calls in place of
+// Hook is the update webhook a Pica in a container calls in place of
 // replacing itself (Settings' UpdateHook; Sunwuyuan on Discord): Watchtower's
 // /v1/update, a Portainer or Dokploy redeploy webhook, or the user's own
 // script, which pulls the new image and recreates the container. URL and
@@ -118,7 +118,7 @@ func CallHook(ctx context.Context, h Hook, version, current string) error {
 		return &HookError{Host: host, Detail: "the address can't be asked"}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "magpie/"+strings.TrimPrefix(current, "v"))
+	req.Header.Set("User-Agent", "pica/"+strings.TrimPrefix(current, "v"))
 	if h.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+h.Token)
 	}

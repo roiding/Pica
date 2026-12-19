@@ -188,7 +188,7 @@ func TestImageMCPSaysWhenOff(t *testing.T) {
 // and an image it made is served only to the key that had it made.
 func TestImageMCPGuarded(t *testing.T) {
 	s, e := easeled(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Cleanup(s.imageStore.running.Wait)
 	h := lanGuard(s.Handler())
@@ -252,7 +252,7 @@ func bare(u string) string { b, _, _ := strings.Cut(u, "?"); return b }
 // carries neither the key nor its id.
 func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 	s, _ := easeled(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Cleanup(s.imageStore.running.Wait)
 	h := lanGuard(s.Handler())

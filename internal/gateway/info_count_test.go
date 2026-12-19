@@ -1,12 +1,34 @@
 package gateway
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 )
+
+// manyModels is one provider listing n enabled models, with their live
+// catalog entries.
+func manyModels(t *testing.T, n int) {
+	t.Helper()
+	fresh(t)
+	ms := make([]catalog.Model, 0, n)
+	ids := make([]string, 0, n)
+	for i := range n {
+		id := fmt.Sprintf("vendor%d/model-%d", i, i)
+		ms = append(ms, catalog.Model{ID: id})
+		ids = append(ids, id)
+	}
+	if err := provider.Save(provider.Provider{ID: "many", Name: "Many", Chat: "http://many.invalid/v1", Key: "k", Models: ids}); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SaveLive("many", "http://many.invalid/v1", ms); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // info's count of the models is kept, and counted again once a provider
 // is added. Another magpie asks every 15s or so, after the catalog a
@@ -27,7 +49,7 @@ func TestInfoCountsModelsOnceAChange(t *testing.T) {
 	// asked again with nothing changed, it costs the same whatever the
 	// lists' length
 	allocs := func(n int) float64 {
-		manyEyes(t, n, true)
+		manyModels(t, n)
 		s = New()
 		if m := count(); m != float64(len(provider.Catalog())) {
 			t.Fatalf("info says %v models of %d", m, len(provider.Catalog()))

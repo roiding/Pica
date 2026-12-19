@@ -21,9 +21,6 @@ import (
 // Codex catalogs, with the user's own image setting first.
 func TestListedImageFlagReachesCatalogs(t *testing.T) {
 	syncHome(t)
-	oldDescribed := provider.Described
-	provider.Described = nil
-	t.Cleanup(func() { provider.Described = oldDescribed })
 	if err := os.WriteFile(catalog.CachePath(), []byte(`{"fixture":{"models":{
 	  "gpt-6-sol":{"id":"gpt-6-sol","modalities":{"input":["text","image"]}}
 	}}}`), 0o644); err != nil {

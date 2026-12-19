@@ -182,7 +182,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p2.fill("correct horse");
         await noneWider(page);
         await click(form.locator("button.primary"));
-        assert.deepEqual(await waitPost("/api/backup/export"), { pass: "correct horse", keys: true, library: true, skills: true, mcp: true, signIns: true, moveSignIns: false, memory: true, usage: true, agentFiles: false });
+        const exported = await waitPost("/api/backup/export");
+        assert.deepEqual(exported, { pass: "correct horse", keys: true, library: true, skills: true, mcp: true, signIns: true, moveSignIns: false, usage: true, agentFiles: false });
+        assert.equal(Object.hasOwn(exported, "memory"), false, "Pica's export keeps no memory part");
         await form.locator(".done").first().waitFor();
         const saved = await form.locator(".done").allTextContents();
         const stayEx = w("Not in the file: the sign-ins of {names}. Each works on one computer at a time, so they stay signed in here. To take them along, export with Advanced › Move the sign-ins ticked.", { names: ["MiniMax Code", "Qoder"].join(w(", ")) });

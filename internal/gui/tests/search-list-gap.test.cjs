@@ -35,7 +35,6 @@ const prov = (id) => ({
   key: { set: true, masked: "sk-…" + id }, keyList: [], balanceToken: { takes: false, set: false }, proxy: "",
 });
 const now = () => new Date().toISOString();
-const sessions = [0, 1, 2].map((i) => ({ agent: "pi", id: "s" + i, cwd: "", title: "Session " + i, gateway: true, start: now(), last: now(), models: [{ model: "m" }], size: 2048, deletable: true }));
 const masking = {
   days: [{ day: "2026-11-20", requests: 1, n: 1, distinct: 1 }], requests: 1, n: 2, distinct: 2, blocked: 0, hours: [],
   kinds: [{ name: "EMAIL", n: 1, distinct: 1 }, { name: "API_KEY", n: 1, distinct: 1 }], by: { rule: 2 },
@@ -55,7 +54,6 @@ const serve = (lang, full) => async (route) => {
   if (p === "/api/plugins") return json({ plugins: [] });
   if (p === "/api/groups") return json({ groups: [], models: [] });
   if (p === "/api/usage/quotas") return json([]);
-  if (p === "/api/sessions/manage") return json({ agents: [{ agent: "pi", count: 3, deletable: true, name: "Pi", icon: "pi" }], agent: "pi", sessions, terminal: false, trash: [], trashDir: "~/trash", recording: true, recorded: true });
   if (p === "/api/masking/summary") return json(masking);
   if (p === "/api/masking/records") return json({ records: [], more: false });
   if (p.startsWith("/api/")) return json({});
@@ -75,7 +73,6 @@ const PAGES = [
   { name: "Library › Skills Discover", view: "library", init: libTab("skills"), bar: ".mk-find", states: [true], ready: ".mk-card" },
   { name: "Library › MCP Discover", view: "library", init: libTab("mcp"), bar: ".mk-find", states: [true], ready: ".mk-card" },
   { name: "Providers", view: "providers", bar: "#pvHead", states: [true] },
-  { name: "Sessions", view: "sessions", bar: ".sm-head", states: [true] },
   { name: "Masking", view: "masking", bar: ".msk-bar", states: [true] },
 ];
 

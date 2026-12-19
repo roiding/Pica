@@ -19,7 +19,7 @@ import (
 // picked then goes straight to OpenAI on its sign-in, off magpie.
 func TestCodexBeyondLoopbackNotJoined(t *testing.T) {
 	home, read := codexHome(t, `{"auth_mode":"chatgpt","tokens":{"access_token":"at","refresh_token":"rt","id_token":"x.e30.x","account_id":"acc"}}`, "model = \"gpt-5.1\"\n")
-	t.Setenv("MAGPIE_ADDR", "172.23.80.1:3425")
+	t.Setenv("PICA_ADDR", "172.23.80.1:4425")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestCodexBeyondLoopbackNotJoined(t *testing.T) {
 	if k, _ := edit.GetTOMLTable(cx.Path, "model_providers."+magpieID); k["experimental_bearer_token"] != lan {
 		t.Fatalf("provider key %q, want the LAN sharing key\n%s", k["experimental_bearer_token"], cfg)
 	}
-	if !strings.Contains(cfg, "172.23.80.1:3425/v1") {
+	if !strings.Contains(cfg, "172.23.80.1:4425/v1") {
 		t.Fatalf("provider not at the gateway's address\n%s", cfg)
 	}
 	if err := cx.Fields[0].Set("gpt-5.1"); err != nil {

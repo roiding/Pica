@@ -11,8 +11,9 @@ import (
 // mount: it reads how magpie is set up (agents and their models,
 // providers with no key or token, routing groups, settings) and changes
 // what the Agents page's pickers and Settings › Models change, through the
-// same saves. Streamable HTTP at SettingsMCPPath, served as SearchMCPPath
-// is (serveMCP), to the agents on this computer alone, as `magpie
+// same saves. Streamable HTTP at SettingsMCPPath, served with the same
+// guard as magpie's other own MCP routes (serveMCP), to the agents on
+// this computer alone, as `magpie
 // settings` and `magpie <agent> <model>` are, and given as `magpie mcp
 // settings`. Its tools are internal/settingsmcp's (SettingsMCP): the
 // gateway doesn't know the agents.

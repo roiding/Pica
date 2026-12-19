@@ -313,7 +313,6 @@ func TestTitlePromptsCachedAndBounded(t *testing.T) {
 func TestTitleParentSurvivesTraceEvictionAndHistory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	titleTestKey(t)
-	t.Setenv("CODEX_HOME", t.TempDir())
 	at := time.Now().UTC()
 	s := &Server{}
 	req := httptest.NewRequest("POST", "/responses", nil)
@@ -330,21 +329,26 @@ func TestTitleParentSurvivesTraceEvictionAndHistory(t *testing.T) {
 	link := *first
 	link.Reply = sessions.CodexTitleDigest("Applied")
 	title := Route{Agent: "codex", Session: "hidden", Kind: "thread_title", Time: at, Done: true, Status: 200, TitleLink: &link}
-	// This represents Codex applying the generated title, then a manual rename.
-	index := fmt.Sprintf("{\"id\":\"main\",\"thread_name\":\"Applied\",\"updated_at\":%q}\n{\"id\":\"main\",\"thread_name\":\"Manual rename\",\"updated_at\":%q}\n", at.Add(time.Second).Format(time.RFC3339Nano), at.Add(time.Hour).Format(time.RFC3339Nano))
-	if err := os.WriteFile(filepath.Join(sessions.CodexDir(), "session_index.jsonl"), []byte(index), 0600); err != nil {
-		t.Fatal(err)
-	}
 	s.trace.begin(title)
 	rows := s.Trace(context.Background(), 0, 0).Routes
-	if got := s.ResolveTitleParents(rows); got[len(got)-1].ParentSession != "main" {
+	for _, r := range rows {
+		if r.Session == "main" {
+			t.Fatal("trace retained the first request")
+		}
+	}
+	s.titlePrompts.Lock()
+	firsts := append([]titlePrompt(nil), s.titlePrompts.byPrompt[link.Scope+":"+link.Prompt]...)
+	s.titlePrompts.Unlock()
+	applied := map[string][]sessions.TitleApplication{"main": {{Digest: link.Reply, Updated: at.Add(time.Second)}}}
+	applications := func([]string) map[string][]sessions.TitleApplication { return applied }
+	if got := resolveTitleParents(rows, firsts, applications); got[len(got)-1].ParentSession != "main" {
 		t.Fatal("evicted first request lost evidence")
 	}
 	// Restart: first-request digests persisted with history are enough to resolve.
 	b, _ := json.Marshal([]Route{main, title})
 	var history []Route
 	json.Unmarshal(b, &history)
-	if got := (&Server{}).ResolveTitleParents(history); got[1].ParentSession != "main" {
+	if got := resolveTitleParents(history, nil, applications); got[1].ParentSession != "main" {
 		t.Fatal("history lost association after restart")
 	}
 }
@@ -411,7 +415,6 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 			if tc.schema {
 				appliedTitle = "完成标题"
 			}
-			t.Setenv("CODEX_HOME", t.TempDir())
 			f := &fake{t: t, reply: sse(`data: {"id":"c1","choices":[{"index":0,"delta":{"content":"完成标题关联测试"}}]}`, `data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":4}}`, `data: [DONE]`)}
 			setup(t, provider.Chat, f)
 			titleTestKey(t)
@@ -477,12 +480,11 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 			if len(rows) != 2 || rows[0].TitleLink == nil || rows[1].TitleLink == nil || rows[1].TitleLink.Reply == "" || rows[1].ParentSession != "" {
 				t.Fatalf("transport evidence: %+v", rows)
 			}
-			if got := s.ResolveTitleParents(rows); got[1].ParentSession != "" {
+			if got := resolveTitleParents(rows, nil, func([]string) map[string][]sessions.TitleApplication { return nil }); got[1].ParentSession != "" {
 				t.Fatal("inferred before Codex applied title")
 			}
-			line := fmt.Sprintf("{\"id\":\"main-test\",\"thread_name\":%q,\"updated_at\":%q}\n", appliedTitle, time.Now().UTC().Format(time.RFC3339Nano))
-			os.WriteFile(filepath.Join(sessions.CodexDir(), "session_index.jsonl"), []byte(line), 0600)
-			if got := s.ResolveTitleParents(rows); got[1].ParentSession != "main-test" || !got[1].ParentMatched {
+			applied := map[string][]sessions.TitleApplication{"main-test": {{Digest: rows[1].TitleLink.Reply, Updated: rows[1].Time.Add(time.Second)}}}
+			if got := resolveTitleParents(rows, nil, func([]string) map[string][]sessions.TitleApplication { return applied }); got[1].ParentSession != "main-test" || !got[1].ParentMatched {
 				t.Fatalf("transport did not resolve: %+v", got[1])
 			}
 			if native && tc.images == 2 && os.Getenv("TITLE_LINK_FIXTURE_FILE") != "" {
@@ -509,16 +511,19 @@ func BenchmarkTitleParentResolution(b *testing.B) {
 		s.titlePrompts.observe(req, linkBody(fmt.Sprint("prompt-", i)), m, "", at)
 	}
 	link := TitleLink{Scope: promptDigest(m.Installation), Prompt: promptDigest("prompt-0"), Reply: sessions.CodexTitleDigest("Title")}
-	// Include the file stat and application lookup, not only map operations.
-	b.Setenv("CODEX_HOME", b.TempDir())
-	os.WriteFile(filepath.Join(sessions.CodexDir(), "session_index.jsonl"), []byte(fmt.Sprintf("{\"id\":\"0\",\"thread_name\":\"Title\",\"updated_at\":%q}\n", at.Add(time.Second).UTC().Format(time.RFC3339Nano))), 0600)
+	s.titlePrompts.Lock()
+	firsts := append([]titlePrompt(nil), s.titlePrompts.byPrompt[link.Scope+":"+link.Prompt]...)
+	s.titlePrompts.Unlock()
+	// Include the application lookup, not only map operations.
+	applied := map[string][]sessions.TitleApplication{"0": {{Digest: link.Reply, Updated: at.Add(time.Second)}}}
+	applications := func([]string) map[string][]sessions.TitleApplication { return applied }
 	for _, count := range []int{60, 2000} {
 		b.Run(fmt.Sprint(count, "Rows4000Chats"), func(b *testing.B) {
 			rows := make([]Route, count)
 			rows[0] = Route{Agent: "codex", Kind: "thread_title", Session: "title", Time: at, Done: true, Status: 200, TitleLink: &link}
 			b.ReportAllocs()
 			for b.Loop() {
-				if s.ResolveTitleParents(rows)[0].ParentSession != "0" {
+				if resolveTitleParents(rows, firsts, applications)[0].ParentSession != "0" {
 					b.Fatal("unresolved")
 				}
 			}

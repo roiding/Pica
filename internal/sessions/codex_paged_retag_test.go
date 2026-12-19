@@ -44,9 +44,6 @@ func TestRetagPagedCodexThreads(t *testing.T) {
 		}
 		return s
 	}
-	if m, _ := findManaged(ListAgent("codex"), mgCX); m.Provider != "openai" || m.UsesProvider != "magpie" {
-		t.Fatalf("listed %q, uses %q", m.Provider, m.UsesProvider)
-	}
 	moved, err := RetagPagedCodexThreads(codex, "openai", "magpie")
 	if err != nil || len(moved) != 1 || moved[0] != mgCX {
 		t.Fatalf("moved %v, %v", moved, err)
@@ -59,9 +56,6 @@ func TestRetagPagedCodexThreads(t *testing.T) {
 	}
 	if fi, _ := os.Stat(main); !fi.ModTime().Equal(old) {
 		t.Fatalf("the file's time: %v", fi.ModTime())
-	}
-	if m, _ := findManaged(ListAgent("codex"), mgCX); m.Provider != "magpie" {
-		t.Fatalf("listed on %q after the move, want its row's magpie", m.Provider)
 	}
 	// an id of another length, and back
 	if moved, err := RetagPagedCodexThreads(codex, "my-relay", "magpie"); err != nil || len(moved) != 1 {

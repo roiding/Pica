@@ -10,8 +10,7 @@ import (
 // An agent's group says when its newest call in the period was made
 // (Group.Last), for the Usage page to fold the clients idle for days
 // (WJaunita45604 on X): a summary of the records, one counted on from the
-// log's kept prefix after a later call, and the session files' own
-// (direct). The other lists say nothing of it.
+// log's kept prefix after a later call. The other lists say nothing of it.
 func TestSummaryAgentsSayTheirLastCall(t *testing.T) {
 	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.Local)
 	early, late := now.AddDate(0, 0, -5), now.Add(-time.Hour)
@@ -35,15 +34,6 @@ func TestSummaryAgentsSayTheirLastCall(t *testing.T) {
 	b, _ := json.Marshal(s.Models)
 	if strings.Contains(string(b), `"last"`) {
 		t.Fatalf("a model says a last call: %s", b)
-	}
-
-	rows := []Row{}
-	for _, r := range recs {
-		rows = append(rows, Row{Record: r, Source: "log"})
-	}
-	got = last(direct(Month, now, rows))
-	if !got["bun"].Equal(late) || !got["1340C"].Equal(early) {
-		t.Fatalf("session files' last calls: %v", got)
 	}
 }
 

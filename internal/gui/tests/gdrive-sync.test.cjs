@@ -163,7 +163,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await toEnd();
       await save.click();
       await form.waitFor({ state: "detached" });
-      assert.deepEqual(posts, [{ url: "gdrive://" + email + "/team", googleSignIn: "s1", passphrase: "correct horse", keys: true, agents: true, library: true, memory: true }]);
+      assert.deepEqual(posts, [{ url: "gdrive://" + email + "/team", googleSignIn: "s1", passphrase: "correct horse", keys: true, agents: true, library: true }]);
+      assert.equal(Object.hasOwn(posts[0], "memory"), false, "Pica's sync keeps no memory part");
       assert.equal(calls.some(([k]) => k === "cancel"), false, "a sign-in saved is never cancelled");
       await page.waitForFunction((name) => document.querySelector("#syncList .row.pref .name")?.textContent === name, tr("Google Drive sync"));
       assert.equal(await first.locator(".sub").textContent(), tr("Not synced yet · {host}").replace("{host}", email));
@@ -181,7 +182,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await toEnd();
       await form.locator(".bar .primary").click();
       await form.waitFor({ state: "detached" });
-      assert.deepEqual(posts[1], { url: "gdrive://" + email + "/team", passphrase: "", keys: true, agents: true, library: true, memory: true });
+      assert.deepEqual(posts[1], { url: "gdrive://" + email + "/team", passphrase: "", keys: true, agents: true, library: true });
+      assert.equal(Object.hasOwn(posts[1], "memory"), false, "Pica's sync keeps no memory part");
       assert.deepEqual(errors, []);
     });
   }

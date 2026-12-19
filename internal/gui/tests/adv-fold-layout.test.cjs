@@ -5,7 +5,7 @@
 // its summary sat vertically centred at the left and its content, indented
 // 15px more, in a narrower column beside it. Now every fold is made by
 // advFold (adv-fold-builder checks that) and measured here, opened, on the
-// Settings tabs and Library's billion-context, Memory, subagent editor
+// Settings tabs and Library's billion-context, MCP, subagent editor
 // and rule editor: a block, its summary above what it folds, and on a
 // page its content as wide as the card beside it, edge for edge. Both
 // engines, every language, a wide and a narrow window.
@@ -93,8 +93,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           };
           await libTab("bili", "#view-library .lib-bili-set");
           await check("library › billion-context", "#view-library");
-          await libTab("memory", "#view-library .lib-memmore");
-          await check("library › memory", "#view-library");
+          await libTab("mcp", "#view-library .lib-mcpmore");
+          await check("library › mcp", "#view-library");
           for (const [id, row, ed] of [["subagents", ".lib-subagent", ".lib-subagentedit"], ["rules", ".lib-rule", ".lib-ruleedit"]]) {
             await libTab(id, `#view-library ${row}`);
             await page.locator(`#view-library ${row}`).first().click();
@@ -103,7 +103,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await check(`library › ${id} editor`, "#modal");
           }
 
-          for (const where of ["settings › usage", "settings › network", "library › billion-context", "library › memory", "library › subagents editor", "library › rules editor"]) {
+          for (const where of ["settings › usage", "settings › network", "library › billion-context", "library › mcp", "library › subagents editor", "library › rules editor"]) {
             assert.ok(seen[where] >= 1, `no fold was found on ${where}`);
           }
           if (process.env.FOLDS_SEEN) console.log(lang, width, JSON.stringify(seen));

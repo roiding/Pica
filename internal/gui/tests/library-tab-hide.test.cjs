@@ -31,7 +31,7 @@ const SCHEMA = {
   properties: { hide: { type: "string", title: "Hidden sections", description: "The Library's tabs left out of its page; agents are given what they hold as before", default: "" } },
   "x-order": ["hide"],
 };
-const TABS = ["instructions", "memory", "mcp", "skills", "hooks", "env", "subagents", "commands", "rules", "plugins", "rtk", "bili", "ctxmode"];
+const TABS = ["instructions", "mcp", "skills", "hooks", "env", "subagents", "commands", "rules", "plugins", "rtk", "bili", "ctxmode"];
 
 function serve(lang, config, posts) {
   const list = () => [{ id: "library", name: "Library", sub: "Instructions, MCP servers, skills and hooks, kept once and given to every agent", on: true, chosen: true, source: "preset", state: "active", inUse: 0, page: "library", schema: SCHEMA, config: { ...config } }];

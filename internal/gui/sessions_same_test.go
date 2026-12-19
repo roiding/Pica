@@ -4,36 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage"
 )
 
-// The Sessions tab asks for its list and stats every 15 s, and over a long
-// history the list is ~8 MB the page parsed and compared to find it the
-// same. An ask that says the tag of the answer it has gets no body while
-// the answer is the same, and the whole answer once it isn't.
+// The Sessions tab asks for its list and stats every 15 s. An ask that
+// says the tag of the answer it has gets no body while the answer is the
+// same; a gateway call makes them again and the list sends a delta.
 func TestSessionsSentOnceWhileTheSame(t *testing.T) {
-	h := sandboxHome(t)
-	proj := filepath.Join(h, ".claude", "projects", "-work")
-	if err := os.MkdirAll(proj, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(id, at string) {
-		b := `{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"hi"},"uuid":"u","timestamp":"` + at + `","cwd":"/work","sessionId":"` + id + `"}` + "\n" +
-			`{"parentUuid":"u","isSidechain":false,"message":{"model":"claude-sonnet-5","id":"msg_` + id + `","type":"message","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":10,"output_tokens":2}},"requestId":"req_1","type":"assistant","uuid":"a","timestamp":"` + at + `","cwd":"/work","sessionId":"` + id + `"}` + "\n"
-		if err := os.WriteFile(filepath.Join(proj, id+".jsonl"), []byte(b), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("00000001-1111-2222-3333-444444444444", "2026-09-20T10:00:00.000Z")
-	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(h, ".claude"))
+	sandboxHome(t)
 	sessions.Reset()
+	usage.ForgetGatewaySessions()
 	forgetStats()
-	t.Cleanup(func() { sessions.Reset(); forgetStats() })
+	t.Cleanup(func() { sessions.Reset(); usage.ForgetGatewaySessions(); forgetStats() })
 
 	mux := http.NewServeMux()
 	sessionRoutes(mux, folderOnly{})
@@ -64,20 +51,17 @@ func TestSessionsSentOnceWhileTheSame(t *testing.T) {
 		}
 	}
 
-	// a session more: the tag the page has is of an answer gone
 	tags := map[string]string{}
 	bodies := map[string]string{}
 	for _, path := range []string{"/api/sessions", "/api/sessions/stats?days=0"} {
 		w := get(path, "")
 		tags[path], bodies[path] = w.Header().Get("X-Magpie-Tag"), w.Body.String()
 	}
-	write("00000002-1111-2222-3333-444444444444", "2026-09-21T10:00:00.000Z")
-	sessions.Reset()
-	forgetStats()
+	usage.Append(usage.Record{Time: time.Now(), Agent: "opencode", Session: "gw-2", Provider: "fake", Model: "m", Input: 10, Output: 2, Status: 200})
 	for path, had := range tags {
 		w := get(path, had)
 		if w.Header().Get("X-Magpie-Same") != "" || w.Body.Len() == 0 || w.Header().Get("X-Magpie-Tag") == had {
-			t.Errorf("%s: after a new session, asked with the old tag, got same %q, %d bytes, tag %q", path, w.Header().Get("X-Magpie-Same"), w.Body.Len(), w.Header().Get("X-Magpie-Tag"))
+			t.Errorf("%s: after a gateway call, asked with the old tag, got same %q, %d bytes, tag %q", path, w.Header().Get("X-Magpie-Same"), w.Body.Len(), w.Header().Get("X-Magpie-Tag"))
 		}
 		whole := get(path, "")
 		if path != "/api/sessions" {
@@ -86,9 +70,8 @@ func TestSessionsSentOnceWhileTheSame(t *testing.T) {
 			}
 			continue
 		}
-		// the list sends the new session's row, and the old one as a run
 		if w.Header().Get("X-Magpie-Delta") != "sessions" {
-			t.Fatalf("the list after a new session: delta %q, want sessions", w.Header().Get("X-Magpie-Delta"))
+			t.Fatalf("the list after a gateway call: delta %q, want sessions", w.Header().Get("X-Magpie-Delta"))
 		}
 		var delta, old, want struct {
 			Sessions []json.RawMessage `json:"sessions"`
@@ -103,7 +86,7 @@ func TestSessionsSentOnceWhileTheSame(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if len(delta.Sessions) != 2 || string(delta.Sessions[1]) != "[0,1]" || !strings.Contains(string(delta.Sessions[0]), "00000002") {
+		if len(delta.Sessions) != 2 || string(delta.Sessions[1]) != "[0,1]" || !strings.Contains(string(delta.Sessions[0]), `"id":"gw-2"`) {
 			t.Fatalf("the delta's list is %s, want the new row and [0,1]", w.Body)
 		}
 		var back []json.RawMessage

@@ -241,13 +241,14 @@ function renderGatewayKeys() {
     rows.push(row);
     row.dataset.key = k.id;
     const tick = el("button", "dot tick");
-    tick.title = t(k.off ? "Enable key" : "Disable key");
+    tick.title = t(k.browser && k.off ? "This key was for the Magpie Browser extension, which Pica no longer uses. It cannot be re-enabled; remove it instead." : k.off ? "Enable key" : "Disable key");
     tick.setAttribute("aria-label", tick.title);
+    if (k.browser && k.off) tick.disabled = true;
     if (!k.off) tick.append(svg(CHECK, 10, 2.2));
-    tick.onclick = () => gatewayKeyAction(k.off ? "on-key" : "off-key", { key: k.id });
+    tick.onclick = () => { if (!(k.browser && k.off)) gatewayKeyAction(k.off ? "on-key" : "off-key", { key: k.id }); };
     // the copy sits by the key it copies (the owner: stranded among the
     // badges it read as nobody's); Rotate and Remove wait in the row's menu
-    row.append(tick, gatewayRename(k), el("span", "plan mono", k.masked), copyCallerKeyBtn(k), el("span", "grow"), ...(k.browser ? [gatewayBrowserTag()] : k.readOnly ? [gatewayReadOnlyTag()] : k.admin && gatewayKeyCanAdmin(k) ? [gatewayAdminTag(k)] : []), ...(k.memory && gatewayKeyCanAdmin(k) ? [gatewayMemoryTag()] : []), ...(k.library && gatewayKeyCanAdmin(k) ? [gatewayLibraryTag(k)] : []), gatewayModelsBadge(k), ...gatewayKeptOutBadge(k), ...gatewayMCPBadge(k), gatewayQuotasBadge(k), ...(k.browser || k.readOnly ? [] : [gatewayConcurrencyBadge(k), ...gatewaySessionsBadge(k), gatewayTierBadge(k), gatewayRoutingBadge(k), gatewayRedactBadge(k)]), gatewayLimitBadge(k), gatewayKeyMore(k));
+    row.append(tick, k.browser ? el("span", "n own-name", k.name) : gatewayRename(k), el("span", "plan mono", k.masked), ...(k.browser ? [] : [copyCallerKeyBtn(k)]), el("span", "grow"), ...(k.browser ? [gatewayBrowserTag()] : k.readOnly ? [gatewayReadOnlyTag()] : k.admin && gatewayKeyCanAdmin(k) ? [gatewayAdminTag(k)] : []), ...(!k.browser && k.library && gatewayKeyCanAdmin(k) ? [gatewayLibraryTag(k)] : []), ...(k.browser ? [] : [gatewayModelsBadge(k), ...gatewayKeptOutBadge(k), ...gatewayMCPBadge(k), gatewayQuotasBadge(k), ...(!k.readOnly ? [gatewayConcurrencyBadge(k), ...gatewaySessionsBadge(k), gatewayTierBadge(k), gatewayRoutingBadge(k), gatewayRedactBadge(k)] : []), gatewayLimitBadge(k)]), gatewayKeyMore(k));
     const under = gatewayLimit?.id === k.id ? [gatewayLimitEditor(k)] : [...keyUsed(k).map((u) => gatewayLimitLine(k, u)), ...gatewaySpendLine(k)];
     if (under.length) row.classList.add("with-limit"), row.append(...under);
     list.append(row);
@@ -342,6 +343,13 @@ function gatewayKeyMore(k) {
   more.onclick = (e) => {
     e.stopPropagation();
     if (more.classList.contains("open")) return closeAgentMenu();
+    if (k.browser) {
+      openRowMenu(more, [
+        ...(!k.off ? [{ name: "Disable key", icon: POWER_GLYPH, run: () => gatewayKeyAction("off-key", { key: k.id }) }] : []),
+        { name: "Remove", icon: REMOVE_GLYPH, sep: !k.off, run: () => askGatewayKey(k, false) },
+      ]);
+      return;
+    }
     // off and on again here too, by name, beside Remove (wei_VC on X:
     // the tick alone wasn't seen as a switch, so a key was removed and
     // added again)
@@ -349,32 +357,25 @@ function gatewayKeyMore(k) {
       { name: k.off ? "Enable key" : "Disable key", icon: POWER_GLYPH, run: () => gatewayKeyAction(k.off ? "on-key" : "off-key", { key: k.id }) },
       // read-only (Steven on Discord: a desk display's key reads quotas
       // and usage, and uses nothing); the sharing key is given to agents.
-      // Magpie Browser's key connects the extension alone, and stays so:
-      // it is in a zip in Downloads
-      ...(k.browser ? [] : [k.readOnly
+      (k.readOnly
         ? { name: "Give full access", icon: EYE_GLYPH, run: () => gatewayKeyAccess(k, false) }
-        : { name: "Make read-only", icon: EYE_GLYPH, run: () => gatewayKeyAccess(k, true), off: k.lan, why: k.lan ? t("The sharing key is given to agents, so it can't be read-only") : "" }]),
+        : { name: "Make read-only", icon: EYE_GLYPH, run: () => gatewayKeyAccess(k, true), off: k.lan, why: k.lan ? t("The sharing key is given to agents, so it can't be read-only") : "" }),
       // the MCP servers and tools it may use (wakaka on Discord); the
-      // Browser key connects the extension alone
-      ...(k.browser ? [] : [{ name: "MCP servers", icon: MCP_GLYPH, run: () => gatewayMCPPick(k, more) }]),
+      { name: "MCP servers", icon: MCP_GLYPH, run: () => gatewayMCPPick(k, more) },
       // every account but some, those signed in later too (LeiWang_2000
-      // on X); the Browser key uses no account
       // a name of the key's own for a model it may use (tsingchao on X)
-      ...(k.browser || k.readOnly ? [] : [{ name: "Model names", icon: MCP_GLYPH, run: () => gatewayAliasesAsk(k) }]),
-      ...(k.browser ? [] : [{ name: "Keep accounts out", icon: KEEP_OUT_GLYPH, run: () => gatewayKeptOutPick(k, more) }]),
+      ...(!k.readOnly ? [{ name: "Model names", icon: MCP_GLYPH, run: () => gatewayAliasesAsk(k) }] : []),
+      { name: "Keep accounts out", icon: KEEP_OUT_GLYPH, run: () => gatewayKeptOutPick(k, more) },
       // conversations at once (gakiclin1 on X): seldom set, so its badge
       // shows only once it is
-      ...(k.browser || k.readOnly ? [] : [{ name: "Sessions at once", icon: SESSIONS_GLYPH, run: () => gatewaySessionsPick(k, more) }]),
+      ...(!k.readOnly ? [{ name: "Sessions at once", icon: SESSIONS_GLYPH, run: () => gatewaySessionsPick(k, more) }] : []),
       { name: "Rotate key", icon: ROTATE_GLYPH, run: () => askGatewayKey(k, true) },
-      // the management API (#6307, ljayic on X), Magpie Memory from
-      // other computers (Niapyaya on X) and the kinds of model the key's
-      // /v1/models lists (hanzai on Discord), seldom set, so under
-      // Advanced; only a key the user made can hold the first two
-      // (access's adminOf, memoryOf). The sharing key is the one this
-      // computer's own agents are given, whose chat pickers offer every
-      // model listed, so it lists chat models alone; its Advanced shows
-      // Magpie Memory off, with why, as that is where it is looked for
-      // (Kautism on Discord found it on one key only, and no reason)
+      // the management API (#6307, ljayic on X) and the kinds of model
+      // the key's /v1/models lists (hanzai on Discord), seldom set, so
+      // under Advanced; only a key the user made can hold the first.
+      // The sharing key is the one this computer's own agents are given,
+      // whose chat pickers offer every model listed, so it lists chat
+      // models alone
       ...(gatewayKeyCanList(k) || k.lan ? [{ name: "Advanced", icon: ADVANCED_GLYPH, run: () => gatewayAdvanced(k, more) }] : []),
       { name: "Remove", icon: REMOVE_GLYPH, sep: true, run: () => askGatewayKey(k, false) },
     ]);
@@ -384,27 +385,18 @@ function gatewayKeyMore(k) {
 
 const ADVANCED_GLYPH = "M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6M10 3v3M6 10v3";
 // gatewayKeyCanAdmin: a key the management API may be given, as access's
-// adminOf holds it: not the sharing key, a read-only or Browser key, nor
+// adminOf holds it: not the sharing key or a read-only key, nor
 // an issued or expiring one
 function gatewayKeyCanAdmin(k) {
   return !k.lan && !k.browser && !k.readOnly && !k.issuer && !k.expires;
 }
-// gatewayAdvanced is a key's seldom-set grants, each its own pick. Magpie
-// Memory is shown off, with why, on a key that can't hold it but uses
-// models: the sharing key, an issued or expiring one
+// gatewayAdvanced is a key's seldom-set grants, each its own pick.
 function gatewayAdvanced(k, anchor) {
   openRowMenu(anchor, [
     ...(!gatewayKeyCanList(k) ? [] : [{ name: "Models listed", icon: LIST_GLYPH, run: () => gatewayKindsPick(k, anchor) }]),
     ...(gatewayKeyCanAdmin(k) ? [{ name: "Management API", icon: ADVANCED_GLYPH, run: () => gatewayAdminPick(k, anchor) }] : []),
     ...(gatewayKeyCanAdmin(k) ? [{ name: "Library API", icon: LIBRARY_GLYPH, run: () => gatewayLibraryPick(k, anchor) }] : []),
-    { name: "Magpie Memory", icon: MEMORY_GLYPH, run: () => gatewayMemoryPick(k, anchor), off: !gatewayKeyCanAdmin(k), why: gatewayMemoryWhyNot(k) },
   ]);
-}
-// gatewayMemoryWhyNot is why k can't use Magpie Memory from other
-// computers, as access's memory-key refuses it, "" when it can
-function gatewayMemoryWhyNot(k) {
-  if (gatewayKeyCanAdmin(k)) return "";
-  return t(k.lan ? "The sharing key is given to agents, so it can't use memory from other computers: add a key for that" : "An issued or expiring key can't use memory from other computers: add a key of your own for that");
 }
 // gatewayKeyCanList: a key whose /v1/models may list more than chat
 // models: one that uses models, not the sharing key (gatewayKindsPick).
@@ -428,28 +420,6 @@ function gatewayKindsPick(k, anchor) {
     const out = await gatewayKeyAction("kinds-key", { key: k.id, kinds: v === "all" });
     if (out) status(t(v ? "{name} lists image and video models too" : "{name} lists chat models", { name: k.name }), "ok");
   }, "Models listed", "sess-menu");
-}
-const MEMORY_GLYPH = "M3 3.5h10v9H3zM5.5 6h5M5.5 8h5M5.5 10h3";
-// gatewayMemoryPick sets whether the key's agents on other computers may
-// read and save Magpie Memory (/mcp/magpie/memory and the hub's
-// magpie-memory, Niapyaya on X). This computer's agents always may.
-function gatewayMemoryPick(k, anchor) {
-  const opts = [
-    { v: "", name: "From this computer" },
-    { v: "any", name: "From any computer" },
-  ];
-  openProtoMenu(anchor, opts, k.memory ? "any" : "", async (v) => {
-    if (v === (k.memory ? "any" : "")) return;
-    const out = await gatewayKeyAction("memory-key", { key: k.id, memory: v === "any" });
-    if (out) status(t(v ? "{name} can read and save Magpie Memory from any computer" : "{name} uses Magpie Memory from this computer only", { name: k.name }), "ok");
-  }, "Magpie Memory", "sess-menu");
-}
-// a key whose agents elsewhere read and save Magpie Memory says so in its
-// row, always: what it saves goes into every agent's instructions here
-function gatewayMemoryTag() {
-  const tag = el("span", "amodels key-readonly key-memory set", t("Memory from any computer"));
-  tag.title = t("This key's agents on other computers can read and save Magpie Memory, and are given the Library's skills, while magpie is shared");
-  return tag;
 }
 // gatewayAdminPick sets how the key may use the management API
 // (/v1/magpie/admin/): not at all, from this computer, or from any
@@ -508,11 +478,11 @@ function gatewayReadOnlyTag() {
   return tag;
 }
 
-// Magpie Browser's key (the one the extension's zip was given) says so in
-// its row: it connects the extension and nothing else
+// Legacy Magpie Browser extension keys ("browser": true) stay disabled in
+// Pica and can only be disabled, reordered, or removed.
 function gatewayBrowserTag() {
-  const tag = el("span", "amodels key-readonly key-browser set", t("Browser only"));
-  tag.title = t("This key connects the Magpie Browser extension and nothing else. It can't use models, MCP servers or stats.");
+  const tag = el("span", "amodels key-readonly key-browser set", t("Browser (retired)"));
+  tag.title = t("This key was for the Magpie Browser extension, which Pica no longer uses. It cannot authenticate or be edited; remove it instead.");
   return tag;
 }
 

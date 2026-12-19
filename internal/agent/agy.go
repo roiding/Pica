@@ -31,8 +31,8 @@ package agent
 //
 // So that typing agy just works (bestony on Discord: the command was
 // copied at each start), magpie puts a function named agy in the profile
-// of each shell the user has, between "# >>> magpie agy >>>" and
-// "# <<< magpie agy <<<" (update.ShellFunction), while agy is on one of
+// of each shell the user has, between "# >>> pica agy >>>" and
+// "# <<< pica agy <<<" (update.ShellFunction), while agy is on one of
 // magpie's models. It runs `magpie agy run`, which starts the real agy
 // with the two variables and --model when settings.json's model is still
 // magpie's and as it is otherwise (cli/agy_cli.go); PowerShell's asks

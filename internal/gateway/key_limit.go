@@ -281,6 +281,6 @@ func fullCaller(r *http.Request, who access.Identity) bool {
 	if who.KeyID == "" {
 		return local(r)
 	}
-	return (local(r) || sharedWith(r)) && !heldKey(who) && len(who.MCP) == 0 && !who.ReadOnly && !who.Browser &&
+	return (local(r) || sharedWith(r)) && !heldKey(who) && len(who.MCP) == 0 && !who.ReadOnly &&
 		who.Issuer == nil && who.Expires.IsZero() && who.MaxConcurrency == 0 && who.MaxSessions == 0
 }

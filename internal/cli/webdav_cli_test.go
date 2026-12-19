@@ -36,7 +36,7 @@ func webdavHome(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:1")
+	t.Setenv("PICA_ADDR", "127.0.0.1:1")
 	piped(t)
 }
 

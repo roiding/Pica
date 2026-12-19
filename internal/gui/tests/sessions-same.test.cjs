@@ -14,7 +14,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 const iso = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 const now = new Date();
-const session = (id, title) => ({ agent: "claude", id, title, path: "/test/" + id + ".jsonl", cwd: "/work", start: now.toISOString(), t: now.getTime(), models: ["claude-opus-5-5"], tokens: { input: 10, output: 2 }, name: "Claude Code", icon: "claude-color" });
+const session = (id, title) => ({ agent: "claude", id, title, cwd: "/work", start: now.toISOString(), last: now.toISOString(), models: ["claude-opus-5-5"], tokens: { input: 10, output: 2 }, name: "Claude Code", icon: "claude-color" });
 
 function serve(lang, back) {
   const state = { agents: [{ id: "claude", name: "Claude Code", path: "/test/settings.json", fields: [] }], profiles: [], settings: { lang, theme: "light" } };
@@ -54,8 +54,7 @@ function serve(lang, back) {
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return same({ sessions: back.sessions, dirs: ["/test/sessions"] }, "sessions");
+    if (url.pathname === "/api/sessions") return same({ sessions: back.sessions }, "sessions");
     if (url.pathname === "/api/sessions/stats") return same({ from: iso(now), to: iso(now), days: [{ date: iso(now), usage: [], active: [] }], agents: { claude: "Claude Code" } });
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname.startsWith("/api/")) return json({});

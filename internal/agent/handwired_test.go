@@ -143,6 +143,12 @@ func TestHandWiredMagpieProviderSiblings(t *testing.T) {
 		"qoder", "qoder-cn", "grok", "kigi", "atomcode", "cline", "snow", "tuanjie-cowork", "open-code-review"}
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
+			// A sibling's foreign snapshot must not make this agent's
+			// hand-written provider look like a takeover of its own.
+			wasOwnershipDir := ownershipDir
+			dir := t.TempDir()
+			ownershipDir = func() string { return dir }
+			t.Cleanup(func() { ownershipDir = wasOwnershipDir })
 			if id == "aside" {
 				// connected natively, Aside's provider named magpie is
 				// magpie's by the key magpie wrote in it; one with a key of

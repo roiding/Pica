@@ -19,7 +19,7 @@ import (
 )
 
 // webAddr is where `magpie web` listens unless told: beside the gateway.
-const webAddr = "127.0.0.1:3430"
+const webAddr = "127.0.0.1:4430"
 
 // webCmd: magpie web [--addr host:port] [--lan] [--no-open] [--gateway]
 // [--tls-cert <file> --tls-key <file>] —

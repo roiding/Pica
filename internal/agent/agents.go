@@ -356,10 +356,6 @@ var others = []*Agent{
 	// packages/asset/mark.svg, its corners rounded as its dashboard draws it
 	// (Norcleeh on Discord).
 	{ID: "proval", Name: "Proval", Icon: "proval-color"},
-	// Magpie Memory reading conversations into memories: its requests are
-	// made as memdistill.Agent, by its token and never a User-Agent, and
-	// drawn with the brain the Library's Memory tab has (the owner, 11-12)
-	{ID: "memory", Name: "Memory", Icon: "memory"},
 	// Hindsight (vectorize-io/hindsight) is an OpenAI-compatible memory
 	// backend called by its own app and agent. It isn't an agent magpie
 	// configures, but its requests are a first-class Usage and Routing client

@@ -27,10 +27,10 @@ func TestDriveCmdWithoutClient(t *testing.T) {
 	if out, err := printed(t, func() error { return driveCmd([]string{"help"}) }); err != nil || !strings.Contains(out, "magpie drive on [folder=…]") {
 		t.Fatalf("help: %v %q", err, out)
 	}
-	if strings.Contains(mainUsage(), "magpie drive") || !strings.Contains(mainUsage(), "magpie azure [on") {
+	if strings.Contains(mainUsage(), "pica drive") || !strings.Contains(mainUsage(), "pica azure [on") {
 		t.Fatalf("the main help offers Drive:\n%s", mainUsage())
 	}
-	if !strings.Contains(usage, "  magpie drive [on") {
+	if !strings.Contains(usage, "  pica drive [on") {
 		t.Fatal("the usage line mainUsage leaves out isn't there to leave out")
 	}
 	// a gdrive:// address given to another kind

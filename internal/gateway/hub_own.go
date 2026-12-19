@@ -37,10 +37,6 @@ func (s *Server) ownRoute(path string) func(*http.Request, mcpMessage) (any, map
 	switch path {
 	case ImageMCPPath:
 		return s.imageMCPCall
-	case VisionMCPPath:
-		return s.visionMCPCall
-	case SearchMCPPath:
-		return s.searchMCPCall
 	}
 	return nil
 }

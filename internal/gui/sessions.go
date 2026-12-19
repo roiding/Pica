@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/agent"
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/proc"
@@ -66,12 +67,10 @@ func gatewayDays(g usage.GatewaySession) []sessions.ExternalDayUsage {
 	return out
 }
 
-// gatewayListed is a gateway session as a list shows it: titled by what it
-// was first asked, when magpie recorded it, not by its ses_… id (YOU on
-// Discord). title is a sessions.GatewayTitler's.
-func gatewayListed(g usage.GatewaySession, title func(agent, id string) string) sessions.ExternalSession {
+// gatewayListed is a gateway session as a list shows it, by the id its
+// requests reported.
+func gatewayListed(g usage.GatewaySession, _ func(agent, id string) string) sessions.ExternalSession {
 	e := gatewayExternal(g)
-	e.Title = title(g.Agent, g.ID)
 	return e
 }
 
@@ -81,14 +80,13 @@ func gatewayListed(g usage.GatewaySession, title func(agent, id string) string) 
 // and no more than n, as a merge with the natives shows the newest n at
 // most. Each of ~10k gateway sessions past the natives' cap was copied
 // three times on every poll while a session grew, ~20 MB of a poll's
-// ~150 MB, and each was looked for in the store of what was asked
-// (GatewayTitler).
+// ~150 MB.
 func listedExternal(nativeKeys map[string]bool, n int) []sessions.ExternalSession {
 	return usage.ListedGateway(nativeKeys, n)
 }
 
 func gatewaySession(g usage.GatewaySession) sessions.Session {
-	return sessions.MergeExternal(nil, []sessions.ExternalSession{gatewayListed(g, sessions.GatewayTitle)})[0]
+	return sessions.MergeExternal(nil, []sessions.ExternalSession{gatewayListed(g, nil)})[0]
 }
 
 func sessionRoutes(mux *http.ServeMux, w Windows) {
@@ -298,129 +296,6 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 		j.Path = tilde(j.Path)
 		writeJSON(rw, j)
 	})
-	// transcript is what was said in a session, read from the agent's own
-	// file (found from the session as listed, never a path from the page),
-	// which is only read.
-	mux.HandleFunc("GET /api/sessions/transcript", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		s, ok := sessions.Find(q.Get("agent"), q.Get("id"))
-		if !ok {
-			if _, found := usage.GatewaySessionByID(q.Get("agent"), q.Get("id"), nil); found {
-				t, err := sessions.GatewayTranscript(q.Get("agent"), q.Get("id"))
-				if err != nil {
-					fail(rw, err)
-					return
-				}
-				writeJSON(rw, t)
-				return
-			}
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		// sub: one of its subagents, found among those the session lists
-		// (#2261)
-		// find: the words a search found in it, so that the part they
-		// are in is among those read (a long session's is cut)
-		// after: the parts after the first n, the rest of one that was
-		// cut, which the sheet reads when asked (usrname1833 on Discord)
-		after, _ := strconv.Atoi(q.Get("after"))
-		read := func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAfter(s, after) }
-		if find := sessions.NeedleOf(q.Get("find")); find != "" && after <= 0 {
-			read = func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAt(s, find) }
-		}
-		if sub := q.Get("sub"); sub != "" {
-			read = func(s sessions.Session) (sessions.Transcript, error) {
-				return sessions.SubagentTranscriptAfter(s, sub, after)
-			}
-		}
-		t, err := read(s)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		// the first read of a long session counts its turns in the whole
-		// file, for the sheet's "turn i / N" (usrname1833 on Discord); a
-		// count that fails leaves N to what was read
-		if after <= 0 {
-			if sub := q.Get("sub"); sub != "" {
-				t, _ = sessions.SubagentCounted(s, sub, t)
-			} else {
-				t, _ = sessions.Counted(s, t)
-			}
-		}
-		writeJSON(rw, t)
-	})
-	// markdown is a session's whole conversation as a Markdown file (#1276),
-	// read from the agent's own file as transcript is: to the browser that
-	// asks (magpie web), which saves it itself, and, in the app, to
-	// Downloads.
-	// only=said keeps only what the user and the agent said, no thinking
-	// or tools (usrname1833 on Discord)
-	mux.HandleFunc("GET /api/sessions/markdown", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-		rw.Header().Set("Content-Disposition", `attachment; filename="`+stem+`.md"`)
-		rw.Write(md)
-	})
-	mux.HandleFunc("POST /api/sessions/export", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		path, err := saveDownload(downloads(), stem, ".md", bytes.NewReader(md))
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"path": tilde(path)})
-	})
-	// terminal opens Terminal on a session's resume command, or, with In, on
-	// the command that carries it on in that other agent. The command is
-	// made here from the session as listed, never taken from the page.
-	mux.HandleFunc("POST /api/sessions/terminal", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Agent, ID, In string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if !terminalHere() || isWeb(w) {
-			fail(rw, errors.New("opening a terminal is only for the desktop app"))
-			return
-		}
-		s, ok := sessions.Find(in.Agent, in.ID)
-		// the side the page listed it on: plain claude's or claude-magpie's
-		one := []sessions.Session{s}
-		usage.ClaudeSides(one)
-		s = one[0]
-		run := s.Resume
-		if ok && in.In == "" {
-			run = sessions.ResumeNow(s)
-		}
-		if in.In != "" {
-			run = ""
-			for _, c := range s.Carry {
-				if c.Agent == in.In {
-					run = c.Command
-				}
-			}
-		}
-		if !ok || run == "" {
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		if err := openTerminal(run, s.Title, settings.Shared().SessionTerminal); err != nil {
-			fail(rw, err)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
 	// agents/open opens Terminal on an agent of the Agents list: the command
 	// is made here from the agent as detected (agentCommand), and the page
 	// sends only its id.
@@ -503,109 +378,9 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 		}
 		rw.WriteHeader(http.StatusNoContent)
 	})
-	// carry converts a session for another agent (one its Carry offers with
-	// Convert): a new session of that agent's, in its own folder, the
-	// source only read. It runs only when the user picks the agent, never
-	// on a listing. It answers with the line that opens the new one, and,
-	// with Open, opens Terminal on it.
-	mux.HandleFunc("POST /api/sessions/carry", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Agent, ID, To string
-			Open          bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Open && (!terminalHere() || isWeb(w)) {
-			fail(rw, errors.New("opening a terminal is only for the desktop app"))
-			return
-		}
-		s, ok := sessions.Find(in.Agent, in.ID)
-		if !ok {
-			fail(rw, errors.New("no such session"))
-			return
-		}
-		c, err := sessions.CarryOver(s, in.To)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Open {
-			if err := openTerminal(c.Command, s.Title, settings.Shared().SessionTerminal); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, map[string]any{"agent": c.Agent, "id": c.ID, "command": c.Command})
-	})
+
 }
 
-// sessionMarkdown is a session's conversation as Markdown, and the name its
-// file is saved under: the session found as listed, never a path from the
-// page. It is made whole before any of it is sent, so a file that can't be
-// read is an error and not half a download.
-//
-// A session only magpie's gateway recorded is written from that record, as
-// transcript reads it: the agent of one that reaches this magpie through a
-// remote magpie ran on another machine, so there is no file of it here, and
-// its download was a 400 "no such session" (akic404 on Discord).
-// keptOf is what an export's only= asks it to keep: "said", what the user
-// and the agent said; anything else, the whole conversation.
-func keptOf(only string) sessions.Kept {
-	if only == "said" {
-		return sessions.KeepSaid
-	}
-	return sessions.KeepAll
-}
-
-func sessionMarkdown(agentID, id string, keep sessions.Kept) (stem string, md []byte, err error) {
-	s, ok := sessions.Find(agentID, id)
-	var t sessions.Transcript
-	if !ok {
-		g, found := usage.GatewaySessionByID(agentID, id, nil)
-		if !found {
-			return "", nil, errors.New("no such session")
-		}
-		if t, err = sessions.GatewayTranscript(agentID, id); err != nil {
-			return "", nil, err
-		}
-		s = gatewaySession(g)
-	}
-	name := s.Agent
-	for _, a := range looksAll() {
-		if a.ID == s.Agent {
-			name = a.Shared
-		}
-	}
-	var b bytes.Buffer
-	if ok {
-		err = sessions.WriteMarkdownKept(&b, s, wslName(name, s), keep)
-	} else {
-		err = sessions.WriteGatewayMarkdownKept(&b, s, name, t, keep)
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	short := []rune(s.ID)
-	if len(short) > 12 {
-		short = short[:12]
-	}
-	safe := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			return r
-		}
-		return '-'
-	}, s.Agent+"-"+string(short))
-	stem = "magpie-session-" + safe
-	if keep == sessions.KeepSaid {
-		stem += "-messages"
-	}
-	return stem, b.Bytes(), nil
-}
-
-// wslName is an agent's name for a session it ran in a WSL distro, as the
-// agent there is named (Claude Code · WSL Ubuntu); its own name otherwise.
 func wslName(name string, s sessions.Session) string {
 	if s.WSL == "" {
 		return name
@@ -621,6 +396,14 @@ var statsMemo struct {
 	sync.Mutex
 	m    map[int]*statsKept
 	asks uint64
+}
+
+// forgetStats drops the remembered session stats after a session changes,
+// a price changes, or the gateway mode turns.
+func forgetStats() {
+	statsMemo.Lock()
+	statsMemo.m = nil
+	statsMemo.Unlock()
 }
 
 type statsKept struct {
@@ -1044,9 +827,8 @@ func withGatewaySessions(st sessions.Stats, days int, nativeKeys map[string]bool
 	}
 	gs, gd := usage.GatewaySessionWindowExcept(since, nativeKeys)
 	ext := make([]sessions.ExternalSession, 0, len(gs))
-	title := sessions.GatewayTitler()
 	for _, g := range gs {
-		e := gatewayListed(g, title)
+		e := gatewayListed(g, nil)
 		e.Daily = gatewayDays(g)
 		ext = append(ext, e)
 	}
@@ -1095,9 +877,6 @@ func warmsSessions(r *http.Request) bool {
 func warmStart() {
 	steadyGC()
 	go func() {
-		// a fresh install reads no agent's sessions until asked; one
-		// that read them before keeps reading them (decided once)
-		sessions.SettleReads()
 		time.Sleep(3 * time.Second)
 		// with few readers, as nobody waits on it yet: after an update
 		// that reads every file again, it held every core (#1665)
@@ -1158,11 +937,8 @@ var coldTurns = struct {
 	over atomic.Bool
 }{turn: make(chan struct{}, 1)}
 
-// coldTurnDone ends a turn. What the request matching kept for a next
-// read goes with it: kept for scratchLinger, it sat under the next
-// turn's read of the history.
+// coldTurnDone ends a turn.
 func coldTurnDone() {
-	usage.ReleaseMatchScratch()
 	<-coldTurns.turn
 }
 
@@ -1495,7 +1271,7 @@ func openMacTerminal(command, label, choice string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "magpie-resume-*.command")
+	f, err := appdir.CreateTemp("magpie-resume-*.command")
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 // fakePE writes a Windows program's headers as the linker does: a GUI
-// program (the app, -H windowsgui) or a console one (magpie-cli.exe).
+// program (the app, -H windowsgui) or a console one (pica-cli.exe).
 func fakePE(t *testing.T, path string, subsystem uint16) {
 	t.Helper()
 	var b bytes.Buffer
@@ -81,19 +81,19 @@ func writeFile(t *testing.T, path string, b []byte) {
 func TestShowsTray(t *testing.T) {
 	dir := t.TempDir()
 	at := func(name string) string { return filepath.Join(dir, name) }
-	fakePE(t, at("magpie.exe"), pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
-	fakePE(t, at("magpie-cli.exe"), pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
+	fakePE(t, at("pica.exe"), pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
+	fakePE(t, at("pica-cli.exe"), pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
 	writeFile(t, at("app"), machO(libSys, "/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa", webKit))
 	writeFile(t, at("cli"), machO(libSys))
 	writeFile(t, at("universal"), fat(machO(libSys, webKit)))
-	writeFile(t, at("wrapper"), []byte("#!/bin/sh\nexec /nix/store/x/magpie \"$@\"\n"))
+	writeFile(t, at("wrapper"), []byte("#!/bin/sh\nexec /nix/store/x/pica \"$@\"\n"))
 	writeFile(t, at("short"), []byte("MZ"))
 	for _, c := range []struct {
 		name         string
 		gui, isKnown bool
 	}{
-		{"magpie.exe", true, true},
-		{"magpie-cli.exe", false, true},
+		{"pica.exe", true, true},
+		{"pica-cli.exe", false, true},
 		{"app", true, true},
 		{"cli", false, true},
 		{"universal", true, true},

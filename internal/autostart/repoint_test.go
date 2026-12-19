@@ -7,17 +7,17 @@ import "testing"
 // one opening anything else, or written by hand without a path magpie
 // knows, is left.
 func TestRepointed(t *testing.T) {
-	from := `C:\Users\u\Downloads\magpie-windows-amd64.exe`
-	to := `C:\Users\u\AppData\Local\Programs\magpie\magpie.exe`
+	from := `C:\Users\u\Downloads\pica-windows-amd64.exe`
+	to := `C:\Users\u\AppData\Local\Programs\Pica\pica.exe`
 	for _, c := range []struct {
 		v, want string
 		ok      bool
 	}{
 		{`"` + from + `" tray`, `"` + to + `" tray`, true},
-		{`"C:\USERS\U\DOWNLOADS\MAGPIE-WINDOWS-AMD64.EXE" tray`, `"` + to + `" tray`, true},
+		{`"C:\USERS\U\DOWNLOADS\PICA-WINDOWS-AMD64.EXE" tray`, `"` + to + `" tray`, true},
 		{`"` + from + `"`, `"` + to + `"`, true},
 		{from + ` tray --x`, `"` + to + `" tray --x`, true},
-		{`"C:\Tools\magpie.exe" tray`, "", false},
+		{`"C:\Tools\pica.exe" tray`, "", false},
 		{`"` + from, "", false},
 		{``, "", false},
 	} {

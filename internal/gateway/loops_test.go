@@ -27,7 +27,7 @@ func TestGatewayEndWaitsForItsLoops(t *testing.T) {
 	}}, oldWork...)
 	t.Cleanup(func() { WhileServing = oldWork })
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	stop, done := listening(t, New())
 	defer stop()
 	waitFor(t, "the serving work to begin", began.Load)

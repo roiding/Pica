@@ -20,7 +20,6 @@ import (
 
 func TestKnownTextOnlyModelRejectsImagesBeforeUpstream(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	var sent int
 	var model string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,31 +138,38 @@ func TestAnthropicTextOnlyToolResultImage(t *testing.T) {
 	s := New()
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(current)))
-	if rec.Code != 200 || len(sent) != 1 || strings.Contains(sent[0], "aGVsbG8=") || !strings.Contains(sent[0], "Image omitted") {
+	// this turn's result holds the image the model is asked about: refused
+	// rather than sent with it swapped for a note
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "does not support image input") || len(sent) != 0 {
 		t.Fatalf("current tool-result image: %d %s; upstream %v", rec.Code, rec.Body.String(), sent)
 	}
 	history := `{"model":"text/m","max_tokens":16,"messages":[` + image + `,{"role":"assistant","content":"seen"},{"role":"user","content":"now answer"}]}`
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(history)))
-	if rec.Code != 200 || len(sent) != 2 || strings.Contains(sent[1], "aGVsbG8=") || !strings.Contains(sent[1], "Image omitted") {
+	if rec.Code != 200 || len(sent) != 1 || strings.Contains(sent[0], "aGVsbG8=") || !strings.Contains(sent[0], "Image omitted") {
 		t.Fatalf("historical tool-result image: %d %s; upstream %v", rec.Code, rec.Body.String(), sent)
 	}
 	mixed := `{"model":"text/m","max_tokens":16,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8="}}]},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8="}}]}]}`
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(mixed)))
-	if rec.Code != 400 || len(sent) != 2 {
+	if rec.Code != 400 || len(sent) != 1 {
 		t.Fatalf("current user image beside tool result: %d %s; upstream %v", rec.Code, rec.Body.String(), sent)
 	}
 }
 
-func TestTextOnlyModelOmitsToolImages(t *testing.T) {
+// A tool's image is refused 400 when the latest turn is the tool's own
+// result — that is the image the model is asked to read now. One in a turn
+// the conversation already answered past is kept as history's and omitted;
+// a single model known to take no image never receives either.
+func TestTextOnlyModelToolImages(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, endpoint, body string
+		code                       int
 	}{
-		{"responses-current", "/v1/responses", "responses", `{"model":"probe/text","input":[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"screenshot"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]},{"role":"user","content":[{"type":"input_text","text":"answer"}]}]}`},
-		{"responses-last", "/v1/responses", "responses", `{"model":"probe/text","input":[{"role":"user","content":[{"type":"input_text","text":"read"}]},{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}]}`},
-		{"responses-to-chat", "/v1/responses", "chat", `{"model":"probe/text","input":[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"screenshot"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]},{"role":"user","content":[{"type":"input_text","text":"answer"}]}]}`},
-		{"chat-tool", "/v1/chat/completions", "chat", `{"model":"probe/text","messages":[{"role":"user","content":"look"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"shot","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"screenshot"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`},
+		{"responses-history", "/v1/responses", "responses", `{"model":"probe/text","input":[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"screenshot"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]},{"role":"user","content":[{"type":"input_text","text":"answer"}]}]}`, 200},
+		{"responses-last", "/v1/responses", "responses", `{"model":"probe/text","input":[{"role":"user","content":[{"type":"input_text","text":"read"}]},{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}]}`, 400},
+		{"responses-to-chat-history", "/v1/responses", "chat", `{"model":"probe/text","input":[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"screenshot"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]},{"role":"user","content":[{"type":"input_text","text":"answer"}]}]}`, 200},
+		{"chat-tool-last", "/v1/chat/completions", "chat", `{"model":"probe/text","messages":[{"role":"user","content":"look"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"shot","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"screenshot"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
@@ -198,10 +204,19 @@ func TestTextOnlyModelOmitsToolImages(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
-			if rec.Code != 200 || strings.Contains(sent, "aGVsbG8=") || !strings.Contains(sent, "Image omitted") {
+			if rec.Code != tc.code {
 				t.Fatalf("tool image: %d %s; upstream %s", rec.Code, rec.Body.String(), sent)
 			}
-			if tc.name == "responses-to-chat" {
+			if tc.code == 400 {
+				if !strings.Contains(rec.Body.String(), "does not support image input") || sent != "" {
+					t.Fatalf("refused tool image sent upstream: %d %s; upstream %s", rec.Code, rec.Body.String(), sent)
+				}
+				return
+			}
+			if strings.Contains(sent, "aGVsbG8=") || !strings.Contains(sent, "Image omitted") {
+				t.Fatalf("tool image: %d %s; upstream %s", rec.Code, rec.Body.String(), sent)
+			}
+			if tc.name == "responses-to-chat-history" {
 				// an orphaned tool result reaches a Chat upstream as a
 				// user message: no call pairs with it, no id is made up
 				if strings.Contains(sent, "call_1") || !strings.Contains(sent, "screenshot") {
@@ -507,7 +522,6 @@ func TestGeminiNonImageFileTranslation(t *testing.T) {
 // it is changed (KimYx0207 on X).
 func TestTextOnlyRefusalSaysWhyAndWhere(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("an image for a text-only model reached upstream: %s", r.URL)
 	}))

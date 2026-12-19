@@ -43,7 +43,7 @@ func TestServeRestartsIntoAnUpdate(t *testing.T) {
 	ln.Close()
 
 	cmd := exec.Command(bin, "serve")
-	cmd.Env = append(os.Environ(), "MAGPIE_CLI_TEST_SERVE=1", "MAGPIE_ADDR="+addr)
+	cmd.Env = append(os.Environ(), "MAGPIE_CLI_TEST_SERVE=1", "PICA_ADDR="+addr)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

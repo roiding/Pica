@@ -11,10 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -171,16 +169,25 @@ func TestOwnAskChatCutIsAskedAgain(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	_, bodies := u.take()
-	if len(bodies) != 2 || bodies[0]["max_tokens"] != float64(distillReplyLimit) || bodies[1]["max_tokens"] != float64(8192) {
+	if len(bodies) != 2 || bodies[0]["max_tokens"] != float64(sideReplyLimit) || bodies[1]["max_tokens"] != float64(8192) {
 		t.Fatalf("asked %v", bodies)
 	}
 }
 
+// translateYes is the user's yes where the listings ask (TranslateOK).
+func translateYes(t *testing.T) {
+	t.Helper()
+	st := settings.Load()
+	st.TranslateOK = true
+	if err := settings.Save(st); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Timzevk on X: the model the listings are translated with is picked in
-// Settings › Models (settings.Translate), over memory's and Image
-// recognition's; a pick magpie can't find any more is passed over for
-// the automatic one, and Off shows the listings as written, what was
-// translated before too.
+// Settings › Models (settings.Translate); with none picked or a pick magpie
+// can't find any more, nothing is asked, and Off shows the listings as
+// written, what was translated before too.
 func TestTranslatePickedInSettings(t *testing.T) {
 	sandboxHome(t)
 	translateYes(t)
@@ -191,14 +198,8 @@ func TestTranslatePickedInSettings(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "tr", Name: "TR", Anthropic: up.URL, Models: []string{"eye", "reader", "translator"}, Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.SaveLive("tr", up.URL, []catalog.Model{{ID: "eye", Images: true}}); err != nil {
-		t.Fatal(err)
-	}
 	prev := served.Swap(gateway.New())
 	t.Cleanup(func() { served.Store(prev) })
-	if _, err := memdistill.Set(true, "tr/reader"); err != nil {
-		t.Fatal(err)
-	}
 	sentTo := func(what string) string {
 		t.Helper()
 		if _, err := translateAbout(context.Background(), "s", "u"); err != nil {
@@ -210,17 +211,22 @@ func TestTranslatePickedInSettings(t *testing.T) {
 		}
 		return bodies[0]["model"].(string)
 	}
-	if got := sentTo("nothing picked"); got != "reader" {
-		t.Fatalf("nothing picked: sent to %q, want memory's reader", got)
+	noModel := func(what string) {
+		t.Helper()
+		if _, err := translateAbout(context.Background(), "s", "u"); !errors.Is(err, library.ErrNoModel) {
+			t.Fatalf("%s: %v, want no model", what, err)
+		}
+		if paths, _ := u.take(); len(paths) != 0 {
+			t.Fatalf("%s: asked %q", what, paths)
+		}
 	}
+	noModel("nothing picked")
 	pickTranslate(t, "tr/translator")
 	if got := sentTo("picked"); got != "translator" {
 		t.Fatalf("picked: sent to %q, want translator", got)
 	}
 	pickTranslate(t, "gone/translator")
-	if got := sentTo("pick gone"); got != "reader" {
-		t.Fatalf("pick gone: sent to %q, want the automatic reader", got)
-	}
+	noModel("pick gone")
 	if got := translateMissing("gone/translator"); got != "gone/translator" {
 		t.Fatalf("missing %q", got)
 	}

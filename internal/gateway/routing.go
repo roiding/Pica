@@ -569,9 +569,8 @@ const (
 	// failFloor: the request asked for a shorter reply than the provider
 	// gives, and is sent again asking for the least it takes
 	failFloor = "floor"
-	// failSight: the model turned an image away (imageRefused), and is
-	// asked again with the request's images described (refuseSight), or
-	// with a tool's or an earlier turn's omitted, or the next is asked
+	// failSight: the model turned an image away (imageRefused), so a
+	// candidate that can take it is asked next.
 	failSight = "sight"
 	// failToolImages: the model turned away an image in a tool's output
 	// (toolImageRefused), and is asked again with the tool's images in a

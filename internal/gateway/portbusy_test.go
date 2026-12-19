@@ -79,7 +79,7 @@ func TestListenErrorNamesTheHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer taken.Close()
-	t.Setenv("MAGPIE_ADDR", taken.Addr().String())
+	t.Setenv("PICA_ADDR", taken.Addr().String())
 	_, port, _ := net.SplitHostPort(taken.Addr().String())
 
 	wasHolder, wasServes := readHolder, readServes
@@ -125,7 +125,7 @@ func TestListenErrorNamesTheHolder(t *testing.T) {
 // program read on the port (one bound with SO_EXCLUSIVEADDRUSE gets the
 // same error) is named instead.
 func TestListenErrorSaysWindowsReservesThePort(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	wasHolder, wasServes, wasListen := readHolder, readServes, ListenTCP
 	defer func() {
 		readHolder, readServes, ListenTCP = wasHolder, wasServes, wasListen

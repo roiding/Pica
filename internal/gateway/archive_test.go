@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -241,7 +243,13 @@ func TestArchiveWholeBodies(t *testing.T) {
 				t.Errorf("route names archive %q (call %q, route %d of %d)", rts[0].Archive, c.Archive, c.Route, rts[0].ID)
 			}
 			if left, _ := os.ReadDir(tmp); len(left) != 0 {
-				t.Errorf("files left behind: %v", left)
+				for _, ent := range left {
+					if ent.Name() != filepath.Base(appdir.Temp()) {
+						t.Errorf("files left behind: %v", left)
+					} else if rest, _ := os.ReadDir(filepath.Join(tmp, ent.Name())); len(rest) != 0 {
+						t.Errorf("files left in pica's temp folder: %v", rest)
+					}
+				}
 			}
 		})
 	}

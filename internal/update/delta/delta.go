@@ -5,7 +5,7 @@
 // whole file, 50 to 115 MB.
 //
 // A patch is a zstd frame whose dictionary is the old file, raw: zstd -19
-// --long --patch-from=<old> <new> makes it, in magpie-releases' publish job
+// --long --patch-from=<old> <new> makes it, in pica-releases' publish job
 // (build/delta), and Apply decodes it. A Mac's app is a folder, and its zip
 // changes almost whole between two versions (each file deflated apart), so
 // its patch is between two Trees, the app's files laid end to end in one
@@ -102,7 +102,7 @@ func Apply(base []byte, patch io.Reader, w io.Writer) error {
 // follows (uvarint) and that: a file's bytes, or a symlink's target.
 // Folders aren't in it; a file's are made for it. A file's mode is only
 // whether it runs: 'x' (0755) or 'f' (0644).
-const treeHeader = "magpie tree 1\n"
+const treeHeader = "pica tree 1\n"
 
 const (
 	kindFile = 'f'
@@ -163,8 +163,8 @@ func TreeOf(dir string) ([]byte, error) {
 }
 
 // TreeOfZip is the Tree of the app in the zip at name, a release's
-// magpie-darwin-*.zip as ditto -c -k --keepParent makes it: the app's
-// folder (magpie.app/) holds every entry.
+// pica-darwin-*.zip as ditto -c -k --keepParent makes it: the app's
+// folder (Pica.app/) holds every entry.
 func TreeOfZip(name string) ([]byte, error) {
 	r, err := zip.OpenReader(name)
 	if err != nil {

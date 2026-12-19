@@ -121,7 +121,7 @@ func peerAddr(r *http.Request) (netip.Addr, bool) {
 
 // ownAddr: a is one of this computer's own addresses, which a connection
 // comes from only when it was made here (an agent calling the address
-// MAGPIE_ADDR names, which isn't loopback).
+// PICA_ADDR names, which isn't loopback).
 var ownAddr = func(a netip.Addr) bool { return slices.Contains(ownAddrs(), a) }
 
 // AllowedFrom: a request from a may reach magpie under the allow list —

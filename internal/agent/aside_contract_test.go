@@ -134,7 +134,7 @@ func TestAsidePlanRejectsChangedFiles(t *testing.T) {
 	}
 }
 
-func TestAsideReconnectAndSyncNeverChangeSelections(t *testing.T) {
+func TestAsideReapplyDoesNotRetargetAnotherGateway(t *testing.T) {
 	settings, models := asideHome(t)
 	a := mustFindAside(t)
 	if err := a.Connect(); err != nil {
@@ -151,11 +151,11 @@ func TestAsideReconnectAndSyncNeverChangeSelections(t *testing.T) {
 	if readFile(models) != bad {
 		t.Fatal("sync retargeted another gateway")
 	}
-	if err := a.Reapply(); err != nil {
-		t.Fatal(err)
+	if err := a.Reapply(); !foreignOwned(err) {
+		t.Fatalf("Reapply error = %v, want foreign-owner refusal", err)
 	}
-	if readFile(settings) != before || a.Drift() != nil {
-		t.Fatal("provider reconnect changed selection or failed to repair")
+	if readFile(settings) != before || readFile(models) != bad {
+		t.Fatal("Reapply changed user selections or another gateway's endpoint")
 	}
 }
 

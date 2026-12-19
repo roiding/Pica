@@ -139,13 +139,11 @@ func (s GatewaySession) External() sessions.ExternalSession {
 
 // ListedGateway are the gateway's sessions a list of n rows shows beside
 // the natives whose keys are nativeKeys (sessions.GatewayKeys): newest
-// first, titled by what each was first asked (sessions.GatewayTitler),
-// without those deleted from the list (sessions.GatewayHidden) or that
+// first, without those deleted from the list (sessions.GatewayHidden) or that
 // spent nothing (SpentNothing), and no more than n. The Sessions page and
 // memory's reading of conversations both list them so.
 func ListedGateway(nativeKeys map[string]bool, n int) []sessions.ExternalSession {
 	hidden := sessions.GatewayHidden()
-	title := sessions.GatewayTitler()
 	var ext []sessions.ExternalSession
 	EachGatewaySession(nativeKeys, func(g GatewaySession) bool {
 		if len(ext) == n {
@@ -153,7 +151,6 @@ func ListedGateway(nativeKeys map[string]bool, n int) []sessions.ExternalSession
 		}
 		if g.Agent != "" && g.ID != "" && !hidden(g.Agent, g.ID, g.Last) && !g.SpentNothing() {
 			e := g.External()
-			e.Title = title(g.Agent, g.ID)
 			ext = append(ext, e)
 		}
 		return true

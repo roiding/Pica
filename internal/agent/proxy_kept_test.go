@@ -59,7 +59,7 @@ func TestReverseProxyIsStillMagpie(t *testing.T) {
 }
 
 func reverseProxyIsStillMagpie(t *testing.T, proxy string) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	host := strings.SplitN(strings.SplitN(proxy, "://", 2)[1], "/", 2)[0]
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
@@ -452,7 +452,7 @@ func TestClaudeOwnEndpointNeverAsked(t *testing.T) {
 }
 
 func claudeOwnEndpointNeverAsked(t *testing.T, proxy, ownKey string) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	const own = "https://relay.example/anthropic"
 	home, path := claudeSettings(t, `{"model":"opus","env":{"ANTHROPIC_BASE_URL":"`+own+`","`+ownKey+`":"sk-own"}}`)
 	saveDeepseek(t)
@@ -615,7 +615,7 @@ func TestClaudeFirstWriteAsksTheProxy(t *testing.T) {
 func claudeFirstWriteAsksTheProxy(t *testing.T, proxy string) {
 	const own = "https://own.example/api"
 	behind := func(t *testing.T) (cl *Agent, env func(string) string, probed func() []string) {
-		t.Setenv("MAGPIE_ADDR", "")
+		t.Setenv("PICA_ADDR", "")
 		home, path := claudeSettings(t, `{"model":"opus","env":{"ANTHROPIC_BASE_URL":"`+own+`","ANTHROPIC_AUTH_TOKEN":"sk-own"}}`)
 		if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"m1", "m2", "m3"}}); err != nil {
 			t.Fatal(err)

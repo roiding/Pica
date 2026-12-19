@@ -893,7 +893,7 @@ export const ROLES = [
   ["privacy", /^(redact|pii|masking|privacy|guard)\b/, /\b(redact\w*|mask|masked|unmasked|pii|privacy|secrets?|email address|phone number)\b/g],
   ["plugins", /^(plugins?|plugin host|plugin pages|zcode|devin|workbuddy|factory|grok|cursor|qoder|kiro|commandcode|zen|agentplug)\b/, /\b(plugins?|npm|opencode)\b/g],
   ["routing", /^(routing|router|groups?|classify|warmup|steady|tune|models|catalog|codexcat|fallback)\b/, /\b(routing|route|routed|fallback|groups?|catalog|failover|models?)\b/g],
-  ["usage", /^(usage|budget|quotas?|otel|remote quotas|balance|checkin|cost)\b/, /\b(usage|quotas?|costs?|price|priced|budget|balance|spend|spent|check-in|limits?)\b/g],
+  ["usage", /^(usage|budget|quotas?|remote quotas|balance|checkin|cost)\b/, /\b(usage|quotas?|costs?|price|priced|budget|balance|spend|spent|check-in|limits?)\b/g],
   ["library", /^(library|memory|mcpauth|filememo|artifacts|search|skills?|mcp)\b/, /\b(mcp|skills?|library|memory|artifacts?)\b/g],
   ["sessions", /^(sessions|context|edit)\b/, /\b(sessions?|transcript|history|conversation|resume|turn|message)\b/g],
   ["agents", /^(agents?|claude|codex|claudetui|claude-desktop|claude bridge|hermes|goose|pi|dsh|omp|crush|opencode|gemini)\b/, /\b(agents?|claude code|codex|crush|gemini cli|hermes|goose|bridge)\b/g],

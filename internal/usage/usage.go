@@ -1,7 +1,7 @@
 // Package usage keeps the token count of every call the gateway serves, so
 // magpie can show what each agent and model consumed and roughly what it cost.
-// Records go to one JSON-lines file next to providers.json. Metadata leaves
-// the machine only when OTLP export is explicitly enabled.
+// Records go to one JSON-lines file next to providers.json and stay on the
+// machine unless a user-installed observer chooses to send them.
 package usage
 
 import (
@@ -293,8 +293,8 @@ type Record struct {
 	// for local-session deduplication, never persisted or exported.
 	Local bool `json:"-"`
 	// BodyIn and BodyOut are the request and reply as the gateway
-	// captured them, filled only while an Observer wants them (an OTLP
-	// export with bodies on, #538) and never written to usage.jsonl.
+	// captured them, filled only while an Observer wants bodies (#538) and
+	// never written to usage.jsonl.
 	BodyIn  string `json:"-"`
 	BodyOut string `json:"-"`
 	// pricedAs is the provider the call is priced as when it is shown
@@ -1283,13 +1283,9 @@ func Vias(since time.Time) ViaIndex {
 }
 
 // LogVersion is a number for the log as it stands, which changes when a
-// call is written to it, and whether there is one: a synthetic log
-// (LogCalls), or one not read to its end, has none; no log yet is one. The Sessions page
-// keys an unchanged list on it.
+// call is written to it, and whether there is one: one not read to its end
+// has none; no log yet is one. The Sessions page keys an unchanged list on it.
 func LogVersion() (uint64, bool) {
-	if LogCalls != nil {
-		return 0, false
-	}
 	s := readLogSnapshot()
 	return s.version, s.info == nil || s.complete()
 }

@@ -24,8 +24,8 @@ func TestAgentUninstallArgs(t *testing.T) {
 			t.Errorf("%q: help %q", args, got)
 		}
 	}
-	if !strings.Contains(usage, "magpie agents uninstall <agent>") {
-		t.Error("magpie's usage doesn't name it")
+	if !strings.Contains(usage, "pica agents uninstall <agent>") {
+		t.Error("pica's usage doesn't name it")
 	}
 	for _, args := range [][]string{{"--force"}, {"gemini", "--purge"}, {"-x", "gemini"}} {
 		var out bytes.Buffer

@@ -769,9 +769,13 @@ func codexIn(at place) *Agent {
 		}
 		return asyncCompaction(true)
 	}
+	var disconnected func() bool
 	// authStale: the magpie table says requires_openai_auth otherwise
 	// than openaiAuth wants, for Sync to write it again
 	authStale := func() bool {
+		if disconnected() {
+			return false
+		}
 		want, known := openaiAuth()
 		if !known {
 			return false
@@ -1630,7 +1634,7 @@ func codexIn(at place) *Agent {
 	// the user disconnected Codex and hasn't connected it since: magpie
 	// writes nothing of its own back (paynezhuang on Discord: the base URL
 	// was back after every update)
-	disconnected := func() bool { return stashShared()[at.key("codex"+disconnectedKey)] == "1" }
+	disconnected = func() bool { return stashShared()[at.key("codex"+disconnectedKey)] == "1" }
 	// lendOwn is bringBeside the other way: Codex on a provider of the
 	// user's at the top (CC Switch's "custom", left there when the user
 	// came to magpie, which keeps it since #4347), the threads it started

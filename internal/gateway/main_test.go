@@ -14,7 +14,6 @@ import (
 	"github.com/yetone/magpie/internal/coderun"
 	"github.com/yetone/magpie/internal/gwbudget"
 	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/masking"
 	"github.com/yetone/magpie/internal/middleware"
 	"github.com/yetone/magpie/internal/proc"
@@ -35,7 +34,6 @@ func TestMain(m *testing.M) {
 	serveRotation()
 	groupsServed = provider.ServeGroups()
 	serveMiddleware()
-	searchOn = gwtool.Serve(gwtool.WebSearch)
 	limitsOn = gwbudget.Limit(budget.Limiter{})
 	// the test binary is no magpie: it runs no claude-tui-helper
 	claudeTUIRuns = false
@@ -96,10 +94,9 @@ func isolatedTests(m *testing.M) (int, error) {
 		}
 	}
 	// The machine's proxy variables too: net/http freezes them into its
-	// first routed request, so a test that sets its own afterwards (search's
-	// Auto, by ALL_PROXY alone) reads the machine's instead, and its
-	// searcher goes out through a proxy that cannot reach the test's
-	// servers.
+	// first routed request, so a test that sets its own afterwards reads
+	// the machine's instead and goes out through a proxy that cannot reach
+	// the test's servers.
 	testenv.ClearProxy()
 	// The fakes of ChatGPT's backend read turns plain; codex_zstd_test's
 	// send them zstd, as the real one is sent.
@@ -227,10 +224,6 @@ func withoutGroups(t *testing.T) {
 	})
 }
 
-// searchOn is plugins/search on: the gateway's tests offer and answer
-// magpie's web search, as a user with it on has.
-var searchOn func()
-
 // limitsOn is plugins/budget on: the gateway's tests hold gateway keys to
 // their limits, as a user with it on has.
 var limitsOn func()
@@ -240,16 +233,4 @@ var limitsOn func()
 func withoutLimits(t *testing.T) {
 	limitsOn()
 	t.Cleanup(func() { limitsOn = gwbudget.Limit(budget.Limiter{}) })
-}
-
-// withoutSearch is plugins/search off for t, in a process serving the
-// gateway (gwtool.Gate): magpie's web search is neither offered nor
-// answered.
-func withoutSearch(t *testing.T) {
-	searchOn()
-	stop := gwtool.Gate()
-	t.Cleanup(func() {
-		stop()
-		searchOn = gwtool.Serve(gwtool.WebSearch)
-	})
 }

@@ -1,9 +1,7 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,11 +34,10 @@ func ccOnly(body []byte) (int, string) {
 	return 0, ""
 }
 
-// Claude Code's WebSearch (#359) on an Anthropic relay that doesn't search
-// by itself, as magpie sees it, is built again rather than relayed — with
-// magpie's search when a provider that searches is set up, without the
-// server tool when none is — and still carries Claude Code's metadata, as
-// a relay that serves only Claude Code checks for it.
+// Claude Code's WebSearch (#359) reaches a relay that searches natively
+// with its server tool, metadata and headers intact. A relay without
+// native search is refused rather than quietly stripping the request or
+// substituting a search of magpie's own.
 func TestClaudeCodeWebSearchKeepsMetadata(t *testing.T) {
 	const userID = `{"device_id":"d1","account_uuid":"","session_id":"s1"}`
 	ask := func(t *testing.T, model string) (int, string) {
@@ -76,54 +73,38 @@ func TestClaudeCodeWebSearchKeepsMetadata(t *testing.T) {
 		}
 	}
 
-	t.Run("no searcher", func(t *testing.T) {
+	t.Run("native relay", func(t *testing.T) {
 		f := &fake{t: t, reply: ccRelayReply, refuse: ccOnly}
-		setHome(t, t.TempDir()) // no signed-in agent searches
 		setup(t, provider.Anthropic, f)
-		if _, _, ok := searcher(); ok {
-			t.Fatal("a searcher is set up")
+		p, err := provider.Find("fake")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Searches = true
+		if err := provider.Save(*p); err != nil {
+			t.Fatal(err)
 		}
 		if code, body := ask(t, "fake/m1"); code != 200 || !strings.Contains(body, "searched") {
 			t.Fatalf("%d %s", code, body)
 		}
 		check(t, f)
-		if strings.Contains(string(f.got), "web_search_20250305") {
-			t.Errorf("server tool sent to a relay magpie doesn't know searches: %s", f.got)
+		if !strings.Contains(string(f.got), `"type":"web_search_20250305"`) || !strings.Contains(string(f.got), `"name":"web_search"`) {
+			t.Errorf("native relay lost the server web search tool: %s", f.got)
 		}
 	})
 
-	t.Run("magpie searches", func(t *testing.T) {
+	t.Run("unsupported relay", func(t *testing.T) {
 		f := &fake{t: t, reply: ccRelayReply, refuse: ccOnly}
-		setHome(t, t.TempDir())
 		setup(t, provider.Anthropic, f)
-		srch := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			io.WriteString(w, `{"data":[{"id":"claude-haiku-4-5"}]}`)
-		}))
-		defer srch.Close()
-		hosts := searchHosts[provider.Anthropic]
-		searchHosts[provider.Anthropic] = append(hosts, provider.HostOf(srch.URL))
-		defer func() { searchHosts[provider.Anthropic] = hosts }()
-		if err := provider.Save(provider.Provider{ID: "srch", Name: "Search", Key: "k", Anthropic: srch.URL}); err != nil {
-			t.Fatal(err)
-		}
-		p, _ := provider.Find("srch")
-		if _, err := p.Fetch(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if sp, _, ok := searcher(); !ok || sp.ID != "srch" {
-			t.Fatalf("searcher %v %v", sp.ID, ok)
-		}
-		if code, body := ask(t, "fake/m1"); code != 200 || !strings.Contains(body, "searched") {
+		if code, body := ask(t, "fake/m1"); code != http.StatusBadRequest || !strings.Contains(body, "does not support web search") {
 			t.Fatalf("%d %s", code, body)
 		}
-		check(t, f)
-		if !strings.Contains(string(f.got), `"name":"web_search"`) {
-			t.Errorf("magpie's search not offered: %s", f.got)
+		if f.calls != 0 {
+			t.Fatalf("unsupported relay was asked %d times: %s", f.calls, f.got)
 		}
 	})
 
 	t.Run("bedrock", func(t *testing.T) {
-		// Bedrock still never gets it (#176), built again or not
 		fresh(t)
 		up := &bedrock{}
 		srv := httptest.NewServer(up)
@@ -138,15 +119,14 @@ func TestClaudeCodeWebSearchKeepsMetadata(t *testing.T) {
 		if err := provider.Save(p); err != nil {
 			t.Fatal(err)
 		}
-		if code, body := ask(t, "fake/apac.anthropic.claude-opus-5-5"); code != 200 {
+		if code, body := ask(t, "fake/apac.anthropic.claude-opus-5-5"); code != http.StatusBadRequest || !strings.Contains(body, "does not support web search") {
 			t.Fatalf("%d %s", code, body)
 		}
-		c := up.last()
-		if c.path != "/anthropic/v1/messages" {
-			t.Fatalf("upstream %s", c.path)
-		}
-		if _, ok := c.body["metadata"]; ok {
-			t.Errorf("metadata sent to Bedrock: %v", c.body)
+		up.mu.Lock()
+		calls := len(up.calls)
+		up.mu.Unlock()
+		if calls != 0 {
+			t.Fatalf("Bedrock was asked %d times", calls)
 		}
 	})
 }

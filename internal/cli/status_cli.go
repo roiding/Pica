@@ -32,7 +32,7 @@ const statusUsage = `usage: magpie status [--json] [--addr host:port]
   magpie.exe mcp image are one image name; the pid here is the one that serves.
   --json prints one JSON object (running false when none answers), for a watchdog.
   The running magpie also keeps the same in gateway.json in magpie's config folder
-  while it serves. It looks where --addr says, else at MAGPIE_ADDR, else where the
+  while it serves. It looks where --addr says, else at PICA_ADDR, else where the
   running magpie wrote down that it listens, else at the port in Settings' Gateway
   address.`
 

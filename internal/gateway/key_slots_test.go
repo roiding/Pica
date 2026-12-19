@@ -28,11 +28,9 @@ var keySlotFree = []string{
 	"POST " + provider.RemoteCodexResetPath, "POST " + StatuslinePath, "POST " + KeysPath,
 	"DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath, "POST " + provider.RemoteProvePath,
 	"POST " + RestartPath, "POST " + provider.RemoteUpdatePath, "POST " + update.PushPath, "POST /v1/messages/count_tokens",
-	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}", SearchMCPPath, VisionMCPPath,
-	ImageMCPPath, BrowserMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPFiles + "{name}",
-	// an artifact page's API: only a browser on this computer, at a loopback
-	// Host, reaches it, never with a gateway key (artifactAPIOpen)
-	"POST " + ArtifactPagePath + "{ref}/_api/db", "POST " + ArtifactPagePath + "{ref}/_api/publish", "POST " + ArtifactPagePath + "{ref}/_api/meta", "POST " + ArtifactPagePath + "{ref}/_api/upload", "POST " + ArtifactPagePath + "{ref}/_api/assets", "POST " + ArtifactPagePath + "{ref}/_api/sample", "POST " + ArtifactPagePath + "{ref}/_api/files", "POST " + ArtifactPagePath + "{ref}/_api/mcp", "POST " + ArtifactPagePath + "{ref}/_api/dictation", "POST " + ArtifactPagePath + "{ref}/_api/tts", "POST " + ArtifactPagePath + "{ref}/_api/comments", "GET " + artifactBlobPath + "{id}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
+	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}",
+	ImageMCPPath, SettingsMCPPath, ImageMCPFiles + "{name}",
+	ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, "/", "POST " + joinData, AdminPath,
 	// CLIProxyAPI's management API: answered from the quotas, sent on nowhere
 	mgmtAPICallPattern, mgmtPattern,

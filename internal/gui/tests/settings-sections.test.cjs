@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// The Settings page in parts (#471: one long scroll of nine sections and
+// The Settings page in parts (#471: one long scroll of eight sections and
 // some 45 rows, the rarely used ones screens away): a tab list at the top —
-// General, Allowances, Network and sharing, Models, Privacy, Observability, Sync
+// General, Allowances, Network and sharing, Models, Privacy, Sync
 // and backup, About — each tab showing its part's rows alone, so any section
 // is one click away once Settings is open. The part picked is kept in the
 // address (?view=settings&tab=…), so a reload lands on it, and remembered,
@@ -65,16 +65,16 @@ function server(lang, posts, { web = false, size = 100 } = {}) {
   };
 }
 
-const TABS = ["general", "usage", "network", "models", "privacy", "otel", "sync", "about"];
+const TABS = ["general", "usage", "network", "models", "privacy", "sync", "about"];
 const L = {
-  en: ["General", "Allowances", "Network and sharing", "Models", "Privacy", "Observability", "Sync and backup", "About"],
-  zh: ["常规", "额度", "网络与共享", "模型", "隐私", "可观测性", "同步与备份", "关于"],
+  en: ["General", "Allowances", "Network and sharing", "Models", "Privacy", "Sync and backup", "About"],
+  zh: ["常规", "额度", "网络与共享", "模型", "隐私", "同步与备份", "关于"],
 };
 const LABEL = { en: "Settings", zh: "设置" };
 // what each part shows: an element of its own rows, drawn by the page
 const MARK = {
   general: "#themeSegs .opt", usage: "#currencySegs .opt", network: "#proxySegs", models: "#imagesList .row",
-  privacy: "#redactList .row", otel: "#otelList .row", sync: "#syncList .row", about: "#about .row",
+  privacy: "#redactList .row", sync: "#syncList .row", about: "#about .row",
 };
 
 // the tab picked, the parts shown, the tab focused, and the address's tab
@@ -183,8 +183,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(await page.locator("#setTabs [role=tab]").evaluateAll((bs) => bs.filter((b) => b.tabIndex === 0).map((b) => b.dataset.set)), ["privacy"]);
         await page.locator(":is(#setTab-privacy, .nav-s[data-of=setTab-privacy]):visible").focus();
         await page.keyboard.press("ArrowRight");
-        assert.deepEqual((await shown(page)).parts, ["otel"]);
-        assert.equal((await shown(page)).focus, "otel");
+        assert.deepEqual((await shown(page)).parts, ["sync"]);
+        assert.equal((await shown(page)).focus, "sync");
         await page.keyboard.press("End");
         assert.deepEqual((await shown(page)).parts, ["about"]);
         await page.keyboard.press("ArrowRight");
@@ -216,13 +216,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await again.locator(MARK.sync).first().waitFor();
         assert.deepEqual((await shown(again)).parts, ["sync"]);
         // a link to a part opens on it, and it is remembered
-        const link = await open(lang, [], { url: "/?view=settings&tab=otel", ctx: page.context() });
-        await link.locator(MARK.otel).first().waitFor();
-        assert.deepEqual((await shown(link)).parts, ["otel"]);
+        const link = await open(lang, [], { url: "/?view=settings&tab=sync", ctx: page.context() });
+        await link.locator(MARK.sync).first().waitFor();
+        assert.deepEqual((await shown(link)).parts, ["sync"]);
         // one not known: the part remembered
         const bad = await open(lang, [], { url: "/?view=settings&tab=nope", ctx: page.context() });
-        await bad.locator(MARK.otel).first().waitFor();
-        assert.deepEqual((await shown(bad)).parts, ["otel"]);
+        await bad.locator(MARK.sync).first().waitFor();
+        assert.deepEqual((await shown(bad)).parts, ["sync"]);
         assert.deepEqual([...page.errors, ...again.errors, ...link.errors, ...bad.errors], []);
       });
 
@@ -232,7 +232,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.locator(MARK.general).first().waitFor();
           assert.deepEqual(await overflow(page), [], what + ": nothing runs off to the side");
           if (phone) {
-            // a phone folds the eight tabs into one menu at the top, and the
+            // a phone folds the seven tabs into one menu at the top, and the
             // part starts under it
             const menu = page.locator("#view-settings .sub-menu");
             await menu.waitFor({ state: "visible" });

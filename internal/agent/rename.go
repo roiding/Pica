@@ -14,6 +14,8 @@ import (
 func RenameProvider(from, to string) ([]string, error) {
 	from = strings.ToLower(strings.TrimSpace(from))
 	to = strings.ToLower(strings.TrimSpace(to))
+	unhold := holdForeignSync()
+	defer unhold()
 	moved, err := renameRefs(func(ref string) (string, bool) {
 		if rest, ok := strings.CutPrefix(ref, from+"/"); ok && from != to {
 			return to + "/" + rest, true
@@ -25,7 +27,7 @@ func RenameProvider(from, to string) ([]string, error) {
 	}
 	if from != to {
 		for _, a := range Detected() {
-			if a.RenameRefs == nil || a.handWired() {
+			if a.RenameRefs == nil || a.handWired() || migrationOwned(a) {
 				continue
 			}
 			ok, err := a.RenameRefs(from, to)
@@ -49,6 +51,8 @@ func RenameProvider(from, to string) ([]string, error) {
 func RenameGroup(from, to string) ([]string, error) {
 	from = strings.ToLower(strings.TrimSpace(from))
 	to = strings.ToLower(strings.TrimSpace(to))
+	unhold := holdForeignSync()
+	defer unhold()
 	// a group the user listed by a name of their own (Group.ListedAs)
 	// keeps it: the agents on its id go there, as the catalog lists it
 	now := provider.ListedRef(to, provider.ListedAsOf(from))
@@ -103,6 +107,8 @@ func relisted(id, listed string, save func() error) ([]string, error) {
 	if id == "" || was == now {
 		return nil, save()
 	}
+	unhold := holdForeignSync()
+	defer unhold()
 	old := []string{provider.GroupPrefix + id, was}
 	moved, err := renameRefs(func(ref string) (string, bool) {
 		if ref != now && slices.Contains(old, ref) {
@@ -115,6 +121,32 @@ func relisted(id, listed string, save func() error) ([]string, error) {
 	}
 	SyncCatalog()
 	return moved, nil
+}
+
+// holdForeignSync keeps a rename's catalog sync from writing the new
+// model list into a client another gateway owns. renameRefs leaves those
+// agents' fields alone; the catalog is shared, so the sync still has to
+// be told to skip them while it runs.
+func holdForeignSync() func() {
+	var ids []string
+	for _, a := range Detected() {
+		if migrationOwned(a) {
+			ids = append(ids, a.ID)
+		}
+	}
+	was := syncAgents
+	if len(ids) != 0 {
+		syncAgents = func() []*Agent {
+			var out []*Agent
+			for _, a := range was() {
+				if !slices.Contains(ids, a.ID) {
+					out = append(out, a)
+				}
+			}
+			return out
+		}
+	}
+	return func() { syncAgents = was }
 }
 
 // renameRefs runs rename and then moves every field of a detected agent
@@ -130,8 +162,9 @@ func renameRefs(renamed func(ref string) (string, bool), rename func() error) ([
 	var kept []*Agent
 	for _, a := range Detected() {
 		// a provider named magpie written by hand is the user's, the
-		// models it names too (handWired)
-		if a.handWired() {
+		// models it names too (handWired); a client another gateway owns
+		// is not ours to move either
+		if a.handWired() || migrationOwned(a) {
 			continue
 		}
 		if a.renameKept != nil {

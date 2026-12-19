@@ -41,12 +41,6 @@ func TestKeyLimitsOnAndOff(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	capped := access.Identity{KeyID: keys[0].ID, KeyName: "Capped", Limit: &access.Limit{Period: "day", Tokens: 700}}
-	mcp := func() error {
-		r := httptest.NewRequest("POST", SearchMCPPath, nil).WithContext(access.WithIdentity(t.Context(), capped))
-		_, err := s.searchMCPRun(r, "latest go", nil, nil)
-		return err
-	}
 
 	// on
 	if w := call(secrets[0]); w.Code != 200 {
@@ -74,9 +68,6 @@ func TestKeyLimitsOnAndOff(t *testing.T) {
 	}
 	if rec := lastUsage(t); !rec.Rejected || rec.CallerKeyID != keys[0].ID || rec.ErrType != "gateway_key_limit_off" || rec.Status != 503 {
 		t.Fatalf("off: refusal recorded as %+v", rec)
-	}
-	if err := mcp(); err == nil || !strings.Contains(err.Error(), "Key limits built-in") {
-		t.Errorf("off: the search MCP server said %v, not that the plugin is off", err)
 	}
 	if w := call(secrets[1]); w.Code != 200 {
 		t.Fatal("off: a key with no limit refused", w.Code, w.Body.String())

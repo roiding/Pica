@@ -21,6 +21,9 @@ func piGlobalRootsHere(t *testing.T) {
 	held := piGlobalRoots
 	piGlobalRoots = realPiGlobalRoots
 	t.Cleanup(func() { piGlobalRoots = held })
+	for _, k := range []string{"NPM_CONFIG_PREFIX", "npm_config_prefix"} {
+		t.Setenv(k, "")
+	}
 }
 
 // node is a Node at prefix: its bin/node, the npm beside it, and the

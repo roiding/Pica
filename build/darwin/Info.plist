@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>magpie</string>
-	<key>CFBundleDisplayName</key><string>magpie</string>
-	<key>CFBundleIdentifier</key><string>com.yetone.magpie</string>
-	<key>CFBundleExecutable</key><string>magpie</string>
-	<key>CFBundleIconFile</key><string>magpie</string>
+	<key>CFBundleName</key><string>Pica</string>
+	<key>CFBundleDisplayName</key><string>Pica</string>
+	<key>CFBundleIdentifier</key><string>com.roiding.pica</string>
+	<key>CFBundleExecutable</key><string>pica</string>
+	<key>CFBundleIconFile</key><string>pica</string>
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
@@ -14,13 +14,13 @@
 	<key>LSMinimumSystemVersion</key><string>12.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSLocalNetworkUsageDescription</key><string>magpie reaches magpie on your other computers, and models served on your local network.</string>
-	<key>NSAppleEventsUsageDescription</key><string>Tools and agents magpie runs for you, such as MCP servers, can control other apps once you allow it.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Pica reaches Pica on your other computers, and models served on your local network.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Tools and agents Pica runs for you, such as MCP servers, can control other apps once you allow it.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleURLName</key><string>com.yetone.magpie.import</string>
-			<key>CFBundleURLSchemes</key><array><string>magpie</string></array>
+			<key>CFBundleURLName</key><string>com.roiding.pica.import</string>
+			<key>CFBundleURLSchemes</key><array><string>pica</string></array>
 		</dict>
 	</array>
 	<key>NSAppTransportSecurity</key>
@@ -34,6 +34,6 @@
 			</dict>
 		</dict>
 	</dict>
-	<key>NSHumanReadableCopyright</key><string>yetone</string>
+	<key>NSHumanReadableCopyright</key><string>roiding</string>
 </dict>
 </plist>

@@ -59,8 +59,8 @@ func TestRegisterScheme(t *testing.T) {
 			calls := filepath.Join(root, "calls")
 			fakeDesktopTools(t, bin, calls, true)
 			dir := filepath.Join(data, "applications")
-			path := filepath.Join(dir, "magpie.desktop")
-			const old = "[Desktop Entry]\nExec=/usr/bin/magpie %u\nMimeType=x-scheme-handler/magpie;\n"
+			path := filepath.Join(dir, "pica.desktop")
+			const old = "[Desktop Entry]\nExec=/usr/bin/pica %u\nMimeType=x-scheme-handler/pica;\n"
 			if tc.existing {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
@@ -93,7 +93,7 @@ func TestRegisterScheme(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(path)
-			if err != nil || !strings.Contains(string(got), "Exec="+exe+" %u\n") || !strings.Contains(string(got), "MimeType=x-scheme-handler/magpie;\n") {
+			if err != nil || !strings.Contains(string(got), "Exec="+exe+" %u\n") || !strings.Contains(string(got), "MimeType=x-scheme-handler/pica;\n") {
 				t.Fatalf("desktop entry: %q, %v", got, err)
 			}
 			checkDesktopBinding(t, data, string(got))
@@ -102,7 +102,7 @@ func TestRegisterScheme(t *testing.T) {
 				t.Fatal(err)
 			}
 			// ccswitch:// is CC Switch's: never asked about or claimed
-			want := "update-desktop-database\n" + dir + "\n" + "xdg-mime\ndefault\nmagpie.desktop\nx-scheme-handler/magpie\n"
+			want := "update-desktop-database\n" + dir + "\n" + "xdg-mime\ndefault\npica.desktop\nx-scheme-handler/pica\n"
 			if got, err := os.ReadFile(calls); err != nil || string(got) != want {
 				t.Fatalf("registration calls: %q, want %q (%v)", got, want, err)
 			}
@@ -114,10 +114,10 @@ func TestRegisterScheme(t *testing.T) {
 // is installed, so neither the dock nor the app grid draws a gear (#2626).
 func checkDesktopBinding(t *testing.T, data, entry string) {
 	t.Helper()
-	if !strings.Contains(entry, "\nStartupWMClass="+programName+"\n") || !strings.Contains(entry, "\nIcon=magpie\n") {
+	if !strings.Contains(entry, "\nStartupWMClass="+programName+"\n") || !strings.Contains(entry, "\nIcon=pica\n") {
 		t.Fatalf("desktop entry doesn't bind the window %q and its icon: %q", programName, entry)
 	}
-	icon, err := os.ReadFile(filepath.Join(data, "icons", "hicolor", "256x256", "apps", "magpie.png"))
+	icon, err := os.ReadFile(filepath.Join(data, "icons", "hicolor", "256x256", "apps", "pica.png"))
 	if err != nil || !bytes.Equal(icon, desktopIcon) {
 		t.Fatalf("icon not installed: %d bytes, %v", len(icon), err)
 	}
@@ -144,9 +144,9 @@ func TestRegisterSchemeBindsAnOlderEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(data, "applications")
-	path := filepath.Join(dir, "magpie.desktop")
-	older := "[Desktop Entry]\nType=Application\nName=magpie\nComment=Every agent's model. One place.\nExec=" + exe +
-		" %u\nIcon=magpie\nCategories=Development;Utility;\nMimeType=x-scheme-handler/magpie;\nTerminal=false\n"
+	path := filepath.Join(dir, "pica.desktop")
+	older := "[Desktop Entry]\nType=Application\nName=pica\nComment=Every agent's model. One place.\nExec=" + exe +
+		" %u\nIcon=pica\nCategories=Development;Utility;\nMimeType=x-scheme-handler/pica;\nTerminal=false\n"
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +168,54 @@ func TestRegisterSchemeBindsAnOlderEntry(t *testing.T) {
 	}
 }
 
+// Registering Pica's scheme never touches a separately installed Magpie's
+// desktop entry or icon.
+func TestRegisterSchemeLeavesMagpieAlone(t *testing.T) {
+	t.Setenv("FLATPAK_ID", "")
+	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	t.Setenv("XDG_DATA_HOME", data)
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	calls := filepath.Join(root, "calls")
+	fakeDesktopTools(t, bin, calls, true)
+	dir := filepath.Join(data, "applications")
+	iconDir := filepath.Join(data, "icons", "hicolor", "256x256", "apps")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(iconDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const magpieDesktop = "[Desktop Entry]\nType=Application\nName=magpie\nExec=/usr/bin/magpie %u\nIcon=magpie\nMimeType=x-scheme-handler/magpie;\n"
+	magpieIcon := []byte("magpie icon")
+	magpieDesktopPath := filepath.Join(dir, "magpie.desktop")
+	magpieIconPath := filepath.Join(iconDir, "magpie.png")
+	if err := os.WriteFile(magpieDesktopPath, []byte(magpieDesktop), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(magpieIconPath, magpieIcon, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerScheme(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(magpieDesktopPath); err != nil || string(got) != magpieDesktop {
+		t.Fatalf("Magpie's desktop entry changed: %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(magpieIconPath); err != nil || !bytes.Equal(got, magpieIcon) {
+		t.Fatalf("Magpie's icon changed: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pica.desktop")); err != nil {
+		t.Fatalf("Pica's desktop entry wasn't written: %v", err)
+	}
+	if got, err := os.ReadFile(calls); err != nil || !strings.Contains(string(got), "pica.desktop\nx-scheme-handler/pica\n") || strings.Contains(string(got), "magpie") {
+		t.Fatalf("registration calls touched Magpie: %q, %v", got, err)
+	}
+}
+
 // WebKitGTK names its data folder after the program; a release run as
 // downloaded kept the pages' localStorage under its executable's name. It
 // moves to programName's folder, never over one that is there already.
@@ -183,7 +231,7 @@ func TestKeepWebData(t *testing.T) {
 		moved         bool
 	}{
 		{"webkit data under the executable's name", true, false, true},
-		{"magpie's folder there already", true, true, false},
+		{"pica's folder there already", true, true, false},
 		{"a folder that isn't WebKit's", false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,7 +248,7 @@ func TestKeepWebData(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(from, sub, "file__0.localstorage"), []byte("favourites"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if tc.there { // even empty, it is magpie's, which a rename would replace
+			if tc.there { // even empty, it is pica's, which a rename would replace
 				if err := os.MkdirAll(to, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -214,5 +262,33 @@ func TestKeepWebData(t *testing.T) {
 				t.Fatalf("%s left behind: %v", from, err)
 			}
 		})
+	}
+}
+
+// WebKit data left under Magpie's names is never moved into Pica's folder.
+func TestKeepWebDataLeavesMagpieAlone(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	var magpieDirs []string
+	for _, name := range []string{"magpie", "magpie-linux-amd64", "magpie-cli"} {
+		dir := filepath.Join(data, name)
+		if err := os.MkdirAll(filepath.Join(dir, "localstorage"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "localstorage", "file__0.localstorage"), []byte("magpie"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		magpieDirs = append(magpieDirs, dir)
+	}
+	for _, name := range []string{"magpie", "magpie-linux-amd64", "magpie-cli"} {
+		keepWebDataFor(filepath.Join(t.TempDir(), name))
+	}
+	for _, dir := range magpieDirs {
+		if _, err := os.Stat(filepath.Join(dir, "localstorage", "file__0.localstorage")); err != nil {
+			t.Fatalf("Magpie's data was moved: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(data, programName)); !os.IsNotExist(err) {
+		t.Fatalf("Pica's data folder was created from Magpie's: %v", err)
 	}
 }

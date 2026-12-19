@@ -28,7 +28,7 @@ var actorMarker = regexp.MustCompile(`"?x-openai-actor-authorization"?\s*[=:]\s*
 // every agent is back on the token, with no local key left anywhere, and
 // each is still magpie's to take back (Aside refused to be set again).
 func TestKeyHereRekeysEveryAgent(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
@@ -220,7 +220,7 @@ func TestKeyHereRekeysEveryAgent(t *testing.T) {
 // set again, "belongs to another configuration"); another key isn't.
 func TestGivenKeyBothWays(t *testing.T) {
 	codexHome(t, "", "")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	setPort(t, 3591)
 	if err := settings.SetLocalKey(true); err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestGivenKeyBothWays(t *testing.T) {
 // as the same, and a user's proxy route doesn't.
 func TestKeyedAddresses(t *testing.T) {
 	codexHome(t, "", "")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	setPort(t, 3591)
 	gw := gateway.URL()
 	if got := keyedV1(gw); got != gw+"/v1" {
@@ -333,7 +333,7 @@ func TestKeyedAddresses(t *testing.T) {
 // proxy's route of the user's own isn't.
 func TestCodexKeyedAddress(t *testing.T) {
 	codexHome(t, "", "")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	setPort(t, 3591)
 	gw := gateway.URL()
 	at := place{}

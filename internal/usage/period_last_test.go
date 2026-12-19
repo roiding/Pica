@@ -46,9 +46,6 @@ func TestRollingWindowIsAPeriod(t *testing.T) {
 	if l := LedgerOf(p, Filter{}); len(l.Rows) != 2 {
 		t.Errorf("LedgerOf(%s): %d rows, want 2", p, len(l.Rows))
 	}
-	if d := Direct(p); d.Period != p || !d.Since.Equal(at(10, 9, 12)) {
-		t.Errorf("Direct(%s): period %q since %v", p, d.Period, d.Since)
-	}
 }
 
 // Longer than two days, a rolling window's chart is a day each.

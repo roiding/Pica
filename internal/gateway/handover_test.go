@@ -95,14 +95,14 @@ func TestHandedOverGatewayFinishesItsStream(t *testing.T) {
 	shortDrain = 10 * time.Millisecond
 	t.Cleanup(func() { shortDrain = oldShort })
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	old := New()
 	stopOld, oldDone := listening(t, old)
 	defer stopOld()
 	old.lnMu.Lock()
 	addr := old.ln.Addr().String()
 	old.lnMu.Unlock()
-	t.Setenv("MAGPIE_ADDR", addr) // as settings name it, for the new one
+	t.Setenv("PICA_ADDR", addr) // as settings name it, for the new one
 
 	// a stream under way through the old one
 	req, _ := http.NewRequest("POST", "http://"+addr+"/v1/chat/completions", strings.NewReader(`{"model":"plan/m1","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
@@ -216,12 +216,12 @@ func quickChat(t *testing.T) {
 func handOffSandbox(t *testing.T) (old *Server, addr string, stop context.CancelFunc, done <-chan error) {
 	t.Helper()
 	quickChat(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	old = New()
 	stop, done = listening(t, old)
 	t.Cleanup(stop)
 	addr = old.Addr()
-	t.Setenv("MAGPIE_ADDR", addr) // as settings name it, for a new one
+	t.Setenv("PICA_ADDR", addr) // as settings name it, for a new one
 	return old, addr, stop, done
 }
 
@@ -504,7 +504,7 @@ func TestHandedOffGatewayAnswersAConnectionStillAnswering(t *testing.T) {
 				t.Fatal(err)
 			}
 			addr := tcp.Addr().String()
-			t.Setenv("MAGPIE_ADDR", addr)
+			t.Setenv("PICA_ADDR", addr)
 			lagged := &lagListener{Listener: tcp}
 			Inherit(lagged, func() {})
 			old := New()
@@ -613,7 +613,7 @@ func TestHandedOffGatewayAnswersAConnectionNotedLate(t *testing.T) {
 				t.Fatal(err)
 			}
 			addr := tcp.Addr().String()
-			t.Setenv("MAGPIE_ADDR", addr)
+			t.Setenv("PICA_ADDR", addr)
 			held := &heldListener{Listener: tcp, took: make(chan struct{}), let: make(chan struct{})}
 			Inherit(held, func() {})
 			old := New()
@@ -725,7 +725,7 @@ func TestSameAddr(t *testing.T) {
 // magpie is gone, such a call is unknown here again, and guarded.
 func TestToolCallOfTheMagpieBeforeGoesToIt(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	newCaller(t, "Host") // gateway keys on
 	sock := shortSock(t)
@@ -753,7 +753,7 @@ func TestToolCallOfTheMagpieBeforeGoesToIt(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	// from this computer's own LAN address, as on a non-loopback MAGPIE_ADDR
+	// from this computer's own LAN address, as on a non-loopback PICA_ADDR
 	// (#1546): no key, as for this one's own runs
 	if c, b := call("192.168.1.9:5000"); c != 200 || !strings.Contains(b, "answered there") {
 		t.Fatalf("the call wasn't passed on: %d %s", c, b)

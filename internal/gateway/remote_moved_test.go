@@ -74,7 +74,7 @@ func TestRemoteMagpieMovedIsFound(t *testing.T) {
 // any ask while it isn't shared get nothing; the key never goes back.
 func TestRemoteProveAnswersOnlyTheKeysHolder(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	resetAuthThrottle()
 	t.Cleanup(resetAuthThrottle)
 	keys, secrets := newCaller(t, "B")

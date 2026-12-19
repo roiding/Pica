@@ -30,7 +30,7 @@ func TestDownloadLeavesUnreachableSiteOnFirstRetry(t *testing.T) {
 				}
 				return old.Transport.RoundTrip(r)
 			})}
-			if err := download(context.Background(), g.onR2("https://site.invalid"), filepath.Join(t.TempDir(), "magpie.zip")); err != nil {
+			if err := download(context.Background(), g.onR2("https://site.invalid"), filepath.Join(t.TempDir(), "pica.zip")); err != nil {
 				t.Fatal(err)
 			}
 			if tries != 1 || g.direct.Load() != 1 {

@@ -27,7 +27,7 @@ func TestUnroutedFastUploadBanksNothing(t *testing.T) {
 	const hold = 500 * time.Millisecond
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, time.Hour)
-	s, up := slowEyed(t, 0)
+	s, up := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	sticks.Lock()
@@ -109,7 +109,7 @@ func TestUnroutedEmptyEncodedStreamIsBounded(t *testing.T) {
 			grace := unroutedUploadGrace
 			unroutedUploadGrace = time.Second
 			t.Cleanup(func() { unroutedUploadGrace = grace })
-			s, up := slowEyed(t, 0)
+			s, up := probeGateway(t)
 			srv := httptest.NewServer(s.Front())
 			t.Cleanup(srv.Close)
 

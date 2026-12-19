@@ -15,7 +15,7 @@ import (
 // the host, and a call with an enabled gateway key go through as before.
 func TestReboundPageRefused(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	reached := false
 	h := lanGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))

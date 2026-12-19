@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -428,25 +427,8 @@ func TestChatPageSearchLine(t *testing.T) {
 // pages found), reads a link it asks for (shown as DeepSeek's link
 // reading, the model given the page's text), and the answer comes in
 // the same reply, titled, with every round's tokens.
-func TestChatPageSearchesAndReadsLinks(t *testing.T) {
+func TestChatPageReadsLinks(t *testing.T) {
 	fresh(t)
-	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"claude-haiku-4-5"}]}`)
-		case "/v1/messages":
-			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"id":"s","type":"message","role":"assistant","model":"claude-haiku-4-5","content":[
-				{"type":"server_tool_use","id":"srv","name":"web_search","input":{"query":"go"}},
-				{"type":"web_search_tool_result","tool_use_id":"srv","content":[
-					{"type":"web_search_result","title":"Go downloads","url":"https://www.go.dev/dl/","encrypted_content":"EqoB","page_age":"1 day ago"}]},
-				{"type":"text","text":"Go 1.27.1 is out."}],
-				"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":5}}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer search.Close()
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		io.WriteString(w, `<html><head><title>Release notes</title></head><body><p>Go 1.27.1 fixes the linker.</p></body></html>`)
@@ -469,36 +451,20 @@ func TestChatPageSearchesAndReadsLinks(t *testing.T) {
 			io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":"The linker is fixed."}}]}`,
 				`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":40,"completion_tokens":4}}`,
 				`data: [DONE]`))
-		case strings.Contains(string(b), "Go downloads"):
-			io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":"Reading it, from https://www.go.dev/dl/."}}]}`,
-				`data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_2","type":"function","function":{"name":"read_url","arguments":"{\"url\":\"`+site.URL+`/notes\"}"}}]}}]}`,
-				`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":3}}`,
-				`data: [DONE]`))
 		default:
-			io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"latest go\"}"}}]}}]}`,
+			io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":"Reading it, from https://www.go.dev/dl/."}}]}`,
+				`data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"read_url","arguments":"{\"url\":\"`+site.URL+`/notes\"}"}}]}}]}`,
 				`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":20,"completion_tokens":2}}`,
 				`data: [DONE]`))
 		}
 	}))
 	defer model.Close()
-	hosts := searchHosts[provider.Anthropic]
-	searchHosts[provider.Anthropic] = append(hosts, provider.HostOf(search.URL))
-	defer func() { searchHosts[provider.Anthropic] = hosts }()
-	for _, p := range []provider.Provider{
-		{ID: "srch", Name: "Search", Key: "k", Anthropic: search.URL},
-		{ID: "deep", Name: "Deep", Key: "k", Chat: model.URL, Models: []string{"deepseek-v4.1-flash"}},
-	} {
-		if err := provider.Save(p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p, _ := provider.Find("srch")
-	if _, err := p.Fetch(context.Background()); err != nil {
+	if err := provider.Save(provider.Provider{ID: "deep", Name: "Deep", Key: "k", Chat: model.URL, Models: []string{"deepseek-v4.1-flash"}}); err != nil {
 		t.Fatal(err)
 	}
 
 	body := `{"model":"deepseek-flash","system":"` + chatDemoSystem + `","thinking":{"type":"disabled"},"title":{"enabled":true},
-		"tools":[{"type":"deepseek_web_search","name":"deepseek_web_search"},{"type":"deepseek_read_url","name":"deepseek_read_url"}],
+		"tools":[{"type":"deepseek_read_url","name":"deepseek_read_url"}],
 		"messages":[{"role":"latest_reminder","content":"2026-11-14,Saturday,Beijing,Web,en-US"},{"role":"user","content":"What's new in Go?"}]}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", ChatPagePath+"/anthropic/v1/messages", strings.NewReader(body))
@@ -512,7 +478,6 @@ func TestChatPageSearchesAndReadsLinks(t *testing.T) {
 	var kinds []string
 	var text string
 	var delta map[string]any
-	var cited []string
 	indices := map[float64]bool{}
 	for _, ev := range evs {
 		switch ev["type"] {
@@ -531,17 +496,8 @@ func TestChatPageSearchesAndReadsLinks(t *testing.T) {
 			switch cb["type"] {
 			case "server_tool_use":
 				in := cb["input"].(map[string]any)
-				if cb["name"] == "deepseek_web_search" && (cb["kind"] != "search" || in["action"] != "search" || in["queries"].([]any)[0] != "latest go") {
-					t.Errorf("search call %v", cb)
-				}
 				if cb["name"] == "deepseek_read_url" && (cb["kind"] != "read_link" || in["url"] != site.URL+"/notes") {
 					t.Errorf("read call %v", cb)
-				}
-			case "web_search_tool_result":
-				items := cb["content"].([]any)
-				it := items[0].(map[string]any)
-				if cb["kind"] != "search" || it["url"] != "https://www.go.dev/dl/" || it["site_name"] != "go.dev" || it["page_age"] != "1 day ago" {
-					t.Errorf("search result %v", cb)
 				}
 			case "web_fetch_tool_result":
 				c := cb["content"].(map[string]any)
@@ -556,29 +512,21 @@ func TestChatPageSearchesAndReadsLinks(t *testing.T) {
 			switch d := ev["delta"].(map[string]any); d["type"] {
 			case "text_delta":
 				text += d["text"].(string)
-			case "citations_delta":
-				c := d["citation"].(map[string]any)
-				cited = append(cited, c["type"].(string)+" "+c["url"].(string))
 			}
 		case "message_delta":
 			delta = ev
 		}
 	}
-	want := []string{"server_tool_use:deepseek_web_search", "web_search_tool_result", "text", "server_tool_use:deepseek_read_url", "web_fetch_tool_result", "text"}
+	want := []string{"text", "server_tool_use:deepseek_read_url", "web_fetch_tool_result", "text"}
 	if !slices.Equal(kinds, want) {
 		t.Fatalf("blocks %v, want %v\n%s", kinds, want, rec.Body.String())
-	}
-	// the page shows a line's sources from its citations, as Anthropic's
-	// search gives them
-	if !slices.Equal(cited, []string{"web_search_result_location https://www.go.dev/dl/"}) {
-		t.Errorf("citations %v\n%s", cited, rec.Body.String())
 	}
 	if !strings.Contains(text, "Reading it, from https://www.go.dev/dl/.") || !strings.HasSuffix(text, "The linker is fixed.") {
 		t.Errorf("text %q", text)
 	}
 	d, _ := delta["delta"].(map[string]any)
 	u, _ := delta["usage"].(map[string]any)
-	if d["stop_reason"] != "end_turn" || d["title"] != "What's new in Go?" || u["output_tokens"].(float64) < 4+3 {
+	if d["stop_reason"] != "end_turn" || d["title"] != "What's new in Go?" || u["output_tokens"].(float64) < 4+2 {
 		t.Errorf("message_delta %v", delta)
 	}
 	if evs[len(evs)-1]["type"] != "message_stop" {

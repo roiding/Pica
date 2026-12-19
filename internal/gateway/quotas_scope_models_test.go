@@ -21,7 +21,7 @@ import (
 // them, not one a group it reaches them through leaves out.
 func TestKeyHeldToSomeModelsToldTheirQuotas(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	seedKeptBalances(t)
 	p, err := provider.Find("alpha")
 	if err != nil {

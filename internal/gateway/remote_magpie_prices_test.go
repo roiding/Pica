@@ -23,7 +23,7 @@ import (
 // nothing here.
 func TestRemoteMagpiePrices(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000000,"completion_tokens":500000}}`)
@@ -115,7 +115,7 @@ func TestRemoteMagpiePrices(t *testing.T) {
 
 // What the list tells of prices, and to whom: only to a magpie that asks
 // for them, and only from this computer or with a gateway key — never to
-// another machine let in without one (MAGPIE_ADDR open to the network).
+// another machine let in without one (PICA_ADDR open to the network).
 func TestRemoteMagpiePricesTold(t *testing.T) {
 	fresh(t)
 	if err := provider.Save(provider.Provider{ID: "relay-a", Name: "Relay A", Key: "k", Models: []string{"house-model-1"}, Chat: "http://127.0.0.1:9/v1"}); err != nil {
@@ -151,18 +151,18 @@ func TestRemoteMagpiePricesTold(t *testing.T) {
 		}
 		return w.Code, false
 	}
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	if code, got := priced("127.0.0.1:5000", "", true); code != 200 || !got {
 		t.Errorf("this computer, asking: %d, priced %v", code, got)
 	}
 	if _, got := priced("127.0.0.1:5000", "", false); got {
 		t.Error("prices told to a list that didn't ask (an older magpie, an agent)")
 	}
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:0") // on the network, magpie not shared
+	t.Setenv("PICA_ADDR", "0.0.0.0:0") // on the network, magpie not shared
 	if code, got := priced("192.168.1.9:5000", "", true); code != http.StatusUnauthorized || got {
 		t.Errorf("another machine without a key: %d, priced %v", code, got)
 	}
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	_, secrets := newCaller(t, "Laptop")
 	if code, got := priced("192.168.1.9:5000", secrets[0], true); code != 200 || !got {
 		t.Errorf("another machine with a gateway key: %d, priced %v", code, got)

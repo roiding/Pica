@@ -21,7 +21,7 @@ import (
 // good ~10s after every start, with SIGTERM ignored.
 func TestOwnWritesDuringASyncWithALinkedConfig(t *testing.T) {
 	home := syncHome(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	cfg := filepath.Join(home, ".config")
 	if err := os.RemoveAll(cfg); err != nil {
 		t.Fatal(err)

@@ -5,14 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 func TestUsageSameSizeAndMtimeRewrite(t *testing.T) {
@@ -264,12 +261,15 @@ func TestUsageOverBudgetHistoryIsReadOnce(t *testing.T) {
 	}
 }
 
-// The session files' chunks stay within the budget; the gateway's index is
+// The shared days' chunks stay within the budget; the gateway's index is
 // kept whatever its size and is not counted against it.
-func TestUsageSessionChunksStayInBudget(t *testing.T) {
+func TestUsageSharedChunksStayInBudget(t *testing.T) {
 	pageHome(t)
-	holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	historyLog(t, 1034)
+	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
+	for i := range 3 {
+		at := now.Add(-time.Duration(i+1) * time.Minute)
+		keepSharedTestDay(t, fmt.Sprintf("%08x", i+1), at.Local().Format(time.DateOnly), sharedTestCall(at, 10))
+	}
 	cacheBudget(t, 1)
 	equalPage(t, QueryPage(All, Filter{}, 0, 100), pageFromLedger(All, Filter{}, 0, 100, LedgerOf(All, Filter{})))
 	requestCache.Lock()
@@ -279,7 +279,7 @@ func TestUsageSessionChunksStayInBudget(t *testing.T) {
 		retained += c.Bytes
 	}
 	if retained > requestCacheBytes {
-		t.Fatalf("session chunk bytes %d exceed %d", retained, requestCacheBytes)
+		t.Fatalf("shared chunk bytes %d exceed %d", retained, requestCacheBytes)
 	}
 }
 
@@ -312,9 +312,6 @@ func TestUsageLargeSummaryIsCompleteAndKeptTrimmed(t *testing.T) {
 		if len(top.Sessions) != n || top.SessionCount != summaryCacheSessions+1 || top.Calls != got.Calls || n > 0 && top.Sessions[0] != got.Sessions[0] {
 			t.Fatalf("top %d: %d sessions of %d", n, len(top.Sessions), top.SessionCount)
 		}
-	}
-	if s, _ := Summaries(All); len(s.Sessions) != summaryCacheSessions || s.SessionCount != summaryCacheSessions+1 {
-		t.Fatalf("Summaries: %d sessions of %d", len(s.Sessions), s.SessionCount)
 	}
 	if n := worked() - before; n != 0 {
 		t.Fatalf("a summary of the top sessions was worked out %d more times", n)
@@ -394,7 +391,7 @@ func TestUsageLedgerReadsTheIndexNotTheFile(t *testing.T) {
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 	settleLogClock(t)
 	historyLog(t, 1034)
-	Summaries(Today) // the index is read
+	Summarize(Today) // the index is read
 	Append(Record{Time: now.Add(-time.Hour), Agent: "claude-code", Provider: "anthropic", Model: "claude-x", Requested: "magpie/x", Served: "claude-x-1", Session: "s2", Subagent: "sub", Input: 5, Output: 7, CacheRead: 3, CacheWrite: 2, CacheWrite1h: 1, Reasoning: 4, Status: 500, Error: "boom", ErrType: "overloaded", ProviderAccount: "a@b", Effort: "high", TTFT: 30, Millis: 90, Archive: "2026-09-30/x", Via: "mini", CallerKeyID: "k1", Rejected: true})
 	f, err := os.OpenFile(Path(), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -415,8 +412,8 @@ func TestUsageLedgerReadsTheIndexNotTheFile(t *testing.T) {
 	mu.Lock()
 	before := loads
 	mu.Unlock()
-	Summaries(All)
-	Direct(Week)
+	Summarize(All)
+	SummarizeTop(Week, 100)
 	LedgerOf(Month, Filter{})
 	Ledger(Today, Filter{Model: "m"})
 	OwnDays(now.AddDate(0, 0, -3))
@@ -427,7 +424,7 @@ func TestUsageLedgerReadsTheIndexNotTheFile(t *testing.T) {
 	}
 }
 
-// While the page is asked for, the session files' chunks are kept to
+// While the page is asked for, the shared days' chunks are kept to
 // requestCacheBytes, so a refresh after a new call reads none of them again;
 // once it goes unasked for requestIdle they are held to requestIdleBytes
 // (#3493).
@@ -444,12 +441,9 @@ func TestRequestChunksTrimmedWhenIdle(t *testing.T) {
 	requestCache.Lock()
 	requestIdle, requestIdleBytes = time.Hour, 1
 	requestCache.Unlock()
-	dir := filepath.Join(sessions.CodexDir(), "sessions")
-	os.MkdirAll(dir, 0700)
 	for i := range 3 {
-		meta := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"s%d","model_provider":"custom"}}`, i) + "\n" + `{"type":"turn_context","payload":{"model":"m"}}` + "\n"
-		line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1},"last_token_usage":{"input_tokens":10,"output_tokens":1}}}}`+"\n", now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339Nano))
-		os.WriteFile(filepath.Join(dir, fmt.Sprintf("rollout-2026-09-30T00-00-0%d-s%d.jsonl", i, i)), []byte(meta+line), 0600)
+		at := now.Add(-time.Duration(i+1) * time.Minute)
+		keepSharedTestDay(t, fmt.Sprintf("%08x", i+1), at.Local().Format(time.DateOnly), sharedTestCall(at, 10))
 	}
 	chunks := func() int {
 		requestCache.Lock()
@@ -494,12 +488,9 @@ func TestRequestChunksForgottenLongIdle(t *testing.T) {
 		requestCache.forget = nil
 	}
 	requestCache.Unlock()
-	dir := filepath.Join(sessions.CodexDir(), "sessions")
-	os.MkdirAll(dir, 0700)
 	for i := range 3 {
-		meta := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"s%d","model_provider":"custom"}}`, i) + "\n" + `{"type":"turn_context","payload":{"model":"m"}}` + "\n"
-		line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1},"last_token_usage":{"input_tokens":10,"output_tokens":1}}}}`+"\n", now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339Nano))
-		os.WriteFile(filepath.Join(dir, fmt.Sprintf("rollout-2026-09-30T00-00-0%d-s%d.jsonl", i, i)), []byte(meta+line), 0600)
+		at := now.Add(-time.Duration(i+1) * time.Minute)
+		keepSharedTestDay(t, fmt.Sprintf("%08x", i+1), at.Local().Format(time.DateOnly), sharedTestCall(at, 10))
 	}
 	chunks := func() int {
 		requestCache.Lock()
@@ -600,12 +591,9 @@ func TestForgetPagesLetsChunksGoAtOnce(t *testing.T) {
 	requestCache.Lock()
 	requestIdle, requestForget = time.Hour, time.Hour
 	requestCache.Unlock()
-	dir := filepath.Join(sessions.CodexDir(), "sessions")
-	os.MkdirAll(dir, 0700)
 	for i := range 3 {
-		meta := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"s%d","model_provider":"custom"}}`, i) + "\n" + `{"type":"turn_context","payload":{"model":"m"}}` + "\n"
-		line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1},"last_token_usage":{"input_tokens":10,"output_tokens":1}}}}`+"\n", now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339Nano))
-		os.WriteFile(filepath.Join(dir, fmt.Sprintf("rollout-2026-09-30T00-00-0%d-s%d.jsonl", i, i)), []byte(meta+line), 0600)
+		at := now.Add(-time.Duration(i+1) * time.Minute)
+		keepSharedTestDay(t, fmt.Sprintf("%08x", i+1), at.Local().Format(time.DateOnly), sharedTestCall(at, 10))
 	}
 	ask := func() {
 		if p := QueryPage(All, Filter{}, 0, 100); p.Total != 3 {

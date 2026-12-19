@@ -140,7 +140,7 @@ func patchedBinary(ctx context.Context, rel *Release, name, exe, path string) bo
 	return patched(name, rel.Version, err)
 }
 
-// patchedApp unpacks rel's app into out/magpie.app out of the bundle
+// patchedApp unpacks rel's app into out/Pica.app out of the bundle
 // installed and a patch of its Tree, and says whether it did; when it
 // didn't, nothing is left at out.
 func patchedApp(ctx context.Context, rel *Release, bundle, out string) bool {
@@ -180,7 +180,7 @@ func unpackTree(tree, out string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	return delta.Unpack(f, filepath.Join(out, "magpie.app"))
+	return delta.Unpack(f, filepath.Join(out, "Pica.app"))
 }
 
 // patched says whether err is nil, logging why a patch that was there

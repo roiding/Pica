@@ -2,7 +2,7 @@
 // One rule for a group's speed, in the Usage page's ranking, its Output speed
 // card and the overview's lists (Fallmonkey on Discord): gpt-6.1-sol showed a
 // tok/s that was the one reply of its 260 calls that used no tool (the only
-// Codex turn its session file times) beside "260 requests", while Claude
+// Codex turn with a timed first-token window) beside "260 requests", while Claude
 // Code, whose rows on the Requests tab say "≥100 tok/s" by the dozen, showed
 // none. A group with replies whose speed was measured now says that speed and
 // how many replies it is of, "62 tok/s · 2 timed replies"; one with none, but
@@ -34,11 +34,11 @@ const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
 const at = (i) => new Date(now - (i + 1) * 60e3).toISOString();
 
-const LOG = { in: 9000, cache_read: 0, cache_write: 0, status: 0, cost: 0, priced: false, source: "log", provider: "session-unknown", providerName: "Local session" };
-const SOL = { ...LOG, agent: "codex", agentName: "Codex", icon: "codex-color", model: "gpt-6.1-sol", req: "gpt-6.1-sol", served: "gpt-6.1-sol" };
-const CC = { ...LOG, agent: "claude", agentName: "Claude Code", icon: "claudecode-color", model: "claude-opus-5-5", req: "claude-opus-5-5", served: "claude-opus-5-5" };
+const GATE = { in: 9000, cache_read: 0, cache_write: 0, status: 200, cost: 0, priced: false, provider: "relay", providerName: "Relay" };
+const SOL = { ...GATE, agent: "codex", agentName: "Codex", icon: "codex-color", model: "gpt-6.1-sol", req: "gpt-6.1-sol", served: "gpt-6.1-sol" };
+const CC = { ...GATE, agent: "claude", agentName: "Claude Code", icon: "claudecode-color", model: "claude-opus-5-5", req: "claude-opus-5-5", served: "claude-opus-5-5" };
 const ROWS = [
-  // the one sol reply its session file timed: 500 tokens in the 4 s after its first
+  // the one sol reply timed from its first token: 500 tokens in the 4 s after it
   { ...SOL, t: at(0), out: 500, ms: 5000, ttft_ms: 1000 },
   // a sol call in a turn of several: at least 1500 tokens in 30 s
   { ...SOL, t: at(1), out: 1500, ms: 30000 },
@@ -109,7 +109,7 @@ function server(lang) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json(USAGE);
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], models: [], gateway: { running: false } });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -123,28 +123,33 @@ const L = {
   en: { speed: "Speed", kpi: "Output speed",
     m: (n, k) => `${n} tok/s · ${k} timed ${k === 1 ? "reply" : "replies"}`, f: (n, k) => `≥${n} tok/s · ${k} replies`, join: "; ", timed: (k) => ` · ${k} timed replies`,
     measured: (k, others) => (k === 1 ? `Measured on ${k} reply, from its first token to its end` : `The median of ${k} replies, each measured from its first token to its end`) + (others ? "; the others tell no speed" : ""),
-    floorTip: (k) => `At least: the median of ${k} replies read from session files, which don't say when their answers began, so time before that is counted too`, row: "125 tok/s", rowFloor: "≥100 tok/s",
-    cx: "≥50 tok/s", answer: "≥100 tok/s", push: "≥120 tok/s", n1200: "1,200", turnTip: "the whole turn. What came after the first token (", answerTip: "At least: 1,000 answer tokens in " },
+    floor: (k) => k === 1 ? "At least: 1 gateway reply, from the request to its last token, the wait for the first one counted too" : `At least: the median of ${k} gateway replies, from the request to their last token, the wait for the first one counted too`,
+    row: "125 tok/s", rowFloor: "≥100 tok/s", noFloor: "Not streamed: no first token to time a speed from",
+    cx: "≥50 tok/s", answer: "≥100 tok/s", push: "≥120 tok/s", turnTip: "At least: 1,200 output tokens in 10 s, from the request to its last token, the wait for the first one counted too", answerTip: "At least: 1,000 answer tokens in " },
   zh: { speed: "速度", kpi: "输出速度",
     m: (n, k) => `${n} token/秒 · ${k} 次计时`, f: (n, k) => `≥${n} token/秒 · ${k} 次回复`, join: "；", timed: (k) => ` · ${k} 次计时`,
     measured: (k, others) => (k === 1 ? `实测 ${k} 次回复：从首字到结束` : `${k} 次实测回复的中位数：每次从首字到结束`) + (others ? "；其余请求测不出速度" : ""),
-    floorTip: (k) => `下限：${k} 次读自会话文件的回复的中位数。会话文件不记录正文何时开始，之前的时间也算在里面`, row: "125 token/秒", rowFloor: "≥100 token/秒",
-    cx: "≥50 token/秒", answer: "≥100 token/秒", push: "≥120 token/秒", n1200: "1,200", turnTip: "首字后只有 ", answerTip: "输出 1,000 个正文 token，200 个推理 token 不计" },
+    floor: (k) => `下限：${k} 次经网关回复，从收到请求到最后一个 token，等首字的时间也算在里面`,
+    row: "125 token/秒", rowFloor: "≥100 token/秒", noFloor: "非流式：没有首字时间，算不出速度",
+    cx: "≥50 token/秒", answer: "≥100 token/秒", push: "≥120 token/秒", turnTip: "下限：从收到请求到最后一个 token，10 s 输出 1,200 个 token，等首字的时间也算在里面", answerTip: "输出 1,000 个正文 token，200 个推理 token 不计" },
   "zh-TW": { speed: "速度", kpi: null,
     m: (n, k) => `${n} token/秒 · ${k} 次計時`, f: (n, k) => `≥${n} token/秒 · ${k} 次回覆`, join: "；", timed: (k) => ` · ${k} 次計時`,
     measured: (k, others) => (k === 1 ? `實測 ${k} 次回覆：從首字到結束` : `${k} 次實測回覆的中位數：每次從首字到結束`) + (others ? "；其餘請求測不出速度" : ""),
-    floorTip: (k) => `下限：${k} 次讀自會話檔案的回覆的中位數。會話檔案不記錄正文何時開始，之前的時間也算在裡面`, row: "125 token/秒", rowFloor: "≥100 token/秒",
-    cx: "≥50 token/秒", answer: "≥100 token/秒", push: "≥120 token/秒", n1200: "1,200", turnTip: "首字後只有 ", answerTip: "輸出 1,000 個正文 token，200 個推理 token 不計" },
+    floor: (k) => `下限：${k} 次經閘道回覆，從收到請求到最後一個 token，等首字的時間也算在裡面`,
+    row: "125 token/秒", rowFloor: "≥100 token/秒", noFloor: "非串流：沒有首字時間，算不出速度",
+    cx: "≥50 token/秒", answer: "≥100 token/秒", push: "≥120 token/秒", turnTip: "下限：從收到請求到最後一個 token，10 s 輸出 1,200 個 token，等首字的時間也算在裡面", answerTip: "輸出 1,000 個正文 token，200 個推理 token 不計" },
   ja: { speed: null, kpi: null,
     m: (n, k) => `${n} トークン/秒 · 計測 ${k} 件`, f: (n, k) => `≥${n} トークン/秒 · 応答 ${k} 件`, join: "／", timed: (k) => ` · 計測 ${k} 件`,
     measured: (k, others) => (k === 1 ? `${k} 件の応答で実測：最初のトークンから終わりまで` : `${k} 件の応答の中央値：それぞれ最初のトークンから終わりまで実測`) + (others ? "。ほかのリクエストは速度を計れません" : ""),
-    floorTip: (k) => `下限：セッションファイルから読んだ ${k} 件の応答の中央値。回答が始まった時刻がないため、その前の時間も含まれます`, row: "125 トークン/秒", rowFloor: "≥100 トークン/秒",
-    cx: "≥50 トークン/秒", answer: "≥100 トークン/秒", push: "≥120 トークン/秒", n1200: "1,200", turnTip: "最初のトークン後は ", answerTip: "で回答 1,000 トークン（推論 200 トークンは含めず）" },
+    floor: (k) => `下限：ゲートウェイ経由の ${k} 件の応答。リクエストから最後のトークンまで、最初のトークンを待つ時間も含みます`,
+    row: "125 トークン/秒", rowFloor: "≥100 トークン/秒", noFloor: "ストリーミングではないため、速度を計れる最初のトークンの時刻がありません",
+    cx: "≥50 トークン/秒", answer: "≥100 トークン/秒", push: "≥120 トークン/秒", turnTip: "下限：リクエストを受けてから最後のトークンまで 10 s で 1,200 トークンを出力。最初のトークンを待つ時間も含まれます", answerTip: "で回答 1,000 トークン（推論 200 トークンは含めず）" },
   de: { speed: null, kpi: null,
     m: (n, k) => `${n} Token/s · ${k} gemessene ${k === 1 ? "Antwort" : "Antworten"}`, f: (n, k) => `≥${n} Token/s · ${k} Antworten`, join: "; ", timed: (k) => ` · ${k} gemessene Antworten`,
     measured: (k, others) => (k === 1 ? `Gemessen an ${k} Antwort, vom ersten Token bis zum Ende` : `Median aus ${k} Antworten, jede vom ersten Token bis zum Ende gemessen`) + (others ? "; die übrigen Anfragen zeigen kein Tempo" : ""),
-    floorTip: (k) => `Mindestens: Median aus ${k} Antworten aus Sitzungsdateien. Sie sagen nicht, wann die Antworten begannen, also zählt die Zeit davor mit`, row: "125 Token/s", rowFloor: "≥100 Token/s",
-    cx: "≥50 Token/s", answer: "≥100 Token/s", push: "≥120 Token/s", n1200: "1.200", turnTip: "der ganze Turn. Nach dem ersten Token kam nur ", answerTip: "Mindestens: 1.000 Antwort-Token in " },
+    floor: (k) => k === 1 ? "Mindestens: 1 Antwort über das Gateway, von der Anfrage bis zum letzten Token, das Warten auf den ersten mitgezählt" : `Mindestens: Median aus ${k} Antworten über das Gateway, von der Anfrage bis zum letzten Token, das Warten auf den ersten mitgezählt`,
+    row: "125 Token/s", rowFloor: "≥100 Token/s", noFloor: "Nicht gestreamt: kein erstes Token, an dem sich ein Tempo messen ließe",
+    cx: "≥50 Token/s", answer: "≥100 Token/s", push: "≥120 Token/s", turnTip: "Mindestens: 1.200 Ausgabe-Token in 10 s, von der Anfrage bis zu ihrem letzten Token, das Warten auf das erste mitgezählt", answerTip: "Mindestens: 1.000 Antwort-Token in " },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -161,9 +166,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // astra: two measured at 62; Claude Code: 30 floors at 100; the
         // period: three measured at 75 (1,492 tokens over 20 s), 289 floors
         // at 54
-        const sol = w.f(50, 259) + w.join + w.m(125, 1), solTip = w.floorTip(259) + "\n" + w.measured(1, false);
+        const sol = w.f(50, 259) + w.join + w.m(125, 1);
         const astra = w.m(62, 2), astraTip = w.measured(2, true);
-        const cc = w.f(100, 30), ccTip = w.floorTip(30);
+        const cc = w.f(100, 30);
         await t.test(lang + " " + width, async () => {
           const errors = [];
           const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
@@ -191,22 +196,24 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal((await cell(1).textContent()).trim(), w.cx);
           assert.equal((await cell(2).textContent()).trim(), w.rowFloor);
           assert.equal((await cell(3).textContent()).trim(), "—");
+          assert((await cell(3).getAttribute("title")).includes(w.noFloor), "a short untimed reply says why: " + (await cell(3).getAttribute("title")));
           assert.equal((await cell(4).textContent()).trim(), "—", "496 tokens over the whole turn tell nothing");
           assert.equal((await cell(5).textContent()).trim(), w.answer);
           assert((await cell(5).getAttribute("title")).includes(w.answerTip), "the answer's floor says so: " + (await cell(5).getAttribute("title")));
           assert.equal((await cell(6).textContent()).trim(), "—", "Fallmonkey's 380 tokens over the whole turn tell nothing");
+          assert((await cell(6).getAttribute("title")).includes(w.noFloor), "a burst under 1,000 tokens says why: " + (await cell(6).getAttribute("title")));
           assert.equal((await cell(7).textContent()).trim(), "—", "Fallmonkey's 11-token astra answer tells nothing");
           assert.equal((await cell(8).textContent()).trim(), w.push);
           const pushTip = await cell(8).getAttribute("title");
-          assert(pushTip.includes(w.turnTip) && pushTip.includes(w.n1200), "the whole turn's floor says so: " + pushTip);
+          assert(pushTip.includes(w.turnTip), "the whole request's floor says so: " + pushTip);
 
           // the ranking, by tokens: each group's speed beside its requests
           const rk = (id) => p.locator("#ledRank .rk").filter({ has: p.locator(".rk-nm", { hasText: id }) });
           const speedOf = async (id) => (await rk(id).locator(".rk-speed").count()) ? (await rk(id).locator(".rk-speed").textContent()).trim() : "";
           assert.equal(await speedOf("gpt-6.1-sol"), sol);
-          assert.equal(await rk("gpt-6.1-sol").locator(".rk-speed").getAttribute("title"), solTip);
+          assert((await rk("gpt-6.1-sol").locator(".rk-speed").getAttribute("title")).includes(w.measured(1, false)));
           assert.equal(await speedOf("claude-opus-5-5"), cc);
-          assert.equal(await rk("claude-opus-5-5").locator(".rk-speed").getAttribute("title"), ccTip);
+          assert((await rk("claude-opus-5-5").locator(".rk-speed").getAttribute("title")).includes(w.floor(30)));
           assert.equal(await speedOf("glm-5"), "", "no speed, nothing said");
 
           assert.equal(await speedOf("gpt-6-astra"), astra);
@@ -229,7 +236,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert(await subs.nth(1).evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "the first token's count is read whole");
           const [b0, b1] = [await subs.nth(0).boundingBox(), await subs.nth(1).boundingBox()];
           assert(b1.y >= b0.y + b0.height - 1, "the first token's line is under the other speed");
-          assert((await kpi.getAttribute("title")).startsWith(w.floorTip(289) + "\n" + w.measured(3, false)), "the card says what it is of");
+          assert((await kpi.getAttribute("title")).includes(w.measured(3, false)), "the card says what it is of");
           // no count is a bare number in parentheses
           assert(!/[(（]\d+[^)）]*[)）]/.test(await kpi.textContent()), "no parenthesised count: " + (await kpi.textContent()));
           if (w.kpi) assert.equal((await kpi.locator(".k").textContent()).trim(), w.kpi);
@@ -253,9 +260,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // only the speed beside the name, so the name has the room
           // (tmr11235 on X); what it is of leads the line of figures under it
           const head = (x) => x.split(" · ")[0];
-          assert.deepEqual(vals, [["claude-opus-5-5", head(cc), ccTip], ["gpt-6-astra", head(astra), astraTip], ["gpt-6.1-sol", head(sol), solTip], ["glm-5", "—", ""]]);
-          const ofs = await p.locator("#ledRank .rk").evaluateAll((bs) => bs.map((b) => [b.querySelector(".rk-b").firstChild?.textContent || "", b.querySelector(".rk-of")?.title || ""]));
-          assert.deepEqual(ofs.slice(0, 3), [[cc.slice(head(cc).length + 3), ccTip], [astra.slice(head(astra).length + 3), astraTip], [sol.slice(head(sol).length + 3), solTip]]);
+          assert.deepEqual(vals.map(([n, v]) => [n, v]), [["claude-opus-5-5", head(cc)], ["gpt-6-astra", head(astra)], ["gpt-6.1-sol", head(sol)], ["glm-5", "—"]]);
+          assert(vals[0][2].includes(w.floor(30)), vals[0][2]);
+          assert.equal(vals[1][2], astraTip);
+          assert(vals[2][2].includes(w.measured(1, false)), vals[2][2]);
+          assert.equal(vals[3][2], "");
+          const ofs = await p.locator("#ledRank .rk").evaluateAll((bs) => bs.map((b) => b.querySelector(".rk-b").firstChild?.textContent || ""));
+          assert.deepEqual(ofs.slice(0, 3), [cc.slice(head(cc).length + 3), astra.slice(head(astra).length + 3), sol.slice(head(sol).length + 3)]);
           const bar = async (i) => p.locator("#ledRank .rk").nth(i).locator(".rk-bar i").evaluate((e) => parseFloat(e.style.width));
           assert.equal(await bar(0), 100);
           assert.equal(await bar(1), 62, "62 against ≥100");
@@ -268,7 +279,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.waitForFunction(() => document.querySelectorAll(".led tbody tr.led-row").length === 2);
           await p.waitForTimeout(150);
           assert.equal((await p.locator("#ledKpi .blk").nth(4).locator(".v").textContent()).trim(), cc.replace(" · ", " "));
-          assert((await p.locator("#ledKpi .blk").nth(4).getAttribute("title")).startsWith(ccTip));
+          assert((await p.locator("#ledKpi .blk").nth(4).getAttribute("title")).includes("30"));
 
           // no sideways scroll of the page: the view is what scrolls, not the document
           const wide = await p.evaluate(() => { const v = document.querySelector("#view-usage"); return [v.scrollWidth, v.clientWidth, document.documentElement.scrollWidth, window.innerWidth]; });

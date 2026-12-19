@@ -5,14 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
-// Gemini on a Google sign-in searches by itself, googleSearch, for a
-// request with no function tools; Antigravity refuses googleSearch beside
-// them, so one with tools is given magpie's search instead (#757).
+// Gemini on a Google sign-in searches by itself, googleSearch, including
+// beside function tools. Antigravity refuses googleSearch beside them and
+// has no cross-model search fallback.
 func TestCodeAssistSearchesWithoutTools(t *testing.T) {
 	ag := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity", User: "u"}}
 	plain := &Request{WebSearch: true, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "news?"}}}}}
@@ -91,28 +89,5 @@ func TestCodeAssistImageModelAsksForImages(t *testing.T) {
 	}
 	if b := string(buildCodeAssist(r, "gemini-3.8-flash", "antigravity")); strings.Contains(b, "responseModalities") {
 		t.Errorf("text model: %s", b)
-	}
-}
-
-// "gemini" has a "mini" in it: a Gemini Pro listed first was taken for a
-// small model and searched with (#757).
-func TestSmallModelOfGemini(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	testenv.SetHome(t, t.TempDir())
-	p := provider.Provider{ID: "g", Name: "G", Chat: "https://example.invalid/v1", Key: "k",
-		Models: []string{"gemini-pro-agent", "gemini-3.1-pro-low", "gemini-3-flash", "gemini-3.1-flash-lite"}}
-	if err := provider.Save(p); err != nil {
-		t.Fatal(err)
-	}
-	var live []catalog.Model
-	for _, id := range p.Models {
-		live = append(live, catalog.Model{ID: id})
-	}
-	if err := catalog.SaveLive(p.ID, p.Chat, live); err != nil {
-		t.Fatal(err)
-	}
-	if got := smallModel(p, nil); got != "gemini-3-flash" {
-		t.Errorf("small model = %q", got)
 	}
 }

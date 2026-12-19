@@ -2,8 +2,8 @@
 // The Usage page's Requests tab has a Model filter beside its Provider
 // filter (OHHHHHH05 on X: "为用量面板增加“按模型筛选”，与现有的供应商筛选并列").
 // It is the app's own menu, the models the other filters keep with their
-// tokens; a pick asks for that model's requests, gateway and session-log
-// rows alike, and the page's totals and source cells are then the model's.
+// tokens; a pick asks for that model's gateway requests, and the page's
+// totals and source cells are then the model's.
 // All models asks for every one again, and a click on a model in the chart's
 // ranking shows in the filter too. Every language, wide and narrow, in
 // Chromium and WebKit; no backend, the API is faked.
@@ -19,16 +19,15 @@ const now = Date.now();
 const H = 3600e3;
 const hour = (i) => new Date(Math.floor(now / H) * H - i * H).toISOString();
 
-// glm-5.3 through the gateway; kimi-k3 once through it and once read from
-// Claude Code's own session file
+// All rows are requests through the Pica gateway.
 const ROWS = [
-  { model: "glm-5.3", source: "", provider: "zhipu", providerName: "Zhipu", in: 1000, out: 500 },
-  { model: "kimi-k3", source: "", provider: "moonshot", providerName: "Moonshot", in: 3000, out: 700 },
-  { model: "kimi-k3", source: "log", provider: "moonshot", providerName: "Moonshot", in: 2000, out: 300 },
+  { model: "glm-5.3", provider: "zhipu", providerName: "Zhipu", in: 1000, out: 500 },
+  { model: "kimi-k3", provider: "moonshot", providerName: "Moonshot", in: 3000, out: 700 },
+  { model: "kimi-k3", provider: "moonshot", providerName: "Moonshot", in: 2000, out: 300 },
 ].map((x, i) => ({
-  route_id: x.source ? 0 : 900 + i, t: new Date(now - (i + 1) * 60e3).toISOString(), agent: "claude", agentName: "Claude Code", icon: "claudecode-color",
+  route_id: 900 + i, t: new Date(now - (i + 1) * 60e3).toISOString(), agent: "claude", agentName: "Claude Code", icon: "claudecode-color",
   provider: x.provider, providerName: x.providerName, req: x.model, model: x.model, served: x.model, in: x.in, out: x.out, cache_read: 100, cache_write: 10,
-  ms: 2000, status: 200, rid: "req_" + i, ep: "/v1/messages", cost: 0.01, priced: true, source: x.source,
+  ms: 2000, status: 200, rid: "req_" + i, ep: "/v1/messages", cost: 0.01, priced: true,
 }));
 const totals = (rows) => ({
   calls: rows.length, errors: 0, input: rows.reduce((n, r) => n + r.in, 0), output: rows.reduce((n, r) => n + r.out, 0),
@@ -42,7 +41,7 @@ function ledger(q) {
   const tot = totals(rows);
   return {
     period: q.get("period"), rows, offset: 0, total: rows.length, ...tot,
-    through: totals(rows.filter((r) => !r.source)), direct: totals(rows.filter((r) => r.source === "log")),
+    through: totals(rows),
     // the models' shares are of the rows without the model's pick
     by: { model: [share("kimi-k3"), share("glm-5.3")] },
     bucket: "hour",
@@ -63,7 +62,7 @@ function server(lang, asked) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 0, errors: 0, input: 0, output: 0, reasoning: 0, unpriced: 0, cost: 0, bucket: "day", series: [], agents: [], models: [], path: "" });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], models: [], gateway: { running: false } });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -116,7 +115,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(await menu.locator(".pm-item .pm-name").allTextContents(), [w.all, "kimi-k3", "glm-5.3"]);
         assert.equal((await menu.locator(".pm-item").nth(1).locator(".pm-note").textContent()).trim(), w.tokens);
 
-        // kimi-k3: its requests, the gateway's and the session file's
+        // kimi-k3: its requests, all through the gateway
         const before = asked.length;
         await reader.click(p, menu.locator(".pm-item").nth(1));
         await p.waitForFunction((n) => document.querySelectorAll("#ledWrap .led tbody tr.led-row").length === 2, before);
@@ -130,10 +129,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const said = await p.evaluate(() => [t("{n} in", { n: fmtN(5000) }), t("{n} out", { n: fmtN(1000) }), t("{n} cache read", { n: fmtN(200) }), t("{n} cache write", { n: fmtN(20) })]);
         for (const x of said) assert(sum.includes(x), "the model's " + x + " in the sum: " + sum);
         assert(await p.locator("#ledWrap .led tbody tr.led-row").evaluateAll((rs) => rs.every((r) => r.textContent.includes("kimi-k3"))));
-        // the source cells: one through magpie, one not
+        // the source cells: all requests are through magpie
         const cells = await p.locator("#ledVia .blk .v").allTextContents();
-        assert.equal(cells.length, 3);
-        assert.deepEqual(cells.map((c) => parseInt(c, 10)), [2, 1, 1]);
+        assert.equal(cells.length, 2);
+        assert.deepEqual(cells.map((c) => parseInt(c, 10)), [2, 2]);
 
         // All models: every one again
         await reader.click(p, pick);

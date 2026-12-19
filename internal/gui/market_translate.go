@@ -5,7 +5,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -42,25 +41,11 @@ func translateModel() (string, error) {
 }
 
 // translateAuto is the model translateModel falls back on, the one
-// Settings shows as Automatic (TonyRL on Discord): the one picked for
-// memory's reading while its picker shows (reading or the nightly tidy
-// on), else Settings › Models › Image recognition's pick, else the
-// automatic one (distillAuto). A pick magpie can't find any more is
-// passed over for the next. distill.json that can't be read is an error,
-// not "none picked": the originals stay rather than going to a model the
-// user may have turned from.
+// Settings shows as Automatic (TonyRL on Discord): Settings › Models ›
+// Image recognition's pick, else the automatic one. A pick magpie can't
+// find any more is passed over for the next.
 func translateAuto() (string, error) {
-	st, err := memdistill.Load()
-	if err != nil {
-		return "", err
-	}
-	if m := st.Model; m != "" && (st.On || st.Dream) && pickFound(m) {
-		return m, nil
-	}
-	if v := provider.HeldSettings().Vision; v != "" && v != "off" && pickFound(v) {
-		return v, nil
-	}
-	return distillAuto(), nil
+	return "", nil
 }
 
 // translateOff is whether the listings are shown as written, translation

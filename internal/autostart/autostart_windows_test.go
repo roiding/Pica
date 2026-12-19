@@ -1,6 +1,9 @@
 package autostart
 
 import (
+	"debug/pe"
+	"errors"
+	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -117,11 +120,100 @@ func TestEnabledWithNoMarkerIsOn(t *testing.T) {
 	openRunKey = func(registry.Key, string, uint32) (registry.Key, error) {
 		return 0, nil
 	}
-	readRunValue = func(registry.Key) (string, error) { return "C:\\magpie.exe", nil }
+	readRunValue = func(registry.Key) (string, error) { return "C:\\pica.exe", nil }
 	openApprovedKey = func(registry.Key, string, uint32) (registry.Key, error) {
 		return 0, registry.ErrNotExist
 	}
 	if Enabled() == Off {
 		t.Fatal("a Run value with no Startup apps marker reads as off")
+	}
+}
+
+// Pica's Run value and Startup apps marker are its own: Magpie's value
+// and marker are left untouched by turning Open at login on, refreshing
+// it and turning it off.
+func TestRunKeyLeavesMagpieAlone(t *testing.T) {
+	sandboxRun(t)
+	running(`C:\Program Files\Pica\pica.exe`)
+	const magpieRun = `"C:\Program Files\Magpie\magpie.exe" tray`
+	magpieMarker := []byte{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	seed := func() {
+		t.Helper()
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.SetStringValue("magpie", magpieRun); err != nil {
+			k.Close()
+			t.Fatal(err)
+		}
+		k.Close()
+		a, _, err := registry.CreateKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.SetBinaryValue("magpie", magpieMarker); err != nil {
+			a.Close()
+			t.Fatal(err)
+		}
+		a.Close()
+	}
+	read := func(key, name string) (string, []byte) {
+		t.Helper()
+		k, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer k.Close()
+		s, _, _ := k.GetStringValue(name)
+		b, _, _ := k.GetBinaryValue(name)
+		return s, b
+	}
+	seed()
+	if err := Set(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := runValue(t); got != `"C:\Program Files\Pica\pica.exe" tray` {
+		t.Fatalf("Pica's Run value = %q", got)
+	}
+	if err := Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := runValue(t); got != "" {
+		t.Fatalf("Pica's Run value stayed: %q", got)
+	}
+	if got, _ := read(runKey, "magpie"); got != magpieRun {
+		t.Fatalf("Magpie's Run value changed to %q", got)
+	}
+	if _, got := read(approvedKey, "magpie"); string(got) != string(magpieMarker) {
+		t.Fatalf("Magpie's Startup apps marker changed to %v", got)
+	}
+}
+
+// A no-GUI build names pica.exe beside it, never Magpie.exe, even if an
+// installer record still points at Magpie.
+func TestAppForIgnoresMagpieExe(t *testing.T) {
+	sandboxRun(t)
+	dir := filepath.Join(t.TempDir(), "Programs", "Pica")
+	magpie := filepath.Join(dir, "magpie.exe")
+	fakePE(t, magpie, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
+	cli := filepath.Join(dir, "pica-cli.exe")
+	fakePE(t, cli, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
+	installedApp = func() string { return magpie }
+	running(cli)
+	guiBuild = false
+	if got := appFor(cli); got != "" {
+		t.Fatalf("appFor picked Magpie: %q", got)
+	}
+	if err := Set(true); !errors.Is(err, ErrNoApp) {
+		t.Fatalf("on with only Magpie: %v, want ErrNoApp", err)
+	}
+	pica := filepath.Join(dir, "pica.exe")
+	fakePE(t, pica, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
+	if got := appFor(cli); got != pica {
+		t.Fatalf("appFor = %q, want %q", got, pica)
 	}
 }

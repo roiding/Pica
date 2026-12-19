@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 func codexDetailsAPILine(t *testing.T, at time.Time, typ string, payload any) string {
@@ -38,20 +38,20 @@ func writeCodexDetailsAPIRollout(t *testing.T, codex, id string, at time.Time, l
 	}
 }
 
-func TestCodexSubagentDetailsReachSessionAPIs(t *testing.T) {
+func TestLocalCodexSessionDetailsStayOutOfSessionAPIs(t *testing.T) {
 	home := sandboxHome(t)
 	codex := filepath.Join(home, ".codex")
 	t.Setenv("CODEX_HOME", codex)
-	// sessions.StatsFor counts the last days up to the real today, so the
-	// rollouts are written now, not on a fixed date that is in the future
-	// in one time zone and past the 7-day window a week later.
+	// Sessions counts the last days up to the real today, so keep the
+	// fixture near now rather than on a fixed date outside the window.
 	now := holdUsageClock(t, time.Now().Truncate(time.Second))
-	catalog.Reset()
-	t.Cleanup(catalog.Reset)
 	sessions.Reset()
 	forgetStats()
 	t.Cleanup(func() { sessions.Reset(); forgetStats() })
 
+	// Pica no longer reads Codex's client history. Keep a realistic rollout
+	// on disk as an adversarial fixture: its title, nickname, parent chain
+	// and usage must not appear in the Session APIs.
 	mainMeta := codexDetailsAPILine(t, now.Add(-time.Minute), "session_meta", map[string]any{
 		"id": "main-a", "session_id": "shared", "source": "cli",
 	})
@@ -81,76 +81,115 @@ func TestCodexSubagentDetailsReachSessionAPIs(t *testing.T) {
 		"agent_nickname": "Scout",
 	})
 	turn := codexDetailsAPILine(t, now.Add(-time.Second), "turn_context", map[string]any{"turn_id": "turn-child", "model": "fixture-model"})
-	usage := codexDetailsAPILine(t, now, "token_usage_record", map[string]any{
+	childUsage := codexDetailsAPILine(t, now, "token_usage_record", map[string]any{
 		"response_id": "child-response", "session_id": "shared", "thread_id": "child-a", "turn_id": "turn-child",
 		"usage": map[string]int{"input_tokens": 12, "output_tokens": 3, "total_tokens": 15},
 	})
-	writeCodexDetailsAPIRollout(t, codex, "child-a", now, childMeta, turn, usage)
+	writeCodexDetailsAPIRollout(t, codex, "child-a", now, childMeta, turn, childUsage)
+
+	// The only session data Pica has is the gateway record.
+	usage.Append(usage.Record{
+		Time:          now.Add(-3 * time.Minute),
+		Agent:         "codex",
+		Provider:      "openai",
+		Model:         "gateway-model",
+		Requested:     "gateway-model",
+		Effort:        "high",
+		Input:         100,
+		Output:        20,
+		CacheRead:     5,
+		CacheWrite:    2,
+		Status:        200,
+		Session:       "main-a",
+		NativeSession: "shared",
+		Kind:          "collab_spawn",
+		RequestID:     "gateway-main",
+		ResponseID:    "gateway-response",
+	})
 
 	mux := http.NewServeMux()
 	sessionRoutes(mux, folderOnly{})
-	sessionManageRoutes(mux, folderOnly{})
-	request := func(path string) *httptest.ResponseRecorder {
+	get := func(path string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	getOK := func(path string, out any) {
+		t.Helper()
+		w := get(path)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
-		return w
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			t.Fatalf("%s: %v (%s)", path, err, w.Body)
+		}
 	}
 
 	var listed struct {
 		Sessions []sessions.Session `json:"sessions"`
 	}
-	if err := json.Unmarshal(request("/api/sessions").Body.Bytes(), &listed); err != nil {
-		t.Fatal(err)
+	getOK("/api/sessions", &listed)
+	if len(listed.Sessions) != 1 {
+		t.Fatalf("listed %d sessions, want only gateway main-a: %+v", len(listed.Sessions), listed.Sessions)
 	}
-	assertDetails := func(s sessions.Session, where string) {
+	main := listed.Sessions[0]
+	assertGatewayMain := func(s sessions.Session, where string) {
 		t.Helper()
-		if s.Title != "Inspect the fixture" || s.Nickname != "Scout" {
-			t.Errorf("%s: title/nickname = %q/%q", where, s.Title, s.Nickname)
+		if s.Agent != "codex" || s.ID != "main-a" || !s.Gateway || !s.ReadOnly {
+			t.Errorf("%s: session identity/flags = %+v", where, s)
+		}
+		if s.Title != "main-a" || s.Nickname != "" {
+			t.Errorf("%s: local rollout title/nickname leaked: %q/%q", where, s.Title, s.Nickname)
+		}
+		if s.ParentSession != "" || s.RootSession != "" {
+			t.Errorf("%s: local parent chain leaked: parent=%q root=%q", where, s.ParentSession, s.RootSession)
+		}
+		if s.Input != 100 || s.Output != 20 || s.CacheRead != 5 || s.CacheWrite != 2 {
+			t.Errorf("%s: totals = in %d, out %d, cache read %d, cache write %d; want gateway totals", where, s.Input, s.Output, s.CacheRead, s.CacheWrite)
+		}
+		for _, m := range s.Models {
+			if m.Model == "fixture-model" {
+				t.Errorf("%s: local model leaked: %+v", where, s.Models)
+			}
 		}
 	}
-	var child sessions.Session
-	for _, s := range listed.Sessions {
-		if s.Agent == "codex" && s.ID == "child-a" {
-			child = s
-			break
-		}
-	}
-	assertDetails(child, "list")
+	assertGatewayMain(main, "list")
 
+	if w := get("/api/sessions/one?key=codex:child-a"); w.Code != http.StatusNotFound {
+		t.Fatalf("/api/sessions/one?key=codex:child-a: %d %s, want 404", w.Code, w.Body)
+	}
 	var one sessions.Session
-	if err := json.Unmarshal(request("/api/sessions/one?key=codex:child-a").Body.Bytes(), &one); err != nil {
-		t.Fatal(err)
-	}
-	assertDetails(one, "one")
-
-	var managed struct {
-		Sessions []sessions.Managed `json:"sessions"`
-	}
-	if err := json.Unmarshal(request("/api/sessions/manage?agent=codex").Body.Bytes(), &managed); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range managed.Sessions {
-		if row.Agent == "codex" && row.ID == "child-a" {
-			assertDetails(row.Session, "manage")
-			child = row.Session
-		}
-	}
+	getOK("/api/sessions/one?key=codex:main-a", &one)
+	assertGatewayMain(one, "one")
 
 	var overview sessions.Overview
-	if err := json.Unmarshal(request("/api/sessions/overview?days=7&agent=codex").Body.Bytes(), &overview); err != nil {
-		t.Fatal(err)
+	getOK("/api/sessions/overview?days=7&agent=codex", &overview)
+	if overview.Count != 1 {
+		t.Fatalf("overview has %d sessions, want only gateway main-a: %+v", overview.Count, overview)
 	}
-	for _, summary := range overview.Top["tokens"] {
-		if summary.Agent == "codex" && summary.ID == "child-a" {
-			if summary.Title != "Inspect the fixture" || summary.Nickname != "Scout" {
-				t.Errorf("overview title/nickname = %q/%q", summary.Title, summary.Nickname)
+	found := false
+	for by, top := range overview.Top {
+		for _, summary := range top {
+			if summary.ID == "child-a" || summary.Title == "Inspect the fixture" || summary.Nickname == "Scout" {
+				t.Errorf("overview %s leaked local Codex details: %+v", by, summary)
 			}
-			return
+			if summary.Agent == "codex" && summary.ID == "main-a" {
+				found = true
+				if !summary.Gateway || summary.Title == "Inspect the fixture" || summary.Nickname != "" ||
+					summary.ParentSession != "" || summary.RootSession != "" ||
+					summary.Input != 100 || summary.Output != 20 {
+					t.Errorf("overview %s main summary = %+v", by, summary)
+				}
+				for _, model := range summary.Models {
+					if model == "fixture-model" {
+						t.Errorf("overview %s leaked local model: %v", by, summary.Models)
+					}
+				}
+			}
 		}
 	}
-	t.Fatal("overview token top omitted the active Codex child")
+	if !found {
+		t.Fatalf("overview top omitted gateway main-a: %+v", overview.Top)
+	}
 }

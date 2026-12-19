@@ -17,8 +17,7 @@ import (
 // its 3xx is the answer, as it came, so the caller sees where the vendor
 // sent it and no credential goes there. No vendor magpie speaks to was
 // found to redirect its API to another origin (a download that does is
-// fetched by its own URL, unsigned), and the search APIs had this rule
-// already (search_api.go, #1580).
+// fetched by its own URL, unsigned).
 
 // KeepsCredentials is the CheckRedirect of a client that sends a vendor's
 // credential: same-origin redirects are followed, at most 10 as Go's

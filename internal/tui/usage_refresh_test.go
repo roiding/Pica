@@ -92,7 +92,7 @@ func TestUsagePageStopsAskingOffThePage(t *testing.T) {
 	f.install(t)
 	m := model{w: 160, h: 60}
 	cmd := m.goTo(pageUsage)
-	m.page = pageSessions
+	m.page = pageLibrary
 	m = run(t, m, cmd)
 	if len(f.asked) != 1 {
 		t.Fatalf("%d reads off the page, want 1", len(f.asked))
@@ -108,12 +108,12 @@ func TestUsagePageReadsAgainOnReturn(t *testing.T) {
 	f.install(t)
 	m := model{w: 160, h: 60}
 	m = run(t, m, m.goTo(pageUsage))
-	m.page = pageSessions
+	m.page = pageLibrary
 	m = run(t, m, m.goTo(pageUsage))
 	if got := used(m); got != 30 {
 		t.Fatalf("back on the page within the gap it shows %v%%, want what is kept now, 30%%", got)
 	}
-	m.page = pageSessions
+	m.page = pageLibrary
 	m.qaskedAt = time.Now().Add(-quotasOpenGap - time.Second)
 	m = run(t, m, m.goTo(pageUsage))
 	if got := used(m); got != 64 {
@@ -152,7 +152,7 @@ func TestUsagePageReadsAgainWhileUp(t *testing.T) {
 		m = next.(model)
 	}
 	m.qsentAt = time.Now().Add(-quotasEvery - time.Second)
-	m.page = pageSessions
+	m.page = pageLibrary
 	if _, cmd := m.Update(quotaTickMsg{}); cmd != nil {
 		t.Fatal("a look off the Usage page reads")
 	}

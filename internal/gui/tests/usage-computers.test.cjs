@@ -4,9 +4,8 @@
 // before; with one, the Requests have a Computer pick (this computer, each
 // other one) that asks for computer=, the panel's Usage tab has one too, a
 // row made on another computer says so beside its agent, and its details
-// name the computer and say what was said stays there, nothing asked of this
-// computer's session files for it. The sync form's Usage tick posts usage:
-// true, and leaving it off posts nothing new. No click moves the page.
+// name the computer. The sync form's Usage tick posts usage: true, and
+// leaving it off posts nothing new. No click moves the page.
 // English and Chinese; the API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -38,7 +37,7 @@ function ledger(q, shared) {
   };
 }
 
-function server(lang, shared, asked, contents, posts) {
+function server(lang, shared, asked, posts) {
   let sync = { on: false, keys: true, agents: true, library: true };
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -49,10 +48,9 @@ function server(lang, shared, asked, contents, posts) {
     if (url.pathname === "/api/providers") return json({ providers: [], gateway: { running: true, window: true, mine: true, groups: [], calls: [] } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/usage/requests") { asked.push(url.searchParams); return json(ledger(url.searchParams, shared)); }
-    if (url.pathname === "/api/usage/requests/content") { contents.push(url.search); return json({ found: false, why: "read" }); }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 2, errors: 0, input: 600, output: 80, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 0.02, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname === "/api/gateway/trace") return json({ mine: true, now: new Date().toISOString(), seq: 0, totals: { requests: 0, rerouted: 0, errors: 0 }, routes: [] });
@@ -73,9 +71,9 @@ function server(lang, shared, asked, contents, posts) {
 }
 
 const L = {
-  en: { all: "All computers", here: "This computer", on: "Claude Code · on studio", key: "Computer", stays: "What was said stays on studio: sync shares the usage alone.",
+  en: { all: "All computers", here: "This computer", on: "Claude Code · on studio", key: "Computer",
     tick: "Usage: this computer's calls, for the Usage page on the others" },
-  zh: { all: "全部电脑", here: "本机", on: "Claude Code · 在 studio", key: "电脑", stays: "对话内容留在 studio 上：同步只共享用量。",
+  zh: { all: "全部电脑", here: "本机", on: "Claude Code · 在 studio", key: "电脑",
     tick: "用量：本机的请求，在其他电脑的用量页里显示" },
 };
 
@@ -85,7 +83,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of ["en", "zh"]) {
       const w = L[lang];
-      const open = async (url, viewport, shared, asked = [], contents = [], posts = []) => {
+      const open = async (url, viewport, shared, asked = [], posts = []) => {
         const ctx = await browser.newContext({ viewport, reducedMotion: "reduce" });
         t.after(() => ctx.close());
         const p = await ctx.newPage();
@@ -93,7 +91,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         p.setDefaultNavigationTimeout(60000);
         const errors = [];
         p.on("pageerror", (e) => errors.push(e.message));
-        await p.route("**/*", server(lang, shared, asked, contents, posts));
+        await p.route("**/*", server(lang, shared, asked, posts));
         await p.goto(url);
         return { p, errors };
       };
@@ -116,8 +114,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       });
 
       await t.test(`${lang}: a Computer filter, and another computer's row`, async () => {
-        const asked = [], contents = [];
-        const { p, errors } = await open("http://magpie.test/", { width: 1180, height: 640 }, true, asked, contents);
+        const asked = [];
+        const { p, errors } = await open("http://magpie.test/", { width: 1180, height: 640 }, true, asked);
         await requests(p);
         const pick = p.locator("#ledComputer");
         await pick.waitFor();
@@ -135,14 +133,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.waitForTimeout(200);
           assert.equal(await top(), at, "a click moved the page");
         };
-        // the other computer's details: named, and nothing read here
+        // the other computer's details name the computer
         await reader.inView(p, rows.nth(1));
         const detail = await reader.openRequest(p, rows.nth(1));
         const text = await detail.innerText();
         assert(text.includes(w.key) && text.includes("studio"), text);
-        assert(text.includes(w.stays), text);
-        await p.waitForTimeout(200);
-        assert.deepEqual(contents, [], "no session file asked for another computer's call");
         await reader.closeRequest(p);
 
         // this computer alone
@@ -175,7 +170,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       await t.test(`${lang}: the sync form's Usage tick`, async () => {
         const posts = [];
-        const { p, errors } = await open("http://magpie.test/", { width: 900, height: 420 }, false, [], [], posts);
+        const { p, errors } = await open("http://magpie.test/", { width: 900, height: 420 }, false, [], posts);
         await p.locator("#prefs").click();
         await reader.openPart(p, "sync");
         const first = p.locator("#syncList .row.pref").first();

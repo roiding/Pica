@@ -73,7 +73,7 @@ func serveTLSGateway(t *testing.T, other bool) (addr string) {
 	}
 	s := New()
 	s.tls = cfg
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	ln, err := s.listen("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestCheckTLS(t *testing.T) {
 // The addresses printed for other computers are https:// with TLS on.
 func TestTLSAddressesForOtherComputers(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_ADDR", "10.1.2.3:3425")
+	t.Setenv("PICA_ADDR", "10.1.2.3:3425")
 	if got := LANURLs(); len(got) != 1 || got[0] != "http://10.1.2.3:3425" {
 		t.Fatalf("without TLS: %v", got)
 	}
@@ -276,7 +276,7 @@ func TestTLSRelistenKeepsTLS(t *testing.T) {
 	free, _ := net.Listen("tcp", "127.0.0.1:0")
 	to := free.Addr().String()
 	free.Close()
-	t.Setenv("MAGPIE_ADDR", to)
+	t.Setenv("PICA_ADDR", to)
 	if err := s.Relisten(); err != nil {
 		t.Fatal(err)
 	}

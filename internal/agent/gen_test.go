@@ -67,11 +67,45 @@ const (
 	genTestKey = "sk-mg-test-0123456789"
 )
 
+// ownershipDir is a sandbox for the tests that connect agents, and
+// owning a client must not leave the record in the run's HOME either.
+func genOwnershipDir(t *testing.T) {
+	was := ownershipDir
+	ownershipDir = func() string { return t.TempDir() }
+	t.Cleanup(func() { ownershipDir = was })
+}
+
+// TestGenerateWritesNoOwnership: making an agent's files for another
+// computer writes no agent-ownership.json on this one, though connecting
+// the same agent here does (#AgentConfigCommand).
+func TestGenerateWritesNoOwnership(t *testing.T) {
+	home := genHome(t)
+	conf := filepath.Dir(provider.Path())
+	genOwnershipDir(t)
+	record := filepath.Join(conf, ownershipFile)
+	if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, id := range GenSupported() {
+		if _, err := Generate(GenRequest{Agent: id, Gateway: genTestGW, Key: genTestKey}); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		if _, err := os.Stat(record); !os.IsNotExist(err) {
+			b, _ := os.ReadFile(record)
+			t.Fatalf("%s wrote %s:\n%s", id, record, b)
+		}
+		if _, err := os.Stat(filepath.Join(home, ownershipFile)); !os.IsNotExist(err) {
+			t.Fatalf("%s wrote the ownership record into HOME", id)
+		}
+	}
+}
+
 // TestGenerateIsTheAdapters: the files made for another computer are
 // what connecting the agent on this one writes into a fresh HOME, the
 // address and the key apart; and making them writes nothing here, in
 // HOME or in magpie's own folder (#7002).
 func TestGenerateIsTheAdapters(t *testing.T) {
+	genOwnershipDir(t)
 	for _, id := range GenSupported() {
 		t.Run(id, func(t *testing.T) {
 			home := genHome(t)

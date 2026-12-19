@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/agent"
+	"github.com/yetone/magpie/internal/proc"
 )
 
 // routerView is the page's view, failing the test on an error.
@@ -430,11 +431,12 @@ func TestSkillRouterSlashDshInClaudeFolder(t *testing.T) {
 		os.Remove(filepath.Join(h, "bin", b))
 		os.Remove(filepath.Join(h, "bin", b+".exe"))
 	}
-	for _, d := range []string{"opencode", "deveco"} {
+	for _, d := range []string{"opencode", "deveco", "crush"} {
 		if err := os.RemoveAll(filepath.Join(h, ".config", d)); err != nil {
 			t.Fatal(err)
 		}
 	}
+	proc.Forget()
 	claudeDir := filepath.Join(h, ".claude", "skills")
 	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
 		t.Fatal(err)

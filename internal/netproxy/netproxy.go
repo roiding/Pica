@@ -61,8 +61,8 @@ var PingAfter, PingWait = 10 * time.Second, 10 * time.Second
 // without closing (a proxy's way out died, a NAT forgot the flow) was
 // given every new request, each waiting for its transport's
 // ResponseHeaderTimeout while the kernel took the writes, until a restart
-// (#2843). A ping finds it, and the requests on it fail, so a group moves
-// on and the next request dials anew. A live vendor answers a ping
+// (#2843). A ping finds it, and the requests on it fail, so the next
+// request dials anew. A live vendor answers a ping
 // whatever its streams are doing, so a long wait for a first byte is
 // never cut by it. But a ping's answer restarts the clock, so a wait of
 // minutes is pinged every PingAfter, which Google's front end ends the
@@ -278,9 +278,6 @@ func (d *dispatch) RoundTrip(req *http.Request) (*http.Response, error) {
 		if res, ok, err := f(req); ok {
 			return res, err
 		}
-	}
-	if g, ms, ok := groupFor(req); ok {
-		return throughGroup(req, g, ms, d.sendAt)
 	}
 	return d.sendAt(req)
 }

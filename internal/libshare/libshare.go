@@ -34,6 +34,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/library"
@@ -655,7 +656,7 @@ func ValidID(id string) bool { return idRe.MatchString(id) }
 
 // LinkID is the kind and id of the shared item in text: a link to its
 // page (https://usemagpie.ai/r/<id> for a rule, /i/<id> for
-// instructions) or a magpie://rule?id=<id> or magpie://instructions?id=
+// instructions) or a pica://rule?id=<id> or pica://instructions?id=
 // link; "" for anything else.
 func LinkID(text string) (kind, id string) {
 	text = strings.TrimSpace(text)
@@ -667,7 +668,7 @@ func LinkID(text string) (kind, id string) {
 		return "", ""
 	}
 	switch strings.ToLower(u.Scheme) {
-	case "magpie":
+	case appscheme.Scheme, appscheme.LegacyScheme:
 		host := strings.ToLower(u.Host + strings.Trim(u.Opaque+u.Path, "/"))
 		id := u.Query().Get("id")
 		if !ValidID(id) {

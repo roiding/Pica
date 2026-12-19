@@ -145,7 +145,7 @@ func codexStatusParse(raw []byte) codexStatusState {
 func magpieProgram(cmd string) bool {
 	base := strings.ToLower(filepath.Base(strings.ReplaceAll(cmd, `\`, "/")))
 	base = strings.TrimSuffix(base, ".exe")
-	return base == "magpie" || strings.HasPrefix(base, "magpie-")
+	return base == "magpie" || strings.HasPrefix(base, "magpie-") || base == "pica" || strings.HasPrefix(base, "pica-")
 }
 
 // codexStatusDraws says whether a Codex CLI here draws a provider's
@@ -240,9 +240,9 @@ func codexStatusField(at place, path string, here bool) Field {
 					edit.KV{Path: "command", Value: claudeStatusExe()},
 					edit.KV{Path: "args", Value: edit.Raw(tomlStrings(codexStatusArgs))},
 					// Codex hands a server only a few of its variables: a
-					// MAGPIE_ADDR the user runs Codex with is the gateway
+					// PICA_ADDR the user runs Codex with is the gateway
 					// the footer asks
-					edit.KV{Path: "env_vars", Value: edit.Raw(tomlStrings([]string{"MAGPIE_ADDR"}))},
+					edit.KV{Path: "env_vars", Value: edit.Raw(tomlStrings([]string{"PICA_ADDR"}))},
 				); err != nil {
 					return undo(err)
 				}

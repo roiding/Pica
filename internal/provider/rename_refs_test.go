@@ -28,7 +28,7 @@ func renamesTold(t *testing.T) *[][2]string {
 // its id at relay4, beside picks of another provider's that stay.
 func pickedOnRelay4(s *settings.Settings) {
 	for _, p := range []*string{
-		&s.Vision, &s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech, &s.RedactRouteTo,
+		&s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech, &s.RedactRouteTo,
 		&s.CodexTitles, &s.CodexDescriptions, &s.CodexPredictions, &s.CodexSuggestions,
 		&s.CodexAutoReview, &s.CodexImages, &s.CodexSubagentModel, &s.CodexCompactModel,
 		&s.AgySubagentModel, &s.DesktopSubagentModel, &s.DshCompactModel,
@@ -37,8 +37,6 @@ func pickedOnRelay4(s *settings.Settings) {
 		*p = "relay4/m1"
 	}
 	s.CodexTitles = "magpie/relay4/m1"
-	s.Searcher = "relay4"
-	s.SearcherThen = []string{"relay4/m2", "other/m1"}
 	s.DisabledModels = []string{"relay4/m1", "Relay4/*", "*relay4*", "other/m1"}
 	s.TrayUsages = []string{"relay4", "relay4|me@example.com", "other|x"}
 	s.TrayUsage = "relay4"
@@ -62,7 +60,7 @@ func pickedOnRelay4(s *settings.Settings) {
 func wantOnRelay5(t *testing.T, s settings.Settings) {
 	t.Helper()
 	for name, got := range map[string]string{
-		"Vision": s.Vision, "Translate": s.Translate, "ImageGen": s.ImageGen, "VideoGen": s.VideoGen,
+		"Translate": s.Translate, "ImageGen": s.ImageGen, "VideoGen": s.VideoGen,
 		"SpeechToText": s.SpeechToText, "TextToSpeech": s.TextToSpeech,
 		"RedactRouteTo": s.RedactRouteTo, "CodexDescriptions": s.CodexDescriptions,
 		"CodexPredictions": s.CodexPredictions, "CodexSuggestions": s.CodexSuggestions,
@@ -82,8 +80,6 @@ func wantOnRelay5(t *testing.T, s settings.Settings) {
 		}
 	}
 	check("CodexTitles", s.CodexTitles, "magpie/relay5/m1")
-	check("Searcher", s.Searcher, "relay5")
-	check("SearcherThen", s.SearcherThen, []string{"relay5/m2", "other/m1"})
 	// a glob is the user's own; a provider's prefix is the provider's
 	check("DisabledModels", s.DisabledModels, []string{"relay5/m1", "relay5/*", "*relay4*", "other/m1"})
 	check("TrayUsages", s.TrayUsages, []string{"relay5", "relay5|me@example.com", "other|x"})
@@ -192,7 +188,6 @@ func TestFoldMovesProviderRefs(t *testing.T) {
 	told := renamesTold(t)
 	saveAll(t, nvidiaCopy("nvidia", "NVIDIA #001", "nvapi-1"), nvidiaCopy("nvidia-2", "NVIDIA #002", "nvapi-2"))
 	s := settings.Load()
-	s.Vision = "nvidia-2/z-ai/glm-5.3"
 	s.DisabledModels = []string{"nvidia-2/deepseek-ai/deepseek-v4"}
 	s.TrayUsages = []string{"nvidia-2", "nvidia"}
 	// the copy's group on the Providers page is left: the one kept is in a
@@ -205,9 +200,6 @@ func TestFoldMovesProviderRefs(t *testing.T) {
 		t.Fatalf("folded %d: %v", n, err)
 	}
 	got := settings.Load()
-	if got.Vision != "nvidia/z-ai/glm-5.3" {
-		t.Errorf("Vision = %q", got.Vision)
-	}
 	if !slices.Equal(got.DisabledModels, []string{"nvidia/deepseek-ai/deepseek-v4"}) {
 		t.Errorf("DisabledModels = %v", got.DisabledModels)
 	}

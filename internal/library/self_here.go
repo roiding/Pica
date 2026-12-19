@@ -39,7 +39,8 @@ func ownServer(s *Server) bool {
 func magpieBinary(cmd string) bool {
 	base := strings.ToLower(cmd[strings.LastIndexAny(cmd, `/\`)+1:])
 	base = strings.TrimSuffix(base, ".exe")
-	return base == magpieCommand || strings.HasPrefix(base, magpieCommand+"-")
+	return base == "pica" || strings.HasPrefix(base, "pica-") ||
+		base == magpieCommand || strings.HasPrefix(base, magpieCommand+"-")
 }
 
 // runsHere is whether cmd is a program by full path on this computer.

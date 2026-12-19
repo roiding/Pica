@@ -19,7 +19,6 @@ import (
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -78,7 +77,7 @@ func ServerIconFile(name string) (path, ctype string) {
 // extension. A PNG, JPEG or WebP is decoded and written again as a PNG no
 // longer than serverIconSide on a side, so nothing in the file but its
 // pixels is kept. An SVG is cleaned of all that runs or reaches out
-// (artifact.SanitizeSVG). Anything else is refused.
+// (SanitizeSVG). Anything else is refused.
 func ownIconPicture(b []byte) ([]byte, string, error) {
 	if len(b) == 0 {
 		return nil, "", errors.New("the picture is empty")
@@ -94,7 +93,7 @@ func ownIconPicture(b []byte) ([]byte, string, error) {
 		if len(b) > maxServerIconSVG {
 			return nil, "", fmt.Errorf("the SVG is over %d KB; pick a smaller one", maxServerIconSVG>>10)
 		}
-		out, err := artifact.SanitizeSVG(b)
+		out, err := SanitizeSVG(b)
 		if err != nil {
 			return nil, "", fmt.Errorf("the SVG can't be used: %w", err)
 		}

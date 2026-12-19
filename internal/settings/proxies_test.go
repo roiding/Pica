@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -34,6 +36,49 @@ func TestResolveProxy(t *testing.T) {
 	}
 	if _, ok := ResolveProxy("@gone"); ok {
 		t.Fatal("a reference to a proxy that isn't saved resolved")
+	}
+}
+
+func TestLegacyMagpieProxyGroupLoadsAsFirstProxy(t *testing.T) {
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const legacy = `{"proxy":"@group","proxies":[{"id":"first","name":"First","url":"http://first.example:8080","user":"relay","pass":"secret"},{"id":"second","name":"Second","url":"http://second.example:8080"},{"id":"group","name":"Relay group","url":"http://first.example:8080","user":"relay","pass":"secret","members":["first","second"],"mode":"latency"}]}`
+	if err := os.WriteFile(Path(), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Load()
+	if s.Proxy != "@group" || len(s.Proxies) != 3 {
+		t.Fatalf("legacy settings: %+v", s)
+	}
+	addr, ok := ResolveProxy(s.Proxy)
+	if !ok || addr != "http://relay:secret@first.example:8080" {
+		t.Fatalf("legacy group resolved to %q, %v", addr, ok)
+	}
+	if err := Save(s); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored struct {
+		Proxies []map[string]json.RawMessage `json:"proxies"`
+	}
+	if err := json.Unmarshal(encoded, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Proxies) != 3 {
+		t.Fatalf("saved proxies: %s", encoded)
+	}
+	if _, ok := stored.Proxies[2]["members"]; ok {
+		t.Fatalf("legacy members were retained: %s", encoded)
+	}
+	if _, ok := stored.Proxies[2]["mode"]; ok {
+		t.Fatalf("legacy mode was retained: %s", encoded)
+	}
+	if got, ok := ResolveProxy(Load().Proxy); !ok || got != addr {
+		t.Fatalf("saved legacy group resolved to %q, %v", got, ok)
 	}
 }
 

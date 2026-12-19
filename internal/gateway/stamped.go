@@ -13,12 +13,10 @@ import (
 const stampedFor = time.Minute
 
 // stamped keeps what is built from the providers' model lists, by key,
-// until provider.StampNow moves or stampedFor has gone by. Each
-// AutoVision (every agent's model list asks it, provider.Described) built
-// every provider's list again, twice, and a probe of the gateway (info)
-// the whole catalog to count it: 5.3 GB and 5.4 GB of a day's 36 GB of
-// allocations (yg6888 on X, ~1 GB held). Two callers building one key at
-// once each build it; none waits on another.
+// until provider.StampNow moves or stampedFor has gone by. Building every
+// provider's list repeatedly was expensive: 5.3 GB and 5.4 GB of a day's
+// 36 GB of allocations (yg6888 on X, ~1 GB held). Two callers building one
+// key at once each build it; none waits on another.
 type stamped[K comparable, V any] struct {
 	mu    sync.Mutex
 	stamp provider.Stamp

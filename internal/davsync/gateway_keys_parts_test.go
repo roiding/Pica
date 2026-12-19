@@ -76,35 +76,20 @@ func TestGatewayKeysTakeSettings(t *testing.T) {
 }
 
 func TestGatewayKeysKeylessSettings(t *testing.T) {
-	for _, sameEndpoint := range []bool{false, true} {
-		t.Run(map[bool]string{false: "different collector", true: "same collector"}[sameEndpoint], func(t *testing.T) {
-			cur := settings.Settings{Theme: "dark", LANKey: "fixture-lan", LANKeyID: "default", GitHubToken: "fixture-github", BarkKey: "fixture-bark",
-				TelegramToken: "1:fixture-telegram", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/fixture-discord",
-				PushoverToken: "fixture-pushover-token", PushoverUser: "fixture-pushover-user",
-				DingTalkWebhook: "https://oapi.dingtalk.com/robot/send?access_token=fixture-dingtalk", DingTalkSecret: "SECfixture", ServerChanKey: "SCT1Tfixture"}
-			cur.OTel = settings.OTel{Endpoint: "https://collector.example.com", Headers: map[string]string{"Authorization": "fixture-otel"}}
-			from := settings.Settings{Theme: "light"}
-			from.OTel.Endpoint = "https://different.example.com"
-			if sameEndpoint {
-				from.OTel.Endpoint = cur.OTel.Endpoint
-			}
-			keys := &[]access.Key{{ID: "client", Secret: "fixture-client"}}
-			to := backup.Bundle{Keys: true, Settings: &cur, GatewayKeys: keys}
-			take(&to, backup.Bundle{Settings: &from}, "settings")
-			got := to.Settings
-			if got.Theme != "light" || got.LANKey != cur.LANKey || got.LANKeyID != cur.LANKeyID || got.GitHubToken != cur.GitHubToken || got.BarkKey != cur.BarkKey || got.TelegramToken != cur.TelegramToken || got.TelegramChat != cur.TelegramChat || got.DiscordWebhook != cur.DiscordWebhook || got.PushoverToken != cur.PushoverToken || got.PushoverUser != cur.PushoverUser || got.DingTalkWebhook != cur.DingTalkWebhook || got.DingTalkSecret != cur.DingTalkSecret || got.ServerChanKey != cur.ServerChanKey || !reflect.DeepEqual(to.GatewayKeys, keys) || !to.Keys {
-				t.Error("a keyless theme upload erased credentials already on the server")
-			}
-			if sameEndpoint && !reflect.DeepEqual(got.OTel.Headers, cur.OTel.Headers) {
-				t.Error("the same collector lost its credentials")
-			}
-			if !sameEndpoint && len(got.OTel.Headers) != 0 {
-				t.Error("a different collector received the old collector's credentials")
-			}
-			if from.GitHubToken != "" || from.BarkKey != "" || from.TelegramToken != "" || from.DiscordWebhook != "" || from.PushoverToken != "" || from.PushoverUser != "" || from.DingTalkWebhook != "" || from.DingTalkSecret != "" || from.ServerChanKey != "" || from.LANKey != "" || from.OTel.Headers != nil {
-				t.Error("merging modified the keyless source bundle")
-			}
-		})
+	cur := settings.Settings{Theme: "dark", LANKey: "fixture-lan", LANKeyID: "default", GitHubToken: "fixture-github", BarkKey: "fixture-bark",
+		TelegramToken: "1:fixture-telegram", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/fixture-discord",
+		PushoverToken: "fixture-pushover-token", PushoverUser: "fixture-pushover-user",
+		DingTalkWebhook: "https://oapi.dingtalk.com/robot/send?access_token=fixture-dingtalk", DingTalkSecret: "SECfixture", ServerChanKey: "SCT1Tfixture"}
+	from := settings.Settings{Theme: "light"}
+	keys := &[]access.Key{{ID: "client", Secret: "fixture-client"}}
+	to := backup.Bundle{Keys: true, Settings: &cur, GatewayKeys: keys}
+	take(&to, backup.Bundle{Settings: &from}, "settings")
+	got := to.Settings
+	if got.Theme != "light" || got.LANKey != cur.LANKey || got.LANKeyID != cur.LANKeyID || got.GitHubToken != cur.GitHubToken || got.BarkKey != cur.BarkKey || got.TelegramToken != cur.TelegramToken || got.TelegramChat != cur.TelegramChat || got.DiscordWebhook != cur.DiscordWebhook || got.PushoverToken != cur.PushoverToken || got.PushoverUser != cur.PushoverUser || got.DingTalkWebhook != cur.DingTalkWebhook || got.DingTalkSecret != cur.DingTalkSecret || got.ServerChanKey != cur.ServerChanKey || !reflect.DeepEqual(to.GatewayKeys, keys) || !to.Keys {
+		t.Error("a keyless theme upload erased credentials already on the server")
+	}
+	if from.GitHubToken != "" || from.BarkKey != "" || from.TelegramToken != "" || from.DiscordWebhook != "" || from.PushoverToken != "" || from.PushoverUser != "" || from.DingTalkWebhook != "" || from.DingTalkSecret != "" || from.ServerChanKey != "" || from.LANKey != "" {
+		t.Error("merging modified the keyless source bundle")
 	}
 }
 
@@ -262,7 +247,6 @@ func TestGatewayKeysExcluded(t *testing.T) {
 			}
 			original := settings.Load()
 			original.Theme, original.GitHubToken = "dark", "fixture-server-github"
-			original.OTel = settings.OTel{Endpoint: "https://collector.example.com", Headers: map[string]string{"Authorization": "fixture-server-otel"}}
 			if err := settings.Save(original); err != nil {
 				t.Fatal(err)
 			}
@@ -292,7 +276,6 @@ func TestGatewayKeysExcluded(t *testing.T) {
 			}
 			s := settings.Load()
 			s.Theme, s.GitHubToken = "light", "fixture-private-github"
-			s.OTel.Headers = map[string]string{"Authorization": "fixture-private-otel"}
 			if err := settings.Save(s); err != nil {
 				t.Fatal(err)
 			}
@@ -311,10 +294,10 @@ func TestGatewayKeysExcluded(t *testing.T) {
 				t.Fatal("the keyless upload changed the server's credential flag or lost the theme")
 			}
 			if serverKeys {
-				if remote.GatewayKeys == nil || !reflect.DeepEqual(*remote.GatewayKeys, initial) || remote.Settings.LANKey != original.LANKey || remote.Settings.LANKeyID != original.LANKeyID || remote.Settings.GitHubToken != original.GitHubToken || !reflect.DeepEqual(remote.Settings.OTel.Headers, original.OTel.Headers) {
+				if remote.GatewayKeys == nil || !reflect.DeepEqual(*remote.GatewayKeys, initial) || remote.Settings.LANKey != original.LANKey || remote.Settings.LANKeyID != original.LANKeyID || remote.Settings.GitHubToken != original.GitHubToken {
 					t.Error("a keyless theme upload replaced credentials already on the server")
 				}
-			} else if remote.GatewayKeys != nil || remote.Settings.LANKey != "" || remote.Settings.LANKeyID != "" || remote.Settings.GitHubToken != "" || len(remote.Settings.OTel.Headers) != 0 {
+			} else if remote.GatewayKeys != nil || remote.Settings.LANKey != "" || remote.Settings.LANKeyID != "" || remote.Settings.GitHubToken != "" {
 				t.Error("a keyless backup exposed private credentials")
 			}
 			if _, ok := access.Authenticate(private); !ok {

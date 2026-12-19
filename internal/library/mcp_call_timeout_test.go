@@ -67,15 +67,7 @@ func TestCallTimeoutKeys(t *testing.T) {
 			}
 		}
 	}
-	// magpie's own servers keep the longer timeouts they had, where they
-	// had them, and no more
-	search := &Server{Name: searchServerName, Transport: "stdio", Command: "/opt/magpie"}
-	if v, _ := valueOf((&mcpFile{Format: fmtCodex}).encode(search), "tool_timeout_sec"); v != 120 {
-		t.Errorf("Codex's search entry: %v", v)
-	}
-	if _, ok := valueOf((&mcpFile{Format: fmtGrok}).encode(search), "tool_timeout_sec"); ok {
-		t.Error("Grok, whose own wait is 6000s, was given search's 120")
-	}
+
 }
 
 // The timeout follows the Library: set, changed and taken off again, in

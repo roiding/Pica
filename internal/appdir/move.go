@@ -1,10 +1,10 @@
 package appdir
 
-// Moving magpie's folders to another disk (CHENGJIAHEGOXIS on X: from the
+// Moving pica's folders to another disk (CHENGJIAHEGOXIS on X: from the
 // Mac's own disk to an external SSD; buhaodeshiyehao on X: personal data
-// kept on another disk). The folder magpie keeps its files in (Config) and
+// kept on another disk). The folder pica keeps its files in (Config) and
 // the one for what it can fetch again (Cache) go into a folder named
-// "magpie" in the one the user picks, as config and cache, and where each
+// "pica" in the one the user picks, as config and cache, and where each
 // was is left a link to it: a symlink, or on Windows a junction when the
 // user may not make symlinks (#973). Nothing else changes: every path magpie
 // reads is the one it always was, and so is every path magpie has written
@@ -47,21 +47,21 @@ import (
 
 // MoveName is the folder made in the one the user picks: config and cache
 // go into it.
-const MoveName = "magpie"
+const MoveName = AppName
 
 const (
 	moveAsked  = "move-to.json"     // in Config: a move made at the next start
 	moveResult = "move-result.json" // in Config: why the last one wasn't made
 )
 
-// Place is where magpie's folders are.
+// Place is where pica's folders are.
 type Place struct {
-	Config   string `json:"config"`             // where magpie reaches its files (~/.config/magpie)
-	Cache    string `json:"cache"`              // and its cache (~/.cache/magpie)
+	Config   string `json:"config"`             // where pica reaches its files (~/.config/pica)
+	Cache    string `json:"cache"`              // and its cache (~/.cache/pica)
 	ConfigAt string `json:"configAt,omitempty"` // the folder Config links to, "" when it is no link
 	CacheAt  string `json:"cacheAt,omitempty"`
 	// Moved is the folder they were moved into (Dir(ConfigAt)), "" when
-	// they are where magpie keeps them by default
+	// they are where pica keeps them by default
 	Moved    string `json:"moved,omitempty"`
 	Portable bool   `json:"portable,omitempty"` // a portable magpie, never moved
 	// Pending is the folder a move asked for goes into at the next start,
@@ -169,7 +169,7 @@ func Target(dir string) (string, error) {
 
 // canWrite says whether a file can be made in dir.
 func canWrite(dir string) error {
-	f, err := os.CreateTemp(dir, ".magpie-write-*")
+	f, err := os.CreateTemp(dir, ".pica-write-*")
 	if err != nil {
 		return fmt.Errorf("can't write in %s: %w", dir, err)
 	}

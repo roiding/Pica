@@ -2,14 +2,11 @@
 // shangyuan0818 on X: a Codex conversation's subagents are threads of their
 // own, so its row showed the lead thread's tokens and cost alone. A session
 // the server summed whole (s.whole: itself and every subagent under it, at
-// any depth) shows the whole on its row, in Usage › Sessions and on the
-// Sessions page; its details say the whole, then the session's own share
-// ("Main agent", "Subagent" for a subagent with its own under it). A
-// subagent with none keeps its own amounts and no Total line. The page's
-// totals are the stats', never the rows added up, so nothing is counted
-// twice. Usage's list is of conversations: a subagent is in its row
-// (sessions-conversations.test.cjs). In every language, Chromium and WebKit, at 1100px and 420px; no
-// backend, the API is faked.
+// any depth) shows the whole on its Usage › Sessions row. The page's totals
+// are the stats', never the rows added up, so nothing is counted twice.
+// Usage's list is of conversations: a subagent is in its row
+// (sessions-conversations.test.cjs). In every language, Chromium and WebKit,
+// at 1100px and 420px; no backend, the API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -24,8 +21,7 @@ const spent = (input, output, cache_read, cost) => ({
   models: [{ model: "gpt-5.4", input, output, cache_read, cache_write: 0, cost, priced: true }],
 });
 const sess = (id, title, min, own, extra) => ({
-  agent: "codex", name: "Codex", icon: "codex", id, cwd: "/work/app", title, start: at(min + 5), last: at(min), resume: `codex resume ${id}`,
-  path: `/x/${id}.jsonl`, size: 4096, messages: 6, files: 1, deletable: true, transcript: true, ...own, ...extra,
+  agent: "codex", name: "Codex", icon: "codex", id, cwd: "/work/app", title, start: at(min + 5), last: at(min), ...own, ...extra,
 });
 // x-1 started x-2 and x-4; x-2 started x-3
 const OWN = { "x-1": spent(10000, 1000, 4000, 1), "x-2": spent(20000, 2000, 15000, 2), "x-3": spent(40000, 4000, 35000, 4), "x-4": spent(30000, 3000, 10000, 3) };
@@ -67,16 +63,9 @@ function serve(lang) {
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: CODEX, dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions: CODEX });
     if (url.pathname === "/api/sessions/stats") return json(STATS);
     if (url.pathname === "/api/sessions/overview") return json(OVERVIEW);
-    if (url.pathname === "/api/sessions/manage") {
-      return json({
-        agents: [{ agent: "codex", count: 1, deletable: true, name: "Codex", icon: "codex" }],
-        agent: "codex", sessions: CODEX, terminal: false, trash: [], trashDir: "~/trash",
-      });
-    }
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
     const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];
@@ -104,59 +93,13 @@ async function open(engine, lang, width, t, init) {
   await page.route("**/*", serve(lang));
   const fmt = (n) => page.evaluate((n) => fmtN(n), n);
   const cost = (c) => page.evaluate((c) => fmtCost({ cost: c, unpriced: 0 }), c);
-  const tr = (k, v) => page.evaluate(([k, v]) => t(k, v), [k, v]);
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-  return { page, errors, fmt, cost, tr, wide };
+  return { page, errors, fmt, cost, wide };
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
     for (const width of [1100, 420]) {
-      test(`${engine} ${lang} ${width}: Sessions shows a Codex conversation whole, and the lead thread's own share`, async (t) => {
-        const { page, errors, fmt, cost, tr, wide } = await open(engine, lang, width, t, () => localStorage.setItem("magpie.sessionsAgent", "codex"));
-        await page.goto("http://magpie.test/?view=providers");
-        await page.locator('#nav button[data-view="sessions"]').click();
-        const view = page.locator("#view-sessions");
-        const row = (id) => view.locator(`.row.sm-sess[data-id="${id}"]`);
-        await row("x-1").waitFor();
-        if (lang !== "en") {
-          const missing = await page.evaluate((lang) => ["Main agent", "Subagent", "Total"].filter((k) => !I18N[lang]?.[k]), lang);
-          assert.deepEqual(missing, [], `every new string has its ${lang}`);
-        }
-        assert.equal((await row("x-1").locator(".num b").textContent()).trim(), await fmt(tokensOf(WHOLE1)), "the conversation's row is its whole");
-        assert((await row("x-1").locator(".num small").textContent()).includes(await fmt(WHOLE1.cache_read)), "the whole's cache reads");
-        assert.equal((await row("x-1").locator(".cost").textContent()).trim(), await cost(10), "the whole's cost");
-        const fold = (id) => row(id).locator("xpath=..").locator(":scope > .sm-subs > .sm-subs-fold");
-        await fold("x-1").click();
-        await row("x-2").waitFor();
-        await fold("x-2").click();
-        await row("x-3").waitFor();
-        assert.equal((await row("x-2").locator(".num b").textContent()).trim(), await fmt(tokensOf(WHOLE2)), "a subagent with its own is summed with them");
-        assert.equal((await row("x-3").locator(".num b").textContent()).trim(), await fmt(tokensOf(OWN["x-3"])), "a subagent alone shows its own");
-        assert.equal((await row("x-4").locator(".cost").textContent()).trim(), await cost(3));
-
-        const lines = async (id) => {
-          await row(id).locator(".who").click();
-          const d = row(id).locator("xpath=..").locator(":scope > .sess-detail");
-          await d.waitFor();
-          return d.locator(".sess-line").evaluateAll((ls) => ls.map((l) => [l.querySelector(".k")?.textContent.trim(), l.querySelector(".v")?.textContent.trim()]));
-        };
-        const said = async (o) => [await tr("{n} tokens", { n: await fmt(tokensOf(o)) }), await tr("{n} cached", { n: await fmt(o.cache_read) }), await cost(o.cost)].join(" · ");
-        const total = await tr("Total");
-        let ls = await lines("x-1");
-        const ki = ls.findIndex(([k]) => k === total);
-        assert(ki >= 0, `a Total line: ${JSON.stringify(ls)}`);
-        assert.deepEqual(ls[ki], [total, await said(WHOLE1)]);
-        assert.deepEqual(ls[ki + 1], [await tr("Main agent"), await said(OWN["x-1"])], "then the lead thread's own");
-        assert(await wide(), "the page doesn't scroll sideways");
-        ls = await lines("x-2");
-        assert.deepEqual(ls.slice(ls.findIndex(([k]) => k === total)).slice(0, 2), [[total, await said(WHOLE2)], [await tr("Subagent"), await said(OWN["x-2"])]]);
-        ls = await lines("x-3");
-        assert.equal(ls.filter(([k]) => k === total).length, 0, "a subagent alone has no Total line");
-        assert(await wide(), "the page doesn't scroll sideways");
-        assert.deepEqual(errors, []);
-      });
-
       test(`${engine} ${lang} ${width}: Usage lists a Codex conversation whole, one row, its totals counting each thread once`, async (t) => {
         const { page, errors, fmt, cost, wide } = await open(engine, lang, width, t, () => {
           localStorage.setItem("magpie.usageTab", "sessions");

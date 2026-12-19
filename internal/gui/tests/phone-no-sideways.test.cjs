@@ -143,9 +143,9 @@ const WIDE = () => {
 };
 
 const stops = [
-  ["agents"], ["sessions"], ["providers"], ["routing"], ["groups"], ["gallery"], ["gateway"], ["library"], ["plugins"], ["masking"],
+  ["agents"], ["providers"], ["routing"], ["groups"], ["gallery"], ["gateway"], ["library"], ["plugins"], ["masking"],
   ["usage", 0], ["usage", 1], ["usage", 2], ["usage", 3],
-  ...["general", "usage", "network", "models", "privacy", "otel", "sync", "plugins", "about"].map((s) => ["settings", s]),
+  ...["general", "usage", "network", "models", "privacy", "sync", "plugins", "about"].map((s) => ["settings", s]),
 ];
 
 const runs = [...["en", "zh", "zh-TW", "ja", "de"].map((lang) => [lang, 375]), ["en", 390], ["en", 430]];

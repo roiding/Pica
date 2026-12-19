@@ -9,14 +9,21 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
+// imageOmitted is what a tool's image becomes in a request built for a
+// model that takes no image, where the request is one magpie must send
+// anyway: a group that fell back to a text-only member because no member
+// was known to see the image (textOnlyBody).
 const imageOmitted = "[Image omitted: this model accepts text only.]"
 
 // errCurrentImage stops a walk at an image the latest turn gives the model.
 var errCurrentImage = errors.New("an image in the latest turn")
 
-// textOnlyBody rejects a user image in the latest turn and omits tool images
-// and images in older turns. It edits the wire JSON so passthrough keeps fields
-// the IR does not represent (such as provider-specific request options).
+// textOnlyBody rejects a user image in the latest turn and omits tool
+// images and images in older turns. It edits the wire JSON so passthrough
+// keeps fields the IR does not represent (such as provider-specific
+// request options). A request to one model known to take no image is
+// refused before this is read (imageRefusal): Pica leaves no image out
+// silently.
 func textOnlyBody(proto provider.Protocol, body []byte) ([]byte, bool) {
 	out, err := walkImagesIn(proto, body, false, func(im imageAt) (json.RawMessage, error) {
 		if im.Current() {
@@ -34,6 +41,20 @@ func textOnlyBody(proto provider.Protocol, body []byte) ([]byte, bool) {
 func hasImage(proto provider.Protocol, body []byte) bool {
 	found := errors.New("found")
 	_, err := walkImagesIn(proto, body, false, func(imageAt) (json.RawMessage, error) { return nil, found })
+	return err == found
+}
+
+// imageNow is whether the latest turn carries an image the model is asked
+// about now: the user's own, or one a tool gave back as this turn's result.
+// Every other image is history the model already answered past.
+func imageNow(proto provider.Protocol, body []byte) bool {
+	found := errors.New("found")
+	_, err := walkImagesIn(proto, body, false, func(im imageAt) (json.RawMessage, error) {
+		if im.Last {
+			return nil, found
+		}
+		return nil, nil
+	})
 	return err == found
 }
 

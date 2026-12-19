@@ -67,9 +67,13 @@ func TestRequiredAllowlistStillPermitsSearchAndPassthrough(t *testing.T) {
 					p.Responses = upstream.URL + "/v1"
 				} else {
 					p.Anthropic = upstream.URL
+					p.Searches = true
+					searchesOn(t, provider.Anthropic, upstream.URL)
 				}
 			} else {
 				p.Anthropic = upstream.URL
+				p.Searches = true
+				searchesOn(t, provider.Anthropic, upstream.URL)
 			}
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)

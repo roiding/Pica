@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/provider"
@@ -87,14 +86,10 @@ func tuiWords(t *testing.T) (all []string, fmts map[string]bool) {
 	for _, n := range periodNames {
 		add(n)
 	}
-	for _, r := range sessRanges {
-		add(r.name)
-	}
 	for _, api := range customAPIs {
 		add(api.name)
 	}
-	// sessions' stats tables and chart unit, shown through tr(head) and tr(…[byCost])
-	for _, s := range []string{allModels, allFolders, "models", "folders", "tokens", "cost", ruleHint, provider.TraeRefusedWords} {
+	for _, s := range []string{ruleHint, provider.TraeRefusedWords} {
 		add(s)
 	}
 	for _, a := range agent.All() {
@@ -181,12 +176,6 @@ func TestEveryWordHasZh(t *testing.T) {
 	}
 }
 
-func TestZhDateLayout(t *testing.T) {
-	if got := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC).Format(zhWords()["Jan 2"]); got != "3月4日" {
-		t.Fatalf("zh's Jan 2 layout gives %q", got)
-	}
-}
-
 func TestSpeak(t *testing.T) {
 	for in, want := range map[string]string{"zh": "zh", "zh-TW": "zh", "en": "en", "ja": "en", "de": "en", "": "en"} {
 		if got := speak(in); got != want {
@@ -209,8 +198,5 @@ func TestPagesInChinese(t *testing.T) {
 	m := model{page: pageProviders, w: 100, h: 30}
 	if got := m.header(); !strings.Contains(got, "供应商") || !strings.Contains(got, "路由") {
 		t.Errorf("header in zh: %q", got)
-	}
-	if got := sessAgo(time.Now().Add(-3*time.Hour), time.Now()); got != "3小时前" {
-		t.Errorf("sessAgo in zh: %q", got)
 	}
 }

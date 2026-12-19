@@ -1,9 +1,8 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // Settings › Appearance › Increase contrast (usrname1833 on Discord: the
 // light theme is grey on white with hairline edges, hard to read with low
-// vision, astigmatism or older eyes; in Sessions a project and its
-// sessions look alike). In both engines, with the API faked, the page is
-// given contrast.css as appearance.go's lookCSS gives it, and:
+// vision, astigmatism or older eyes). In both engines, with the API faked,
+// the page is given contrast.css as appearance.go's lookCSS gives it, and:
 // - the row is beside the theme; On saves contrast "more" and the page
 //   takes the server's stylesheet with no reload; Off saves "normal";
 // - left unset, it follows the system's prefers-contrast, and the toggle
@@ -11,8 +10,6 @@
 // - on, text reads at 4.5:1 and the edges of lists at 3:1 on the grounds
 //   they are drawn on, in light and dark, in the window and the tray
 //   panel, where magpie's own look gives grey on white (edges 1.2:1);
-// - in Sessions a project's row is heavier, shaded, and its sessions sit
-//   further in, in a lighter weight; projects are parted at 3:1;
 // - every language, wide and at 420px: the row speaks it and nothing
 //   scrolls sideways.
 const assert = require("node:assert/strict");
@@ -29,18 +26,6 @@ const NAME = { en: "Increase contrast", zh: "增加对比度", "zh-TW": "增加�
 // when on, inside @media (prefers-contrast: more) when unset, none when off
 const contrastCSS = require("node:fs").readFileSync(path.resolve(__dirname, "../contrast.css"), "utf8");
 const lookCSS = (c) => (c === "more" ? contrastCSS : c === "normal" ? "" : "@media (prefers-contrast: more){\n" + contrastCSS + "}\n");
-
-const at = (min) => new Date(Date.now() - min * 60e3).toISOString();
-const sess = (id, cwd, title, min) => ({
-  agent: "claude", id, cwd, title, start: at(min + 5), last: at(min), models: [],
-  resume: `cd ${cwd} && claude --resume ${id}`, path: `~/.claude/projects/x/${id}.jsonl`, size: 1024, messages: 4, files: 1, deletable: true,
-});
-const sessions = [
-  sess("a-1", "/home/me/work/app", "fix the login", 20),
-  sess("a-2", "/home/me/work/app", "add tests", 40),
-  sess("b-1", "/home/me/blog", "write the post", 300),
-  sess("b-2", "/home/me/blog", "fix a typo", 400),
-];
 
 function serve(st, log) {
   const settings = () => ({ lang: "en", theme: "light", searchVendors: [], searchAPIs: [], ...st });
@@ -65,10 +50,6 @@ function serve(st, log) {
     if (url.pathname === "/api/appearance/css") {
       log.push(["css"]);
       return json({ css: lookCSS(st.contrast), key: "," + (st.contrast || "") });
-    }
-    if (url.pathname === "/api/sessions/manage") {
-      return json({ agents: [{ agent: "claude", count: sessions.length, deletable: true, name: "Claude Code", icon: "claude" }],
-        agent: "claude", home: "/home/me", sessions, terminal: false, trash: [], trashDir: "~/.local/share/magpie/trash/sessions" });
     }
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999", calls: [] } });
     if (url.pathname === "/api/groups") return json({ models: [], groups: [], pools: [] });
@@ -217,44 +198,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     }
   }
 
-  for (const theme of ["light", "dark"]) {
-    test(`${engine}: ${theme}: in Sessions a project's row reads as the head of its sessions`, async (t) => {
-      const browser = await launch(engine);
-      t.after(() => browser.close());
-      const look = {};
-      for (const contrast of ["normal", "more"]) {
-        const { page, errors } = await open(browser, { theme, contrast }, { where: "?view=providers" });
-        await page.evaluate(() => show("sessions"));
-        await page.locator("#view-sessions .sm-folders .row.sm-sess").first().waitFor();
-        await page.evaluate(inPage);
-        look[contrast] = await page.evaluate(() => {
-          const view = document.getElementById("view-sessions");
-          const folder = view.querySelector(".sm-folders .row.sm-folder"), s = view.querySelector(".sm-folders .row.sm-sess");
-          const fname = folder.querySelector(".sm-fline .name"), sname = s.querySelector(".who > .name");
-          const card = __over(__rgb(getComputedStyle(view.querySelector(".sm-folders").closest(".list") || view.querySelector(".sm-folders")).backgroundColor), __tok("bg"));
-          const fbg = __over(__rgb(getComputedStyle(folder).backgroundColor), card), sbg = __over(__rgb(getComputedStyle(s).backgroundColor), card);
-          const second = view.querySelector(".sm-folders > .sm-group + .sm-group");
-          const edge = __over(__rgb(getComputedStyle(second).borderTopColor), card);
-          return {
-            weights: [+getComputedStyle(fname).fontWeight, +getComputedStyle(sname).fontWeight],
-            indent: sname.getBoundingClientRect().left - fname.getBoundingClientRect().left,
-            shade: __ratio(fbg, sbg),
-            parted: __ratio(edge, card),
-            sname: __ratio(__rgb(getComputedStyle(sname).color), sbg),
-          };
-        });
-        await shot(page, `${engine}-${theme}-contrast-${contrast}-sessions`);
-        assert.deepEqual(errors, []);
-      }
-      const on = look.more, off = look.normal;
-      assert.ok(on.weights[0] >= 600 && on.weights[1] <= 400, `weights ${on.weights}`);
-      assert.ok(on.indent >= off.indent + 8, `a session sits ${on.indent}px in, ${off.indent}px without`);
-      assert.ok(on.shade >= 1.05 && off.shade < 1.05, `a project's row is ${on.shade.toFixed(3)}:1 off its sessions'`);
-      assert.ok(on.parted >= 3, `projects are parted at ${on.parted.toFixed(2)}:1`);
-      assert.ok(on.sname >= 4.5, `a session's title reads at ${on.sname.toFixed(2)}:1`);
-    });
-  }
-
   for (const lang of langs) {
     for (const width of [420, 1000]) {
       test(`${engine}: ${lang} at ${width}px: the row speaks the language and nothing scrolls sideways`, async (t) => {
@@ -278,12 +221,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
         assert.deepEqual(fit.out, []);
         assert.ok(fit.page, "Settings scrolls sideways");
-        await page.evaluate(() => show("sessions"));
-        await page.locator("#view-sessions .row.sm-sess").first().waitFor();
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Sessions scrolls sideways");
-        const rows = await page.evaluate(() => [...document.querySelectorAll("#view-sessions .row.sm-sess, #view-sessions .row.sm-folder")].filter((r) => r.scrollWidth > r.clientWidth + 1).length);
-        assert.equal(rows, 0, "a Sessions row scrolls");
-        await shot(page, `${engine}-${lang}-${width}-contrast-sessions`);
         assert.deepEqual(errors, []);
       });
     }

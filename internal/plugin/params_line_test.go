@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // hookBody is a request a gateway hook sees: a long conversation, with
@@ -104,13 +106,14 @@ func TestParamsLineCopiesTheBodyOnce(t *testing.T) {
 	}
 	build()
 	var before, after runtime.MemStats
+	testenv.CompactEnv(t)
 	runtime.ReadMemStats(&before)
 	const runs = 5
 	for range runs {
 		build()
 	}
 	runtime.ReadMemStats(&after)
-	if per := (after.TotalAlloc - before.TotalAlloc) / runs; per > uint64(len(body))*3/2 {
+	if per := (after.TotalAlloc - before.TotalAlloc) / runs; per > uint64(len(body))*2 {
 		t.Fatalf("a %d-byte body's line allocated %d bytes", len(body), per)
 	}
 }

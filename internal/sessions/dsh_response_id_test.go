@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -134,61 +133,6 @@ func TestDshResponseIDsEndSeedAcrossReads(t *testing.T) {
 // then its own turn, under a header naming the source (parentSession). The
 // listing gives the fork its own reply only and the source its own, and
 // names the source the fork was made from (ForkOf).
-func TestDshForkOfARealSessionListsItsOwnReplies(t *testing.T) {
-	const source, fork = "session-508e7b0a-37c0-41f7-ac62-e48ab3146111", "session-5e1c0f3a-8d2b-4c6e-9a71-2f4b6d8e0c13"
-	manageSetup(t)
-	home := filepath.Join(t.TempDir(), "dsh")
-	if err := os.CopyFS(filepath.Join(home, "sessions"), os.DirFS(filepath.Join("testdata", "dsh-gateway", "sessions"))); err != nil {
-		t.Fatal(err)
-	}
-	src, err := os.ReadFile(filepath.Join(home, "sessions", "--work-proj--", source, "session.v4.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(src)), "\n")
-	answer := ""
-	for _, l := range lines {
-		if strings.Contains(l, `"type":"assistant/message"`) {
-			answer = l
-		}
-	}
-	// the source's last event is seq 17 at 1792664874100
-	b := `{"type":"session","version":4,"id":"` + fork + `","createdAt":1792664880000,"cwd":"/work/proj","parentSession":"` + source + `","isSeeded":true}` + "\n" +
-		strings.Join(lines[1:], "\n") + "\n" +
-		`{"type":"session/end-seed","seq":18,"time":1792664874100,"data":{"inherited":true}}` + "\n" +
-		`{"type":"user/message","seq":19,"time":1792664880100,"data":{"content":[{"type":"text","text":"Now the tests"}],"source":{"kind":"user"},"role":"user","id":"0b7c1d2e-3f40-4a51-8b62-7c83d94ea5f6"},"surfaceOp":"append"}` + "\n" +
-		strings.NewReplacer(`"seq":14,"time":1792664874092`, `"seq":20,"time":1792664880200`, `"responseId":"c1"`, `"responseId":"chatcmpl-fork1"`).Replace(answer) + "\n"
-	if !strings.Contains(b, `"seq":20,`) || !strings.Contains(b, "chatcmpl-fork1") {
-		t.Fatal("the fixture's reply is not the one this fork copies")
-	}
-	dir := filepath.Join(home, "sessions", "--work-proj--", fork)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "session.v4.jsonl"), []byte(b), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("DSH_HOME", home)
-	ageDsh(home)
-	Reset()
-	byID := map[string]Session{}
-	for _, s := range List(0) {
-		if s.Agent == "dsh" {
-			byID[s.ID] = s
-		}
-	}
-	if got := byID[source].ResponseIDs; !slices.Equal(got, []string{"c1"}) {
-		t.Errorf("source's replies %v, want [c1]", got)
-	}
-	f := byID[fork]
-	if !slices.Equal(f.ResponseIDs, []string{"chatcmpl-fork1"}) || f.ForkOf != source || len(f.Convs) != 0 {
-		t.Errorf("fork's replies %v, forked from %q, convs %v; want its own reply, from %s, no opening of its own", f.ResponseIDs, f.ForkOf, f.Convs, source)
-	}
-	if byID[source].ForkOf != "" {
-		t.Errorf("the source is forked from %q", byID[source].ForkOf)
-	}
-}
-
 // dsh writes no parentSession for a fork it makes today (0.2.2): the
 // openings its seed carried are the only record that it came from the
 // session it copied, and are kept when the seed's end takes them off Convs.

@@ -100,10 +100,17 @@ func syncRound() {
 	}
 	for _, a := range agents {
 		syncStep(a.ID, func() {
+			if err := foreignOwnerChecked(a); err != nil {
+				warnForeign(a)
+				return
+			}
+			if a.Disconnected() {
+				return
+			}
 			// a provider named magpie written by hand is the user's, its
 			// model list too (handWired)
 			if a.Sync != nil && !a.handWired() && (!a.ListOnly || a.Wired()) {
-				_ = synced(a.Sync)
+				_ = a.syncAsOwner()
 			}
 			// a field magpie set to a found group's id before (autoref.go)
 			if renaming[a.ID] {

@@ -2,7 +2,6 @@ package gui
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,7 +19,6 @@ import (
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usageapi"
@@ -107,87 +105,6 @@ func csvStamp(p usage.Period, day string, now time.Time) string {
 	// a rolling window ("last:24h0m0s") without the colon, which Windows
 	// doesn't take in a file name (#2075)
 	return "magpie-requests-" + strings.ReplaceAll(string(p), ":", "-") + "-" + now.Format(time.DateOnly)
-}
-
-// contentJSON is what was said in a request, or why it can't be told.
-type contentJSON struct {
-	Found bool `json:"found"`
-	// Why not: "session" (the request named none, and none of agy's steps
-	// is its alone), "agent" (its agent's files don't say what was said in
-	// one call: Readers names the agents whose do, and Sessions says its
-	// whole conversations are on the Sessions page), "off" (reading its
-	// agent's session files is turned off), "missing" (the files have no
-	// such call: deleted, moved, or not written yet) or "read" (the file
-	// wouldn't read)
-	Why      string   `json:"why,omitempty"`
-	Readers  []string `json:"readers,omitempty"`
-	Sessions bool     `json:"sessions,omitempty"`
-	// Session: the conversation an agy request the gateway logged, which
-	// names none, was found in
-	Session string `json:"session,omitempty"`
-	Model   string `json:"model,omitempty"`
-	sessions.Content
-}
-
-// contentReaders are the names of the agents whose session files say
-// what was said in each request (sessions.ContentAgents), as the pages
-// name them.
-func contentReaders() []string {
-	names := map[string]string{}
-	for _, a := range agent.Looks() {
-		names[a.ID] = a.Name
-	}
-	var out []string
-	for _, id := range sessions.ContentAgents() {
-		out = append(out, cmp.Or(names[id], id))
-	}
-	return out
-}
-
-// requestContent finds the call a request is in its agent's session files and reads it.
-// tokens are a gateway request's counts: agy sends no session header, so
-// its request is found by them (sessions.FindAgyStep), as usage pairs it.
-func requestContent(agent, session string, from, to, at time.Time, tokens sessions.Tokens) contentJSON {
-	out := contentJSON{Content: sessions.Content{Input: []sessions.Part{}, Output: []sessions.Part{}}}
-	// an agy request the gateway logged; the Antigravity app's gateway
-	// serves an agy with no row of its own (usage's agyGateway)
-	agyStep := session == "" && (agent == "agy" || agent == "antigravity")
-	switch {
-	case session == "" && !agyStep:
-		out.Why = "session"
-	case !agyStep && !sessions.HasContent(agent):
-		out.Why, out.Readers, out.Sessions = "agent", contentReaders(), sessions.HasTranscript(agent)
-	case !agyStep && !sessions.Reads(agent):
-		out.Why = "off"
-	default:
-		var c sessions.Call
-		var ok bool
-		if agyStep {
-			if c, ok = sessions.FindAgyStep(at, tokens); !ok {
-				out.Why = "session"
-				break
-			}
-		} else if c, ok = sessions.FindCall(session, from, to, at); !ok {
-			out.Why = "missing"
-			break
-		}
-		// Cindy's calls are its Codex rollouts', agy transcripts' and Pi's
-		// files', and only the first two say what was said by the call
-		if !sessions.CallHasContent(c) {
-			out.Why, out.Readers, out.Sessions = "agent", contentReaders(), sessions.HasTranscript(agent)
-			break
-		}
-		content, err := sessions.ContentOf(c)
-		if err != nil {
-			out.Why = "read"
-			break
-		}
-		out.Found, out.Model, out.Content = true, c.Model, content
-		if agyStep {
-			out.Session = c.Session
-		}
-	}
-	return out
 }
 
 // usageUnread answers a page of usage that wasn't worked out, and says
@@ -315,28 +232,6 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		}
 		writeJSON(rw, h)
 	}))
-	// what was said in one request, read from the agent's session file when the
-	// row is opened, between two times (the call's own, or a gateway request's
-	// span): magpie keeps no copy
-	mux.HandleFunc("GET /api/usage/requests/content", func(rw http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		from, err1 := time.Parse(time.RFC3339Nano, q.Get("from"))
-		to, err2 := time.Parse(time.RFC3339Nano, q.Get("to"))
-		if err1 != nil || err2 != nil {
-			http.Error(rw, "from and to are times", http.StatusBadRequest)
-			return
-		}
-		// at: when the call should have ended (a gateway request's start and
-		// its time); none is the window's end
-		at, err := time.Parse(time.RFC3339Nano, q.Get("at"))
-		if err != nil {
-			at = to
-		}
-		// a gateway request's counts, for one that names no session
-		n := func(k string) int { v, _ := strconv.Atoi(q.Get(k)); return v }
-		tokens := sessions.Tokens{Input: n("in"), Output: n("out"), CacheRead: n("cache_read"), CacheWrite: n("cache_write")}
-		writeJSON(rw, requestContent(q.Get("agent"), q.Get("session"), from, to, at, tokens))
-	})
 	// the same CSV to a browser (magpie web), which saves it itself
 	mux.HandleFunc("GET /api/usage/requests.csv", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

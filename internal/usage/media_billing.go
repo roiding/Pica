@@ -9,7 +9,7 @@ import "github.com/yetone/magpie/internal/catalog"
 // either, cost something all the same: it is told unpriced, never summed
 // at 0 (tmr11235 on X: transcriptions and images were counted at no
 // cost). The request index's rows are priced through it, so it is one of
-// rowSource's files.
+// the log cache's files.
 
 // mediaOperations are the gateway's media calls, as Record.Operation
 // names them: images and videos, transcriptions and translations, speech.

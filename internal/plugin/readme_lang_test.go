@@ -63,6 +63,7 @@ func TestReadmeInUILanguage(t *testing.T) {
 	defer srv.Close()
 	a, b, c, d, e := npmRegistry, jsdelivrData, jsdelivrCDN, githubAPI, githubRaw
 	npmRegistry, jsdelivrData, jsdelivrCDN, githubAPI, githubRaw = srv.URL+"/npm", srv.URL+"/data", srv.URL+"/cdn", srv.URL+"/api", srv.URL+"/raw"
+	fakeRegistryHome(t, srv.URL+"/npm")
 	defer func() { npmRegistry, jsdelivrData, jsdelivrCDN, githubAPI, githubRaw = a, b, c, d, e }()
 	ctx := context.Background()
 

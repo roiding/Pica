@@ -43,7 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/winarm"
 )
 
-// Site is magpie's home; its /api/latest is the update feed.
+// Site is Magpie's home; its /api/latest is the update feed.
 const Site = "https://usemagpie.ai"
 
 // Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
@@ -83,7 +83,7 @@ type Asset struct {
 }
 
 // client asks the feed and downloads a release through the proxy the rest
-// of magpie's requests take — Settings' Proxy, else the environment's, else
+// of Pica's requests take — Settings' Proxy, else the environment's, else
 // the system's (#294) — on a transport of its own, whatever the process has
 // done to http.DefaultTransport. Its Timeout bounds the feed's small
 // answers; a release's file goes through fileClient, which has none.
@@ -310,7 +310,7 @@ func parse(v string) *semver {
 // one.
 var GUI bool
 
-// goos and goarch are the system this magpie was built for, translated
+// goos and goarch are the system this Pica was built for, translated
 // says it runs under Rosetta, and emulated under Windows on Arm's x64
 // emulation; tests set them.
 var (
@@ -327,7 +327,7 @@ var (
 // swap: the zip's magpie.app is renamed over the bundle, signed by the
 // same team (sameSigner), and the bare binary is renamed over itself.
 //
-// The same on Windows: an x64 magpie on an Arm64 computer, emulated,
+// The same on Windows: an x64 Pica on an Arm64 computer, emulated,
 // updates to the arm64 exe (@EV_John_Liu on X, "magpie是转译的"). The swap
 // is the x64 one: canStart starts the download, which runs natively there,
 // the running exe is moved aside and the arm64 one renamed in under its
@@ -340,11 +340,11 @@ func arch() string {
 }
 
 // AppAsset and BinaryAsset name the files this machine would install.
-func AppAsset() string { return "magpie-darwin-" + arch() + ".zip" }
+func AppAsset() string { return "pica-darwin-" + arch() + ".zip" }
 func BinaryAsset() string {
-	name := "magpie-cli-" + goos + "-" + arch()
+	name := "pica-cli-" + goos + "-" + arch()
 	if GUI && goos != "darwin" {
-		name = "magpie-" + goos + "-" + arch()
+		name = "pica-" + goos + "-" + arch()
 	}
 	if goos == "windows" {
 		name += ".exe"
@@ -362,7 +362,7 @@ func Bundle() string {
 	if err != nil {
 		return ""
 	}
-	// …/magpie.app/Contents/MacOS/magpie
+	// …/Pica.app/Contents/MacOS/pica
 	app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
 	if filepath.Ext(app) != ".app" || filepath.Base(filepath.Dir(exe)) != "MacOS" {
 		return ""
@@ -370,11 +370,11 @@ func Bundle() string {
 	return app
 }
 
-// Homebrew is whether exe was installed by Homebrew (brew install magpie),
+// Homebrew is whether exe was installed by Homebrew (brew install pica),
 // which keeps it in its Cellar and has to be the one to upgrade it: a
 // binary replaced under it leaves brew thinking the old version is there.
 func Homebrew(exe string) bool {
-	return strings.Contains(filepath.ToSlash(exe), "/Cellar/magpie/")
+	return strings.Contains(filepath.ToSlash(exe), "/Cellar/pica/")
 }
 
 // Executable is the running binary, symlinks resolved. When they can't be
@@ -397,9 +397,9 @@ func resolved(path string) string {
 	return path
 }
 
-// Writable reports whether magpie may replace what lives in dir.
+// Writable reports whether Pica may replace what lives in dir.
 func Writable(dir string) bool {
-	f, err := os.CreateTemp(dir, ".magpie-update-*")
+	f, err := os.CreateTemp(dir, ".pica-update-*")
 	if err != nil {
 		return false
 	}
@@ -436,13 +436,13 @@ func Stage(ctx context.Context, rel *Release, bundle string) (string, error) {
 			return "", fmt.Errorf("unzip: %v: %s", err, b)
 		}
 		// the zip stays until the app is installed (Install removes the
-		// folder): another magpie that uses this one may ask for it
+		// folder): another Magpie that uses this one may ask for it
 		// (upstream.go)
 	}
-	// the zip holds magpie.app, which leaves that name at once: a folder
+	// the zip holds Pica.app, which leaves that name at once: a folder
 	// ending in .app beside the installed one is taken by LaunchServices
-	// for a second magpie, and Spotlight lists it after it is gone (#3965)
-	unzipped := filepath.Join(out, "magpie.app")
+	// for a second Magpie, and Spotlight lists it after it is gone (#3965)
+	unzipped := filepath.Join(out, "Pica.app")
 	app := filepath.Join(dir, stagedName)
 	if err := os.Rename(unzipped, app); err != nil {
 		os.RemoveAll(dir)
@@ -488,7 +488,7 @@ func team(ctx context.Context, app string) string {
 const stagedName = "payload"
 
 // stageDir is where an update is unpacked: beside what it replaces, so
-// installing it is a rename on one volume, or, where magpie may not write,
+// installing it is a rename on one volume, or, where Pica may not write,
 // in its cache, to be moved in with the administrator's password.
 func stageDir(dir string) string {
 	if !Writable(dir) {
@@ -496,7 +496,7 @@ func stageDir(dir string) string {
 			return filepath.Join(cache, "update")
 		}
 	}
-	return filepath.Join(dir, ".magpie-update")
+	return filepath.Join(dir, ".pica-update")
 }
 
 // Install swaps the staged app in for bundle. The running copy keeps going
@@ -505,12 +505,12 @@ func stageDir(dir string) string {
 // program is gone can't start another, so the open of the new version and
 // the shell that relaunches it were ended before their first line, and
 // magpie quit and never came back (#2362, #4983). Where the folder is not
-// magpie's to change the error is a permission one (NeedsAdmin), and
+// Pica's to change the error is a permission one (NeedsAdmin), and
 // InstallAsAdmin can do it instead.
 //
 // The two trade places in one step (swapFiles), so there is no moment
 // without an app at bundle: one moved aside and the new one moved in after
-// left none, for the login item to open, when magpie was ended between the
+// left none, for the login item to open, when Pica was ended between the
 // two, as a shutdown that won't wait does. Where the volume can't swap,
 // it is the two renames.
 func Install(staged, bundle string) error {
@@ -531,7 +531,7 @@ func Install(staged, bundle string) error {
 			os.Remove(filepath.Dir(old))
 			return nil
 		}
-		os.RemoveAll(filepath.Dir(staged)) // .magpie-update
+		os.RemoveAll(filepath.Dir(staged)) // .pica-update
 		return nil
 	}
 	if !errors.Is(err, errNoSwap) {
@@ -547,7 +547,7 @@ func Install(staged, bundle string) error {
 		os.Remove(filepath.Dir(old))
 		return err
 	}
-	os.RemoveAll(filepath.Dir(staged)) // .magpie-update
+	os.RemoveAll(filepath.Dir(staged)) // .pica-update
 	return nil
 }
 
@@ -555,7 +555,7 @@ func Install(staged, bundle string) error {
 // by the system. The running copy is moved aside on its own volume, as
 // Install does: a move to the cache, on another volume, is a copy and a
 // delete. The old copies nothing runs from any more go in the same
-// script, since magpie can't remove what the administrator moved.
+// script, since Pica can't remove what the administrator moved.
 func InstallAsAdmin(staged, bundle string) error {
 	old := retiredPath(bundle)
 	script := swapScript(staged, bundle, old)
@@ -576,8 +576,8 @@ func InstallAsAdmin(staged, bundle string) error {
 // Relaunch opens bundle again once this process (pid) has exited: with its
 // window when window is set, else only its menu bar icon (`tray`, as a
 // login launch), which a restart by itself uses while no window was up.
-// Each try, and what it came to, is written to relaunch.log in magpie's
-// own folder. quiet, the restart is one magpie made by itself: the app
+// Each try, and what it came to, is written to relaunch.log in Pica's
+// own folder. quiet, the restart is one Magpie made by itself: the app
 // opens in the background (open -g), as it does too with no window, so it
 // takes no focus from the app the user is in (relaunchOpen).
 func Relaunch(bundle string, window, quiet bool) error {
@@ -591,14 +591,14 @@ func Relaunch(bundle string, window, quiet bool) error {
 // once, nothing started magpie again until the user did, nine hours later.
 var openWaits = []string{"0.5", "1", "1", "2", "2", "3", "4"}
 
-// relaunchLogName is the file in magpie's folder the relaunch writes each
+// relaunchLogName is the file in Pica's folder the relaunch writes each
 // try of its open to, and the start it falls back to: the shell that runs
-// them has no output anyone sees, and a magpie that never came back left
+// them has no output anyone sees, and a Magpie that never came back left
 // only the system log to say why.
 const relaunchLogName = "relaunch.log"
 
 // relaunchLog is the relaunch's log file, made ready to append to; once it
-// is past 64KB the last one is kept as relaunch.log.old. "" when magpie's
+// is past 64KB the last one is kept as relaunch.log.old. "" when Pica's
 // folder can't be made: the tries then go unwritten.
 func relaunchLog() string {
 	h, err := appdir.Home()
@@ -616,7 +616,7 @@ func relaunchLog() string {
 	return p
 }
 
-// relaunchCommand is the shell command Relaunch runs once magpie has
+// relaunchCommand is the shell command Relaunch runs once Pica has
 // exited: open, tried again while it fails, and, when it never worked,
 // the bundle's own executable run straight, as the login launch agent
 // runs it. With the screen locked, magpie stayed closed after an update
@@ -642,7 +642,7 @@ func relaunchScript(bundle string, window, quiet bool, log string, waits []strin
 	b.WriteString(`note() { echo "$(date '+%Y-%m-%d %H:%M:%S %z') $*" >> "$log" 2>/dev/null; }; `)
 	// open's own exit status and what it said, on one line
 	b.WriteString(`try() { n=$((n+1)); e=$(` + relaunchOpen(bundle, window, quiet) + ` 2>&1 >/dev/null); s=$?; note "open try $n: exit $s $(printf '%s' "$e" | tr '\n' ' ')"; return $s; }; `)
-	b.WriteString("n=0; note " + shellQuote("magpie has exited; opening "+bundle) + "; ")
+	b.WriteString("n=0; note " + shellQuote("Pica has exited; opening "+bundle) + "; ")
 	b.WriteString(retried("try", waits))
 	b.WriteString(" || { note \"open gave up after $n tries; starting \"" + shellQuote(run) + "; ")
 	b.WriteString("[ -x " + shellQuote(exe) + " ] || { note \"no executable at \"" + shellQuote(exe) + "; exit 1; }; ")
@@ -667,7 +667,7 @@ func bundleExecutable(bundle string) string {
 	if exe, err := Executable(); err == nil && filepath.Dir(exe) == filepath.Join(bundle, "Contents", "MacOS") {
 		return filepath.Base(exe)
 	}
-	return "magpie"
+	return "pica"
 }
 
 // retried is a shell command that runs command until it succeeds, sleeping
@@ -681,11 +681,11 @@ func retried(command string, waits []string) string {
 
 // runAfterExit starts a shell that runs command once pid has exited. The
 // shell is in a session of its own: launchd ends the process group of a
-// job whose process exits, so one left in magpie's group was killed as
+// job whose process exits, so one left in Pica's group was killed as
 // magpie quit and the new version never opened. That is the launch agent
 // of Open at login without AbandonProcessGroup (ee16c657), and, on macOS
 // 13 at least, the job LaunchServices runs an app in when it is opened from
-// the Dock or Finder, which magpie can't set that key on (#2362).
+// the Dock or Finder, which Pica can't set that key on (#2362).
 func runAfterExit(pid int, command string) error {
 	return startShell(fmt.Sprintf(`while kill -0 %d 2>/dev/null; do sleep 0.2; done; %s`, pid, command))
 }
@@ -698,7 +698,7 @@ var shellReady = 10 * time.Second
 
 // startShell starts the shell running script in a session of its own, and
 // returns once the shell has run its first command. A started process is
-// not one that runs: on macOS 13 a magpie whose app was deleted had every
+// not one that runs: on macOS 13 a Pica whose app was deleted had every
 // process it started ended before its first instruction, and Start, which
 // sees only that exec didn't fail, said nil. The handover waited 60s for a
 // new version no one had opened, the relaunch shell never wrote a line to
@@ -737,14 +737,14 @@ func startShell(script string) error {
 // it a reopen Apple event (aevt/rapp) rather than launching the bundle,
 // and fails with -600, procNotFound ("Specified target process … does
 // not exist", "LAUNCH: Launch failed in CSUI"; Linka's log on Discord,
-// macOS 27.0.1, v0.1.1308), as often as it is tried. A magpie that is in
+// macOS 27.0.1, v0.1.1308), as often as it is tried. A Pica that is in
 // fact up still has the one instance: the new process finds the instance
 // lock held and hands over to it (runningAlready in internal/gui).
 //
 // -g opens it in the background, unless it comes back with its window on
 // a restart the user asked for. Without it, LaunchServices brings magpie
 // to the front as it starts: a restart into an update with only the menu
-// bar icon to come back, or one magpie made by itself (Settings'
+// bar icon to come back, or one Magpie made by itself (Settings'
 // AutoRestart), took the focus from the app the user was typing in
 // (xyxyxy_15591 on Discord).
 func relaunchOpen(bundle string, window, quiet bool) string {
@@ -826,20 +826,20 @@ func stageBinaryFrom(ctx context.Context, rel *Release, name string, a Asset, ex
 
 // The GUI downloads an update when it is out and swaps it in at the next
 // restart, which may be days later. It was downloaded beside the program
-// as magpie.exe.new, so a magpie kept on the Desktop showed the download
+// as pica.exe.new, so a Pica kept on the Desktop showed the download
 // there, and deleted, it came back with the next check (nianshou5 on
-// Discord). It is downloaded to magpie's cache now, in a folder of this
+// Discord). It is downloaded to Pica's cache now, in a folder of this
 // program's own, whenever a rename from there reaches the program's
 // folder, which is what puts it in; else (the cache on another volume)
-// into a hidden .magpie-update folder beside the program. Where magpie may
+// into a hidden .pica-update folder beside the program. Where Pica may
 // not write beside the program, it goes to the cache as before, to be
 // moved in with the administrator's password.
 
 // besideStage is the hidden folder beside the program an update is
 // downloaded into when no rename from the cache reaches the program.
-const besideStage = ".magpie-update"
+const besideStage = ".pica-update"
 
-// stageCache is magpie's cache folder; tests set it.
+// stageCache is Pica's cache folder; tests set it.
 var stageCache = appdir.SystemCache
 
 // binaryStage is the file StageBinary downloads exe's new build to, its
@@ -899,7 +899,7 @@ func cacheStage(exe string) string {
 // renamesInto says whether a file in from can be renamed into dir: the
 // same volume, which a move that can't fail half way needs.
 func renamesInto(from, dir string) bool {
-	f, err := os.CreateTemp(from, ".magpie-update-*")
+	f, err := os.CreateTemp(from, ".pica-update-*")
 	if err != nil {
 		return false
 	}
@@ -967,7 +967,7 @@ func InstallBinaryAside(staged, exe string) (string, error) {
 			if err := tryStart(staged); heldOpen(err) {
 				// held, not refused: kept, for a restart to try again
 				// once whatever holds it lets go
-				return "", &saidError{"couldn't start the new version to check it: another program still has the download open (often an antivirus checking it); restart to update again in a minute, or let magpie through it", err}
+				return "", &saidError{"couldn't start the new version to check it: another program still has the download open (often an antivirus checking it); restart to update again in a minute, or let Pica through it", err}
 			} else if err != nil {
 				os.Remove(staged)
 				dropStage(staged)
@@ -1006,7 +1006,7 @@ func InstallBinaryAside(staged, exe string) (string, error) {
 		if heldOpen(err) {
 			// the reason and what to do, shown as is in the version row
 			// and the Update pill's tooltip, without the paths
-			err = &saidError{fmt.Sprintf("couldn't put the new version in place of %s: another program still has the download open (often an antivirus checking it): let magpie through it and restart to update again, or download the new version and put it in place of this one", filepath.Base(exe)), err}
+			err = &saidError{fmt.Sprintf("couldn't put the new version in place of %s: another program still has the download open (often an antivirus checking it): let Pica through it and restart to update again, or download the new version and put it in place of this one", filepath.Base(exe)), err}
 		}
 		if linked {
 			// exe never left its place: only its second name goes (or,
@@ -1171,9 +1171,9 @@ func heldOpen(err error) bool {
 // for a running program, and moveIn then puts the new version over exe in
 // one rename that Windows allows once the running program has another
 // name. exe is never missing. It was moved aside (moveAside) and the new
-// one moved in after, and a magpie ended between the two, which Windows
-// does to what still runs at a shutdown, left no magpie.exe for the next
-// login to start: only magpie.exe.old and the download (xiaoyuZorro on X,
+// one moved in after, and a Magpie ended between the two, which Windows
+// does to what still runs at a shutdown, left no pica.exe for the next
+// login to start: only pica.exe.old and the download (xiaoyuZorro on X,
 // a work computer shut down every evening). moveIn waits up to heldFor
 // for an antivirus that holds the download, which it does right after
 // the trial start (#2272), so that gap was seconds long.
@@ -1233,9 +1233,9 @@ func asideError(exe string, err error) error {
 	var hint string
 	switch {
 	case heldOpen(err):
-		hint = "another program has it open (often an antivirus or OneDrive): let magpie through it and restart to update again, or download the new version and put it in place of this one"
+		hint = "another program has it open (often an antivirus or OneDrive): let Pica through it and restart to update again, or download the new version and put it in place of this one"
 	case errors.Is(err, fs.ErrPermission):
-		hint = "Windows doesn't let magpie change files in " + filepath.Dir(exe) + " (an antivirus' folder protection, or the folder's permissions): let magpie through, or download the new version and put it in place of this one"
+		hint = "Windows doesn't let magpie change files in " + filepath.Dir(exe) + " (an antivirus' folder protection, or the folder's permissions): let Pica through, or download the new version and put it in place of this one"
 	default:
 		hint = "download the new version and put it in place of this one"
 	}
@@ -1267,7 +1267,7 @@ func RemoveOld(exe string) {
 }
 
 // Replaced reports whether exe is no longer the binary that was there when
-// this process looked (started, from os.Stat): another magpie installed an
+// this process looked (started, from os.Stat): another Magpie installed an
 // update over it, and this one runs from where it was moved aside.
 func Replaced(exe string, started os.FileInfo) bool {
 	now, err := os.Stat(exe)
@@ -1275,9 +1275,9 @@ func Replaced(exe string, started os.FileInfo) bool {
 }
 
 // RemoveStaleNew removes a download of exe's next build (stagedFiles)
-// that is no newer than exe: exe over again (the update a magpie left
+// that is no newer than exe: exe over again (the update a Pica left
 // running from before it downloaded once more), or an older version a
-// swap never put in. A newer one, which a magpie still running may yet
+// swap never put in. A newer one, which a Magpie still running may yet
 // put in, stays.
 func RemoveStaleNew(exe string) {
 	mine := fileVersion(exe)
@@ -1315,7 +1315,7 @@ func fileHash(path string) string {
 }
 
 // InstallBinaryAsAdmin is InstallBinary with the administrator's password.
-// The download, in magpie's cache, is copied in beside exe first and then
+// The download, in Pica's cache, is copied in beside exe first and then
 // renamed over it: a mv from another volume is a copy onto exe, which a
 // magpie ended part way left half there.
 func InstallBinaryAsAdmin(staged, exe string) error {
@@ -1329,7 +1329,7 @@ func InstallBinaryAsAdmin(staged, exe string) error {
 // adminSwapScript is InstallBinaryAsAdmin's shell script.
 func adminSwapScript(staged, exe string) string {
 	s, e := shellQuote(staged), shellQuote(exe)
-	t := shellQuote(filepath.Join(filepath.Dir(exe), "."+filepath.Base(exe)+".magpie-update"))
+	t := shellQuote(filepath.Join(filepath.Dir(exe), "."+filepath.Base(exe)+".pica-update"))
 	return "cp -f " + s + " " + t + " && chmod 755 " + t + " && sync && mv -f " + t + " " + e + " || { rm -f " + t + "; exit 1; }"
 }
 
@@ -1350,7 +1350,7 @@ func RelaunchBinary(exe, old string, window bool, view string) error {
 	return err
 }
 
-// RelaunchArgs is what RelaunchBinary starts magpie with: `gui [view]` for
+// RelaunchArgs is what RelaunchBinary starts Pica with: `gui [view]` for
 // the window, `tray` for the tray icon alone.
 func RelaunchArgs(window bool, view string) []string {
 	switch {
@@ -1362,7 +1362,7 @@ func RelaunchArgs(window bool, view string) []string {
 	return []string{"gui"}
 }
 
-// AwaitPredecessor blocks, for a while at most, until the magpie that
+// AwaitPredecessor blocks, for a while at most, until the Pica that
 // relaunched this one has exited; on Windows its WebView2 too (awaitGone).
 func AwaitPredecessor() {
 	reportStarted() // first: the one that started this waits for it
@@ -1432,7 +1432,7 @@ func download(ctx context.Context, a Asset, path string) error {
 	if a.SHA256 == "" {
 		return errors.New("the release lists no checksum for " + filepath.Base(path))
 	}
-	// a file another magpie pushed to this one (push.go), and nothing else
+	// a file another Magpie pushed to this one (push.go), and nothing else
 	if p, ok := ctx.Value(pushedKey{}).(pushedFile); ok {
 		return takePushed(ctx, p, a, path)
 	}
@@ -1445,7 +1445,7 @@ func download(ctx context.Context, a Asset, path string) error {
 	if err := clearFile(path); err != nil {
 		return err
 	}
-	// another magpie this one uses, when it has the file (upstream.go):
+	// another Magpie this one uses, when it has the file (upstream.go):
 	// its bytes are checked against the same signed checksum
 	if fromUpstream(ctx, a, path) {
 		return nil

@@ -20,7 +20,7 @@ import (
 // refusals that are not a silent gap, and a held key's own calls alone.
 func TestUsageRequestsFeedOverGateway(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	usage.ResetFeedForTest()
 	t.Cleanup(usage.ResetFeedForTest)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

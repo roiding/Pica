@@ -1,13 +1,12 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // EV_John_Liu on X: "现在不是有图片生成、asr、tts管线和网络搜索。能不能做个快速
 // 检测。可用". Settings › Models › Quick check has a row per pipeline (image
-// generation, speech to text, text to speech, web search), each with Test,
-// and Test all. A check is one real call the user pays for, so drawing the
-// page calls nothing; a row's Test checks that pipeline alone, and Test all
-// each of them. A row then says ok with the model and how long it took, the
-// vendor's error with its status, or that nothing is set up; Web search
-// says each search API's on a line of its own (heyiwei5 on X). Every
-// language; wide and at a phone's width; no backend, the API is faked here.
+// generation, speech to text, text to speech), each with Test, and Test all.
+// A check is one real call the user pays for, so drawing the page calls
+// nothing; a row's Test checks that pipeline alone, and Test all each of
+// them. A row then says ok with the model and how long it took, the vendor's
+// error with its status, or that nothing is set up. Every language; wide and
+// at a phone's width; no backend, the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -35,8 +34,6 @@ const answers = {
   image: { kind: "image", ok: true, model: "openai/gpt-image-2", status: 200, ms: 840 },
   transcription: { kind: "transcription", ok: false, model: "ears/whisper-1", status: 400, ms: 120, error: "Invalid file format." },
   speech: { kind: "speech", ok: false, unset: true, ms: 0, error: "No provider lists a text-to-speech model" },
-  // heyiwei5 on X: every search API is checked, each on its own line
-  search: { kind: "search", ok: false, ms: 1500, error: "Tavily: 500 Internal Server Error", searches: [{ name: "Exa", ok: true, ms: 1500 }, { name: "Tavily", ok: false, ms: 120, error: "500 Internal Server Error" }] },
 };
 
 // server answers a check only once the test lets it, so a row's busy state
@@ -70,11 +67,11 @@ function server(lang, checks) {
 }
 
 const want = {
-  en: { head: "Quick check", all: "Test all", test: "Test", testing: "Testing…", names: ["Image generation", "Speech to text", "Text to speech", "Web search"], ms: "840 ms", s: "1.5 s", unset: "No provider lists a text-to-speech model" },
-  zh: { head: "快速检测", all: "全部测试", test: "测试", testing: "测试中…", names: ["生图模型", "语音转文字", "文字转语音", "联网搜索"], ms: "840 毫秒", s: "1.5 秒", unset: "没有供应商列出文字转语音模型" },
-  "zh-TW": { head: "快速檢測", all: "全部測試", test: "測試", testing: "測試中…", names: ["生圖模型", "語音轉文字", "文字轉語音", "聯網搜尋"], ms: "840 毫秒", s: "1.5 秒", unset: "沒有供應商列出文字轉語音模型" },
-  ja: { head: "クイックチェック", all: "すべてテスト", test: "テスト", testing: "テスト中…", names: ["画像生成", "音声からテキスト", "テキストから音声", "ウェブ検索"], ms: "840 ミリ秒", s: "1.5 秒", unset: "音声合成モデルを載せているプロバイダがありません" },
-  de: { head: "Schnelltest", all: "Alle testen", test: "Testen", testing: "Wird getestet…", names: ["Bilderzeugung", "Sprache zu Text", "Text zu Sprache", "Websuche"], ms: "840 ms", s: "1.5 s", unset: "Kein Anbieter führt ein Sprachausgabemodell" },
+  en: { head: "Quick check", all: "Test all", test: "Test", testing: "Testing…", names: ["Image generation", "Speech to text", "Text to speech"], ms: "840 ms", unset: "No provider lists a text-to-speech model" },
+  zh: { head: "快速检测", all: "全部测试", test: "测试", testing: "测试中…", names: ["生图模型", "语音转文字", "文字转语音"], ms: "840 毫秒", unset: "没有供应商列出文字转语音模型" },
+  "zh-TW": { head: "快速檢測", all: "全部測試", test: "測試", testing: "測試中…", names: ["生圖模型", "語音轉文字", "文字轉語音"], ms: "840 毫秒", unset: "沒有供應商列出文字轉語音模型" },
+  ja: { head: "クイックチェック", all: "すべてテスト", test: "テスト", testing: "テスト中…", names: ["画像生成", "音声からテキスト", "テキストから音声"], ms: "840 ミリ秒", unset: "音声合成モデルを載せているプロバイダがありません" },
+  de: { head: "Schnelltest", all: "Alle testen", test: "Testen", testing: "Wird getestet…", names: ["Bilderzeugung", "Sprache zu Text", "Text zu Sprache"], ms: "840 ms", unset: "Kein Anbieter führt ein Sprachausgabemodell" },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -104,13 +101,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", server(lang, checks));
           await page.goto("http://magpie.test/?view=settings&tab=models");
           const rows = page.locator("#pipeCheckList .pipe-check");
-          await rows.nth(3).waitFor();
+          await rows.nth(2).waitFor();
           const head = page.locator(".row-head", { has: page.locator("#pipeCheckAll") });
           assert.equal((await head.locator(".label").textContent()).trim(), w.head);
           const all = page.locator("#pipeCheckAll");
           assert.equal((await all.textContent()).trim(), w.all);
           assert.deepEqual((await rows.locator(".name").allTextContents()).map((x) => x.trim()), w.names);
-          assert.deepEqual((await rows.locator(".pipe-test").allTextContents()).map((x) => x.trim()), Array(4).fill(w.test));
+          assert.deepEqual((await rows.locator(".pipe-test").allTextContents()).map((x) => x.trim()), Array(3).fill(w.test));
           assert.equal(await rows.locator(".pipe-said:visible").count(), 0, "nothing found yet");
           // drawing the page, and drawing it again, checks nothing
           await page.evaluate(() => window.pipeCheckFill());
@@ -171,8 +168,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await bring(all);
           const allAt = (await all.boundingBox()).y;
           await press(all);
-          await page.waitForFunction(() => document.querySelectorAll("#pipeCheckList .pipe-test:disabled").length === 4);
-          assert.deepEqual(checks.slice(1).map((c) => c.kind).sort(), ["image", "search", "speech", "transcription"]);
+          await page.waitForFunction(() => document.querySelectorAll("#pipeCheckList .pipe-test:disabled").length === 3);
+          assert.deepEqual(checks.slice(1).map((c) => c.kind).sort(), ["image", "speech", "transcription"]);
           for (const c of checks.slice(1)) c.go();
           await page.waitForFunction(() => document.querySelectorAll("#pipeCheckList .pipe-test:disabled").length === 0);
           assert(Math.abs((await all.boundingBox()).y - allAt) <= 1, "Test all stays put");
@@ -182,16 +179,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal((await line(1).textContent()).trim(), "ears/whisper-1 · 400 · Invalid file format.");
           assert.equal(await line(1).evaluate((e) => e.classList.contains("err")), true, "the vendor's error reads as one");
           assert.equal(await line(1).isVisible(), true, "the error is in sight");
-          // the web search row says each searcher's own result: one ok,
-          // one down, the one down in red and the one ok not
-          const parts = line(3).locator(".pipe-part");
-          assert.deepEqual((await parts.allTextContents()).map((x) => x.trim()), [`Exa · ${w.s}`, "Tavily · 500 Internal Server Error"]);
-          assert.deepEqual(await parts.evaluateAll((ps) => ps.map((p) => p.classList.contains("err"))), [false, true]);
-          const [okColor, badColor] = await parts.evaluateAll((ps) => ps.map((p) => getComputedStyle(p).color));
-          assert.notEqual(okColor, badColor, "the one down reads as down");
-          assert.equal(await line(3).evaluate((e) => e.classList.contains("err")), false, "the row isn't all red for one");
-          assert.equal(await parts.nth(1).isVisible(), true, "each one's line is in sight");
-          assert.equal(checks.length, 5, "one call per press, no more");
+          assert.equal(checks.length, 4, "one call per press, no more");
           assert.equal(await fits(page), 0, "no sideways scroll");
           shots.push([`${lang}-${width}`, await page.screenshot({ fullPage: true })]);
           assert.deepEqual(errors, []);

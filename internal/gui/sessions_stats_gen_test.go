@@ -3,37 +3,24 @@ package gui
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 // A stats read again behind that finds the same stats keeps their gen, so
 // the page's next ask with its tag is answered the same without the stats
 // encoded again; stats that changed are sent whole, whatever tag was kept
-// for the old ones (#2278).
+// for the old ones.
 func TestStatsTagKeptWhileTheSame(t *testing.T) {
-	h := sandboxHome(t)
-	proj := filepath.Join(h, ".claude", "projects", "-work")
-	if err := os.MkdirAll(proj, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(id, at string) {
-		b := `{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"hi"},"uuid":"u","timestamp":"` + at + `","cwd":"/work","sessionId":"` + id + `"}` + "\n" +
-			`{"parentUuid":"u","isSidechain":false,"message":{"model":"claude-sonnet-5","id":"msg_` + id + `","type":"message","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":10,"output_tokens":2}},"requestId":"req_1","type":"assistant","uuid":"a","timestamp":"` + at + `","cwd":"/work","sessionId":"` + id + `"}` + "\n"
-		if err := os.WriteFile(filepath.Join(proj, id+".jsonl"), []byte(b), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("00000001-1111-2222-3333-444444444444", "2026-09-20T10:00:00.000Z")
-	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(h, ".claude"))
+	sandboxHome(t)
 	sessions.Reset()
 	forgetStats()
 	t.Cleanup(func() { sessions.Reset(); forgetStats() })
 
+	usage.Append(usage.Record{Time: time.Now(), Agent: "opencode", Session: "one", Provider: "fake", Model: "m", Input: 10, Output: 2, Status: 200})
 	mux := http.NewServeMux()
 	sessionRoutes(mux, folderOnly{})
 	get := func(had string) *httptest.ResponseRecorder {
@@ -54,7 +41,6 @@ func TestStatsTagKeptWhileTheSame(t *testing.T) {
 		k := statsMemo.m[0]
 		return k.gen, k.busy
 	}
-	// the kept stats made old, so the next ask reads them again behind
 	age := func() {
 		statsMemo.Lock()
 		statsMemo.m[0].at = time.Now().Add(-time.Minute)
@@ -85,12 +71,11 @@ func TestStatsTagKeptWhileTheSame(t *testing.T) {
 		t.Errorf("after the read behind, asked with its own tag: same %q, tag %q", w.Header().Get("X-Magpie-Same"), w.Header().Get("X-Magpie-Tag"))
 	}
 
-	write("00000002-1111-2222-3333-444444444444", "2026-09-21T10:00:00.000Z")
-	sessions.Reset()
+	usage.Append(usage.Record{Time: time.Now(), Agent: "opencode", Session: "two", Provider: "fake", Model: "m", Input: 20, Output: 4, Status: 200})
 	age()
-	get(tag) // starts the read behind; answered from the kept stats
+	get(tag)
 	if got := settled(); got == gen {
-		t.Fatalf("a new session read behind kept gen %d", got)
+		t.Fatalf("a gateway call read behind kept gen %d", got)
 	}
 	w := get(tag)
 	if w.Header().Get("X-Magpie-Same") != "" || w.Body.Len() == 0 || w.Header().Get("X-Magpie-Tag") == tag {

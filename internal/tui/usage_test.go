@@ -4,16 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/yetone/magpie/internal/fx"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -212,74 +209,6 @@ func TestNotReadSinceQuotaCell(t *testing.T) {
 	}
 }
 
-// The Usage page shows, under the gateway's calls, those the agents made
-// on their own, read from their session files, as the app's Usage page
-// counts them (Kumo31 on Discord: Codex used outside magpie wasn't in the
-// TUI).
-func TestUsagePageShowsCallsNotThroughMagpie(t *testing.T) {
-	home(t)
-	// the usage clock held at noon, so that the calls a minute or two
-	// before it are today's whenever the test runs
-	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local)
-	oldClock := usage.Clock
-	usage.Clock = func() time.Time { return now }
-	t.Cleanup(func() { usage.Clock = oldClock })
-	usage.Append(usage.Record{Time: now.Add(-time.Minute), Agent: "claude", Provider: "relay", Model: "m", Input: 5, Status: 200})
-	old := usage.LogCalls
-	usage.LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now.Add(-2 * time.Minute), Agent: "codex", Session: "c1", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1200, Output: 300}}}
-	}
-	t.Cleanup(func() { usage.LogCalls = old })
-	m := press(t, model{w: 160, h: 60, page: pageUsage}, "t")
-	v := m.viewUsage()
-	gw, own, ok := strings.Cut(v, "not through magpie")
-	if !ok || !strings.Contains(gw, "relay/m") || strings.Contains(gw, "gpt-6-luna") || !strings.Contains(own, "gpt-6-luna") {
-		t.Fatal(v)
-	}
-	if strings.Contains(own, usage.UnknownProvider) {
-		t.Fatalf("the unknown provider's id is shown:\n%s", own)
-	}
-}
-
-// The Usage page asked for as midnight falls shows the calls through magpie
-// and those not through it of one day, the day it was asked on, when a
-// period is picked and when the page is read again.
-func TestUsagePageAtMidnight(t *testing.T) {
-	home(t)
-	midnight := time.Date(2026, 10, 1, 0, 0, 0, 0, time.Local)
-	usage.Append(usage.Record{Time: midnight.Add(-time.Minute), Agent: "claude", Provider: "relay", Model: "m", Input: 5, Status: 200})
-	old := usage.LogCalls
-	usage.LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: midnight.Add(-2 * time.Minute), Agent: "codex", Session: "c1", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1200, Output: 300}}}
-	}
-	t.Cleanup(func() { usage.LogCalls = old })
-	// the usage clock reads a tenth of a second before midnight the first
-	// time and a tenth of a second after it from then on, as when midnight
-	// falls while the page is worked out
-	var read atomic.Bool
-	oldClock := usage.Clock
-	usage.Clock = func() time.Time {
-		if read.Swap(true) {
-			return midnight.Add(100 * time.Millisecond)
-		}
-		return midnight.Add(-100 * time.Millisecond)
-	}
-	t.Cleanup(func() { usage.Clock = oldClock })
-	both := func(how string, m model) {
-		t.Helper()
-		v := m.viewUsage()
-		gw, own, ok := strings.Cut(v, "not through magpie")
-		if !ok || !strings.Contains(gw, "relay/m") || !strings.Contains(own, "gpt-6-luna") {
-			t.Errorf("%s:\n%s", how, v)
-		}
-	}
-	m := press(t, model{w: 160, h: 60, page: pageUsage}, "t")
-	both("today picked", m)
-	read.Store(false)
-	m.reload()
-	both("read again", m)
-}
-
 // A Codex account set not to spend its credits says so beside them.
 func TestQuotaLinesCreditsNotSpent(t *testing.T) {
 	home(t)
@@ -305,9 +234,6 @@ func TestUsagePageSaysCallsUnpriced(t *testing.T) {
 	oldClock := usage.Clock
 	usage.Clock = func() time.Time { return now }
 	t.Cleanup(func() { usage.Clock = oldClock })
-	old := usage.LogCalls
-	usage.LogCalls = func(time.Time) []sessions.Call { return nil }
-	t.Cleanup(func() { usage.LogCalls = old })
 	for i := range 3 {
 		usage.Append(usage.Record{Time: now.Add(-time.Duration(i+1) * time.Minute), Agent: "claude", Provider: "relay", Model: "kimi-k3-auto", Input: 500, Output: 50, Status: 200})
 	}
@@ -348,11 +274,9 @@ func TestQleftWritesBack(t *testing.T) {
 	}
 }
 
-// The Usage page says how fast the replies wrote, as the app's Usage page
-// does (ledGroupSpeed), on the totals and on each agent's and model's
-// row: a measured speed with how many timed replies it is of, a floor of
-// replies read from session files with "≥" and how many they are, and the
-// one of more replies first (an X user asked for it in the TUI).
+// The Usage page says how fast the gateway's replies wrote, as the app's
+// Usage page does (ledGroupSpeed), on the totals and on each agent's and
+// model's row.
 func TestUsagePageShowsTokensASecond(t *testing.T) {
 	home(t)
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local)
@@ -361,32 +285,13 @@ func TestUsagePageShowsTokensASecond(t *testing.T) {
 	t.Cleanup(func() { usage.Clock = oldClock })
 	// 500 tokens 1 s to the first and 5 s in all: 125 a second after it
 	usage.Append(usage.Record{Time: now.Add(-time.Minute), Agent: "claude", Provider: "relay", Model: "m", Input: 50, Output: 500, TTFT: 1000, Millis: 5000, Status: 200})
-	old := usage.LogCalls
-	usage.LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{
-			// timed: 600 tokens over the 3 s after the first, 200 a second
-			{Time: now.Add(-5 * time.Minute), Agent: "claude", Session: "c1", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1200, Output: 600}, TTFT: 1000, Millis: 4000},
-			// untimed: at least 2000 tokens over 20 s, two of them
-			{Time: now.Add(-4 * time.Minute), Agent: "claude", Session: "c1", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1300, Output: 2000}, Millis: 20000},
-			{Time: now.Add(-3 * time.Minute), Agent: "claude", Session: "c1", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1400, Output: 2000}, Millis: 20000},
-		}
-	}
-	t.Cleanup(func() { usage.LogCalls = old })
 	m := press(t, model{w: 200, h: 60, page: pageUsage}, "t")
 	v := m.viewUsage()
-	gw, own, ok := strings.Cut(v, "not through magpie")
-	if !ok {
-		t.Fatal(v)
+	// the totals, the agent's row and the model's: three times
+	if n := strings.Count(v, "125 tok/s · 1 timed reply"); n != 3 {
+		t.Errorf("the gateway's calls say 125 tok/s %d times, want 3:\n%s", n, v)
 	}
-	// the totals, the agent's row and the model's: three times each
-	if n := strings.Count(gw, "125 tok/s · 1 timed reply"); n != 3 {
-		t.Errorf("the gateway's calls say 125 tok/s %d times, want 3:\n%s", n, gw)
-	}
-	floorFirst := regexp.MustCompile(`≥\d+ tok/s · 2 replies; 200 tok/s · 1 timed reply`)
-	if n := len(floorFirst.FindAllString(own, -1)); n != 3 {
-		t.Errorf("the agents' own calls say floor then speed %d times, want 3:\n%s", n, own)
-	}
-	if strings.Contains(v, "tok/s · 1 timed replies") || strings.Contains(v, "2 reply;") {
+	if strings.Contains(v, "tok/s · 1 timed replies") {
 		t.Errorf("a count with the wrong plural:\n%s", v)
 	}
 	// a narrow terminal cuts the speed rather than wrapping the line

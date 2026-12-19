@@ -2154,8 +2154,6 @@ const signsIn = (spec) => [...new Set(hooks.filter((h) => h.spec === spec && h.h
 function withProviders(l) {
   const tools = l.error ? [] : toolList(l.spec)
   if (tools.length) l = { ...l, tools }
-  const searches = l.error ? [] : searchList(l.spec)
-  if (searches.length) l = { ...l, searches }
   const ids = l.error ? [] : signsIn(l.spec)
   if (!ids.length) return l
   const a = auths()
@@ -2383,147 +2381,6 @@ async function runTool({ spec, name, args, ms, agent }, signal) {
   if (typeof out === "string") return { text: out }
   if (out && typeof out === "object" && typeof out.output === "string") return { text: out.output }
   return { text: out === undefined ? "" : JSON.stringify(out) }
-}
-
-// ---- web search APIs --------------------------------------------------------
-//
-// A plugin's search hook adds web search APIs to magpie's own list (Tavily,
-// Brave, …): {search: {<id>: {name, keysURL?, keyOptional?, url?, execute}}}.
-// execute({query, count, key, url}, ctx) returns the pages found:
-// [{title, url, text?, age?}] (or {results: [...]}). A throw with a numeric
-// status (401, 402, 403, 429…) is the API refusing the key, which magpie
-// rests as it does a built-in's; retryAfter is its Retry-After.
-// magpie keeps the keys, order and limits, and masks the query before it.
-//
-// An entry may name auth: "<provider id>", one this plugin's auth hook
-// signs in to (a model provider, or an auth hook with no models of its
-// own). It then takes no key: magpie tries the provider's accounts that
-// are on, in their order, one per call, and the hook reads the one chosen
-// through ctx.getAuth(), renewed first if due (the wait counts within the
-// search's time). A refusal rests the account for search only, never for
-// its models.
-//
-// An entry may also read a page by its URL: read({url, key, base}, ctx),
-// with the same key or account, giving its text or {title?, url?, text}.
-// The user picks it in Settings › Web search's Read pages with; web_fetch
-// and the chat page's read_url then go to it first, magpie's own fetch
-// after it when it fails.
-
-const SEARCH_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
-
-function searchesOf(spec) {
-  const m = new Map()
-  for (const h of hooks) {
-    if (h.spec !== spec) continue
-    const t = h.hooks.search
-    if (!t || typeof t !== "object") continue
-    for (const [id, def] of Object.entries(t)) {
-      if (SEARCH_ID.test(id) && def && typeof def.execute === "function") m.set(id, def)
-    }
-  }
-  return m
-}
-
-function searchList(spec) {
-  const out = []
-  for (const [id, def] of searchesOf(spec)) {
-    out.push({
-      id,
-      name: typeof def.name === "string" && def.name ? def.name : id,
-      ...(typeof def.keysURL === "string" && /^https?:\/\//.test(def.keysURL) ? { keysURL: def.keysURL } : {}),
-      ...(def.keyOptional === true ? { keyOptional: true } : {}),
-      ...(def.url === true ? { needURL: true } : {}),
-      ...(searchAuthOf(spec, def) ? { auth: def.auth } : {}),
-      ...(typeof def.read === "function" ? { reads: true } : {}),
-    })
-  }
-  return out
-}
-
-// searchAuthOf is the provider a search entry signs in as: one the same
-// plugin's auth hooks name, "" for none (an id it doesn't sign in to is
-// none, so the entry stays a key's).
-function searchAuthOf(spec, def) {
-  return typeof def.auth === "string" && def.auth && signsIn(spec).includes(def.auth) ? def.auth : ""
-}
-
-// searchHook runs hook, one of a search entry's (its execute, or its
-// read), within ms: as the account Go chose when the entry signs in, and
-// that one only. What it gives back is {out}; a throw with a numeric status
-// is the API refusing the key, given back as {refused}.
-async function searchHook({ spec, id, ms, account, proxy }, hook) {
-  const def = searchesOf(spec).get(id)
-  if (!def) throw new Error(`${spec} has no search API ${id}`)
-  const call = hook(def)
-  const abort = AbortSignal.timeout(ms > 0 ? ms : 60_000)
-  const late = new Promise((_, reject) => abort.addEventListener("abort", () => reject(new Error("no answer in time")), { once: true }))
-  late.catch(() => {})
-  const ctx = { directory, worktree: directory, abort }
-  const provider = searchAuthOf(spec, def)
-  let run = () => call(ctx)
-  if (provider) {
-    // the account magpie chose, and that one only: never the provider's
-    // first in its place, nor one of another provider
-    if (auths().get(provider)?.spec !== spec) throw new Error(`another plugin signs in to ${provider}`)
-    const k = typeof account === "string" && account && providerOf(account) === provider ? account : ""
-    if (!k || !(k in readAuth())) throw new Error(`not signed in to ${provider}`)
-    ctx.getAuth = async () => authCopy(k)
-    const execute = run
-    run = () =>
-      via.run(proxy ?? "", () =>
-        inScope(provider, k, async () => {
-          await Promise.race([fresh(provider, k), late])
-          if (!(k in readAuth())) throw new Error(`not signed in to ${provider}`)
-          return execute()
-        }),
-      )
-  }
-  try {
-    return { out: await Promise.race([Promise.resolve().then(run), late]) }
-  } catch (e) {
-    const status = Number(e?.status)
-    if (Number.isInteger(status) && status >= 300 && status < 600) {
-      return { refused: { status, error: String(e?.message ?? e), retryAfter: e?.retryAfter == null ? "" : String(e.retryAfter) } }
-    }
-    throw e
-  }
-}
-
-const searchStr = (v) => (typeof v === "string" ? v : v == null ? "" : String(v))
-
-async function runSearch(p) {
-  const { query, count, key, url } = p
-  const r = await searchHook(p, (def) => (ctx) => def.execute({ query, count, key: key ?? "", url: url ?? "" }, ctx))
-  if (r.refused) return r.refused
-  const out = r.out
-  const rs = Array.isArray(out) ? out : Array.isArray(out?.results) ? out.results : null
-  if (!rs) throw new Error("the search returned neither a list nor {results}")
-  const str = searchStr
-  return {
-    pages: rs.filter((r) => r && typeof r === "object").map((r) => ({
-      title: str(r.title), url: str(r.url), text: str(r.text ?? r.content ?? r.snippet), age: str(r.age ?? r.date),
-    })),
-  }
-}
-
-// runRead has a search entry read one page (its read hook): read({url,
-// key, base}, ctx), url the page's, base the API's own address (execute's
-// url), giving the page's text, or {title?, url?, text}. magpie checked the
-// URL before (a public address), and cuts the text into parts itself.
-async function runRead(p) {
-  const { page, key, url } = p
-  const r = await searchHook(p, (def) => {
-    if (typeof def.read !== "function") throw new Error(`${p.spec}'s search API ${p.id} reads no page`)
-    return (ctx) => def.read({ url: page, key: key ?? "", base: url ?? "" }, ctx)
-  })
-  if (r.refused) return r.refused
-  const out = r.out
-  if (typeof out === "string") return { page: { title: "", url: page, text: out } }
-  if (!out || typeof out !== "object") throw new Error("the read returned neither text nor {text}")
-  const at = searchStr(out.url)
-  return {
-    page: { title: searchStr(out.title), url: /^https?:\/\//i.test(at) ? at : page, text: searchStr(out.text ?? out.content ?? out.markdown) },
-  }
 }
 
 function authOf(provider) {
@@ -4625,8 +4482,6 @@ const handlers = {
   authorize,
   callback,
   tool: runTool,
-  search: runSearch,
-  read: runRead,
   apiKey,
   importFiles,
   cliInstalled,

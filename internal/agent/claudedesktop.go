@@ -566,7 +566,7 @@ func desktopApply(home string, ps []desktopPaths, v string) error {
 	// the round after it starts)
 	for _, a := range wslAgents() {
 		if strings.HasPrefix(a.ID, "claude@wsl:") && a.Sync != nil {
-			_ = a.Sync()
+			_ = a.syncOwned()
 		}
 	}
 	return nil

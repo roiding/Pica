@@ -41,9 +41,9 @@ func launcherFlags(t *testing.T) []string {
 }
 
 // The launcher is built into every Windows release and written out as
-// magpie.com wherever its bytes differ from the one there (writeCom). Built
+// pica.com wherever its bytes differ from the one there (writeCom). Built
 // from a git checkout with Go's default -buildvcs, it carried the release's
-// commit and time, so every update wrote a new magpie.com though the
+// commit and time, so every update wrote a new pica.com though the
 // launcher hadn't changed (lucky_eagle_38410 on Discord, 10-28). Built as
 // the Makefile builds it, the same source at two commits is the same bytes.
 func TestLauncherSameAtEveryCommit(t *testing.T) {
@@ -88,6 +88,6 @@ func TestLauncherSameAtEveryCommit(t *testing.T) {
 	first := build(filepath.Join(out, "1.com"))
 	run("git", "commit", "-q", "--allow-empty", "-m", "two")
 	if second := build(filepath.Join(out, "2.com")); !bytes.Equal(first, second) {
-		t.Fatalf("the launcher built at the next commit differs (%v): magpie.com would be written again on every update", flags)
+		t.Fatalf("the launcher built at the next commit differs (%v): pica.com would be written again on every update", flags)
 	}
 }

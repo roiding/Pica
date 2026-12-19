@@ -12,10 +12,9 @@ import (
 )
 
 // Codex's spawn_agent is in a namespace, and Codex offers web_search beside
-// it. On a Responses provider that doesn't search by itself the request is
-// translated rather than relayed (magpie's search goes in its place), and
-// the call the upstream made came to Codex with arguments {} (#613): the
-// upstream's argument deltas left out what its finished call held.
+// it. The provider searches natively, so the request is relayed; the call
+// the upstream made came to Codex with arguments {} (#613): the upstream's
+// argument deltas left out what its finished call held.
 func TestNamespacedCallKeepsArgsWhenSearchTakesOver(t *testing.T) {
 	const args = `{"task_name":"readonly-test","message":"gAAAAsealed"}`
 	quoted, _ := json.Marshal(args)
@@ -50,7 +49,7 @@ func TestNamespacedCallKeepsArgsWhenSearchTakesOver(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	setHome(t, t.TempDir())
-	if err := provider.Save(provider.Provider{ID: "rel", Name: "Rel", Key: "k", Responses: up.URL + "/v1", Models: []string{"m"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "rel", Name: "Rel", Key: "k", Responses: up.URL + "/v1", Models: []string{"m"}, Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	for _, stream := range []bool{false, true} {

@@ -3,7 +3,6 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 )
@@ -119,58 +118,5 @@ func TestKelivoCardsReadAsNothing(t *testing.T) {
 		if !facts && (!ids["srvtoolu_01ANTHROPICOWN"] || !ids["toolu_client1"] || !ids["srvtoolu_18a0b1c2d3e4f5a600000009"]) {
 			t.Errorf("a call that isn't a card was lost: %v", ids)
 		}
-	}
-}
-
-// Kelivo through a relay sends the card a Claude subscription's turn
-// showed back as its own call and result (ab18x on Discord, reproduced on
-// a real device): the bridge logged "no branch of a run's session for
-// this request: no run of the account made the calls", and a new Claude
-// Code was told the whole conversation with only the cut cards, the cache
-// rebuilt. The pair is the card it was: the same run goes on, told only
-// the new message.
-func TestClaudeKelivoCardsKeepTheRun(t *testing.T) {
-	rig := startFetchCardRig(t, true)
-	logs := runLog(t)
-	whole := rig.post(t, "/v1/messages", fetchCardAsk)
-	var reply struct {
-		Content []json.RawMessage `json:"content"`
-	}
-	if err := json.Unmarshal([]byte(whole), &reply); err != nil || len(reply.Content) != 3 {
-		t.Fatalf("%v: %s", err, whole)
-	}
-	var call struct {
-		ID    string          `json:"id"`
-		Input json.RawMessage `json:"input"`
-	}
-	_ = json.Unmarshal(reply.Content[0], &call)
-	if !strings.HasPrefix(call.ID, fetchCardMark) {
-		t.Fatalf("no card: %s", whole)
-	}
-	cut, _ := json.Marshal(string(reply.Content[1])[:min(len(reply.Content[1]), 4000)])
-	search := "srvtoolu_" + newID()
-	next := `{"model":"claude/claude-sonnet-5","max_tokens":100,"stream":false,"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[` +
-		`{"role":"user","content":"fetch-page"},` +
-		`{"role":"assistant","content":[` + string(reply.Content[2]) +
-		`,{"type":"tool_use","id":"` + call.ID + `","name":"web_fetch","input":` + string(call.Input) + `}` +
-		`,{"type":"tool_use","id":"` + search + `","name":"search_web","input":{"query":"go 1.24"}}]},` +
-		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + call.ID + `","content":` + string(cut) + `}` +
-		`,{"type":"tool_result","tool_use_id":"` + search + `","content":"MAGPIE_SEARCH_TEXT"}]},` +
-		`{"role":"user","content":"and then?"}]}`
-	starts := rig.startCount()
-	before, _ := os.ReadFile(rig.stdin)
-	if got := rig.post(t, "/v1/messages", next); !strings.Contains(got, "follow-ok") {
-		t.Fatalf("the turn after the cards: %s", got)
-	}
-	if rig.startCount() != starts {
-		t.Errorf("the cards sent back as calls started Claude Code again (%d starts, was %d)\n%s", rig.startCount(), starts, logs.String())
-	}
-	if l := logs.String(); strings.Contains(l, "no run of the account made the calls") || strings.Contains(l, "told the whole conversation") {
-		t.Errorf("log:\n%s", l)
-	}
-	after, _ := os.ReadFile(rig.stdin)
-	told := after[len(before):]
-	if !bytes.Contains(told, []byte("and then?")) || bytes.Contains(told, []byte("srvtoolu_")) || bytes.Contains(told, []byte("MAGPIE_SEARCH_TEXT")) {
-		t.Errorf("Claude Code was told %s", told)
 	}
 }

@@ -19,11 +19,9 @@ package usage
 //   - the gateway's log: the blocks that aren't the last read's, record
 //     by record from where they part (a continued snapshot keeps the
 //     old blocks; only its last is made again);
-//   - a session file that changed, came or went: the calls in it that
-//     weren't there or aren't any more (feedPrint);
 //   - another computer's day: two days before it, as sharedSources reads;
-//   - a Codex thread's identity: the earliest row of that thread, and of
-//     the threads under it.
+//   - the request state's names, prices and clears: Pica doesn't read
+//     client session files, so only those can mend an old row.
 //
 // Rows from there on, less feedSkew, are read and journaled: the new,
 // the mended, and those from then on that are no more. Anything else
@@ -32,16 +30,9 @@ package usage
 // is the first read after a start.
 
 import (
-	"cmp"
-	"hash/fnv"
 	"math"
 	"reflect"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 const (
@@ -64,118 +55,14 @@ const (
 type feedBase struct {
 	root, meta string
 	snapshot   *logSnapshot
-	sources    map[string]sessions.CallSource
 	days       map[string]sharedSource
-	ids        map[string]sessions.CodexIdentity
-	// prints are each session file's calls (feedPrint), by its path. A
-	// file with none is here with none; one missing (a month file of
-	// calls kept after their file went, which the whole ledger's read
-	// doesn't name) is unknown.
-	prints map[string][]feedPrint
 	// actors are the earliest row of each Codex thread, unix nanoseconds
 	actors map[string]int64
 }
 
-// feedPrint is one call of a session file: when it was, and a hash of
-// all it says. A file's prints are sorted, so two reads of it are told
-// apart as sets: a call mended in place, one added anywhere, one gone.
-type feedPrint struct {
-	t int64
-	h uint64
-}
-
-func cmpPrint(a, b feedPrint) int {
-	if c := cmp.Compare(a.h, b.h); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.t, b.t)
-}
-
-// feedPrintsOf is the prints of calls, sorted.
-func feedPrintsOf(calls []sessions.Call) []feedPrint {
-	out := make([]feedPrint, len(calls))
-	for i := range calls {
-		out[i] = feedPrint{calls[i].Time.UnixNano(), callPrint(&calls[i])}
-	}
-	slices.SortFunc(out, cmpPrint)
-	return out
-}
-
-// feedDiffer is the earliest time of a print in one of old and now and
-// not in the other, feedNone when they are the same.
-func feedDiffer(old, now []feedPrint) int64 {
-	least := int64(feedNone)
-	i, j := 0, 0
-	for i < len(old) || j < len(now) {
-		switch {
-		case j == len(now) || i < len(old) && cmpPrint(old[i], now[j]) < 0:
-			least = min(least, old[i].t)
-			i++
-		case i == len(old) || cmpPrint(old[i], now[j]) > 0:
-			least = min(least, now[j].t)
-			j++
-		default:
-			i++
-			j++
-		}
-	}
-	return least
-}
-
-// callPrint hashes every field of c: a field added to Call or its Tokens
-// is added here too (TestCallPrintHashesEveryField).
-func callPrint(c *sessions.Call) uint64 {
-	h := fnv.New64a()
-	var b []byte
-	s := func(x ...string) {
-		for _, v := range x {
-			b = append(b, v...)
-			b = append(b, 0)
-		}
-	}
-	n := func(x ...int64) {
-		for _, v := range x {
-			b = strconv.AppendInt(b, v, 36)
-			b = append(b, 0)
-		}
-	}
-	s(c.ResponseID, c.Agent, c.Session, c.ThreadID, c.Model, c.Requested, c.Effort, c.RequestID, c.Upstream, c.AccountID, c.UserID,
-		c.Error, c.ErrorText, c.Cwd, c.File, c.Msg)
-	n(c.Time.UnixNano(), int64(c.Input), int64(c.Output), int64(c.CacheRead), int64(c.CacheWrite), int64(c.CacheWrite1h),
-		int64(c.Reasoning), c.TTFT, c.Millis, c.Compact, c.From, c.To)
-	switch {
-	case c.Credits != nil:
-		s(strconv.FormatFloat(*c.Credits, 'g', -1, 64))
-	default:
-		s("-")
-	}
-	if c.Compaction {
-		s("c")
-	}
-	h.Write(b)
-	return h.Sum64()
-}
-
-// keptSource says s is a month file of calls kept after their files
-// went (sessions' kept_calls.go): its calls name the file they were of.
-func keptSource(s sessions.CallSource) bool { return strings.HasPrefix(s.Key, "kept:") }
-
-// feedBaseOf is the base of a read of the whole ledger from st, logs the
-// session files' calls it read and rows what it read.
-func feedBaseOf(st requestState, logs []sessions.Call, rows []Row) *feedBase {
-	b := &feedBase{root: st.root, meta: st.meta, snapshot: st.snapshot, ids: st.codexIdentities,
-		sources: make(map[string]sessions.CallSource, len(st.sources)), days: map[string]sharedSource{},
-		prints: make(map[string][]feedPrint, len(st.sources)), actors: map[string]int64{}}
-	byFile := map[string][]sessions.Call{}
-	for _, c := range logs {
-		byFile[c.File] = append(byFile[c.File], c)
-	}
-	for _, s := range st.sources {
-		b.sources[s.Path] = s
-		if !keptSource(s) {
-			b.prints[s.Path] = feedPrintsOf(byFile[s.Path])
-		}
-	}
+// feedBaseOf is the base of a read of the whole ledger from st and rows.
+func feedBaseOf(st requestState, rows []Row) *feedBase {
+	b := &feedBase{root: st.root, meta: st.meta, snapshot: st.snapshot, days: map[string]sharedSource{}, actors: map[string]int64{}}
 	for _, d := range st.days {
 		b.days[d.path] = d
 	}
@@ -202,17 +89,16 @@ func (b *feedBase) noteActors(rows []Row, from int64) {
 }
 
 // feedChange is what changed since base: the earliest time a change
-// touches (feedNone for none), and the prints of the session files read
-// for it. whole says it can't be told, and the ledger is read whole.
+// touches (feedNone for none). whole says it can't be told, and the
+// ledger is read whole.
 type feedChange struct {
-	since  int64
-	prints map[string][]feedPrint
-	whole  bool
+	since int64
+	whole bool
 }
 
 // feedChanged finds what changed from base to st.
 func feedChanged(base *feedBase, st requestState) feedChange {
-	ch := feedChange{since: feedNone, prints: map[string][]feedPrint{}}
+	ch := feedChange{since: feedNone}
 	if base == nil || base.root != st.root || base.meta != st.meta || base.snapshot == nil || st.snapshot == nil ||
 		base.snapshot.path != st.snapshot.path {
 		ch.whole = true
@@ -244,34 +130,6 @@ func feedChanged(base *feedBase, st requestState) feedChange {
 			note(r.Time.UnixNano())
 		}
 	}
-	// the session files
-	now := make(map[string]bool, len(st.sources))
-	for _, s := range st.sources {
-		now[s.Path] = true
-		old, had := base.sources[s.Path]
-		if had && old.Size == s.Size && old.Modified.Equal(s.Modified) && old.Key == s.Key {
-			continue
-		}
-		was, known := base.prints[s.Path]
-		if had && !known {
-			ch.whole = true
-			return ch
-		}
-		prints := feedPrintsOf(sessions.ReadCallSource(s))
-		ch.prints[s.Path] = prints
-		note(feedDiffer(was, prints))
-	}
-	for path := range base.sources {
-		if now[path] {
-			continue
-		}
-		was, known := base.prints[path]
-		if !known {
-			ch.whole = true
-			return ch
-		}
-		note(feedDiffer(was, nil))
-	}
 	// other computers' days
 	day := func(d sharedSource) bool {
 		at, err := time.Parse(time.DateOnly, d.day)
@@ -298,55 +156,12 @@ func feedChanged(base *feedBase, st requestState) feedChange {
 			return ch
 		}
 	}
-	// Codex's thread identities
-	changed := map[string]bool{}
-	for k, v := range st.codexIdentities {
-		if old, ok := base.ids[k]; !ok || old != v {
-			changed[k] = true
-		}
-	}
-	for k := range base.ids {
-		if _, ok := st.codexIdentities[k]; !ok {
-			changed[k] = true
-		}
-	}
-	if len(changed) > 0 {
-		touch := func(actor string) {
-			if t, ok := base.actors[actor]; ok {
-				note(t)
-			}
-		}
-		for k := range changed {
-			touch(k)
-		}
-		for _, ids := range []map[string]sessions.CodexIdentity{base.ids, st.codexIdentities} {
-			for actor, id := range ids {
-				if changed[id.ParentSession] {
-					touch(actor)
-				}
-			}
-		}
-	}
 	return ch
 }
 
-// moveTo makes base the base of st, its session files' prints ch's where
-// they were read.
+// moveTo makes base the base of st.
 func (b *feedBase) moveTo(st requestState, ch feedChange) {
-	b.snapshot, b.ids = st.snapshot, st.codexIdentities
-	sources := make(map[string]sessions.CallSource, len(st.sources))
-	for _, s := range st.sources {
-		sources[s.Path] = s
-	}
-	for path := range b.sources {
-		if _, ok := sources[path]; !ok {
-			delete(b.prints, path)
-		}
-	}
-	for path, p := range ch.prints {
-		b.prints[path] = p
-	}
-	b.sources = sources
+	b.snapshot = st.snapshot
 	b.days = make(map[string]sharedSource, len(st.days))
 	for _, d := range st.days {
 		b.days[d.path] = d

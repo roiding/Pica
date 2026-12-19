@@ -171,13 +171,8 @@ func withCaller(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), callerCtx{}, c)
-		if searchingFrom(r) {
-			// another magpie's search: only the model itself searches
-			ctx = context.WithValue(ctx, searchingKey{}, true)
-		}
 		r.Header.Del(AgentHeader)
 		r.Header.Del(ViaHeader)
-		r.Header.Del(SearchingHeader)
 		r.Header.Del(KeepTurnHeader)
 		r.Header.Del(HopsHeader)
 		r.Header.Del(ClientUAHeader)

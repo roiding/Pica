@@ -31,7 +31,7 @@ func TestUnroutedProgressingUploadOutlastsMost(t *testing.T) {
 	for _, encoding := range []string{"identity", "chunked", "gzip", "zstd"} {
 		t.Run(encoding, func(t *testing.T) {
 			unroutedLimits(t, 20*time.Millisecond, most)
-			s, up := slowEyed(t, 0)
+			s, up := probeGateway(t)
 			srv := httptest.NewTLSServer(s.Front())
 			defer srv.Close()
 			pr, pw := io.Pipe()
@@ -107,7 +107,7 @@ func TestUnroutedProgressingUploadOutlastsMost(t *testing.T) {
 // receiving enough bytes to earn additional time at the routing hold.
 func TestUnroutedUploadCreditKeepsIdleDeadline(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Second)
-	s, up := slowEyed(t, 0)
+	s, up := probeGateway(t)
 	s.requestLimits.readTimeout = 200 * time.Millisecond
 	srv := httptest.NewServer(s.Front())
 	defer srv.Close()

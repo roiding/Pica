@@ -86,6 +86,7 @@ func notesTools(t *testing.T) string {
 // its description, but those turned off.
 func TestHubInstructionsDescribeServers(t *testing.T) {
 	hubSandbox(t)
+	resetCards(t)
 	la := otherRouter(t)
 	pids := filepath.Join(t.TempDir(), "pids")
 	notes := fakeStdio(t, "ok", map[string]string{"MAGPIE_FAKE_MCP_TOOLS": notesTools(t), "MAGPIE_FAKE_MCP_LOG": pids})
@@ -116,6 +117,7 @@ func TestHubInstructionsDescribeServers(t *testing.T) {
 // it is); a server edited since is described once it is listed again.
 func TestHubDescriptionsOutliveARestart(t *testing.T) {
 	hubSandbox(t)
+	resetCards(t)
 	la := otherRouter(t)
 	pids := filepath.Join(t.TempDir(), "pids")
 	notes := fakeStdio(t, "ok", map[string]string{"MAGPIE_FAKE_MCP_TOOLS": notesTools(t), "MAGPIE_FAKE_MCP_LOG": pids})

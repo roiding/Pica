@@ -41,7 +41,7 @@ func relayOn(t *testing.T, id string) *relayOfChatGPT {
 	f := &relayOfChatGPT{}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: id, Name: strings.ToUpper(id), Key: "sk-" + id, Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: id, Name: strings.ToUpper(id), Key: "sk-" + id, Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -200,7 +200,7 @@ func TestSealedTaskWithCustomToolRefusedNowIsNotTranslated(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	}))
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "s2a", Name: "S2A", Key: "sk-s2a", Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "s2a", Name: "S2A", Key: "sk-s2a", Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

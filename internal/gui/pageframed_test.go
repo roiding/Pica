@@ -85,7 +85,7 @@ func TestPluginPageFramedRefusal(t *testing.T) {
 	t.Cleanup(svc.Close)
 	_, port, _ := net.SplitHostPort(svc.Listener.Addr().String())
 	servicePlugins(t, `{"port": `+port+`}`, nil)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	spec := listed(t, serviceMux(false)).Spec
 
 	ask := func(web bool, scheme, host string) string {

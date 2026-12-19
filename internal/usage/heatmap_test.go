@@ -1,16 +1,12 @@
 package usage
 
 import (
-	"bytes"
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // The heatmap (#1369) is the last 53 weeks from a Monday, a day each by the
@@ -100,12 +96,10 @@ func TestHeatmapOf(t *testing.T) {
 	}
 }
 
-// A live agent writes its session file all the time. The heatmap is kept
-// while only those files change, for heatFresh, so the Requests tab's
-// refresh doesn't work out a year of calls again each time (#3493); a call
-// through magpie is still counted at once, and a session's call once
-// heatFresh is up.
-func TestHeatmapKeptWhileOnlySessionsChange(t *testing.T) {
+// A shared day synced here changes the request state, but the heatmap is
+// kept for heatFresh while the gateway's log is unchanged. A call through
+// magpie is still counted at once, and a shared change once heatFresh is up.
+func TestHeatmapKeptWhileOnlySharedChanges(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 	builds := 0
@@ -118,16 +112,14 @@ func TestHeatmapKeptWhileOnlySessionsChange(t *testing.T) {
 		}
 		return n
 	}
-	file := func(id string) string {
-		return filepath.Join(sessions.CodexDir(), "sessions", "2026", "09", "30", "rollout-2026-09-30T10-00-00-"+id+".jsonl")
-	}
-	writeCodexCall(t, file("a"), "a", "sa", `"vscode"`, "resp-a", "m", "low", now.Add(-time.Hour), 100, 10)
+	day := now.Add(-time.Hour).Local().Format(time.DateOnly)
+	keepSharedTestDay(t, "a1b2c3d1", day, sharedTestCall(now.Add(-time.Hour), 100))
 	if n := calls(); n != 1 || builds != 1 {
 		t.Fatalf("%d calls, %d builds", n, builds)
 	}
-	writeCodexCall(t, file("b"), "b", "sb", `"vscode"`, "resp-b", "m", "low", now.Add(-time.Hour), 100, 10)
+	keepSharedTestDay(t, "a1b2c3d2", day, sharedTestCall(now.Add(-time.Hour), 100))
 	if n := calls(); n != 1 || builds != 1 {
-		t.Fatalf("a session's new call worked the heatmap out again: %d calls, %d builds", n, builds)
+		t.Fatalf("a shared day synced worked the heatmap out again: %d calls, %d builds", n, builds)
 	}
 	if p := QueryPage(Today, Filter{}, 0, 100); p.Total != 2 {
 		t.Fatalf("the Requests page kept too: %d rows", p.Total)
@@ -136,7 +128,7 @@ func TestHeatmapKeptWhileOnlySessionsChange(t *testing.T) {
 	if n := calls(); n != 3 {
 		t.Fatalf("a call through magpie isn't counted at once: %d calls", n)
 	}
-	writeCodexCall(t, file("c"), "c", "sc", `"vscode"`, "resp-c", "m", "low", now.Add(-time.Hour), 100, 10)
+	keepSharedTestDay(t, "a1b2c3d3", day, sharedTestCall(now.Add(-time.Hour), 100))
 	old := heatFresh
 	heatFresh = 0
 	t.Cleanup(func() { heatFresh = old })
@@ -152,12 +144,10 @@ func TestHeatmapKeptWhileOnlySessionsChange(t *testing.T) {
 func TestHeatmapAfterACallAddsUpOnlyWhatChanged(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	const files = 8
-	for i := range files {
+	const sharedDays = 8
+	for i := range sharedDays {
 		at := now.AddDate(0, 0, -3*i).Add(-time.Hour)
-		id := string(rune('a' + i))
-		path := filepath.Join(sessions.CodexDir(), "sessions", at.Format("2006/01/02"), "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-		writeCodexCall(t, path, id, "s"+id, `"vscode"`, "resp-"+id, "m", "low", at, 100+i, 10)
+		keepSharedTestDay(t, fmt.Sprintf("%08x", i+1), at.Local().Format(time.DateOnly), sharedTestCall(at, 100+i))
 	}
 	Append(Record{Time: now.AddDate(0, 0, -40), Agent: "claude-code", Provider: "anthropic", Model: "x", Input: 3, Status: 200})
 	// the gateway is in use: its log has a call of the last days already
@@ -172,13 +162,13 @@ func TestHeatmapAfterACallAddsUpOnlyWhatChanged(t *testing.T) {
 		}
 		return n
 	}
-	if h := HeatmapOf(Filter{}); calls(h) != files+2 || read < files {
+	if h := HeatmapOf(Filter{}); calls(h) != sharedDays+2 || read < sharedDays {
 		t.Fatalf("cold: %d calls, %d chunks added up", calls(h), read)
 	}
 	read = 0
 	Append(Record{Time: now.Add(-time.Minute), Agent: "claude-code", Provider: "anthropic", Model: "x", Input: 5, Status: 200})
 	warm := HeatmapOf(Filter{})
-	if calls(warm) != files+3 {
+	if calls(warm) != sharedDays+3 {
 		t.Fatalf("a call through magpie isn't counted at once: %d calls", calls(warm))
 	}
 	if read > 1 {
@@ -194,43 +184,33 @@ func TestHeatmapAfterACallAddsUpOnlyWhatChanged(t *testing.T) {
 
 // A call through magpie pairs again only the chunks of the last days: the
 // days before are the last pairing's of every chunk (#2278). What it shows
-// is what a cold build shows, with calls paired across the days' edge, a
-// session file of old and new calls, and the pairing kept no longer than
-// heatOldFresh, or once a settled file changes.
+// is what a cold build shows, with a recent shared day holding a call
+// before cut, and the pairing kept no longer than heatOldFresh, or once a
+// settled shared day changes.
 func TestHeatmapAfterACallPairsOnlyTheLastDays(t *testing.T) {
 	pairAtOnce(t)
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 	cut := time.Date(2026, 9, 28, 0, 0, 0, 0, time.Local)
-	write := func(id string, at time.Time, input int) string {
-		path := filepath.Join(sessions.CodexDir(), "sessions", at.Format("2006/01/02"), "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-		writeCodexCall(t, path, id, "s"+id, `"vscode"`, "resp-"+id, "m", "low", at, input, 10)
-		return path
+	shared := func(id string, at time.Time, input int) string {
+		return keepSharedTestDay(t, id, at.Local().Format(time.DateOnly), sharedTestCall(at, input))
 	}
-	// the gateway's calls of the session files' own: each counted once
-	gateway := func(id string, at time.Time, input int) {
-		Append(Record{Time: at, Agent: "codex", Provider: "openai", Model: "m", Input: input, Output: 10, Status: 200, ResponseID: "resp-" + id, Session: "s" + id})
-	}
-	// a full block of the gateway's log whose newest call is before cut,
-	// the call of a session file's row after it
-	for range logBlockRows - 1 {
-		Append(Record{Time: now.AddDate(0, 0, -30), Agent: "claude-code", Provider: "anthropic", Model: "x", Input: 1, Status: 200})
-	}
-	gateway("x", cut.Add(-time.Minute), 120)
-	write("x", cut.Add(time.Minute), 120)
-	for i, at := range []time.Time{now.AddDate(0, 0, -40), now.AddDate(0, 0, -10), now.AddDate(0, 0, -5), cut.Add(-time.Minute), cut.Add(time.Minute), now.Add(-time.Hour)} {
-		id := string(rune('a' + i))
-		write(id, at, 100+i)
-		if i%2 == 1 {
-			// two minutes on: the call at cut-1m is the gateway's after cut
-			gateway(id, at.Add(2*time.Minute), 100+i)
+	var settledDay string
+	for i, days := range []int{30, 25, 20, 17, 14, 12, 10, 6} {
+		path := shared(fmt.Sprintf("%08x", 100+i), now.AddDate(0, 0, -days).Add(-time.Hour), 100+i)
+		if days == 20 {
+			settledDay = path
 		}
 	}
-	settledFile := write("old", now.AddDate(0, 0, -20), 7)
-	for i := range 6 {
-		write(fmt.Sprintf("o%d", i), now.AddDate(0, 0, -12-3*i), 5)
+	// a recent shared day whose rows are before cut, and one from today
+	near := shared("00000201", cut.Add(-6*time.Hour), 9)
+	shared("00000202", now.Add(-time.Hour), 10)
+	gateway := func(at time.Time, input int) {
+		Append(Record{Time: at, Agent: "claude-code", Provider: "anthropic", Model: "x", Input: input, Status: 200})
 	}
-	Append(Record{Time: now.AddDate(0, 0, -60), Agent: "claude-code", Provider: "anthropic", Model: "x", Input: 3, Status: 200})
+	gateway(now.AddDate(0, 0, -40), 3)
+	gateway(cut.Add(-time.Minute), 120)
+	gateway(now.Add(-time.Hour), 50)
 	paired := []int{}
 	heatPairing = func(n int) { paired = append(paired, n) }
 	t.Cleanup(func() { heatPairing = nil })
@@ -249,7 +229,7 @@ func TestHeatmapAfterACallPairsOnlyTheLastDays(t *testing.T) {
 	call := 0
 	next := func() Heatmap {
 		call++
-		gateway(fmt.Sprintf("new%d", call), now.Add(-time.Duration(call)*time.Second), 50)
+		gateway(now.Add(-time.Duration(call)*time.Second), 50+call)
 		return HeatmapOf(Filter{})
 	}
 	for range 3 {
@@ -264,55 +244,40 @@ func TestHeatmapAfterACallPairsOnlyTheLastDays(t *testing.T) {
 	if reflect.DeepEqual(first, cold()) {
 		t.Fatal("the calls weren't counted")
 	}
-	// a session file of the last days that holds a call of the days before
-	write("e", cut.Add(time.Minute), 104)
-	path := filepath.Join(sessions.CodexDir(), "sessions", cut.Add(-30*time.Hour).Format("2006/01/02"), "rollout-"+cut.Add(-30*time.Hour).Format("2006-01-02T15-04-05")+"-mixed.jsonl")
-	writeCodexCall(t, path, "mixed", "smixed", `"vscode"`, "resp-mixed-old", "m", "low", cut.Add(-30*time.Hour), 9, 1)
+	// a recent shared day rewritten with another call before cut: the days
+	// before cut are counted again, and agree with a cold build
 	cold()
-	writeCodexCall(t, path, "mixed", "smixed", `"vscode"`, "resp-mixed-new", "m", "low", now.Add(-time.Minute), 9, 1)
-	if warm := next(); !reflect.DeepEqual(warm, cold()) {
-		t.Fatalf("a file of old and new calls: %+v, cold %+v", warm, cold())
+	day, ok := readShared(near)
+	if !ok {
+		t.Fatal("near shared day could not be read")
 	}
-	// a new session file that holds a call of last week too (a rollout
-	// forked from an old one): its call of then is counted
-	next() // kept: the pairing the call below starts from
-	scratch := t.TempDir()
-	writeCodexCall(t, filepath.Join(scratch, "then"), "fork", "sfork", `"vscode"`, "resp-fork-then", "m", "low", now.AddDate(0, 0, -7), 30, 3)
-	writeCodexCall(t, filepath.Join(scratch, "now"), "fork", "sfork", `"vscode"`, "resp-fork-now", "m", "low", now.Add(-2*time.Minute), 31, 3)
-	then, err := os.ReadFile(filepath.Join(scratch, "then"))
-	if err != nil {
+	day.Calls[0].Input = 19
+	if err := KeepShared(day); err != nil {
 		t.Fatal(err)
 	}
-	later, err := os.ReadFile(filepath.Join(scratch, "now"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, later, _ = bytes.Cut(later, []byte("\n")) // its session_meta is then's
-	// the session began then
-	then = bytes.Replace(then, []byte(`"2026-09-30T10:00:00Z"`), []byte(`"`+now.AddDate(0, 0, -7).Add(-time.Minute).UTC().Format(time.RFC3339)+`"`), 1)
-	forked := filepath.Join(sessions.CodexDir(), "sessions", now.Format("2006/01/02"), "rollout-"+now.Add(-2*time.Minute).Format("2006-01-02T15-04-05")+"-fork.jsonl")
-	if os.WriteFile(forked, append(then, later...), 0600) != nil {
-		t.Fatal("fork")
-	}
 	if warm := next(); !reflect.DeepEqual(warm, cold()) {
-		t.Fatalf("a new file with a call of last week: %+v, cold %+v", warm, cold())
+		t.Fatalf("a recent shared day of old calls: %+v, cold %+v", warm, cold())
 	}
-	// a settled file written again: every chunk is paired again
+	// a settled shared day written again: every chunk is paired again
 	next()
-	writeCodexCall(t, settledFile, "old", "sold", `"vscode"`, "resp-old", "m", "low", now.AddDate(0, 0, -20), 70, 10)
-	if os.Chtimes(settledFile, now.AddDate(0, 0, -20), now.AddDate(0, 0, -20)) != nil {
-		t.Fatal("chtimes")
+	day, ok = readShared(settledDay)
+	if !ok {
+		t.Fatal("settled shared day could not be read")
+	}
+	day.Calls[0].Input = 70
+	if err := KeepShared(day); err != nil {
+		t.Fatal(err)
 	}
 	before := len(paired)
 	warm := next()
 	if paired[before] < all {
-		t.Fatalf("a settled file changed, paired %d of %d", paired[before], all)
+		t.Fatalf("a settled shared day changed, paired %d of %d", paired[before], all)
 	}
 	if !reflect.DeepEqual(warm, cold()) {
-		t.Fatalf("a settled file changed: %+v, cold %+v", warm, cold())
+		t.Fatalf("a settled shared day changed: %+v, cold %+v", warm, cold())
 	}
 	// past heatOldFresh the days are named again, and paired again only
-	// when what they were counted of changed: a thread's identity learnt
+	// when what they were counted of changed
 	old := heatOldFresh
 	heatOldFresh = 0
 	t.Cleanup(func() { heatOldFresh = old })
@@ -321,67 +286,58 @@ func TestHeatmapAfterACallPairsOnlyTheLastDays(t *testing.T) {
 	if paired[before] >= all {
 		t.Fatalf("past heatOldFresh with nothing changed, paired %d of %d", paired[before], all)
 	}
-	write("forked-id", now.AddDate(0, 0, -15), 8)
+	shared("00000203", now.AddDate(0, 0, -15).Add(-time.Hour), 8)
 	before = len(paired)
 	if warm := next(); paired[before] < all || !reflect.DeepEqual(warm, cold()) {
-		t.Fatalf("past heatOldFresh with a settled file new, paired %d of %d", paired[before], all)
+		t.Fatalf("past heatOldFresh with a settled shared day new, paired %d of %d", paired[before], all)
 	}
 }
 
 // A started magpie takes the heatmap's settled days from the last run's
 // pairing of every chunk, and pairs only the last days' chunks (#2278):
-// the whole history's pairing was the cold start's peak. A settled file
-// changed since, or another filter, pairs every chunk again.
+// the whole history's pairing was the cold start's peak. A settled shared
+// day changed since, or another filter, pairs every chunk again.
 func TestHeatmapSettledDaysFromDisk(t *testing.T) {
-	pairAtOnce(t)
-	pageHome(t)
-	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	write := func(id string, at time.Time, input int) string {
-		path := filepath.Join(sessions.CodexDir(), "sessions", at.Format("2006/01/02"), "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-		writeCodexCall(t, path, id, "s"+id, `"vscode"`, "resp-"+id, "m", "low", at, input, 10)
-		return path
-	}
-	var settled string
-	for i, days := range []int{40, 20, 10, 5, 0} {
-		id := string(rune('a' + i))
-		at := now.AddDate(0, 0, -days).Add(-time.Hour)
-		path := write(id, at, 100+i)
-		if days == 20 {
-			settled = path
-		}
-		Append(Record{Time: at.Add(time.Minute), Agent: "codex", Provider: "openai", Model: "m", Input: 100 + i, Output: 10, Status: 200, ResponseID: "resp-" + id, Session: "s" + id})
-	}
-	paired := []int{}
-	heatPairing = func(n int) { paired = append(paired, n) }
+	_, settled, _, restart := pageHistory(t)
+	heats := []int{}
+	heatPairing = func(n int) { heats = append(heats, n) }
 	t.Cleanup(func() { heatPairing = nil })
-	restart := func() {
+	restartHeat := func() {
+		restart()
 		requestCache.Lock()
-		requestCache.heatParts, requestCache.heatOld, requestCache.heats, requestCache.pages = nil, nil, nil, map[pageKey]RequestPage{}
+		requestCache.heatParts, requestCache.heatOld, requestCache.heats = nil, nil, nil
 		requestCache.Unlock()
 	}
 	first := HeatmapOf(Filter{})
-	all := paired[0]
+	all := heats[0]
 	if _, err := os.Stat(heatDiskPath()); err != nil {
 		t.Fatal(err)
 	}
-	restart()
-	if again := HeatmapOf(Filter{}); paired[len(paired)-1] >= all || !reflect.DeepEqual(again, first) {
-		t.Fatalf("started again, paired %d of %d: %+v, was %+v", paired[len(paired)-1], all, again, first)
+	restartHeat()
+	if again := HeatmapOf(Filter{}); heats[len(heats)-1] >= all || !reflect.DeepEqual(again, first) {
+		t.Fatalf("started again, paired %d of %d: %+v, was %+v", heats[len(heats)-1], all, again, first)
 	}
-	restart()
-	if HeatmapOf(Filter{Model: "m"}); paired[len(paired)-1] < all {
-		t.Fatalf("another filter paired %d of %d", paired[len(paired)-1], all)
+	restartHeat()
+	if HeatmapOf(Filter{Model: "m"}); heats[len(heats)-1] < all {
+		t.Fatalf("another filter paired %d of %d", heats[len(heats)-1], all)
 	}
-	writeCodexCall(t, settled, "b", "sb", `"vscode"`, "resp-b", "m", "low", now.AddDate(0, 0, -20).Add(-time.Hour), 1001, 10)
-	restart()
+	day, ok := readShared(settled)
+	if !ok {
+		t.Fatal("settled shared day could not be read")
+	}
+	day.Calls[0].Input = 1001
+	if err := KeepShared(day); err != nil {
+		t.Fatal(err)
+	}
+	restartHeat()
 	changed := HeatmapOf(Filter{})
-	if paired[len(paired)-1] < all {
-		t.Fatalf("a settled file changed, paired %d of %d", paired[len(paired)-1], all)
+	if heats[len(heats)-1] < all {
+		t.Fatalf("a settled shared day changed, paired %d of %d", heats[len(heats)-1], all)
 	}
-	restart()
+	restartHeat()
 	os.Remove(heatDiskPath())
 	if cold := HeatmapOf(Filter{}); !reflect.DeepEqual(cold, changed) {
-		t.Fatalf("after a settled file changed %+v, cold %+v", changed, cold)
+		t.Fatalf("after a settled shared day changed %+v, cold %+v", changed, cold)
 	}
 }
 
@@ -392,7 +348,7 @@ func TestHeatSettledKeyNamesTheZone(t *testing.T) {
 	cut := time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC)
 	d := heatDiskRef{root: "r", meta: "m"}
 	key := func(f Filter) string {
-		k, ok := heatSettledKey(d, cut, time.Time{}, f, nil, [3][]*rowChunk{}, heatSum{})
+		k, ok := heatSettledKey(d, cut, time.Time{}, f, [2][]*rowChunk{}, heatSum{})
 		if !ok {
 			t.Fatal("not named")
 		}
@@ -424,7 +380,7 @@ func TestHeatSettledKeyNamesAProbeChunk(t *testing.T) {
 		if c.serial != 0 {
 			t.Fatalf("serial %d, want a probe's 0", c.serial)
 		}
-		k, ok := heatSettledKey(d, cut, time.Time{}, Filter{}, nil, [3][]*rowChunk{{c}}, heatSum{})
+		k, ok := heatSettledKey(d, cut, time.Time{}, Filter{}, [2][]*rowChunk{{c}}, heatSum{})
 		if !ok {
 			t.Fatal("a probe's chunk left the settled days unnamed")
 		}

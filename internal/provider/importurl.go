@@ -6,12 +6,14 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/appscheme"
 )
 
 // Import links let a vendor or a relay hand its users a ready-made provider:
 //
-//	magpie://import?preset=deepseek&key=sk-…
-//	magpie://import?name=My%20Relay&chat=https://relay.example/v1&key=sk-…
+//	pica://import?preset=deepseek&key=sk-…
+//	pica://import?name=My%20Relay&chat=https://relay.example/v1&key=sk-…
 //
 // Parameters (every value URL-encoded):
 //
@@ -47,21 +49,21 @@ import (
 // A link never saves anything by itself: the app shows what it would add
 // and the user says yes.
 
-// Scheme is the URL scheme magpie registers with the system.
-const Scheme = "magpie"
+// Scheme is the URL scheme Pica registers with the system.
+const Scheme = appscheme.Scheme
 
 // ParseImport reads an import link into the provider it describes.
 func ParseImport(link string) (Provider, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || !strings.EqualFold(u.Scheme, Scheme) {
-		return Provider{}, errors.New("not a magpie:// link")
+	if err != nil || !appscheme.Is(u.Scheme) {
+		return Provider{}, errors.New("not a pica:// link")
 	}
 	action := u.Host
-	if action == "" { // magpie:import?… or magpie:///import?…
+	if action == "" { // pica:import?… or pica:///import?…
 		action = strings.Trim(u.Opaque+u.Path, "/")
 	}
 	if action != "import" {
-		return Provider{}, errorf("magpie://%s is not something magpie knows; links start magpie://import?", action)
+		return Provider{}, errorf("pica://%s is not something pica knows; links start pica://import?", action)
 	}
 	return importFromQuery(u.Query())
 }

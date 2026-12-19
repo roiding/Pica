@@ -26,8 +26,7 @@ const ccCompactAsk = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n
 // on every route a client can send it by, as Codex's are. Claude Code's
 // compaction is a call its transcript never records (skipTranscript), so
 // the gateway's row is the only place it is counted; recorded as a plain
-// turn, it read as no compaction at all (shangyuan0818 on Discord), and
-// the OTel export left it to a transcript that doesn't have it.
+// turn, it read as no compaction at all (shangyuan0818 on Discord).
 func TestCompactionRecordedAsCompaction(t *testing.T) {
 	ccSystem := `[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.316; cc_entrypoint=cli;"},{"type":"text","text":"You are Claude Code, Anthropic's official CLI for Claude."}]`
 	tools := `[{"name":"Bash","description":"Run a command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}]`

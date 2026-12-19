@@ -72,6 +72,46 @@ func TestDshRoundWithNothingChangedBuildsNothing(t *testing.T) {
 	}
 }
 
+// A dsh Pica connected, then switched by hand to another gateway, is not
+// written again on every round: the round reads the agent's config again
+// and finds the other gateway there.
+func TestDshRoundStopsAtAnotherGateway(t *testing.T) {
+	r, web := dshSettled(t)
+	home, _ := homes()
+	was := ownershipDir
+	ownershipDir = func() string { return t.TempDir() }
+	t.Cleanup(func() { ownershipDir = was })
+	a := dsh(home)
+	if _, err := os.Stat(a.Path); err != nil {
+		t.Fatalf("dsh's config is not where the round reads it: %v", err)
+	}
+	before, err := a.configSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.markOwned(before); err != nil {
+		t.Fatal(err)
+	}
+	// the user switches dsh by hand to another gateway, as its config
+	// names one: a provider of that gateway's in its route
+	switched := "- id: llm-pi-ai\n  name: \"@deepseek-ai/dsh-llm-pi-ai\"\n  config:\n    providers:\n      magpie:\n        displayName: magpie\n        apiKeyEnv: MAGPIE_API_KEY\n        api: openai-completions\n        baseURL: http://127.0.0.1:4410/v1\n        models:\n          - id: deepseek/pro\n"
+	if err := os.WriteFile(a.Path, []byte(switched), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a change a round would write for, from a dsh still on Pica
+	if err := provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k", Models: []string{"pro", "flash", "max"}}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(web)
+	r.once()
+	if after, _ := os.ReadFile(web); string(after) != string(before) {
+		t.Fatalf("a round wrote into a dsh another gateway owns:\n%s", after)
+	}
+	if r.done {
+		t.Fatal("a round over another gateway's dsh was kept as done")
+	}
+}
+
 // What a round goes by changing has the next round write the route again:
 // a provider saved, a setting saved, the patch list written over by dsh,
 // and the providers' file written by another magpie (the CLI).

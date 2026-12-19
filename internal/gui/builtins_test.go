@@ -6,14 +6,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/pluginrt"
-	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	_ "github.com/yetone/magpie/plugins/all"
 )
 
@@ -56,38 +53,23 @@ func TestBuiltinSwitch(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != 14 {
+		if len(out) != 11 {
 			t.Fatalf("the built-ins: %+v", out)
 		}
 		for _, b := range out {
 			// the Gateway, Routing and Usage pages, the routing strategies,
-			// the gateway middleware, privacy masking, web search, key
-			// limits and plugin tools are essential: on in every preset
-			if b.On != (b.ID == "budget" || b.ID == "library" || b.ID == "gateway" || b.ID == "middleware" || b.ID == "redact" || b.ID == "rotation" || b.ID == "routing" || b.ID == "search" || b.ID == "tools" || b.ID == "usage") || b.On != (b.State == pluginrt.Active) {
+			// the gateway middleware, privacy masking, key limits and plugin
+			// tools are essential: on in every preset
+			if b.On != (b.ID == "budget" || b.ID == "library" || b.ID == "gateway" || b.ID == "middleware" || b.ID == "redact" || b.ID == "rotation" || b.ID == "routing" || b.ID == "tools" || b.ID == "usage") || b.On != (b.State == pluginrt.Active) {
 				t.Fatalf("after library on: %+v", out)
 			}
 		}
 	}
-	if !pluginrt.Running().Active("library") || pluginrt.Running().Active("sessions") {
+	if !pluginrt.Running().Active("library") {
 		t.Fatalf("the runtime: %+v", pluginrt.Running().Statuses())
 	}
 	if rec := postBuiltin(h, `{"id":"nope","on":true}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown plugin: %d", rec.Code)
-	}
-	// Observability in use: sending to a collector
-	s := settings.Load()
-	s.OTel.Enabled = true
-	s.OTel.Endpoint = "http://127.0.0.1:4318"
-	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	if rec := postBuiltin(h, `{"id":"otel","on":false}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "in use") {
-		t.Fatalf("otel off while in use: %d %s", rec.Code, rec.Body)
-	}
-	for _, b := range builtinsState() {
-		if b.ID == "otel" && (!b.On || b.Chosen || b.InUse != 1 || b.Use != "Sending to a collector" || b.Source != pluginrt.FromInUse) {
-			t.Fatalf("otel in use: %+v", b)
-		}
 	}
 }
 
@@ -135,7 +117,7 @@ func TestBootSaysBuiltinsOff(t *testing.T) {
 	if err := pluginrt.Set("library", true); err != nil {
 		t.Fatal(err)
 	}
-	if b := boot(); !strings.Contains(b, `"featuresOff":["groups","otel","sessions","warmups"]`) {
+	if b := boot(); !strings.Contains(b, `"featuresOff":["groups","warmups"]`) {
 		t.Fatalf("Essentials picked: %s", b)
 	}
 }
@@ -146,7 +128,7 @@ func TestBootSaysBuiltinsOff(t *testing.T) {
 // find, never this process's guess.
 func TestBootSaysWhereItsGatewayListens(t *testing.T) {
 	h := builtinHome(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3481")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3481")
 	boot := func() string {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/boot.js", nil))
@@ -161,7 +143,7 @@ func TestBootSaysWhereItsGatewayListens(t *testing.T) {
 	if b := boot(); !strings.Contains(b, `"sideGateway":{"boot":true,"running":true,"url":"http://127.0.0.1:3481"}`) {
 		t.Fatalf("served here: %s", b)
 	}
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3483")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3483")
 	// on the network, it says so, with the addresses other machines use,
 	// for the window's line to name them (coeo91 on Discord)
 	if b := boot(); !strings.Contains(b, `"sideGateway":{"boot":true,"lan":true,`) || !strings.Contains(b, `"running":true,"url":"http://127.0.0.1:3483"}`) {
@@ -174,7 +156,7 @@ func TestBootSaysWhereItsGatewayListens(t *testing.T) {
 	if b := boot(); !strings.Contains(b, `"sideGateway":{"boot":true,"lan":true,"lanURLs":["http://nas.local:3425"],"publicURL":"http://nas.local:3425","running":true,"url":"http://127.0.0.1:3483"}`) {
 		t.Fatalf("on the network, with MAGPIE_PUBLIC_URL: %s", b)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3483")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3483")
 	if b := boot(); strings.Contains(b, "nas.local") || strings.Contains(b, `"lan"`) {
 		t.Fatalf("on loopback, not shared: %s", b)
 	}
@@ -326,43 +308,6 @@ func TestBuiltinsTranslated(t *testing.T) {
 	}
 }
 
-// Web search's row says what a model that can't search is searched with
-// now (netube99 on X): nothing yet in a new home, a search API once one
-// is set, and none while it is off.
-func TestBuiltinSearchSaysWhatSearches(t *testing.T) {
-	builtinHome(t)
-	if _, err := pluginrt.Settle(); err != nil {
-		t.Fatal(err)
-	}
-	search := func() builtinJSON {
-		for _, b := range builtinsState() {
-			if b.ID == "search" {
-				return b
-			}
-		}
-		t.Fatal("no search row")
-		return builtinJSON{}
-	}
-	if b := search(); !b.On || len(b.Searches) != 0 {
-		t.Fatalf("a new home: %+v", b)
-	}
-	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-test"}); err != nil {
-		t.Fatal(err)
-	}
-	if b := search(); !b.On || !slices.Equal(b.Searches, []string{"Tavily"}) {
-		t.Fatalf("with Tavily: %+v", b)
-	}
-	if err := provider.RemoveSearchAPI("tavily"); err != nil {
-		t.Fatal(err)
-	}
-	if err := pluginrt.Set("search", false); err != nil {
-		t.Fatal(err)
-	}
-	if b := search(); b.On || b.Searches != nil {
-		t.Fatalf("off: %+v", b)
-	}
-}
-
 // A built-in with settings says where they are, and its page on or off,
 // for its row to go to both (netube99 on X: masking's switch, settings and
 // page didn't name each other)
@@ -376,8 +321,6 @@ func TestBuiltinSaysWhereItsSettingsAre(t *testing.T) {
 	}
 	want := map[string][3]string{
 		"redact":   {"privacy #redactList", "masking", ""},
-		"search":   {"models #searchList", "", ""},
-		"otel":     {"otel #otelList", "", ""},
 		"gateway":  {"network #portList", "gateway", ""},
 		"library":  {"", "library", ""},
 		"groups":   {"", "", "groups"},

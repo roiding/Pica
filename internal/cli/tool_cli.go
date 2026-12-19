@@ -1,8 +1,8 @@
 package cli
 
-// magpie tools and magpie tool: the tools magpie's own MCP servers give
-// agents (image generation, image recognition, web search, plugins'
-// tools), listed and called from the terminal (iwinux on Discord). They
+// pica tools and pica tool: the tools pica's own MCP servers give agents
+// (image generation, plugins' tools), listed and called from the terminal
+// (iwinux on Discord). They
 // are asked of the running gateway's MCP servers themselves
 // (gateway.OwnMCPServers), so the tools, their parameters and what they
 // do are the ones an agent gets, and nothing else is started (#3318).
@@ -31,7 +31,7 @@ import (
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
-const toolUsage = `usage:
+var toolUsage = picaUsage(`usage:
   magpie tools                  every tool magpie's MCP servers give agents, with its parameters
   magpie tools <name>           one tool: what it does and each parameter
   magpie tool <name> [--<param> <value>…] [<words>…] [-o <file|folder>] [--json]
@@ -39,22 +39,21 @@ const toolUsage = `usage:
 
   A parameter is --<param> <value> or --<param>=<value> (- and _ alike); a list
   parameter is given once per item. The words left over are the tool's one required
-  text (generate_image's prompt, web_search's query, analyze_image's image), else its
-  prompt. A file named in a parameter is read by magpie on this computer.
+  text (generate_image's prompt), else its
+  prompt. A file named in a parameter is read by Pica on this computer.
   An image or video the tool makes is saved: -o names a file or a folder (with --n 2 or
   more a number is added to the name), else it goes in this folder, named from the
   prompt; a file that is there is never written over. Text is printed. --json prints
   the tool's answer as it came and saves nothing.
   An unknown parameter, or a missing required one, is refused before anything is
-  called. The models are the ones magpie's Settings pick (Images › Image generation,
-  Image recognition, Web search); generate_image and generate_video take --model
-  provider/model for another one set up (magpie tools generate_image lists them). It asks the gateway at the port in Settings' Gateway
-  address (or MAGPIE_ADDR; MAGPIE_GATEWAY=<url> for another).
+  called. The models are the ones Pica's Settings pick (Images › Image generation);
+  generate_image and generate_video take --model
+  provider/model for another one set up (pica tools generate_image lists them). It asks the gateway at the port in Settings' Gateway
+  address (or PICA_ADDR; MAGPIE_GATEWAY=<url> for another).
 
-  e.g. magpie tool generate_image "a magpie on a branch, watercolour" --size 1536x1024 -o hero.png
-       magpie tool generate_image --n 2 --quality high --background transparent "an app icon"
-       magpie tool analyze_image ./shot.png --prompt "what does the error say?"
-       magpie tool web_search "go 1.27 release notes"`
+  e.g. pica tool generate_image "a magpie on a branch, watercolour" --size 1536x1024 -o hero.png
+       pica tool generate_image --n 2 --quality high --background transparent "an app icon"
+       pica tool generate_video "a magpie flying over a city"`)
 
 // toolAgent is the User-Agent the calls go with: magpie's own, as the
 // image tool's (gateway.DrawAgent), so a vendor is sent magpie's.
@@ -94,7 +93,7 @@ type errNoMagpie struct {
 }
 
 func (e errNoMagpie) Error() string {
-	return fmt.Sprintf("magpie isn't running at %s: open the app or run magpie serve, then try again (%v)", e.base, e.err)
+	return fmt.Sprintf("Pica isn't running at %s: open the app or run pica serve, then try again (%v)", e.base, e.err)
 }
 
 func (g *toolGateway) do(method, path string, body []byte) (*http.Response, error) {
@@ -106,18 +105,10 @@ func (g *toolGateway) do(method, path string, body []byte) (*http.Response, erro
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 	}
-	// the key an agent given this address sends: a MAGPIE_ADDR pinned
+	// the key an agent given this address sends: a PICA_ADDR pinned
 	// beyond loopback takes the sharing key, not the loopback token (#8879)
 	r.Header.Set("Authorization", "Bearer "+agent.ClientKeyAt(g.base))
 	r.Header.Set("User-Agent", toolAgent)
-	if body != nil {
-		// the folder it runs in, as `magpie mcp memory` names it: the
-		// memory server's project (--scope project), and no roots/list
-		// asked of it to find one (#6049)
-		if d, err := os.Getwd(); err == nil {
-			r.Header.Set(gateway.MemoryCwdHeader, d)
-		}
-	}
 	res, err := g.client.Do(r)
 	if err != nil {
 		return nil, errNoMagpie{g.base, err}
@@ -174,9 +165,9 @@ func (g *toolGateway) answerOf(data []byte) (json.RawMessage, error) {
 }
 
 // readStream reads a call answered as an event stream (MCP Streamable
-// HTTP): the server may ask the client something first on it, as the
-// memory server asks roots/list, and sends the call's own result after.
-// Each ask is answered at once, so the server doesn't wait on it.
+// HTTP): the server may ask the client something first on it and sends the
+// call's own result after. Each ask is answered at once, so the server
+// doesn't wait on it.
 func (g *toolGateway) readStream(path string, body io.Reader, id int) (json.RawMessage, error) {
 	sc := bufio.NewScanner(io.LimitReader(body, 512<<20))
 	sc.Buffer(make([]byte, 64<<10), 512<<20)
@@ -225,7 +216,7 @@ func (g *toolGateway) readStream(path string, body io.Reader, id int) (json.RawM
 }
 
 // answerServer answers what a server asked on a call's stream: roots/list
-// is the folder magpie tool runs in; anything else, which a terminal
+// is the folder pica tool runs in; anything else, which a terminal
 // can't do, is refused.
 func (g *toolGateway) answerServer(path string, ask rpcMessage) {
 	reply := map[string]any{"jsonrpc": "2.0", "id": ask.ID}
@@ -233,7 +224,7 @@ func (g *toolGateway) answerServer(path string, ask rpcMessage) {
 	if ask.Method == "roots/list" && err == nil {
 		reply["result"] = map[string]any{"roots": []any{map[string]any{"uri": fileURI(d), "name": filepath.Base(d)}}}
 	} else {
-		reply["error"] = map[string]any{"code": -32601, "message": "magpie tool doesn't answer " + ask.Method}
+		reply["error"] = map[string]any{"code": -32601, "message": "pica tool doesn't answer " + ask.Method}
 	}
 	b, _ := json.Marshal(reply)
 	if res, err := g.do(http.MethodPost, path, b); err == nil {
@@ -440,15 +431,15 @@ func paramShape(p toolParam) string {
 	return "<" + shape + ">"
 }
 
-// toolsCmd: magpie tools [<name>]
+// toolsCmd: pica tools [<name>]
 func toolsCmd(args []string) error {
 	for _, a := range args {
 		if strings.HasPrefix(a, "-") {
-			return fmt.Errorf("unknown flag %s (magpie tools [<name>])", a)
+			return fmt.Errorf("unknown flag %s (pica tools [<name>])", a)
 		}
 	}
 	if len(args) > 1 {
-		return errors.New("magpie tools takes one tool's name at most (magpie tools [<name>])")
+		return errors.New("pica tools takes one tool's name at most (pica tools [<name>])")
 	}
 	g := newToolGateway()
 	tools, notes, err := listTools(g)
@@ -486,12 +477,12 @@ func toolsCmd(args []string) error {
 		}
 	}
 	if len(tools) == 0 {
-		fmt.Println(muted.Render("  no tools: the magpie running has none on"))
+		fmt.Println(muted.Render("  no tools: Pica has none enabled"))
 	}
 	for _, n := range notes {
 		fmt.Println(muted.Render("  " + n))
 	}
-	fmt.Println(muted.Render("\nmagpie tools <name> for one in full · magpie tool <name> --<param> <value> … to call it"))
+	fmt.Println(muted.Render("\npica tools <name> for one in full · pica tool <name> --<param> <value> … to call it"))
 	return nil
 }
 
@@ -512,7 +503,7 @@ func toolHelp(t listedTool) string {
 		}
 	}
 	if w := t.wordsParam(); w != "" {
-		fmt.Fprintf(&b, "\n  the words after the name are its --%s: magpie tool %s <%s>\n", w, t.Name, w)
+		fmt.Fprintf(&b, "\n  the words after the name are its --%s: pica tool %s <%s>\n", w, t.Name, w)
 	}
 	return b.String()
 }
@@ -522,9 +513,9 @@ func unknownTool(name string, tools []listedTool, notes []string) error {
 	for _, t := range tools {
 		names = append(names, t.Name)
 	}
-	msg := fmt.Sprintf("no tool called %q: nothing was called; there is %s (magpie tools)", name, strings.Join(names, ", "))
+	msg := fmt.Sprintf("no tool called %q: nothing was called; there is %s (pica tools)", name, strings.Join(names, ", "))
 	if len(names) == 0 {
-		msg = fmt.Sprintf("no tool called %q: the magpie running has no tools on", name)
+		msg = fmt.Sprintf("no tool called %q: Pica has no tools enabled", name)
 	}
 	if len(notes) > 0 {
 		msg += " (" + strings.Join(notes, "; ") + ")"
@@ -539,7 +530,7 @@ type toolCall struct {
 	json   bool
 }
 
-// parseToolArgs reads in, what follows magpie tool <name>, against t's
+// parseToolArgs reads in, what follows pica tool <name>, against t's
 // parameters: nothing is called on an error.
 func parseToolArgs(t listedTool, in []string) (toolCall, error) {
 	c := toolCall{args: map[string]any{}}
@@ -580,7 +571,7 @@ func parseToolArgs(t listedTool, in []string) (toolCall, error) {
 		name, val, hasVal := strings.Cut(a[2:], "=")
 		key := paramKey(props, name)
 		if key == "" {
-			return c, fmt.Errorf("%s takes no --%s: nothing was called; it takes %s (magpie tools %s)", t.Name, name, paramList(t), t.Name)
+			return c, fmt.Errorf("%s takes no --%s: nothing was called; it takes %s (pica tools %s)", t.Name, name, paramList(t), t.Name)
 		}
 		p := props[key]
 		if !hasVal {
@@ -644,7 +635,7 @@ func parseToolArgs(t listedTool, in []string) (toolCall, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return c, fmt.Errorf("%s needs %s: nothing was called (magpie tools %s)", t.Name, strings.Join(missing, " and "), t.Name)
+		return c, fmt.Errorf("%s needs %s: nothing was called (pica tools %s)", t.Name, strings.Join(missing, " and "), t.Name)
 	}
 	return c, nil
 }
@@ -783,10 +774,10 @@ func callTool(g *toolGateway, t listedTool, args map[string]any) (json.RawMessag
 	return res, err
 }
 
-// toolCmd: magpie tool <name> [--<param> <value>…] [<words>…] [-o <path>] [--json]
+// toolCmd: pica tool <name> [--<param> <value>…] [<words>…] [-o <path>] [--json]
 func toolCmd(args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return errors.New("magpie tool needs a tool's name first: magpie tool <name> --<param> <value> … (magpie tools lists them)")
+		return errors.New("pica tool needs a tool's name first: pica tool <name> --<param> <value> … (pica tools lists them)")
 	}
 	g := newToolGateway()
 	tools, notes, err := listTools(g)

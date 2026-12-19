@@ -18,9 +18,6 @@ func TestCaughtUpFeedReadsNoLedger(t *testing.T) {
 		holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 		ResetFeedForTest()
 		t.Cleanup(ResetFeedForTest)
-		old := LogCalls
-		LogCalls = nil // the session files as magpie reads them
-		t.Cleanup(func() { LogCalls = old })
 		historyLog(t, n)
 		cursor, items := FeedStart, 0
 		for {

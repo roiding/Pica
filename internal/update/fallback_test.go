@@ -47,7 +47,7 @@ type fallbackWorld struct {
 
 func newFallbackWorld(t *testing.T, version string) *fallbackWorld {
 	t.Helper()
-	w := &fallbackWorld{body: []byte("the new magpie"), asset: BinaryAsset()}
+	w := &fallbackWorld{body: []byte("the new pica"), asset: BinaryAsset()}
 	h := sha256.Sum256(w.body)
 	w.sums = hex.EncodeToString(h[:]) + "  " + w.asset + "\n" + strings.Repeat("ab", 32) + "  other-file\n"
 	pub, priv, _ := ed25519.GenerateKey(nil)
@@ -167,7 +167,7 @@ func TestUpdateWorksFromGitHubWhenTheFeedIsUnreachable(t *testing.T) {
 			if _, ok := rel.Assets["other-file"]; !ok {
 				t.Fatal("the signed list's files are all offered")
 			}
-			exe := filepath.Join(t.TempDir(), "magpie")
+			exe := filepath.Join(t.TempDir(), "pica")
 			staged, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], exe)
 			if err != nil {
 				t.Fatal(err)

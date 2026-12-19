@@ -175,13 +175,14 @@ func (f Field) owns(v string) bool {
 
 // Agent is one supported coding agent.
 type Agent struct {
-	ID      string
-	Name    string
-	Icon    string // bundled icon name (internal/gui/assets/icons)
-	Aliases []string
-	Bin     string // executable name, used for detection
-	Dir     string // config directory, used for detection
-	Path    string // config file magpie edits
+	ID              string
+	Name            string
+	Icon            string // bundled icon name (internal/gui/assets/icons)
+	Aliases         []string
+	Bin             string // executable name, used for detection
+	Dir             string // config directory, used for detection
+	Path            string // config file magpie edits
+	ForeignEndpoint func() string
 	// Plugin is the spec of the plugin that adds this agent (plugged.go),
 	// "" for magpie's own
 	Plugin string

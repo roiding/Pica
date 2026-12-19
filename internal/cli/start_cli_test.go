@@ -137,7 +137,7 @@ func TestDimRun(t *testing.T) {
 		}
 		return out
 	}
-	file := filepath.Join(home, ".config", "magpie", "dim.json")
+	file := filepath.Join(home, ".config", "pica", "dim.json")
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	os.WriteFile(file, []byte(`{"model": "magpie/deepseek/pro"}`), 0o644)
 	for _, in := range [][]string{nil, {"exec", "-p", "hi"}, {"--help"}} {

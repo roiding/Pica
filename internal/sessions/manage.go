@@ -514,8 +514,8 @@ type Trashed struct {
 	Deleted time.Time `json:"deleted"`
 	Size    int64     `json:"size"`
 	Items   []moved   `json:"items"`
-	// Gateway: a session seen only through magpie's gateway, whose items
-	// are the conversation text magpie recorded of it (gateway_delete.go)
+	// Gateway: a session seen only through magpie's gateway; Pica keeps
+	// its id and usage, not conversation text to restore.
 	Gateway bool `json:"gateway,omitempty"`
 	// Forgot: a session of an agent that is gone, taken off the list
 	// (Forget); nothing of it was moved, Restore lists it again
@@ -526,8 +526,8 @@ type Trashed struct {
 	// KeptCalls: the month files its calls' numbers were kept in
 	// (kept_calls.go), "<agent>/<YYYY-MM>", taken out of on Restore
 	KeptCalls []string `json:"kept_calls,omitempty"`
-	// Hid: the gateway's records of a native session that Delete hid
-	// (hideGateway), shown again on Restore
+	// Hid: gateway identities hidden when this native session was deleted,
+	// shown again on Restore. No conversation text is stored.
 	Hid []hiddenGateway `json:"hid,omitempty"`
 }
 
@@ -697,7 +697,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 		keys = slices.DeleteFunc(keys, func(k string) bool { return !seen(k) })
 	}
 	if hid, err := hideGateway(keys, now); err != nil {
-		log.Printf("sessions: deleting %s: its gateway record stays listed: %v", t.Key, err)
+		log.Printf("sessions: deleting %s: its gateway identity stays listed: %v", t.Key, err)
 	} else {
 		t.Hid = hid
 	}
@@ -1005,8 +1005,7 @@ func Trash() []Trashed {
 		dir := filepath.Dir(p)
 		t.Key = filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir)
 		if t.Gateway {
-			// its text expires, or is cleared, while it waits here
-			t.Size = sizeOf(filepath.Join(dir, "files"))
+			continue
 		}
 		out = append(out, t)
 	}
@@ -1017,7 +1016,7 @@ func Trash() []Trashed {
 // trashFolder is a trash key's folder, or "" for a key that isn't one.
 func trashFolder(key string) string {
 	agent, name, ok := strings.Cut(key, "/")
-	if !ok || (!Deletable(agent) && agent != gatewayTrash) || name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+	if !ok || !Deletable(agent) || name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return ""
 	}
 	return filepath.Join(TrashDir(), agent, name)
@@ -1032,7 +1031,7 @@ func Purge(key string) error {
 	if dir == "" {
 		return errors.New("no such deleted session")
 	}
-	if !isGatewayKey(key) && ownOff() {
+	if ownOff() {
 		return ErrNotRead
 	}
 	mu.Lock()
@@ -1061,28 +1060,11 @@ func Restore(key string) (Trashed, error) {
 		return Trashed{}, errors.New("no such deleted session")
 	}
 	t.Key = key
-	if !isGatewayKey(key) && ownOff() {
+	if ownOff() {
 		return Trashed{}, ErrNotRead
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if isGatewayKey(key) {
-		// its items can only be this session's text folders in the store
-		for _, m := range t.Items {
-			if !t.Gateway || m.Name != filepath.Base(m.Name) || m.Name == "" || filepath.Base(m.From) != gatewayIdentity(t.Agent, t.ID) ||
-				filepath.Dir(filepath.Dir(m.From)) != gatewayDir() {
-				return Trashed{}, errors.New("the trash note is damaged")
-			}
-		}
-		if !t.Gateway {
-			return Trashed{}, errors.New("the trash note is damaged")
-		}
-		if err := restoreGateway(dir, t); err != nil {
-			return Trashed{}, err
-		}
-		os.RemoveAll(dir)
-		return t, nil
-	}
 	for _, m := range t.Items {
 		if _, err := os.Lstat(m.From); err == nil {
 			return Trashed{}, fmt.Errorf("%s is there again; nothing was restored", m.From)
@@ -1113,9 +1095,8 @@ func Restore(key string) (Trashed, error) {
 	if err := unkeepTrash(t.Key, t.KeptCalls); err != nil {
 		log.Printf("sessions: restoring %s: its kept calls stay: %v", key, err)
 	}
-	// its gateway records are its rows' again
 	if err := unhideGateway(t.Hid); err != nil {
-		log.Printf("sessions: restoring %s: its gateway record stays hidden: %v", key, err)
+		log.Printf("sessions: restoring %s: its gateway identity stays hidden: %v", key, err)
 	}
 	os.RemoveAll(dir)
 	wslRelistNow(t.Items)

@@ -15,7 +15,7 @@ type cut struct{}
 // stepsCut wraps the swap's file steps (linkFile, renameFile, replaceStep,
 // removeFile): each is checked with seen after it runs, and after the
 // stop-th the swap ends for good, as a power cut or a shutdown that
-// kills magpie ends it, leaving what is on disk then. It returns the
+// kills Pica ends it, leaving what is on disk then. It returns the
 // number of steps taken.
 func stepsCut(t *testing.T, stop int, seen func(step string)) *int {
 	t.Helper()
@@ -52,11 +52,11 @@ func ended(f func()) (wasCut bool) {
 }
 
 // xiaoyuZorro on X: a work computer shut down every evening, and in the
-// morning magpie didn't start, magpie.exe.old and the download beside
-// where magpie.exe had been. The update went in as magpie quit for the
-// shutdown, and Windows ended magpie between moving the running exe aside
+// morning Pica didn't start, pica.exe.old and the download beside
+// where pica.exe had been. The update went in as Pica quit for the
+// shutdown, and Windows ended Pica between moving the running exe aside
 // and moving the new version in. Ended after any step, an update leaves
-// a whole magpie.exe, the old version or the new, and the next start
+// a whole pica.exe, the old version or the new, and the next start
 // clears what is left aside.
 func TestInstallBinaryEndedAtAnyStepLeavesAnExe(t *testing.T) {
 	shortWaits(t)
@@ -65,7 +65,7 @@ func TestInstallBinaryEndedAtAnyStepLeavesAnExe(t *testing.T) {
 	exe, staged := rollbackFiles(t)
 	steps := stepsCut(t, -1, func(step string) {
 		if b, err := os.ReadFile(exe); err != nil || string(b) != "old version" && string(b) != "new version" {
-			t.Errorf("after %s: magpie.exe is %q (%v)", step, b, err)
+			t.Errorf("after %s: pica.exe is %q (%v)", step, b, err)
 		}
 	})
 	if _, err := InstallBinaryAside(staged, exe); err != nil {
@@ -88,12 +88,12 @@ func TestInstallBinaryEndedAtAnyStepLeavesAnExe(t *testing.T) {
 			}
 			got, err := os.ReadFile(exe)
 			if err != nil {
-				t.Fatalf("no magpie.exe for the next login: %v", err)
+				t.Fatalf("no pica.exe for the next login: %v", err)
 			}
 			if string(got) != "old version" && string(got) != "new version" {
-				t.Fatalf("magpie.exe is %q", got)
+				t.Fatalf("pica.exe is %q", got)
 			}
-			// the next start, from magpie.exe: what was kept aside goes,
+			// the next start, from pica.exe: what was kept aside goes,
 			// and a download not put in is there for the next try
 			linkFile, renameFile, replaceStep, removeFile = os.Link, os.Rename, replaceFile, os.Remove
 			RemoveOld(exe)
@@ -112,7 +112,7 @@ func TestInstallBinaryEndedAtAnyStepLeavesAnExe(t *testing.T) {
 }
 
 // The same over a real running program, which Windows won't replace or
-// remove: magpie.exe is there after every step, the new version goes in,
+// remove: pica.exe is there after every step, the new version goes in,
 // and the running one keeps its second name until it has exited.
 func TestInstallBinaryOverARunningExeKeepsItsPlace(t *testing.T) {
 	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
@@ -121,7 +121,7 @@ func TestInstallBinaryOverARunningExeKeepsItsPlace(t *testing.T) {
 		t.Skip("no PING.EXE:", err)
 	}
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "magpie.exe")
+	exe := filepath.Join(dir, "pica.exe")
 	if err := os.WriteFile(exe, b, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -141,11 +141,11 @@ func TestInstallBinaryOverARunningExeKeepsItsPlace(t *testing.T) {
 	if os.Remove(exe) == nil {
 		t.Fatal("a running exe could be removed; the test proves nothing")
 	}
-	staged := filepath.Join(dir, "magpie.exe.new")
+	staged := filepath.Join(dir, "pica.exe.new")
 	os.WriteFile(staged, []byte("new version"), 0o755)
 	stepsCut(t, -1, func(step string) {
 		if _, err := os.Stat(exe); err != nil {
-			t.Errorf("after %s: no magpie.exe: %v", step, err)
+			t.Errorf("after %s: no pica.exe: %v", step, err)
 		}
 	})
 	old, err := InstallBinaryAside(staged, exe)
@@ -165,16 +165,16 @@ func TestInstallBinaryOverARunningExeKeepsItsPlace(t *testing.T) {
 }
 
 // A new version that didn't start goes back out over itself in one
-// rename (putBack): magpie.exe is never missing on the way.
+// rename (putBack): pica.exe is never missing on the way.
 func TestPutBackKeepsTheExe(t *testing.T) {
 	shortWaits(t)
 	dir := t.TempDir()
-	exe, old := filepath.Join(dir, "magpie.exe"), filepath.Join(dir, "magpie.exe.old")
+	exe, old := filepath.Join(dir, "pica.exe"), filepath.Join(dir, "pica.exe.old")
 	os.WriteFile(exe, []byte("new version"), 0o755)
 	os.WriteFile(old, []byte("running version"), 0o755)
 	stepsCut(t, -1, func(step string) {
 		if _, err := os.Stat(exe); err != nil {
-			t.Errorf("after %s: no magpie.exe: %v", step, err)
+			t.Errorf("after %s: no pica.exe: %v", step, err)
 		}
 	})
 	if err := putBack(exe, old); err != nil {

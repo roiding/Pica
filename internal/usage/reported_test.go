@@ -72,7 +72,7 @@ func TestIngestReported(t *testing.T) {
 
 	priced := (1e6*4 + 1e5*20 + 1e6*0.2) / 1e6
 	page := QueryPage(All, Filter{}, 0, 50)
-	if page.Total != 5 || page.Reported.Calls != 4 || page.Through.Calls != 1 || page.Direct.Calls != 0 {
+	if page.Total != 5 || page.Reported.Calls != 4 || page.Through.Calls != 1 {
 		t.Fatalf("total %d, reported %+v, through %+v", page.Total, page.Reported, page.Through)
 	}
 	byRID := map[string]Row{}

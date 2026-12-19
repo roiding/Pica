@@ -160,7 +160,7 @@ func TestJugglerProvider(t *testing.T) {
 	}
 
 	// a gateway on another address: the sync follows it
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:43999")
+	t.Setenv("PICA_ADDR", "127.0.0.1:43999")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestJugglerRestart(t *testing.T) {
 	start = time.Now().Add(-10 * time.Second)
 	b := strings.Replace(jugglerRead(t, acc), `"claude": "claude"`, `"claude": "claude-2"`, 1)
 	os.WriteFile(acc, []byte(b), 0o600)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:43998")
+	t.Setenv("PICA_ADDR", "127.0.0.1:43998")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}

@@ -440,16 +440,13 @@ func (s *logSnapshot) visitSessions(since time.Time, sessions []string, fn func(
 		}
 		c := rows.of(packed)
 		blockSessions.learn(packed, c)
-		// a row a Codex identity names is told its root session as it is
-		// read (codexIdentityRow): only a page's copies have them
-		named := c.codexIdentities != nil
 		ids = ids[:0]
 		for id, str := range c.Strings {
 			if id != 0 && hasSession(str) {
 				ids = append(ids, uint32(id))
 			}
 		}
-		if len(ids) == 0 && !named {
+		if len(ids) == 0 {
 			continue
 		}
 		if len(ids) > 4 {
@@ -467,11 +464,11 @@ func (s *logSnapshot) visitSessions(since time.Time, sessions []string, fn func(
 			for k, t := range c.Shapes {
 				_, h1 := idSet[t[rowSession]]
 				_, h2 := idSet[t[rowNativeSession]]
-				shapes[k] = named || h1 || h2
+				shapes[k] = h1 || h2
 			}
 		} else {
 			for k, t := range c.Shapes {
-				shapes[k] = named || slices.Contains(ids, t[rowSession]) || slices.Contains(ids, t[rowNativeSession])
+				shapes[k] = slices.Contains(ids, t[rowSession]) || slices.Contains(ids, t[rowNativeSession])
 			}
 		}
 		for i := range c.Rows {
@@ -480,9 +477,6 @@ func (s *logSnapshot) visitSessions(since time.Time, sessions []string, fn func(
 				continue
 			}
 			r := c.row(i)
-			if named && !hasSession(r.Session) && !hasSession(r.NativeSession) {
-				continue
-			}
 			for _, str := range rowText(&r) {
 				*str = strings.Clone(*str)
 			}
@@ -509,7 +503,7 @@ type sessionsByBlock struct {
 }
 
 func (b *sessionsByBlock) of(c *rowChunk) (map[string]struct{}, bool) {
-	if len(c.Archive) == 0 || c.codexIdentities != nil {
+	if len(c.Archive) == 0 {
 		return nil, false
 	}
 	b.Lock()
@@ -520,7 +514,7 @@ func (b *sessionsByBlock) of(c *rowChunk) (map[string]struct{}, bool) {
 
 // learn keeps the sessions of packed, open being its rows
 func (b *sessionsByBlock) learn(packed, open *rowChunk) {
-	if len(packed.Archive) == 0 || packed.codexIdentities != nil {
+	if len(packed.Archive) == 0 {
 		return
 	}
 	known := map[string]struct{}{}

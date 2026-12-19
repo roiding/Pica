@@ -367,43 +367,12 @@ node --test --test-concurrency=1 internal/gui/tests/gateway-caller-keys.test.cjs
 
 ## Other Browser Regressions
 
-`artifact-install.test.cjs` checks navigation preload with the real
-artifact service worker and a loopback server that records request headers.
-In Chromium a viewer reload and a live iframe refresh each use their preload
-once (#8060), a failed frame stays a failed navigation, and only the app's
-window gets the offline page. A run of the worker with no navigation preload
-checks that it leaves every navigation to the browser.
-
 `site-import-gmicloud.test.cjs` selects GMI Cloud in the site's English,
 Chinese and Japanese link builders, then clicks through to the real import
 preview in Chromium and WebKit at wide and narrow widths. It checks the
 preset, key and models handed to magpie, its name and loaded icon, and that
 the key is not displayed. Only the landing page's automatic external-app
 handoff is suppressed; every resource comes from local site files.
-
-`artifacts-page.test.cjs` checks Work › Artifacts (docs/subsystems/artifacts.md):
-its button after Library's and gone with the Library off, a row per
-artifact newest first naming the agent and, with more than one, its
-versions; a click opens the newest, the menu copies its link, opens an
-earlier version from the app's menu (none with one version) and deletes it
-after asking, with no click opening the row twice. None says so, and a
-find field shows from 8. Every language, both engines, a window at 1000
-and 560 and a browser at 420, with no sideways scroll and the API faked.
-
-`artifact-runtime.test.cjs` checks the page runtime (internal/artifact/runtime.js)
-as a page written for claude.ai's meets it: window.claude before the page's
-scripts, db and user resolved and the rest null, a bad path a TypeError at
-once, refused calls rejected with their code, every call text/plain from
-Origin null with the page's token, onSnapshot following the page's writes
-and the agent's, a page that declares artifact publishing itself (the
-whole page reloads every open view, files keep the saving view running and
-build on its version, a conflict sends the loser to the winner, ifMatch's
-answer brings another's save), publish: false refusing with nothing sent,
-a page that declares assets uploading a file as its bytes (options.type
-over the blob's), showing it in an <img> from /_blob/, listing and
-deleting it, with its own mistakes refused before any request, and a
-shared copy resolving every capability null, assets too. Both engines, under the
-sandbox CSP, the store faked.
 
 `mask-alert.test.cjs` checks Insights › Masking's Masking alert (Must2333 on
 X): after the page's list and not in Settings › Usage (nb5p on Discord), Off
@@ -478,12 +447,6 @@ time-ordered list, history selection and routing story still work. It also
 checks the request list at 1440 and 560 pixels. Run with
 `node --test internal/gui/tests/routing-sessions.test.cjs` and the same
 Playwright environment described below. APIs are isolated fixtures.
-
-`session-terminal.test.cjs` checks the macOS Settings choice for installed
-`.command` handlers in English and Chinese. The system default appears once
-and is selected at first. It selects Ghostty, changes the theme, then returns
-to the system default, reloading to verify both saved choices.
-The API is faked and no terminal app is launched.
 
 `menu-scroll.test.cjs` loads the real HTML, CSS and JavaScript with isolated API
 fixtures. It checks session folder/model filters and the main model picker in
@@ -902,13 +865,11 @@ with the provider's logo before the account or key they name, 14px and on the
 name's line, and what the vendor said word for word has none. English and
 Chinese, Chromium and WebKit.
 
-`routing-side-calls.test.cjs` lists what a DeepSeek chat in Codex sends besides
-its turns (#314): the new chat's title, which Codex asks of its own Luna on a
-hidden thread (known by its turn metadata), and the web searches magpie runs
-for DeepSeek on the model it searches with. Each has its grey tag (Title /
-标题, Web search / 联网搜索), a search's story names the agent and model it
-was for, and picking a request moves nothing. Chromium and WebKit, English
-and Chinese.
+`routing-side-calls.test.cjs` lists a Codex chat's own side calls in the
+Requests list (#314): the new chat's title, which Codex asks of its own Luna
+on a hidden thread, and a native web search Codex runs on its model. Each has
+its grey tag (Title / 标题, Web search / 联网搜索), its story says what it was,
+and picking a request moves nothing. Chromium and WebKit, English and Chinese.
 
 `routing-effort-row.test.cjs` lists live requests sent at high reasoning, one
 under way, one with two tries, in Chromium and WebKit, English and Chinese, at
@@ -1275,14 +1236,11 @@ Chromium and WebKit, in all five languages, at 1100px and 420px.
 `MAGPIE_ASSETS` selects older assets to see it fail; `BROWSER`, `LANGS` and
 `WIDTHS` narrow a run, and `ARTIFACT_DIR` keeps a screenshot of each card.
 
-`sessions-context-line.test.cjs` opens a session's details on the Sessions
-page (liang_yongxiang on Discord): one the gateway sent calls of asks
-`/api/context/session` once, with its first and last, and draws a Context
-line, a point a request telling its share of the window and the fullest
-share beside it, toned; a point clicked opens that request in Routing with
-its card; one the gateway kept no prompt of, or never saw, has no line, and
-the second isn't asked; opened again it is drawn without asking — in
-Chromium and WebKit, in all five languages, at 1100px and 420px.
+`ctx-session-line.test.cjs` checks Routing's context card's "This session"
+line against Usage's Context attribution: only the lead's turns contribute,
+not subagent turns or tool-less side calls, and a subagent's own card has no
+lead-session line. The points, count and token figure match the session's
+conversation in Chromium and WebKit.
 
 `tray-usages.test.cjs` picks several of the Usage page's cards for the menu
 bar in Settings: the menu keeps open as Codex and Claude Code are ticked
@@ -1385,7 +1343,7 @@ selects older assets to see it fail.
 
 `settings-sections.test.cjs` checks the Settings page in parts (#471): a tab
 list at its top — General, Usage, Network and sharing, Models, Privacy,
-Observability, Sync and backup, About — each tab showing its part's rows
+Sync and backup, About — each tab showing its part's rows
 alone, posting nothing and leaving the page and the tab where they were; a
 part's controls still posting what they did; one tab in the Tab order and
 the arrows, Home and End along them; the part kept in the address
@@ -1812,14 +1770,13 @@ moves the page and nothing is wider than the window; in Chromium and WebKit at
 
 `own-ask-setting.test.cjs` (freefcw on X) opens each of magpie's own requests
 in the Routing page's context window, and the ledger's details: a translation,
-a group drafted, an image description, a web search, a routing group's
-classifier and Magpie Memory's reading each say what they were for in the
-card's path and link where their model is picked or they are turned off
-(Settings › Models › Advanced › Translation, … › Image recognition, the Routing
-groups page, the Library's Memory tab). The translation's link opens Settings
-on its row with the Advanced fold open. Nothing runs over; in Chromium and
-WebKit at 1100 and 420 wide, in every language. `MAGPIE_ASSETS` points it at
-another assets folder, to see it red on the old code.
+a group drafted and a routing group's classifier say what they were for and
+link where their model is picked or they are turned off. Historical image,
+search, page-read and Memory requests retain their names without links to
+removed features. The translation's link opens Settings on its row with the
+Advanced fold open. Nothing runs over; in Chromium and WebKit at 1100 and 420
+wide, in every language. `MAGPIE_ASSETS` points it at another assets folder,
+to see it red on the old code.
 
 `translate-ask.test.cjs` (freefcw on X: "不要擅自发起请求") opens the Plugins
 page and the Library's skills with Translation not answered: one line over the
@@ -1909,16 +1866,6 @@ while it does and saying when in its title, on Overview the summary and the
 allowances too, asked for (`usage/quotas?asked=1`) as the allowances' own
 Refresh did, with no second Refresh on the page and a title saying so (#486),
 and the choice remembered by the next window; in English and Chinese.
-
-`usage-ledger-content.test.cjs` opens the rows of the Requests tab on what was
-said in them, read from the agent's session file when the row is opened: loading,
-then the input and the output as parts (who said each, a tool's call with its
-name), the reasoning and the agent's own context folded, a long part showing some
-of itself and unrolling, what is left off a part or the whole said; a gateway
-request is asked for by its session and the span it took, a call of a session file
-at its own time; a request the files can't tell says why (no session, an agent whose
-files aren't read, no such call); a row opened again, or the list read anew, asks no
-more; the details fit the table's box at 560; in English and Chinese.
 
 `usage-ledger-abort.test.cjs` narrows the Requests tab three times while
 each read is still on its way (Vantiboo1ean, ~750k requests): the reads of the
@@ -2023,10 +1970,10 @@ hidden still reaches every label. Every language, Chromium and WebKit;
 `MAGPIE_ASSETS` selects older assets to see it fail, `BROWSER` and `LANGS`
 narrow a run.
 
-`strip-scrollbar.test.cjs` lays out an overflowing tab strip (`segs regions`,
-the Sessions page's agents and a provider's regions) in Chromium with its
-scrollbars shown (ARNO on Discord): off a Mac it scrolls under the app's
-6px thumb, not Windows' classic bar; on a Mac the system's bar is left.
+`strip-scrollbar.test.cjs` lays out an overflowing region-tab strip in
+Chromium with its scrollbars shown (ARNO on Discord): off a Mac it scrolls
+under the app's 6px thumb, not Windows' classic bar; on a Mac the system's
+bar is left.
 
 `own-skill.test.cjs` opens the Library with Claude Code's own impeccable in
 the library skill's way (StringKe, JasonLeeForOnly on Discord): the warning
@@ -2180,83 +2127,10 @@ restart to update is the app's (TestWhatsNewQuietAfterRestartToUpdate). No
 left-border accent, every string in Chinese. Chromium and WebKit,
 English and Chinese, API faked.
 
-`sessions-manage.test.cjs` opens the Sessions page (TJHHHH on Discord): an
-agent's sessions by the folder they ran in, the latest folder open, each with
-its resume command; unfolding a folder, opening a row and picking a session
-leave the page where it is. Delete asks in magpie's own dialog (a browser
-`confirm()` fails the test), Cancel sends nothing, Delete posts the ids
-picked to sessions/delete, a session still being written to is said so, the
-Trash lists what went and Restore posts its key; an agent whose sessions
-magpie can't delete (OpenCode) shows no delete. No left-border accent, every
-string in Chinese. Chromium and WebKit, English and Chinese, API faked.
-
-`sessions-talk.test.cjs` shows a session's conversation and carries a Pi
-session on in oh-my-pi (sxwedo, #845). Show conversation in a session's
-details reads sessions/transcript by agent and id, once, and lists the
-user's words, the model's, each tool call by name and its result, thinking
-folded; an agent magpie can't read (OpenCode) has no such button. Continue
-in is the app's menu, not a `<select>`: copy posts the `omp --fork` command,
-the terminal posts agent, id and `in: "omp"`; the details say the command.
-No click moves the page, no left-border accent, every string in Chinese,
-Japanese and German. Chromium and WebKit, English and Chinese, API faked.
-
-`sessions-usage-open.test.cjs` keeps one list of sessions (#752): each
-Sessions page row shows the tokens, cost and models Usage → Sessions showed,
-its details what each model spent and where magpie routed it, and its filter
-finds a model. Usage's latest sessions keep their numbers but no Resume; a
-row there opens the session on the Sessions page (its agent, its folder
-unfolded, the row opened and brought into sight by that click, with no
-scroll refused), another agent's switches the page to it, and All sessions
-opens the page. At 420px a row still fits with its title readable. English
-and Chinese, WebKit (Chromium too where it launches), API faked.
-
-`sessions-purge.test.cjs` erases sessions in magpie's trash for good (#487):
-a trashed row's Delete forever and the Trash's Empty trash each ask in
-magpie's own dialog (a browser `confirm()` fails the test), Cancel sends
-nothing and leaves the page where it is, the confirm posts sessions/purge
-with the row's key or `all`, the list empties, and the note says magpie
-never erases them by itself. No left-border accent, every string in Chinese.
-Chromium and WebKit, English and Chinese, API faked.
-
-`sessions-folder-delete.test.cjs` deletes every session of project folders
-at once (#527): each folder's row starts with a box, as each session's does,
-that picks every session of the folder shown, folded or not; the bar counts
-sessions, not folders, a session's own box part-ticks its folder's, and a
-filter picks only what it shows. The bar's Delete asks in magpie's own
-dialog (a browser `confirm()` fails the test), naming the folder and its
-path for one whole folder and how many folders for several; Cancel posts
-nothing; the confirm posts sessions/delete with their ids, so they go to
-magpie's trash as single deletes do; a session still being written to is
-left and said so, other folders stay, and an agent magpie can't delete from
-has no boxes. No click moves the page, no left-border accent, every string
-in Chinese. Chromium and WebKit, English and Chinese, API faked.
-
-`sessions-codex-provider.test.cjs` moves Codex sessions made with another
-provider to the one Codex uses now (#887): the Codex tab says how many there
-are and which provider, tags each, and Move opens magpie's own dialog with
-each ticked; Cancel posts nothing, an unticked one isn't moved, Move posts
-sessions/codex-provider with each id and Codex's provider, and Undo posts
-each back to the provider it had. No click moves the page, no left-border
-accent, every string in Chinese, Japanese and German. Chromium and WebKit,
-English and Chinese, API faked.
-
-`sessions-codex-provider-stuck.test.cjs` checks the refusal of a Codex
-session that can't move at all (a paginated rollout with no row in Codex's
-database, @xMopf7RF on X): the status says why, that it stays on its
-provider, and that Delete clears it into magpie's trash. All five
-languages, 900px and 420px, Chromium and WebKit, API faked.
-
-`sessions-toolbar.test.cjs` uses ten agents to check that fitting tabs stay
-visible at 1800px, while 900, 660 and 320px windows use a compact agent menu.
-Resizing keeps the current agent; search and Trash fit, the menu fits the
-narrow window, arrow keys choose, Escape returns focus, and an outside click
-closes it. Choosing an agent leaves Trash and keeps keyboard focus through
-loading; 150% CSS zoom switches to the menu and back. Light and dark themes,
-English and Chinese, Chromium and WebKit, API faked. Run it with:
-
-```sh
-node --test internal/gui/tests/sessions-toolbar.test.cjs
-```
+`sessions-usage-open.test.cjs` checks the Usage › Sessions tab's current
+behavior: a row opens its own details in place, with its cost and routing
+information; rows do not expose resume actions, and All sessions keeps the
+reader in the tab.
 
 `routing-wb-refused.test.cjs` opens a request WorkBuddy refused "from an
 unapproved channel" (Codex's system prompt, #182) on the Routing page: the
@@ -2594,9 +2468,11 @@ itself" (#359): the editor's Web search row opens as saved, ticked for one
 saved as searching, and Save posts `searches` ticked or not. A relay with
 only a Chat address has no such row; it comes once an Anthropic URL is
 typed under More endpoints and goes with it, and Save then posts
-`searches: false`. The row says the relay can be named as the searcher but
-is not picked automatically. A signed-in account (Codex) has no such row.
-Every string has its Chinese; English and Chinese, Chromium and WebKit.
+`searches: false`. The row's note says native web search is sent to the relay
+as the client wrote it and unsupported search requests are refused. A
+signed-in account (Codex) has no such row. Every string has its Chinese,
+Traditional Chinese, Japanese and German; all five languages, Chromium and
+WebKit.
 
 `lan-docker.test.cjs` checks Share on local network in a container (Discord:
 magpie in Docker on a NAS showed the container's own 172.17.x address).
@@ -2709,43 +2585,6 @@ that failed, windows' cards too; the menu bar panel's Balances show the same
 amounts, the meter and "As of" (截至). One amount reads as it did. No
 left-border accent, nothing runs out of a card; English and Chinese, Chromium
 and WebKit, `/api/plugins` faked.
-
-`search-api.test.cjs` checks Settings' Web search section (#419: a search API
-of one's own for when no provider can search). It lists the search APIs in
-the order they are tried and has a row to add one: picking SearXNG asks for
-its address, Add posts `{vendor, key, url}`, an API that needs a key sends
-nothing without one, a key magpie refuses is said in the row with the API
-and what was typed kept, and Remove posts `{vendor, remove: true}`. No click
-moves the page. English and Chinese, Chromium and WebKit, with `/api/plugins`
-faked.
-
-`search-signs-in.test.cjs` checks a plugin's search API that signs in as the
-plugin's provider (axelburks on Discord): the add row says "Signs in with
-{provider}" where the key field and Get a key were, Add posts it with no key,
-and each added one's row says how many of the provider's accounts are on, or,
-as an error, that none is signed in or none is on. All five languages, 980px
-and 420px, Chromium and WebKit, the API faked.
-
-`searcher-pick.test.cjs` checks the Web search section's "Searches for other
-models" row (01huadalang on Discord: pick which provider searches for a model
-that can't). With none named it shows Automatic and magpie's own pick; its
-picker offers Automatic first, each provider that can search by its small
-model, and each of its models, including a relay said to search; the row says
-those relays require manual selection and are not automatic fallback choices.
-Costs and fallback are explained for every search provider; providers left out
-are described as unavailable in the current configuration, with both other
-search providers and configured search APIs named as alternatives.
-A model picked is saved as `searcher:
-"<provider>/<model>"`, a provider by its small model as `searcher:
-"<provider>"`, and shown; another setting saved still sends the pick; one
-named that magpie can't use (turned off) is said in the row with magpie's
-pick shown instead; Automatic sends `searcher: ""`. No click moves the page.
-The picker is checked in English and Chinese; the help also in Japanese and
-German, at 560 and 1000 pixels in light and dark themes, including a selected
-relay and empty relay/unavailable lists. Desktop text keeps its single-line
-ellipsis and full hover title; the existing narrow-web layout is unchanged.
-Chromium and WebKit, with the API faked.
-Set `ARTIFACT_DIR` to retain screenshots of the help.
 
 `provider-file-error.test.cjs` checks a providers.json that is there but
 can't be read (#415's review): the Providers page says over the list that the
@@ -2892,25 +2731,6 @@ with a known session creator. Unknown gateway providers retain their own label.
 Creator emails and recorded provider IDs appear separately in request details.
 Third-party OpenCode gateway calls retain the actual relay. These regressions
 run in Chromium and WebKit, English and Chinese.
-
-`otel.test.cjs` checks OTLP export and metrics start off, endpoint and masked
-headers save in English and Chinese, environment overrides are indicated, and
-other preference saves retain OTLP choices. It also checks all three content modes,
-reload persistence, and readable consent and full-width fields in narrow windows.
-It runs in Chromium and WebKit
-with the real assets and an isolated API fixture:
-
-```sh
-node --test internal/gui/tests/otel.test.cjs internal/gui/tests/otel-langfuse.test.cjs
-```
-
-`otel-langfuse.test.cjs` checks the Langfuse setup: picking Langfuse and giving
-two keys saves Cloud EU's endpoint, the Basic header, the ingestion header,
-metrics off and export on, and nothing is saved on one key alone; Cloud US and
-a self-hosted address change only the endpoint. A Langfuse set up by hand opens
-with its keys filled in, nothing saved on opening, and a changed key keeps its
-other headers, metrics and export choice; another collector's headers aren't
-carried over. Every language at 1100, 520 and 360px, in Chromium and WebKit.
 
 `account-arrange.test.cjs` drags a subscription's accounts and a provider's
 keys by their rows (no handle) in every routing mode, and by Alt+↑/↓: the
@@ -3477,8 +3297,8 @@ and WebKit, with the API faked.
 its foot and its top and checks the page's scrollTop didn't move: Routing's
 requests list grouped by session (the reporter's "No session ID" rows, en
 and zh, two sizes), and boxes of each kind added to the same page (calls'
-bodies, Sessions' talk, model lists, Library picks, diffs, and a new box
-naming no rule). A list too short to scroll and boxes that scroll only
+bodies, model lists, Library picks, diffs, and a new box naming no rule). A
+list too short to scroll and boxes that scroll only
 sideways still let the wheel move the page, and the model chips in a short
 window still pass it on (#833). Every rule in every stylesheet under assets
 that scrolls a box vertically is built from its selector, filled and pointed
@@ -3524,8 +3344,8 @@ its own font for the digits), so a screenshot bound of 1px held either way.
 `icon-text-top.test.cjs` holds the rule beside it (the owner, 11-28): an
 icon beside words of two or more lines, taller than the icon, meets the
 top of the first line's capitals, and beside one line it stays centred. It
-finds the pairs by geometry on eleven pages (Agents, Providers, the Add
-sheet, the three Plugins tabs, Library, Sessions, Usage, Settings and the
+finds the pairs by geometry on ten pages (Agents, Providers, the Add
+sheet, the three Plugins tabs, Library, Usage, Settings and the
 tray panel), in Chromium and WebKit, all five languages, at 1180px and
 420px, with the Installed list the owner showed: a five-line Providers Hub
 among two- and three-line rows. It reads the capitals' top off an H put

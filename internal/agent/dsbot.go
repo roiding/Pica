@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/gateway"
 )
 
 const dsbotID = "ds-bot"
@@ -119,9 +118,6 @@ func dsbot(home string) *Agent {
 			// default Bot model is set in the app (defaultBotModel)
 			notes = append(notes, noticeDsbotNewBots.String())
 		}
-		if dshSearchesHere(dir) && !gateway.CanSearch() {
-			notes = append(notes, noticeDsbotSearch.String())
-		}
 		return strings.Join(notes, " ")
 	}
 	// what magpie made for an app never opened goes
@@ -132,5 +128,4 @@ func dsbot(home string) *Agent {
 var (
 	noticeDsbotUnopened = newNotice("DS Bot hasn't been opened yet: it starts on this the first time it opens.")
 	noticeDsbotNewBots  = newNotice("New Bots in DS Bot start on this, unless a default model for Bots is set in DS Bot. A Bot made before keeps its own model until you pick another for it.")
-	noticeDsbotSearch   = newNotice("DS Bot's web search goes through magpie, which has nothing to search with yet: set up a provider that searches by itself (DeepSeek, Claude, Codex, …) or a search API under Settings › Models › Web search.")
 )

@@ -15,18 +15,18 @@ import (
 // word, as Claude Code showed it. The model wrote its calls as invokes in
 // its text, with the results it made up after each, before anything ran.
 const invokeReported = "<invoke name=\"ToolSearch\">\n" +
-	"<parameter name=\"query\">select:mcp__magpie__magpie-browser__browser_navigate</parameter>\n" +
+	"<parameter name=\"query\">select:mcp__magpie__magpie-image__generate_image</parameter>\n" +
 	"</invoke>\n" +
 	"*Result: Tool loaded.*\n" +
-	"<invoke name=\"mcp__magpie__magpie-browser__browser_navigate\">\n" +
-	"<parameter name=\"url\">https://www.google.com</parameter>\n" +
+	"<invoke name=\"mcp__magpie__magpie-image__generate_image\">\n" +
+	"<parameter name=\"prompt\">a magpie</parameter>\n" +
 	"</invoke>\n" +
-	"*Result: Navigated to https://www.google.com — page title: \"Google\"*\n" +
-	"已用 magpie 的浏览器打开了谷歌 ..."
+	"*Result: Generated an image of a magpie*\n" +
+	"已用 magpie 生成了一张喜鹊图片 ..."
 
-const invokeQuery = `{"query":"select:mcp__magpie__magpie-browser__browser_navigate"}`
+const invokeQuery = `{"query":"select:mcp__magpie__magpie-image__generate_image"}`
 
-// Claude Code's tools, the browser's deferred: ToolSearch loads it.
+// Claude Code's tools, the image tool deferred: ToolSearch loads it.
 const invokeAnthropicTools = `"tools":[{"name":"ToolSearch","input_schema":{"type":"object"}},{"name":"Bash","input_schema":{"type":"object"}}]`
 
 // cutInto is s in pieces of n bytes at most, cut on rune boundaries.
@@ -52,12 +52,12 @@ func TestInvokeReportedParsed(t *testing.T) {
 	if !ok || len(calls) != 1 || calls[0].Name != "ToolSearch" || string(calls[0].Args) != invokeQuery || rest != "" {
 		t.Fatalf("calls %+v rest %q ok %v", calls, rest, ok)
 	}
-	// the browser offered too: still the first call only, the second
+	// the image tool offered too: still the first call only, the second
 	// came after a made-up result
-	names["mcp__magpie__magpie-browser__browser_navigate"] = true
+	names["mcp__magpie__magpie-image__generate_image"] = true
 	calls, rest, ok = parseTextCalls(invokeReported, names)
 	if !ok || len(calls) != 1 || calls[0].Name != "ToolSearch" || rest != "" {
-		t.Fatalf("browser offered: calls %+v rest %q ok %v", calls, rest, ok)
+		t.Fatalf("image tool offered: calls %+v rest %q ok %v", calls, rest, ok)
 	}
 	// calls back to back are all made
 	two := "<invoke name=\"Bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>\n" +

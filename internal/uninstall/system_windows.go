@@ -11,12 +11,13 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 )
 
-const schemeKey = `Software\Classes\magpie`
+const schemeKey = `Software\Classes\pica`
 
-// unregisterScheme takes out the magpie:// and ccswitch:// handlers the app
-// registered while they open exe, or an exe that is gone.
+// unregisterScheme takes out the pica:// handler the app registered while
+// it opened exe, or an exe that is gone. Magpie's and CC Switch's registry
+// keys belong to those apps and are left untouched.
 func unregisterScheme(exe string) error {
-	return errors.Join(removeSchemeKey(schemeKey, exe), removeSchemeKey(`Software\Classes\ccswitch`, exe))
+	return removeSchemeKey(schemeKey, exe)
 }
 
 func removeSchemeKey(key, exe string) error {

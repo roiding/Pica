@@ -1,10 +1,10 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // What syncs, a preview of a sync, and undoing the last one (#6428,
-// jinpwng on X: sync only the library and memory, leave each computer's
+// jinpwng on X: sync only the library, leave each computer's
 // providers, settings and models alone, see what an apply changes first,
 // and roll it back):
 // - The form's What syncs: Providers, With their API keys under it,
-//   Settings, Agents' models, Library and Memory up front; Profiles, Usage
+//   Settings, Agents' models and Library up front; Profiles, Usage
 //   and Sign-ins under Advanced, folded. Providers unticked hides the keys
 //   tick. Save posts providers and settings false, and nothing for a part
 //   left as it was (an old setup is saved as it was).
@@ -32,7 +32,7 @@ const tr = (lang, k, vars = {}) => {
 };
 
 const minAgo = new Date(Date.now() - 60000).toISOString();
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, memory: true, last: minAgo, applied: { at: minAgo, parts: ["library"] } };
+const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: minAgo, applied: { at: minAgo, parts: ["library"] } };
 const plan = (token) => ({
   token,
   parts: [
@@ -47,7 +47,6 @@ const plan = (token) => ({
       ...Array.from({ length: 9 }, (_, i) => ({ kind: "skills", name: "old-" + i + (i ? "" : "-" + "a-skill-named-at-length-".repeat(6)), change: "removed" })),
     ] },
   ],
-  memory: { in: 2, up: 1 },
 });
 
 function serve(lang, posts) {
@@ -190,7 +189,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const s of [
           w("Comes here from the server: {part}", { part: parts(["library"]) }),
           "review", "github", w("and {n} more", { n: 3 }),
-          w("Memory: {n} come here", { n: 2 }), w("Memory: {n} go to the server", { n: 1 }),
           w("Stays as it is on each computer: {parts}", { parts: parts(["providers", "settings"]) }),
         ]) assert.ok(text.includes(s), `the preview says ${JSON.stringify(s)}: ${text}`);
         assert.equal(await modal.locator(".sync-item").count(), 8, "items past 8 counted, not listed");

@@ -242,7 +242,14 @@ func TestParseImportLocalHTTP(t *testing.T) {
 }
 
 func TestParseImportForms(t *testing.T) {
-	for _, link := range []string{"magpie:import?preset=deepseek", "magpie:///import?preset=deepseek", "MAGPIE://import/?preset=deepseek"} {
+	for _, link := range []string{
+		"pica://import?preset=deepseek",
+		"PICA:import?preset=deepseek",
+		"pica:///import?preset=deepseek",
+		"magpie:import?preset=deepseek",
+		"magpie:///import?preset=deepseek",
+		"MAGPIE://import/?preset=deepseek",
+	} {
 		if _, err := ParseImport(link); err != nil {
 			t.Errorf("%s: %v", link, err)
 		}

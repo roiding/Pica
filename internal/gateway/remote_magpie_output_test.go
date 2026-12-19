@@ -14,14 +14,13 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// Codex offers web_search on every turn and names no reply limit. A turn
-// for a Remote magpie's model is translated here when the search is
-// magpie's to do (searchedForIt), and the other magpie, given a body it
-// can pass whole, relays it — its own filling is translation work it never
-// does. So the model's published output has to go out on the first hop,
-// or the vendor's own short default is all the cascade gets (#5566):
-// Codex stopped at 1,024 output tokens two magpies deep where the same
-// model asked direct of the far one completed.
+// Codex names no reply limit. A turn for a Remote magpie's model is
+// translated here, and the other magpie, given a body it can pass whole,
+// relays it — its own filling is translation work it never does. So the
+// model's published output has to go out on the first hop, or the
+// vendor's own short default is all the cascade gets (#5566): Codex
+// stopped at 1,024 output tokens two magpies deep where the same model
+// asked direct of the far one completed.
 func TestRemoteMagpieCascadeAsksItsOutputLimit(t *testing.T) {
 	var mu sync.Mutex
 	var hop, vendor []string // the bodies the far magpie, and its vendor, were sent
@@ -71,8 +70,8 @@ func TestRemoteMagpieCascadeAsksItsOutputLimit(t *testing.T) {
 	if _, err := office.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// Codex's turn: the search tool declared, no reply limit named
-	ask := `{"model":"office/relay/m1","input":"Output the integers from 1 through 600, then END600.","tools":[{"type":"web_search"}],"stream":true}`
+	// a turn without a reply limit named, translated on the first hop
+	ask := `{"model":"office/relay/m1","input":"Output the integers from 1 through 600, then END600.","stream":true}`
 	code, reply := post(t, "/v1/responses", ask)
 	if code != 200 {
 		t.Fatalf("HTTP %d: %s", code, reply)
@@ -83,24 +82,21 @@ func TestRemoteMagpieCascadeAsksItsOutputLimit(t *testing.T) {
 	}
 	body, sent := hop[0], vendor[0]
 	mu.Unlock()
-	// the first hop translated the turn (the search tool is gone) and
-	// named the model's published output; the second relayed the body it
-	// got, its ceiling only lowering a larger one
+	// the first hop translated the turn and named the model's published
+	// output; the second relayed the body it got, its ceiling only
+	// lowering a larger one
 	if got := gjson.Get(body, "max_output_tokens").Int(); got != 393216 {
 		t.Errorf("the far magpie was sent max_output_tokens %v, want 393216: %s", got, body)
 	}
 	if got := gjson.Get(sent, "max_output_tokens").Int(); got != 393216 {
 		t.Errorf("the vendor was sent max_output_tokens %v, want 393216: %s", got, sent)
 	}
-	if gjson.Get(body, "tools.#(type==\"web_search\")").Exists() {
-		t.Errorf("the search tool went out converted: %s", body)
-	}
 	if got := gjson.Get(sent, "model").String(); got != "m1" {
 		t.Errorf("the vendor was asked for %q, want m1", got)
 	}
 
 	// a limit the client named goes as it is
-	code, reply = post(t, "/v1/responses", `{"model":"office/relay/m1","input":"Output the integers from 1 through 600, then END600.","tools":[{"type":"web_search"}],"max_output_tokens":8192,"stream":true}`)
+	code, reply = post(t, "/v1/responses", `{"model":"office/relay/m1","input":"Output the integers from 1 through 600, then END600.","max_output_tokens":8192,"stream":true}`)
 	if code != 200 {
 		t.Fatalf("HTTP %d: %s", code, reply)
 	}

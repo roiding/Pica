@@ -83,7 +83,7 @@ func pushBody(t *testing.T, m update.PushMeta, file io.Reader) (io.Reader, strin
 // scheme, *.localhost, a rebound Host, a foreign page with the key), a
 // read-only key or a held one, on GET, the check or the push itself.
 func TestPushNeedsAFullKey(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	was := Version
 	t.Cleanup(func() { Version = was })
 	Version = "v0.1.100"

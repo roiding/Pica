@@ -24,6 +24,7 @@ func TestOwnProviderGetsTier(t *testing.T) {
 			t.Run(string(proto)+"/"+tier, func(t *testing.T) {
 				f := &fake{t: t, reply: optionalFieldReply(proto)}
 				setup(t, proto, f)
+				servesSearches(t, "fake")
 				code, reply := postTo(t, New(), "/v1/responses", codexFastAsk(tier))
 				if code != 200 {
 					t.Fatalf("%d: %s", code, reply)
@@ -42,6 +43,7 @@ func TestOwnProviderGetsTier(t *testing.T) {
 func TestPresetProviderGetsNoTier(t *testing.T) {
 	f := &fake{t: t, reply: optionalFieldReply(provider.Chat)}
 	setup(t, provider.Chat, f)
+	servesSearches(t, "fake")
 	p, err := provider.Find("fake")
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +79,7 @@ func TestOwnProviderRefusingTier(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, proto, f)
+			servesSearches(t, "fake")
 			srv := New()
 			for i := range 2 {
 				if code, reply := postTo(t, srv, "/v1/responses", codexFastAsk("priority")); code != 200 {

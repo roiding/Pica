@@ -348,33 +348,21 @@ func TestGatewayKeysTakeScopedSettings(t *testing.T) {
 }
 
 func TestGatewayKeysTakeKeylessOntoScopedSettings(t *testing.T) {
-	for _, sameEndpoint := range []bool{false, true} {
-		t.Run(map[bool]string{false: "different-endpoint", true: "same-endpoint"}[sameEndpoint], func(t *testing.T) {
-			old := settings.Settings{Theme: "dark", LANKey: "fixture-server-lan", LANKeyID: "server-lan", GitHubToken: "fixture-server-github",
-				OTel: settings.OTel{Endpoint: "https://collector.example.com", Headers: map[string]string{"Authorization": "fixture-server-otel"}}}
-			to := backup.Bundle{Version: backup.BundleVersion, SettingsKeys: backup.Flag(true), Settings: &old,
-				GatewayKeys: &[]access.Key{{ID: "server", Name: "Server", Secret: "fixture-server-gateway"}}}
-			next := settings.Settings{Theme: "light", OTel: settings.OTel{Endpoint: "https://other.example.com"}}
-			if sameEndpoint {
-				next.OTel.Endpoint = old.OTel.Endpoint + "/"
-			}
-			from := backup.Bundle{Settings: &next, GatewayKeys: &[]access.Key{{ID: "private", Secret: "fixture-unauthorized-gateway"}}}
-			before, _ := json.Marshal(from)
-			take(&to, from, "settings")
-			if to.Keys || to.Settings.Theme != "light" || to.Settings.LANKey != old.LANKey || to.Settings.LANKeyID != old.LANKeyID || to.Settings.GitHubToken != old.GitHubToken {
-				t.Error("a keyless upload erased scoped settings credentials or changed the global policy")
-			}
-			wantHeaders := map[string]string(nil)
-			if sameEndpoint {
-				wantHeaders = old.OTel.Headers
-			}
-			if !reflect.DeepEqual(to.Settings.OTel.Headers, wantHeaders) || (*to.GatewayKeys)[0].Secret != "fixture-server-gateway" {
-				t.Error("a keyless update lost server credentials or moved headers to another endpoint")
-			}
-			after, _ := json.Marshal(from)
-			if !slices.Equal(before, after) {
-				t.Error("preserving server credentials mutated the keyless source")
-			}
-		})
+	old := settings.Settings{Theme: "dark", LANKey: "fixture-server-lan", LANKeyID: "server-lan", GitHubToken: "fixture-server-github"}
+	to := backup.Bundle{Version: backup.BundleVersion, SettingsKeys: backup.Flag(true), Settings: &old,
+		GatewayKeys: &[]access.Key{{ID: "server", Name: "Server", Secret: "fixture-server-gateway"}}}
+	next := settings.Settings{Theme: "light"}
+	from := backup.Bundle{Settings: &next, GatewayKeys: &[]access.Key{{ID: "private", Secret: "fixture-unauthorized-gateway"}}}
+	before, _ := json.Marshal(from)
+	take(&to, from, "settings")
+	if to.Keys || to.Settings.Theme != "light" || to.Settings.LANKey != old.LANKey || to.Settings.LANKeyID != old.LANKeyID || to.Settings.GitHubToken != old.GitHubToken {
+		t.Error("a keyless upload erased scoped settings credentials or changed the global policy")
+	}
+	if (*to.GatewayKeys)[0].Secret != "fixture-server-gateway" {
+		t.Error("a keyless update lost server credentials")
+	}
+	after, _ := json.Marshal(from)
+	if !slices.Equal(before, after) {
+		t.Error("preserving server credentials mutated the keyless source")
 	}
 }

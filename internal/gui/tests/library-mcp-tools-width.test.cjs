@@ -1,13 +1,13 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // An MCP server's tools, opened from its "N tools" status, are a line of
-// their own under the row (KwenSiu on X, Windows: "magpie-memory • 4 个工
+// their own under the row (KwenSiu on X, Windows: "notes-mcp • 4 个工
 // 具" opened a card in the name's column, about the left half of the row,
 // with nothing under the agents' chips beside it). The card runs from the
-// name's left edge to the row's right one, as the Magpie Browser ask
-// under its row does, at a wide window and a narrow one; nothing of the
-// row lies over it, and the page doesn't scroll sideways. en/zh/zh-TW/ja/
-// de, the Windows app and a browser, Chromium and WebKit. No backend: the
-// API is faked here. MAGPIE_ASSETS selects older assets to see it fail.
+// name's left edge to the row's right one, at a wide window and a narrow
+// one; nothing of the row lies over it, and the page doesn't scroll
+// sideways. en/zh/zh-TW/ja/de, the Windows app and a browser, Chromium
+// and WebKit. No backend: the API is faked here. MAGPIE_ASSETS selects
+// older assets to see it fail.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -23,18 +23,18 @@ const fixture = () => ({
   dir: `${HOME}\\.magpie\\library`, backups: `${HOME}\\.magpie\\backups`, home: HOME, agents,
   instructions: { agents: [], sets: [] }, foundServers: [], projects: [], foundSkills: [], skills: [],
   servers: [
-    { name: "magpie-memory", transport: "stdio", command: "magpie", args: ["mcp", "memory"], agents: ids },
+    { name: "notes-mcp", transport: "stdio", command: "magpie", args: ["mcp", "notes"], agents: ids },
     { name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", HOME], agents: ids.slice(0, 2) },
   ],
 });
-// magpie-memory's four, said briefly: a short card is where it showed
-const memory = [
-  { name: "memory_search", description: "Search memories" },
-  { name: "memory_save", description: "Save a memory" },
-  { name: "memory_forget", description: "Forget a memory" },
-  { name: "memory_context", description: "What this project needs" },
+// notes-mcp's four, said briefly: a short card is where it showed
+const notes = [
+  { name: "note_search", description: "Search notes" },
+  { name: "note_save", description: "Save a note" },
+  { name: "note_archive", description: "Archive a note" },
+  { name: "note_context", description: "What this project needs" },
 ];
-const health = { "magpie-memory": { state: "ok", tools: 4, toolList: memory }, filesystem: { state: "ok", tools: 1, toolList: [{ name: "read_text_file" }] } };
+const health = { "notes-mcp": { state: "ok", tools: 4, toolList: notes }, filesystem: { state: "ok", tools: 1, toolList: [{ name: "read_text_file" }] } };
 
 function server(lang, web) {
   return async (route) => {
@@ -79,15 +79,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.route("http://magpie.test/**", server(lang, web));
         await page.goto("http://magpie.test/" + (web ? "" : "?mode=window"));
         await page.locator('button[data-view="library"]').click();
-        const pill = page.locator('#view-library .lib-health[data-server="magpie-memory"]');
-        await page.waitForFunction(() => document.querySelector('#view-library .lib-health[data-server="magpie-memory"]')?.classList.contains("has-list"));
+        const pill = page.locator('#view-library .lib-health[data-server="notes-mcp"]');
+        await page.waitForFunction(() => document.querySelector('#view-library .lib-health[data-server="notes-mcp"]')?.classList.contains("has-list"));
         await pill.click();
-        const box = page.locator('#view-library .lib-tools[data-server="magpie-memory"]');
+        const box = page.locator('#view-library .lib-tools[data-server="notes-mcp"]');
         await box.locator("li").nth(3).waitFor();
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         if (process.env.ARTIFACT_DIR) {
           await fs.mkdir(process.env.ARTIFACT_DIR, { recursive: true });
-          await page.locator('#view-library .lib-row[data-server="magpie-memory"]').screenshot({ path: path.join(process.env.ARTIFACT_DIR, `library-mcp-tools-width-${engine}-${lang}-${width}-${web ? "web" : "win"}.png`) });
+          await page.locator('#view-library .lib-row[data-server="notes-mcp"]').screenshot({ path: path.join(process.env.ARTIFACT_DIR, `library-mcp-tools-width-${engine}-${lang}-${width}-${web ? "web" : "win"}.png`) });
         }
         const wrong = await box.evaluate((b) => {
           const row = b.closest(".lib-row"), out = [];

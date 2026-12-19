@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
-	"runtime"
-	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -69,44 +67,5 @@ func TestCCUsageReadInPlace(t *testing.T) {
 	}
 	if u.Input != 3 || u.Output != 512 || u.CacheRead != 45000 || u.CacheWrite != 1200 || u.Creation == nil || u.Creation.Ephemeral1h != 1000 {
 		t.Fatalf("%+v %+v", u, u.Creation)
-	}
-}
-
-// TestClaudePromptContentNotCopied: a prompt read whole reads its content
-// where the line holds it; a pasted megabyte was copied for each line.
-func TestClaudePromptContentNotCopied(t *testing.T) {
-	big := strings.Repeat("pasted words ", 80000)
-	line := fmt.Sprintf(`{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":%q},"uuid":"u1","timestamp":"2026-09-20T12:00:00Z","cwd":"/w","sessionId":"s1"}`, "fix this: "+big)
-	b := []byte(line)
-	s := &state{}
-	claudeLine(s, b, true)
-	if !strings.HasPrefix(s.Title, "fix this: pasted words") || s.Cwd != "/w" || s.ID != "s1" {
-		t.Fatalf("title %q cwd %q id %q", s.Title, s.Cwd, s.ID)
-	}
-	prompts := 0
-	for _, e := range s.Days {
-		prompts += e.v.Prompts
-	}
-	if prompts != 1 {
-		t.Fatalf("%d prompts", prompts)
-	}
-	var l ccLine
-	content, err := ccDecodeLess(b, &l)
-	at := strings.Index(line, `"fix this`)
-	if err != nil || l.Type != "user" || l.UUID != "u1" || len(content) != len(big)+len("fix this: ")+2 || &content[0] != &b[at] {
-		t.Fatalf("err %v type %q: the content given is not the line's own bytes (%d)", err, l.Type, len(content))
-	}
-	runtime.GC()
-	defer debug.SetGCPercent(debug.SetGCPercent(-1))
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	before := ms.TotalAlloc
-	claudeFull(&state{}, b, true)
-	runtime.ReadMemStats(&ms)
-	// the prompt's text once, not the line again
-	made := ms.TotalAlloc - before
-	t.Logf("a prompt line of %d bytes made %d bytes", len(b), made)
-	if made > uint64(len(b))*3/2 {
-		t.Fatalf("a prompt line of %d bytes made %d bytes", len(b), made)
 	}
 }

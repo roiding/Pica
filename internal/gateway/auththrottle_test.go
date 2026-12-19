@@ -47,7 +47,7 @@ func TestAuthThrottleBurstThenRefills(t *testing.T) {
 // gets in while the attacker is clamped.
 func TestAuthThrottleSparesValidAndLocal(t *testing.T) {
 	fresh(t) // resets the bucket
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	h := lanGuard(New().Handler())
 	_, secrets := newCaller(t, "LAN client")
 	key := secrets[0]
@@ -113,7 +113,7 @@ func TestAuthThrottleSparesValidAndLocal(t *testing.T) {
 // 429 (the burst does not swallow ordinary mistypes).
 func TestAuthThrottleKeepsFirstRefusalHelpful(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	h := lanGuard(New().Handler())
 	newCaller(t, "LAN client")
 	r := httptest.NewRequest("GET", "/v1/magpie/quotas", nil)

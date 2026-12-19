@@ -167,9 +167,6 @@ func dshAt(at place) *Agent {
 			// dsh-desktop-next and dsh-desktop the community shells'
 			notes = append(notes, noticeDsh2.String())
 		}
-		if dshSearchesHere(dir) && !gateway.CanSearch() {
-			notes = append(notes, noticeDsh3.String())
-		}
 		// only before 0.1.5 does magpie go through llm-deepseek
 		if !dshModern(dir, fresh) && dshSettingsEndpoint(filepath.Join(dir, "settings.yaml")) {
 			notes = append(notes, noticeDsh4.String())
@@ -2000,7 +1997,7 @@ func dshSetFile(path, v string, modern bool, models []catalog.Model, gw string) 
 		}
 		put("agent-default-model", dshDefaultLines(route, ref, effort))
 		dshEffortWrote(path, effort)
-		items = dshPutSearch(items, path, dshSearchModel(ref), gw)
+		items = dshPutSearch(items, path, ref, gw)
 	case modern:
 		drop("llm-deepseek")
 		if items, err = dshPutRoute(items, false, nil, gw); err != nil {
@@ -3570,6 +3567,11 @@ type dshRounds struct {
 	done bool
 	// the last magpie's rounds were looked at (dshRoundKept)
 	seeded bool
+	// whether dsh's config names another gateway, looked at for the
+	// files summed then (ownFiles)
+	own      error
+	ownFiles uint64
+	ownRead  bool
 }
 
 // dshRoundKey is what a round goes by: dsh's files it reads, the gateway's
@@ -3657,6 +3659,18 @@ func dshWiredOnce() string {
 	return dshRoundsOnce(dshHomesRounds())
 }
 
+// dshRoundAgent is the agent whose patch lists a round keeps up. foreignOwner
+// reads its config at Path, not just the patch list, and so tells a dsh Pica
+// connected from one another gateway still owns.
+func dshRoundAgent(list string) *Agent {
+	home, _ := homes()
+	a := dsh(home)
+	if list == dsbotID {
+		a = dsbot(home)
+	}
+	return a
+}
+
 // once is dshWiredOnce, done only when something the round reads changed
 // since r's last round that found nothing to write.
 func (r *dshRounds) once() string {
@@ -3681,12 +3695,40 @@ func (r *dshRounds) once() string {
 		r.done = false
 		return ""
 	}
+	a := dshRoundAgent(list)
+	if a.handWired() {
+		// Nothing here is magpie's to keep: a provider the user added by
+		// hand is theirs, kept as read and done again when a file changes.
+		r.last, r.done = dshRoundKey{files: dshFilesSum(dir, files), gw: gateway.URL(), models: r.last.models}, true
+		return ""
+	}
+	// The agent's config is read again once the files a round reads
+	// change: a dsh another gateway owns is not kept under this round's
+	// stamp, so it is found again on the next change.
+	sum := dshFilesSum(dir, files)
+	owned := r.own
+	if !r.ownRead || r.ownFiles != sum {
+		owned = foreignOwnerChecked(a)
+		r.own, r.ownFiles, r.ownRead = owned, sum, true
+	}
+	if owned != nil {
+		// A dsh another gateway owns is not ours to maintain in the
+		// background either, even when its patch list still says magpie. An
+		// ownership record that can't be read is unknown, so it refuses
+		// the round too.
+		var foreign *ForeignOwnedError
+		if errors.As(owned, &foreign) {
+			warnForeign(a)
+		}
+		r.done = false
+		return ""
+	}
 	// one catalog for the whole round: outside a Hold, each PublicRef,
 	// RenamedRef and Exposed the round asks built every provider's models
 	// again, 158 MB of what a real account's magpie allocated in its first
 	// minute
 	defer provider.Hold()()
-	key := dshRoundKey{files: dshFilesSum(dir, files), gw: gateway.URL(), models: r.last.models}
+	key := dshRoundKey{files: sum, gw: gateway.URL(), models: r.last.models}
 	// the stamp is read before the models are built: a change while they
 	// are moves it past the one kept, and the next round builds them again
 	var models []catalog.Model
@@ -3702,12 +3744,6 @@ func (r *dshRounds) once() string {
 		r.last, r.done = dshRoundKept(dir, list)
 	}
 	if r.done && key == r.last {
-		return ""
-	}
-	if dshHandWired(list) {
-		// nothing here is magpie's to keep: kept as read, the round is
-		// done again once a file changes (a Connect writes them)
-		r.last, r.done = key, true
 		return ""
 	}
 	if models == nil {
@@ -3733,12 +3769,7 @@ func (r *dshRounds) once() string {
 // as dsh names the key typed for that route, with magpie's own key name
 // (Howard on Discord: 获取模型列表之后 cordis.patch.yml 会被修改).
 func dshHandWired(list string) bool {
-	home, _ := homes()
-	a := dsh(home)
-	if list == dsbotID {
-		a = dsbot(home)
-	}
-	return a.handWired()
+	return dshRoundAgent(list).handWired()
 }
 
 // dshWiredWith is a round's work, with the models it writes the route from.
@@ -4260,7 +4291,6 @@ func dshSettingsEndpoint(path string) bool {
 var (
 	noticeDsh1 = newNotice("New dsh sessions start on this. A session made before keeps its model, open now or reopened later, until you pick another in it with /model or the model button by its message box. A dsh started with -p or in a terminal reads it at start-up.")
 	noticeDsh2 = newNotice("dsh reads its config at start-up — restart open dsh sessions to use this.")
-	noticeDsh3 = newNotice("dsh's web search goes through magpie, which has nothing to search with yet: set up a provider that searches by itself (DeepSeek, Claude, Codex, …) or a search API under Settings › Models › Web search.")
 	noticeDsh4 = newNotice("~/.dsh/settings.yaml sets its own DeepSeek endpoint or key, which dsh puts over magpie's; clear it in dsh's Models page to go through magpie.")
 	noticeDsh5 = newNotice("DeepSeek Harness Desktop hasn't been opened yet: it starts on this the first time it opens.")
 )

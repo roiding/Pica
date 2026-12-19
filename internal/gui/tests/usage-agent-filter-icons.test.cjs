@@ -29,9 +29,8 @@ function serve(lang) {
     if (url.pathname === "/api/state") return json({ agents: [{ id: "pi", name: "Pi", icon: "pi", path: "/x/pi", fields: [] }], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/usage/requests") return json({ period: "all", rows, offset: 0, total: rows.length, calls: rows.length, errors: 0, input: 4000, output: 400, cost: 0.004, agents: LED_AGENTS });
     if (url.pathname === "/api/usage") return json({ calls: 4, input: 4000, output: 400, cost: 0.004, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
     // claude from a session's own icon, pi (no session here) from the agents magpie knows
-    if (url.pathname === "/api/sessions") return json({ sessions: [{ id: "s1", agent: "claude", name: "Claude Code", icon: "claudecode-color", cwd: "/w", title: "a", updated: new Date(now).toISOString() }], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [{ id: "s1", agent: "claude", name: "Claude Code", icon: "claudecode-color", cwd: "/w", title: "a", updated: new Date(now).toISOString() }] });
     if (url.pathname === "/api/sessions/stats") return json({ from: today, to: today, agents: { claude: "Claude Code", pi: "Pi", odd: "Odd" },
       days: [{ date: today, active: [], usage: ["claude", "pi", "odd"].map((a) => ({ agent: a, cwd: "/w", model: "m", input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.1, priced: true })) }] });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], models: [], gateway: { running: false } });

@@ -43,8 +43,8 @@ const advisorTool = "advisor"
 // AdvisorAgent is the User-Agent of the advisor's requests magpie makes.
 const AdvisorAgent = "magpie-advisor/1"
 
-// adviseForKey holds the session of the request that an advisor call, a
-// search or a group review magpie makes is for. The call's own request
+// adviseForKey holds the session of the request that an advisor call or a
+// search magpie makes is for. The call's own request
 // carries no session header, so its route and row went under "No session
 // ID" on the Routing page, apart from the Claude Code session that asked
 // (JohnRee97129809 on X, #9086). The session is put on the call's route
@@ -68,12 +68,12 @@ func withAdviseFor(ctx context.Context, h http.Header) context.Context {
 	return context.WithValue(ctx, adviseForKey{}, f)
 }
 
-// advisedFor is the session of the request r, an advisor call, search or
-// group review magpie made, is made for, and that request's own session
+// advisedFor is the session of the request r, an advisor call
+// magpie made, is made for, and that request's own session
 // id. Any other request has none here: what it says is in its headers.
 func advisedFor(r *http.Request) (session, native string) {
 	switch r.UserAgent() {
-	case AdvisorAgent, SearchAgent, ReviewAgent:
+	case AdvisorAgent:
 	default:
 		return "", ""
 	}
@@ -283,7 +283,7 @@ func adviceFor(q *Request, said []Part, maxTokens int) *Request {
 // consultFor is q, the model's request, put to another model: its system
 // prompt and conversation, what the model said after it (said, its words
 // only), then ask, answered in at most maxTokens with no tool called
-// (adviceFor, reviewFor).
+// (adviceFor).
 func consultFor(q *Request, said []Part, ask string, maxTokens int) *Request {
 	c := *q
 	c.Advisor, c.WebSearch, c.Stream, c.Format = "", false, false, nil

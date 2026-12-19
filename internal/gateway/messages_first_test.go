@@ -14,7 +14,7 @@ import (
 // relayOfEvery is a relay that answers on Chat, Responses and Anthropic's
 // Messages alike, streamed when asked, and records the path and body of
 // each request.
-func relayOfEvery(t *testing.T) (*httptest.Server, func() (paths []string, bodies []string)) {
+func relayOfEvery(t *testing.T, searches ...bool) (*httptest.Server, func() (paths []string, bodies []string)) {
 	t.Helper()
 	var mu sync.Mutex
 	var paths, bodies []string
@@ -23,6 +23,32 @@ func relayOfEvery(t *testing.T) (*httptest.Server, func() (paths []string, bodie
 		mu.Lock()
 		paths, bodies = append(paths, r.URL.Path), append(bodies, string(b))
 		mu.Unlock()
+		if len(searches) > 0 && searches[0] {
+			nativeSearch := strings.Contains(string(b), `"type":"web_search"`) ||
+				strings.Contains(string(b), `"type":"web_search_20250305"`) ||
+				strings.Contains(string(b), `"web_search_options"`)
+			if nativeSearch {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/messages"):
+					io.WriteString(w, `{"id":"search","type":"message","role":"assistant","model":"x","content":[`+
+						`{"type":"server_tool_use","id":"srv","name":"web_search","input":{"query":"hi"}},`+
+						`{"type":"web_search_tool_result","tool_use_id":"srv","content":[{"type":"web_search_result","title":"result","url":"https://example.com"}]},`+
+						`{"type":"text","text":"searched"}]`+
+						`,"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+				case strings.HasSuffix(r.URL.Path, "/responses"):
+					io.WriteString(w, `{"id":"search","object":"response","status":"completed","model":"x","output":[`+
+						`{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"hi"}},`+
+						`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"searched"}]}]`+
+						`,"usage":{"input_tokens":1,"output_tokens":1}}`)
+				default:
+					io.WriteString(w, `{"id":"search","object":"chat.completion","model":"x","choices":[`+
+						`{"index":0,"message":{"role":"assistant","content":"searched","refusal":null},"finish_reason":"stop"}]`+
+						`,"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)
+				}
+				return
+			}
+		}
 		stream := streamOf(b)
 		switch {
 		case r.URL.Path == "/v1/messages" && stream:

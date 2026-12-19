@@ -187,6 +187,15 @@ type Windows interface {
 	SetTextSize(percent int)
 }
 
+// revealIn shows path selected in its parent folder where the host can,
+// and opens it where it can't.
+func revealIn(w Windows, path string) error {
+	if r, ok := w.(interface{ RevealFolder(string) error }); ok {
+		return r.RevealFolder(path)
+	}
+	return w.OpenFolder(path)
+}
+
 type fieldJSON struct {
 	Key     string         `json:"key"`
 	Label   string         `json:"label"`
@@ -392,11 +401,13 @@ type profileLibraryJSON struct {
 }
 
 type stateJSON struct {
-	Agents   []agentJSON   `json:"agents"`
-	Clients  []clientJSON  `json:"clients"` // who a request may come from, by id
-	Profiles []profileJSON `json:"profiles"`
-	Catalog  string        `json:"catalog"`
-	Notice   string        `json:"notice,omitempty"` // advice after a change, e.g. "restart Codex"
+	Agents        []agentJSON               `json:"agents"`
+	Clients       []clientJSON              `json:"clients"` // who a request may come from, by id
+	Profiles      []profileJSON             `json:"profiles"`
+	ForeignAgents []agent.ForeignOwnedError `json:"foreignAgents,omitempty"`
+	ForeignError  string                    `json:"foreignError,omitempty"` // ownership record couldn't be read
+	Catalog       string                    `json:"catalog"`
+	Notice        string                    `json:"notice,omitempty"` // advice after a change, e.g. "restart Codex"
 	// Connected is how the 「接入」 switch chose the model the agent starts
 	// on, in the answer to agents/connect (agent.Connection)
 	Connected *agent.Connection `json:"connected,omitempty"`
@@ -453,7 +464,7 @@ type stateJSON struct {
 	// couldn't listen on it, as far as it could be read (gateway.PortHeld)
 	GatewayHeld *gateway.PortHeld `json:"gatewayHeld,omitempty"`
 	// Gateway is where the gateway listens (gateway.URL()): the sidebar's
-	// line, read once, reads it again when MAGPIE_ADDR or settings.json's
+	// line, read once, reads it again when PICA_ADDR or settings.json's
 	// port moved it while the page was open (#8856)
 	Gateway string `json:"gateway,omitempty"`
 	// Fetching: a plugin's account offers the models from before its
@@ -573,7 +584,7 @@ type settingsJSON struct {
 	// (panelkey.go)
 	PanelKeys panelKeysJSON `json:"panelKeys"`
 	// PublicURL is MAGPIE_PUBLIC_URL while other machines are let in
-	// (shared, or MAGPIE_ADDR on the network): where they reach the
+	// (shared, or PICA_ADDR on the network): where they reach the
 	// gateway, shown beside the local address agents here are pointed at
 	// (#1551)
 	PublicURL string `json:"publicURL,omitempty"`
@@ -581,18 +592,18 @@ type settingsJSON struct {
 	// network's address), "internet", or "" for a name; the page names
 	// it by that, not as public whatever it is
 	PublicKind string `json:"publicKind,omitempty"`
-	// MAGPIE_ADDR, when it sets the gateway's address over Settings' port
+	// PICA_ADDR, when it sets the gateway's address over Settings' port
 	AddrEnv string `json:"addrEnv,omitempty"`
 	// NameEnv is MAGPIE_NAME: what this magpie is called while Settings'
 	// Name is empty (settings.InstanceName)
 	NameEnv string `json:"nameEnv,omitempty"`
 	// MAGPIE_ALLOW_IPS, when it sets the allow list over Settings', and
-	// the list it sets; OnNetwork: MAGPIE_ADDR listens on the network, so
+	// the list it sets; OnNetwork: PICA_ADDR listens on the network, so
 	// the list is shown even while sharing is off
 	AllowIPsEnv     string   `json:"allowIPsEnv,omitempty"`
 	AllowIPsFromEnv []string `json:"allowIPsFromEnv,omitempty"`
 	OnNetwork       bool     `json:"onNetwork,omitempty"`
-	// InContainer: magpie runs in a container, where MAGPIE_ADDR on the
+	// InContainer: magpie runs in a container, where PICA_ADDR on the
 	// network is how its port is published at all
 	InContainer bool `json:"inContainer,omitempty"`
 	// the client certificates issued and still good (mtls.go), while
@@ -626,7 +637,6 @@ type settingsJSON struct {
 	// Mac apps that explicitly handle .command files, for resumed sessions.
 	TerminalApps    []terminalChoice `json:"terminalApps,omitempty"`
 	TerminalDefault string           `json:"terminalDefault,omitempty"`
-	OTelEnv         bool             `json:"otelEnv,omitempty"`
 	// NoAccountsEnv is MAGPIE_NO_ACCOUNTS set, which keeps account
 	// discovery off for this run whatever Settings has (#1535)
 	NoAccountsEnv bool `json:"noAccountsEnv,omitempty"`
@@ -656,21 +666,6 @@ type settingsJSON struct {
 	// System Settings › Login Items, which is where it's allowed again
 	Login      bool `json:"login"`
 	LoginAllow bool `json:"loginAllow,omitempty"`
-	// the model that describes images when Vision names none, and those
-	// that can be named
-	VisionAuto   string     `json:"visionAuto,omitempty"`
-	VisionModels []modelRef `json:"visionModels"`
-	// the Vision the user picked when magpie can't find it any more:
-	// VisionAuto describes in its place, and the row says so
-	VisionMissing string `json:"visionMissing,omitempty"`
-	// VisionNotMarked are the custom providers (AddedByAddress) with a model left
-	// out of VisionModels only because nothing says it takes images: the
-	// user can say so in the provider's Model settings (nexnull on Discord)
-	VisionNotMarked []string `json:"visionNotMarked,omitempty"`
-	// the reasoning levels of the model that describes images now, and the
-	// one it is asked at when one is picked (VisionEffort fitted to them)
-	VisionEfforts   []string `json:"visionEfforts,omitempty"`
-	VisionEffortNow string   `json:"visionEffortNow,omitempty"`
 	// the models Codex's thread titles may be sent to (CodexTitles, #705)
 	TitleModels []modelRef `json:"titleModels"`
 	// the model the listings are translated with when Translate names
@@ -733,31 +728,6 @@ type settingsJSON struct {
 	TextToSpeechAuto    string     `json:"textToSpeechAuto,omitempty"`
 	TextToSpeechMissing string     `json:"textToSpeechMissing,omitempty"`
 	TextToSpeechModels  []modelRef `json:"textToSpeechModels"`
-	// the web search APIs a model's search goes to when no provider can
-	// search (#419), their keys masked; the ones that can be added; and
-	// the provider that searches first, if one does
-	SearchAPIs     []searchAPIJSON    `json:"searchAPIs"`
-	SearchVendors  []searchVendorJSON `json:"searchVendors"`
-	SearchProvider string             `json:"searchProvider,omitempty"`
-	// the providers Settings' Searcher may name, the one magpie picks when
-	// it names none, why the one it names isn't used (gateway.Searcher*),
-	// and the relays said to search that are never picked automatically (#359)
-	SearchChoices []searchChoiceJSON `json:"searchChoices"`
-	SearchAuto    string             `json:"searchAuto,omitempty"`
-	SearchUnused  string             `json:"searchUnused,omitempty"`
-	// the reasoning levels of the model that searches now, and the one it
-	// is asked at when one is picked (SearcherEffort fitted to them)
-	SearchEfforts   []string `json:"searchEfforts,omitempty"`
-	SearchEffortNow string   `json:"searchEffortNow,omitempty"`
-	SearchRelays    []string `json:"searchRelays,omitempty"`
-	// the last search the one it names didn't make, since it last
-	// searched: no other provider searched in its place (Gearclickist on
-	// Discord)
-	SearchFailed *searchFailedJSON `json:"searchFailed,omitempty"`
-	// the providers on that aren't offered, as they can't search the web
-	// by themselves (#825); not one whose sign-in a search API on the
-	// list searches with (agy-cli's agy, Kayphoon on Discord)
-	SearchLeftOut []string `json:"searchLeftOut,omitempty"`
 	// the GitHub token the library asks GitHub with, masked, and where it
 	// is from ("settings", GITHUB_TOKEN or GH_TOKEN); never the token
 	GitHubTokenMask string `json:"githubTokenMask,omitempty"`
@@ -859,168 +829,6 @@ type settingsJSON struct {
 	NotifyProblem string `json:"notifyProblem,omitempty"`
 }
 
-// searchAPIJSON is a search API as the Settings page shows it.
-type searchAPIJSON struct {
-	Vendor string `json:"vendor"`
-	Name   string `json:"name"`
-	Key    string `json:"key,omitempty"` // masked
-	URL    string `json:"url,omitempty"`
-	Ready  bool   `json:"ready"`
-	// Keys is how many keys it has, Pick how a search picks among them
-	// (provider.SearchPick*), and Quota whether what each has left can be
-	// read (gateway.SearchQuotas)
-	Keys  int    `json:"keys,omitempty"`
-	Pick  string `json:"pick,omitempty"`
-	Quota bool   `json:"quota,omitempty"`
-	// Off: switched off, kept but never asked (#2286)
-	Off bool `json:"off,omitempty"`
-	// Mix: asked together with the others marked so, their pages merged
-	// (provider.SearchAPI.Mix, #2845)
-	Mix bool `json:"mix,omitempty"`
-	// KeyList is each key in its order, masked, on or off, and resting
-	// (辰林鸭~ on Discord)
-	KeyList []searchKeyJSON `json:"keyList"`
-}
-
-// searchKeyJSON is one key of a search API as its list shows it: never
-// the key itself, which only Copy and Show ask for.
-type searchKeyJSON struct {
-	Ref    string `json:"ref"` // provider.SearchKeyRef
-	Masked string `json:"masked"`
-	Off    bool   `json:"off,omitempty"`
-	// Rest is why the gateway asks it last now, RestUntil until when
-	// (gateway.SearchKeyRest)
-	Rest      string    `json:"rest,omitempty"`
-	RestUntil time.Time `json:"restUntil,omitzero"`
-}
-
-// searchChoiceJSON is a provider that can search for a model that can't,
-// with the model it searches with when none is named, and its models.
-type searchChoiceJSON struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Icon      string     `json:"icon,omitempty"`
-	Small     string     `json:"small"`
-	SmallName string     `json:"smallName,omitempty"`
-	Models    []modelRef `json:"models"`
-	// Service is a Kimi Code plan, which searches by its search service:
-	// named by itself, with no model
-	Service bool `json:"service,omitempty"`
-	// Own is a Google sign-in or an AI Studio key, which searches for its
-	// own models first
-	Own bool `json:"own,omitempty"`
-	// Search is a ChatGPT account, which searches by the ChatGPT backend's
-	// search ("<id>/@search") besides its models
-	Search bool `json:"search,omitempty"`
-}
-
-type searchVendorJSON struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	KeysURL string `json:"keysURL,omitempty"`
-	NeedURL bool   `json:"needURL,omitempty"` // one the user runs
-	// KeyOptional: it can be added with no key (You.com's free search, #1626)
-	KeyOptional bool `json:"keyOptional,omitempty"`
-	// its own address, the one used while no base URL is set (#1580)
-	Base string `json:"base,omitempty"`
-	// Auth: a plugin's API that signs in as the plugin's provider, taking
-	// no key (provider.SearchVendor.Auth)
-	Auth *searchAuthJSON `json:"auth,omitempty"`
-	// Reads: a plugin's API that reads pages too, which Read pages with
-	// can pick (provider.SearchVendor.Reads)
-	Reads bool `json:"reads,omitempty"`
-}
-
-// searchAuthJSON is the provider a search API signs in as: its name, and
-// how many of its accounts are on (0 with none signed in).
-type searchAuthJSON struct {
-	Name     string `json:"name"`
-	SignedIn bool   `json:"signedIn"`
-	On       int    `json:"on"`
-}
-
-func searchState(s *settingsJSON) {
-	names := map[string]string{}
-	for _, e := range provider.Served() {
-		names[e.ID] = cmp.Or(e.Shown(s.Settings), e.Model)
-	}
-	s.SearchAPIs, s.SearchVendors = []searchAPIJSON{}, []searchVendorJSON{}
-	listed := map[string]bool{} // the search APIs on the list, not switched off
-	for _, a := range provider.StoredSearchAPIs() {
-		if !a.Off {
-			listed[a.Vendor] = true
-		}
-		j := searchAPIJSON{Vendor: a.Vendor, Name: a.Name(), URL: a.URL, Ready: a.Ready(), Keys: len(a.Keys()), Pick: a.Pick, Quota: gateway.CanReadSearchQuota(a), Off: a.Off, Mix: a.Mix}
-		if a.Key != "" {
-			j.Key = a.MaskedKey()
-		}
-		j.KeyList = []searchKeyJSON{}
-		for _, k := range a.SearchKeys() {
-			kj := searchKeyJSON{Ref: provider.SearchKeyRef(k.Key), Masked: provider.MaskSearchKey(k.Key), Off: k.Off}
-			if !k.Off {
-				kj.Rest, kj.RestUntil = gateway.SearchKeyRest(a.Vendor, k.Key)
-			}
-			j.KeyList = append(j.KeyList, kj)
-		}
-		s.SearchAPIs = append(s.SearchAPIs, j)
-	}
-	// the providers whose sign-in a search API on the list searches with
-	// (agy-cli's agy): they search the web, as that API, so they aren't
-	// named among the left out, though no model of theirs searches by
-	// itself (Kayphoon on Discord)
-	apiSearches := map[string]bool{}
-	for _, v := range provider.AllSearchVendors() {
-		j := searchVendorJSON{ID: v.ID, Name: v.Name, KeysURL: v.KeysURL, NeedURL: v.WantsURL(), KeyOptional: v.KeyOptional, Base: v.Base, Reads: v.Plugin != "" && v.Reads}
-		if v.Auth != "" {
-			name, p := provider.SearchSignIn(v)
-			j.Auth = &searchAuthJSON{Name: name}
-			if p != nil {
-				j.Auth.SignedIn = true
-				j.Auth.On = gateway.SearchAccountsOn(*p)
-				if listed[v.ID] {
-					apiSearches[p.ID] = true
-				}
-			}
-		}
-		s.SearchVendors = append(s.SearchVendors, j)
-	}
-	s.SearchProvider = gateway.Searcher()
-	s.SearchAuto, s.SearchUnused = gateway.AutoSearcher(), gateway.SearcherUnused()
-	s.SearchEfforts, s.SearchEffortNow = gateway.SearchEfforts(), gateway.SearchEffortNow()
-	if f, ok := gateway.SearcherFailed(); ok {
-		s.SearchFailed = &searchFailedJSON{Searcher: f.Searcher, Why: f.Why, NothingFound: f.NothingFound, NotSearched: f.NotSearched, Instead: f.Instead, At: f.At}
-	}
-	s.SearchChoices = []searchChoiceJSON{}
-	for _, c := range gateway.Searchers() {
-		p := c.Provider
-		j := searchChoiceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Small: c.Small, SmallName: names[p.ID+"/"+c.Small], Models: []modelRef{}, Service: c.Service, Own: c.Own, Search: c.Search}
-		for _, m := range c.Models {
-			id := p.ID + "/" + m.ID
-			j.Models = append(j.Models, modelRef{ID: id, Name: cmp.Or(names[id], m.Name, m.ID), Provider: p.ID, PName: p.Name, Icon: p.Icon})
-		}
-		shownRefs(s.Settings, j.Models)
-		s.SearchChoices = append(s.SearchChoices, j)
-	}
-	for _, p := range gateway.RelaysSaidToSearch() {
-		s.SearchRelays = append(s.SearchRelays, p.Name)
-	}
-	for _, p := range provider.All() {
-		if p.On() && !apiSearches[p.ID] && !slices.ContainsFunc(s.SearchChoices, func(c searchChoiceJSON) bool { return c.ID == p.ID }) && !slices.Contains(s.SearchRelays, p.Name) {
-			s.SearchLeftOut = append(s.SearchLeftOut, p.Name)
-		}
-	}
-}
-
-// searchFailedJSON is gateway.SearchFailure as Settings shows it.
-type searchFailedJSON struct {
-	Searcher     string    `json:"searcher"`
-	Why          string    `json:"why,omitempty"`
-	NothingFound bool      `json:"nothingFound,omitempty"`
-	NotSearched  bool      `json:"notSearched,omitempty"`
-	Instead      string    `json:"instead,omitempty"` // who, named after it, searched in its place
-	At           time.Time `json:"at"`
-}
-
 // loginState is whether magpie opens at login, as the system will act on
 // it. A var for the tests: the real one asks the user's own system.
 var loginState = autostart.Enabled
@@ -1082,7 +890,7 @@ func codexWindowUnder(st settings.Settings, model string) *codexRunWindow {
 
 func settingsState() settingsJSON {
 	s := settingsJSON{Settings: settings.Load(), Version: Version, Dir: tilde(settings.Dir()), Portable: settings.Portable() != "", Gateway: gateway.URL()}
-	s.AddrEnv = os.Getenv("MAGPIE_ADDR")
+	s.AddrEnv = settings.EnvAddr()
 	s.NameEnv = settings.EnvName()
 	s.Log = tilde(applog.Current())
 	s.Builtins = builtinsState()
@@ -1145,11 +953,6 @@ func settingsState() settingsJSON {
 	s.ProxyNow, s.ProxySource = netproxy.Describe()
 	s.Settings.Proxies, s.SavedProxies = nil, savedProxies() // passwords stay on disk
 	s.NoAccountsEnv = settings.AccountDiscoveryOff() && !s.NoAccountDiscovery
-	for _, name := range []string{"MAGPIE_OTEL_ENABLED", "MAGPIE_OTEL_ENDPOINT", "MAGPIE_OTEL_HEADERS", "MAGPIE_OTEL_METRICS", "MAGPIE_OTEL_BODIES", "MAGPIE_OTEL_BODIES_WHOLE", "MAGPIE_OTEL_SESSIONS"} {
-		if _, ok := os.LookupEnv(name); ok {
-			s.OTelEnv = true
-		}
-	}
 	login := loginState()
 	s.Login, s.LoginAllow = login != autostart.Off, login == autostart.NeedsAllowing
 	if s.LAN {
@@ -1172,25 +975,6 @@ func settingsState() settingsJSON {
 	s.CheckinPlugins = provider.PluginCheckins()
 	s.CheckinRelays = provider.RelayCheckins()
 	s.CheckinAccounts = provider.CheckinAccounts()
-	s.VisionAuto, s.VisionModels, s.VisionMissing = gateway.AutoVision(), []modelRef{}, gateway.VisionMissing()
-	s.VisionEfforts, s.VisionEffortNow = gateway.VisionEfforts(), gateway.VisionEffortNow()
-	// the pickers below offer each provider's models the newest first
-	// (elis_pina on X)
-	newest := provider.NewestFirst(provider.Served())
-	for _, e := range newest {
-		if e.Images && (e.ImageInput == nil || *e.ImageInput) && (e.Group != "" || e.Provider.Ready()) {
-			m := modelRef{ID: e.ID, Name: e.Name, Provider: e.Provider.ID, PName: e.Provider.Name, Icon: e.Provider.Icon}
-			if e.Group != "" {
-				m.Provider, m.PName = "", e.Group
-			}
-			s.VisionModels = append(s.VisionModels, m)
-		} else if e.Group == "" && !e.Images && e.ImageInput == nil && e.Provider.AddedByAddress() && e.Provider.Ready() &&
-			!slices.Contains(s.VisionNotMarked, cmp.Or(e.Provider.Name, e.Provider.ID)) {
-			// unknown, not answered: one its list or the user said no to
-			// (ModelImages) isn't counted
-			s.VisionNotMarked = append(s.VisionNotMarked, cmp.Or(e.Provider.Name, e.Provider.ID))
-		}
-	}
 	s.MaskingSet, s.MaskingPrint = masking.ExportText(s.Settings), masking.Fingerprint(s.Settings)
 	s.TitleModels, s.MaskRouteModels = []modelRef{}, []modelRef{}
 	// only a provider or a group set to go unmasked can take one (most have none)
@@ -1208,6 +992,7 @@ func settingsState() settingsJSON {
 		}
 		s.DisabledHits[pat] = provider.DisabledHits(pat)
 	}
+	newest := provider.NewestFirst(provider.Served())
 	for _, e := range newest {
 		if e.Group != "" || e.Provider.Ready() && !e.Provider.DecideOnly() {
 			m := modelRef{ID: e.ID, Name: e.Name, Provider: e.Provider.ID, PName: e.Provider.Name, Icon: e.Provider.Icon}
@@ -1220,13 +1005,11 @@ func settingsState() settingsJSON {
 			}
 		}
 	}
-	shownRefs(s.Settings, s.VisionModels)
 	shownRefs(s.Settings, s.TitleModels)
 	s.TranslateAuto, _ = translateAuto()
 	s.TranslateMissing = translateMissing(s.Translate)
 	s.GroupDraftMissing = translateMissing(s.GroupDraft)
 	shownRefs(s.Settings, s.MaskRouteModels)
-	searchState(&s)
 	s.ImageGenAuto, s.ImageGenModels, s.ImageGenMissing = gateway.AutoDrawer(), []modelRef{}, gateway.DrawerMissing()
 	for _, p := range provider.All() {
 		if !p.On() || p.DecideOnly() {
@@ -1500,13 +1283,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		// and the text size, which the Mac's header measures against the
 		// traffic lights
 		boot := map[string]any{"lang": s.Lang, "theme": s.Theme, "textSize": s.TextSize, "web": isWeb(w)}
-		// A loopback browser can reach this Web page through a tunnel.
-		// Its explicitly configured base lets artifact links follow it.
-		if isWeb(w) {
-			if at := ArtifactsAt(); at != "" {
-				boot["artifactWebBase"] = at
-			}
-		}
 		// and the version that served the page: a browser's page reloads
 		// once another answers in its place (visamzh on X), as after its
 		// own restart to update (backAsNew)
@@ -1782,7 +1558,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			fail(rw, err)
 			return
 		}
-		if err := a.Native.Stage(in.Field, value); err != nil {
+		if err := a.Stage(in.Field, value); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1987,7 +1763,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			fail(rw, fmt.Errorf("Disconnect preview changed; preview it again"))
 			return
 		}
-		if err := a.Native.ExecuteOffline(plan); err != nil {
+		if err := a.ExecuteDisconnectOffline(plan); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -2154,7 +1930,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	privacyModelRoutes(mux, w)
 	imageReaderRoutes(mux)
 	maskingRoutes(mux)
-	artifactRoutes(mux)
 	builtinRoutes(mux)
 	mux.HandleFunc("GET /api/settings", func(rw http.ResponseWriter, r *http.Request) {
 		access.MigrateLegacyLANKeyBestEffort()
@@ -2273,92 +2048,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		wakeQuotaEvery()
 		writeJSON(rw, settingsState())
 	})
-	// whether magpie searches for a model whose provider searches by itself
-	// too (Settings › Models › Web search)
-	mux.HandleFunc("POST /api/settings/search-all", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			On bool `json:"on"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.SearchAll = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// whether a search turn whose model has no fetch tool of its own gets
-	// magpie's guarded web_fetch (Settings › Models › Web search, #9030)
 	claudeCodeDownloadRoutes(mux)
-	mux.HandleFunc("POST /api/settings/search-fetch", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			On bool `json:"on"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		s.SearchFetch = in.On
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// how many results a search that names no count is answered with
-	// (Settings › Models › Web search, #5545): 0 for the default; one
-	// out of range is refused by Save and nothing is written
-	mux.HandleFunc("POST /api/settings/search-count", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ N int }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s := settings.Load()
-		if s.SearchCount != in.N {
-			s.SearchCount = in.N
-			if err := settings.Save(s); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, settingsState())
-	})
-	// what reads a page for web_fetch and the chat page's read_url (Settings
-	// › Models › Web search › Read pages with; iwinux on Discord): "" for
-	// magpie's own fetch, or a search API on the list a plugin gives that
-	// reads pages; any other is refused with nothing written
-	mux.HandleFunc("POST /api/settings/page-reader", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor string `json:"vendor"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Vendor != "" {
-			v, ok := provider.SearchVendorOf(in.Vendor)
-			listed := slices.ContainsFunc(provider.StoredSearchAPIs(), func(a provider.SearchAPI) bool { return a.Vendor == in.Vendor })
-			if !ok || v.Plugin == "" || !v.Reads || !listed {
-				http.Error(rw, fmt.Sprintf("%s is not a search API on the list that reads pages", in.Vendor), http.StatusBadRequest)
-				return
-			}
-		}
-		s := settings.Load()
-		if s.PageReader != in.Vendor {
-			s.PageReader = in.Vendor
-			if err := settings.Save(s); err != nil {
-				fail(rw, err)
-				return
-			}
-		}
-		writeJSON(rw, settingsState())
-	})
 	// every agent's own telemetry off, over each agent's row (OipsAnthony
 	// on X): saved, the agents' files follow at once; an agent that
 	// couldn't is named in refused, the switch saved all the same
@@ -2507,26 +2197,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.GuideHidden = in.Hidden
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// the tray panel's Artifacts tab turned off, from the tab's menu, or
-	// shown again from Settings › General (PanelArtHidden)
-	mux.HandleFunc("POST /api/settings/panel-art", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Hidden bool }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		s, err := settings.LoadChecked()
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		s.PanelArtHidden = in.Hidden
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return
@@ -4056,130 +3726,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// a web search API added, given a new key or address, switched on or
-	// off, or taken away; or the APIs put in a new order (#2286); or those
-	// asked together named (Mix: two or more, or none for one at a time,
-	// #2845)
-	mux.HandleFunc("POST /api/settings/search-api", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor, Key, URL, Pick string
-			Remove                 bool
-			On                     *bool
-			Arrange                []string
-			Mix                    []string
-			// Append: the keys typed for an API added before go after its
-			// own, which stay, rather than in their place
-			Append bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		var err error
-		switch {
-		case in.Arrange != nil:
-			err = provider.ArrangeSearchAPIs(in.Arrange)
-		case in.Mix != nil:
-			err = provider.MixSearchAPIs(in.Mix)
-		case in.Remove:
-			err = provider.RemoveSearchAPI(in.Vendor)
-		case in.On != nil:
-			err = provider.SwitchSearchAPI(in.Vendor, *in.On)
-		case in.Append && in.Key != "" && slices.ContainsFunc(provider.StoredSearchAPIs(), func(a provider.SearchAPI) bool { return a.Vendor == in.Vendor }):
-			if err = provider.SetSearchAPI(provider.SearchAPI{Vendor: in.Vendor, URL: in.URL, Pick: in.Pick}); err == nil {
-				_, _, err = provider.AddSearchKeys(in.Vendor, in.Key)
-			}
-		default:
-			err = provider.SetSearchAPI(provider.SearchAPI{Vendor: in.Vendor, Key: in.Key, URL: in.URL, Pick: in.Pick})
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
-	// one search API's list of keys (辰林鸭~ on Discord): keys added, one
-	// removed or switched on or off, or the list put in a new order, each
-	// key named by its ref (provider.SearchKeyRef), never by itself
-	mux.HandleFunc("POST /api/settings/search-keys", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor, Add, Ref string
-			Remove           bool
-			On               *bool
-			Arrange          []string
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		var err error
-		added, had := 0, 0
-		switch {
-		case in.Arrange != nil:
-			err = provider.ArrangeSearchKeys(in.Vendor, in.Arrange)
-		case in.Add != "":
-			added, had, err = provider.AddSearchKeys(in.Vendor, in.Add)
-		case in.Remove:
-			err = provider.RemoveSearchKey(in.Vendor, in.Ref)
-		case in.On != nil:
-			err = provider.SwitchSearchKey(in.Vendor, in.Ref, *in.On)
-		default:
-			err = fmt.Errorf("nothing to change")
-		}
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, map[string]any{"settings": settingsState(), "added": added, "had": had})
-	})
-	// a search API's saved key, for its row's Show button (OnurBen on
-	// Discord); like a provider's, it never leaves this machine
-	mux.HandleFunc("POST /api/settings/search-key", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Vendor, Ref string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Ref != "" { // one key of its list
-			k, err := provider.SearchKeyOf(in.Vendor, in.Ref)
-			if err != nil {
-				fail(rw, err)
-				return
-			}
-			writeJSON(rw, map[string]string{"key": k})
-			return
-		}
-		for _, a := range provider.StoredSearchAPIs() {
-			if a.Vendor == in.Vendor {
-				writeJSON(rw, map[string]string{"key": a.Key})
-				return
-			}
-		}
-		fail(rw, fmt.Errorf("no search API %q", in.Vendor))
-	})
-	// what each of a search API's keys has used of its limit (SlouchyQuill
-	// on Discord), the keys masked; fresh reads again what was read lately
-	mux.HandleFunc("POST /api/settings/search-quota", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Vendor string
-			Fresh  bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		for _, a := range provider.StoredSearchAPIs() {
-			if a.Vendor == in.Vendor {
-				qs := gateway.SearchQuotas(r.Context(), a, in.Fresh)
-				if qs == nil {
-					qs = []gateway.SearchKeyQuota{}
-				}
-				writeJSON(rw, map[string]any{"keys": qs})
-				return
-			}
-		}
-		fail(rw, fmt.Errorf("no search API %q", in.Vendor))
-	})
 	// the config folder only: the page names no path, so it can't open others
 	mux.HandleFunc("POST /api/settings/reveal", func(rw http.ResponseWriter, r *http.Request) {
 		if err := w.OpenFolder(settings.Dir()); err != nil {
@@ -4427,6 +3973,13 @@ func state() stateJSON {
 		s.Clients = append(s.Clients, clientJSON{ID: a.ID, Name: a.Name, Icon: a.Icon})
 	}
 	detected := agent.DetectedIn(all)
+	for _, a := range detected {
+		if foreign, err := agent.ForeignOwner(a); err != nil {
+			s.ForeignError = err.Error()
+		} else if foreign != nil {
+			s.ForeignAgents = append(s.ForeignAgents, *foreign)
+		}
+	}
 	ranBy := agent.RanBy(detected)
 	now := make(map[string]map[string]string, len(detected))
 	for _, a := range detected {

@@ -3,7 +3,6 @@ package agent
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
@@ -145,13 +144,14 @@ func TestClaudeFolderRowKeepsTheUsersKey(t *testing.T) {
 // magpie's, not as the user's own (keyOurs), and turned off, the folder
 // gets its own endpoint and key back alone.
 func TestClaudeFolderAtAnOlderGatewayAddress(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	for _, off := range []string{"disconnect", "default"} {
 		home, work := claudeWorkRow(t)
 		path := filepath.Join(home, ".claude-work", "settings.json")
 		writeFile(t, path, `{"theme":"dark","env":{"ANTHROPIC_BASE_URL":"https://relay.example","ANTHROPIC_AUTH_TOKEN":"sk-relay"}}`)
+		originalKey, _ := edit.GetJSON(path, "env.ANTHROPIC_AUTH_TOKEN")
 		setPort(t, 3591)
-		if err := work.Apply("model", "relay/claude-sonnet-4.5"); err != nil {
+		if err := work.Connect(); err != nil {
 			t.Fatal(err)
 		}
 		if v, _ := edit.GetJSON(path, "env.ANTHROPIC_AUTH_TOKEN"); v != gateway.TokenFor("claude#work") {
@@ -168,14 +168,16 @@ func TestClaudeFolderAtAnOlderGatewayAddress(t *testing.T) {
 		if off == "disconnect" {
 			err = work.Disconnect()
 		} else {
-			err = work.Field("model").Set("")
+			err = work.Apply("model", "")
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `"env":{"ANTHROPIC_AUTH_TOKEN":"sk-relay","ANTHROPIC_BASE_URL":"https://relay.example"}`
-		if got := readFile(path); !strings.Contains(strings.Join(strings.Fields(got), ""), want) {
-			t.Fatalf("%s: want the relay back alone, got\n%s", off, got)
+		if v, _ := edit.GetJSON(path, "env.ANTHROPIC_AUTH_TOKEN"); v != originalKey {
+			t.Fatalf("%s: relay key was not restored: %s", off, readFile(path))
+		}
+		if v, _ := edit.GetJSON(path, "env.ANTHROPIC_BASE_URL"); v != "https://relay.example" {
+			t.Fatalf("%s: relay endpoint was not restored: %s", off, readFile(path))
 		}
 	}
 }

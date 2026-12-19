@@ -255,9 +255,6 @@ func TestCrushModelsSayTheyTakeImages(t *testing.T) {
 	home, _ := crushHome(t)
 	// images only where the model takes them itself, not where magpie's
 	// vision model describes them (those say true as well)
-	was := provider.Described
-	provider.Described = func() bool { return false }
-	t.Cleanup(func() { provider.Described = was })
 	if err := provider.Save(provider.Provider{ID: "see", Name: "See", Chat: "https://example.test/v1", Key: "key",
 		Models: []string{"looks", "blind"}}); err != nil {
 		t.Fatal(err)

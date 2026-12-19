@@ -3,14 +3,12 @@ package usage
 import (
 	"cmp"
 	"container/heap"
-	"hash/maphash"
 	"reflect"
 	"slices"
 	"sync/atomic"
 	"time"
 	"unique"
 
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // A page's sums are made of each chunk's own: its rows told apart by all a
@@ -53,7 +51,6 @@ const (
 // cell sources, as the source cells count them
 const (
 	cellThrough = iota
-	cellDirect
 	cellReported
 )
 
@@ -210,8 +207,6 @@ func (pass *cellPass) part(ps *pairedRows, rows *chunkRows, c *rowChunk, r *Row)
 		} else {
 			k.model, k.callerID, k.callerName, k.account, k.computer = r.Model, r.CallerKeyID, r.CallerKeyName, r.Account(), r.Computer
 			switch r.Source {
-			case "log":
-				k.source = cellDirect
 			case SourceReported:
 				k.source = cellReported
 			default:
@@ -293,8 +288,6 @@ func (c *pageCell) row(r *Row) {
 	r.CallerKeyID, r.Computer = c.callerID.Value(), c.computer.Value()
 }
 
-var sigSeed = maphash.MakeSeed()
-
 // mix is a well-spread hash of a few numbers, summed into a signature
 // whatever order a map hands them in.
 func mix(vs ...uint64) uint64 {
@@ -310,59 +303,21 @@ func mix(vs ...uint64) uint64 {
 }
 
 // sigs is what each chunk's rows read on this page beyond the chunk
-// itself: the rows another one stands for (skip, matched), the Codex
-// thread each is of (pairs, a session file's own) and what is known of
-// that thread, and each compaction a gateway call was told. Two pages
-// whose chunk has one serial and one sig read the same rows from it.
-func (ps *pairedRows) sigs(identities map[string]sessions.CodexIdentity) map[*rowChunk]uint64 {
+// itself. Work now has only gateway and shared-day rows, and gateway
+// metadata is already held on the row, so the signature is empty: a
+// chunk's cells stand while its serial does.
+func (ps *pairedRows) sigs() map[*rowChunk]uint64 {
 	out := make(map[*rowChunk]uint64, len(ps.all))
-	for ref := range ps.skip.all() {
-		out[ref.Chunk] += mix(1, uint64(ref.Index))
-	}
-	for ref := range ps.matched.all() {
-		out[ref.Chunk] += mix(2, uint64(ref.Index))
-	}
-	actors := map[string]uint64{}
-	actor := func(a string) uint64 {
-		h, ok := actors[a]
-		if ok {
-			return h
-		}
-		id := identities[a]
-		parent := identities[id.ParentSession]
-		h = mix(maphash.String(sigSeed, a), maphash.String(sigSeed, id.ID), maphash.String(sigSeed, id.Role), maphash.String(sigSeed, id.RootSession),
-			maphash.String(sigSeed, id.ParentSession), maphash.String(sigSeed, parent.ID), maphash.String(sigSeed, parent.Role))
-		actors[a] = h
-		return h
-	}
 	for _, c := range ps.all {
-		h := out[c]
-		if c.codexIdentities != nil {
-			h += mix(3)
-		}
-		for i := range c.codexActors.len() {
-			if a := c.codexActors.at(i); a != "" {
-				h += mix(4, uint64(i), actor(a))
-			}
-		}
-		for i, compacted := range c.codexCompactions {
-			v := uint64(2)
-			if compacted != nil && *compacted {
-				v = 1
-			} else if compacted != nil {
-				v = 0
-			}
-			h += mix(5, uint64(i), v)
-		}
-		out[c] = h
+		out[c] = 0
 	}
 	return out
 }
 
 // partsOf are the cells of each of ps's chunks, in all's order: cache's,
 // when it has them for the chunk as this page reads it, else read.
-func (ps *pairedRows) partsOf(pass *cellPass, cache *partCache, identities map[string]sessions.CodexIdentity) []*chunkPart {
-	sigs := ps.sigs(identities)
+func (ps *pairedRows) partsOf(pass *cellPass, cache *partCache) []*chunkPart {
+	sigs := ps.sigs()
 	parts := make([]*chunkPart, len(ps.all))
 	rows := lentRows() // a cell keeps unique's handles, not the rows' strings
 	defer rows.release()

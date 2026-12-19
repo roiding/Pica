@@ -25,7 +25,7 @@ func TestCPUHelpAndBadArgsWriteNothing(t *testing.T) {
 	asked := false
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 	before := tree(t, root)
 	for _, args := range [][]string{{"cpu", "--help"}, {"cpu", "-h"}, {"cpu", "help"}, {"cpu", "out.pb.gz", "--help"}, {"cpu", "--seconds", "10", "-h"}} {
 		out, err := runOut(t, args...)
@@ -78,7 +78,7 @@ func TestCPUKeepsAFileThere(t *testing.T) {
 	asked := false
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 	file := filepath.Join(dir, "mine.pb.gz")
 	if err := os.WriteFile(file, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestCPUWritesTheRunningGatewaysProfile(t *testing.T) {
 	_, dir := heapDir(t)
 	gw := httptest.NewServer(gateway.New().Handler())
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 
 	out, err := runOut(t, "cpu", "--seconds", "5")
 	if err != nil {
@@ -153,7 +153,7 @@ func TestCPUWithNoGateway(t *testing.T) {
 			c.Close()
 		}
 	}()
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	out, err := runOut(t, "cpu", "x.pb.gz")
 	if err == nil || !strings.Contains(err.Error(), "is magpie running") {
 		t.Fatalf("%v", err)

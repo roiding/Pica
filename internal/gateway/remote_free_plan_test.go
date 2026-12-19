@@ -18,7 +18,7 @@ import (
 // more left and renews sooner, and the trace says it is free.
 func TestRemoteMagpieFreePlanSpentFirst(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetRemoteCardsForTest()
 	t.Cleanup(provider.ForgetRemoteCardsForTest)
 	now := time.Now()

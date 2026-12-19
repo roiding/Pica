@@ -30,7 +30,26 @@ func version(t *testing.T, path string) string {
 	return string(b)
 }
 
-// A folder magpie may not write to: Install fails with a permission error,
+// Writable checks dir itself, not somewhere else the process can write.
+func TestWritableChecksTheGivenFolder(t *testing.T) {
+	dir := t.TempDir()
+	if !Writable(dir) {
+		t.Fatal("a folder of the user's own isn't writable")
+	}
+	if runtime.GOOS == "windows" {
+		return // a folder's mode doesn't stop a write there; tried for real on Windows
+	}
+	if os.Getuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	os.Chmod(dir, 0o555)
+	defer os.Chmod(dir, 0o755)
+	if Writable(dir) {
+		t.Fatal("a folder the user can't write is reported writable")
+	}
+}
+
+// A folder pica may not write to: Install fails with a permission error,
 // leaves the app as it was, and keeps what it staged.
 func TestInstallNeedsAdmin(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -41,14 +60,14 @@ func TestInstallNeedsAdmin(t *testing.T) {
 	}
 	root := t.TempDir()
 	apps := filepath.Join(root, "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	app(t, bundle, "old")
 	staged := filepath.Join(root, "cache", "update", stagedName)
 	app(t, staged, "new")
 	os.Chmod(apps, 0o555)
 	defer os.Chmod(apps, 0o755)
 
-	if stageDir(apps) == filepath.Join(apps, ".magpie-update") {
+	if stageDir(apps) == filepath.Join(apps, ".pica-update") {
 		t.Error("stageDir picked a folder it can't write to")
 	}
 	err := Install(staged, bundle)
@@ -67,7 +86,7 @@ func TestSwapScript(t *testing.T) {
 		t.Skip("the swap runs as root under /bin/sh, on a Mac or Linux")
 	}
 	dir := filepath.Join(t.TempDir(), `it's "a" \ $(dir) `)
-	bundle, staged := filepath.Join(dir, "magpie.app"), filepath.Join(dir, "s", stagedName)
+	bundle, staged := filepath.Join(dir, "Pica.app"), filepath.Join(dir, "s", stagedName)
 	old := retiredPath(bundle)
 	app(t, bundle, "old")
 	app(t, staged, "new")
@@ -77,9 +96,9 @@ func TestSwapScript(t *testing.T) {
 	if version(t, bundle) != "new" {
 		t.Error("the new app isn't in place")
 	}
-	// the magpie running from it still starts programs (#4983)
+	// the pica running from it still starts programs (#4983)
 	if version(t, old) != "old" {
-		t.Error("the app magpie runs from was deleted")
+		t.Error("the app pica runs from was deleted")
 	}
 
 	// a failed second move puts the app back
@@ -94,7 +113,7 @@ func TestSwapScript(t *testing.T) {
 }
 
 // The script InstallBinaryAsAdmin runs as root copies the download, from
-// magpie's cache on what may be another volume, in beside the program
+// pica's cache on what may be another volume, in beside the program
 // first and renames it over the program after: a mv across volumes is a
 // copy onto the program, and one ended part way (a shutdown) left a
 // half-written program at its path. Run here as the user, in a folder
@@ -104,7 +123,7 @@ func TestAdminSwapScript(t *testing.T) {
 		t.Skip("the swap runs as root under /bin/sh, on a Mac or Linux")
 	}
 	dir := filepath.Join(t.TempDir(), `it's "a" \ $(dir) `)
-	exe, staged := filepath.Join(dir, "bin", "magpie"), filepath.Join(dir, "cache", "magpie.new")
+	exe, staged := filepath.Join(dir, "bin", "pica"), filepath.Join(dir, "cache", "pica.new")
 	os.MkdirAll(filepath.Dir(exe), 0o755)
 	os.MkdirAll(filepath.Dir(staged), 0o755)
 	os.WriteFile(exe, []byte("old"), 0o755)
@@ -166,7 +185,7 @@ func TestAsAdmin(t *testing.T) {
 }
 
 func TestStuck(t *testing.T) {
-	if Stuck("/private/var/folders/xy/T/AppTranslocation/1234/d/magpie.app") != "translocated" {
+	if Stuck("/private/var/folders/xy/T/AppTranslocation/1234/d/Pica.app") != "translocated" {
 		t.Error("a translocated app isn't stuck")
 	}
 	if Stuck(t.TempDir()) != "" {

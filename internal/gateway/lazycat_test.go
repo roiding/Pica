@@ -54,7 +54,7 @@ const (
 // network the box's address can't be known: the domain alone, and no
 // bridge address for other containers.
 func TestLazyCatOffersTheBoxAddress(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("LAZYCAT_APP_DOMAIN", "magpie.snyht3.heiyu.space")
 	const lc = "https://magpie.snyht3.heiyu.space"
@@ -99,12 +99,12 @@ func TestLazyCatOffersTheBoxAddress(t *testing.T) {
 		t.Errorf("MAGPIE_PUBLIC_URL the domain: %v, want %v", got, want)
 	}
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	// MAGPIE_ADDR pinned to one address: that one alone is served
-	t.Setenv("MAGPIE_ADDR", "192.168.0.100:3425")
+	// PICA_ADDR pinned to one address: that one alone is served
+	t.Setenv("PICA_ADDR", "192.168.0.100:3425")
 	if got, want := LANURLs(), []string{lc}; !slices.Equal(got, want) {
 		t.Errorf("pinned: %v, want %v", got, want)
 	}
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 
 	// bridge network: the container's eth0 alone, host.lzcapp the bridge's
 	lazyCatNet(t, []string{"lo", "eth0"}, map[string][]string{

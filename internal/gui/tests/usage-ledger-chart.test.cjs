@@ -85,11 +85,8 @@ function page(q, variant) {
     ...(daily ? { rows: series.filter((p) => p.calls).map((p) => ({ ...ROWS[0], t: p.time })), total: 6 } : {}),
     bucket: daily ? "day" : "hour", series: none ? [] : series, by: none ? { provider: [], agent: [], model: [] } : many ? { ...BY, provider: many } : BY,
     agents: Object.entries(AGENTS).map(([id, a]) => ({ id, ...a })), providers: (many || WHO).map((w) => ({ id: w.id, name: w.name, icon: w.icon })),
-    // the two sources and their total, as the Requests tab's three cells count
-    // them: the calls the gateway served, the ones read from an agent's own
-    // session file, and both together
+    // the gateway and plugin-reported sources and their total
     through: { calls: 8, errors: 1, input: TOTALS.input * .4, output: TOTALS.output * .4, cache_write: TOTALS.cache_write * .4, cache_read: TOTALS.cache_read * .4, cost: TOTALS.cost * .4 },
-    direct: { calls: 12, errors: 2, input: TOTALS.input * .6, output: TOTALS.output * .6, cache_write: TOTALS.cache_write * .6, cache_read: TOTALS.cache_read * .6, cost: TOTALS.cost * .6 },
   };
 }
 
@@ -104,7 +101,7 @@ function server(lang, theme, variant, asked, exported) {
     if (url.pathname === "/api/usage/requests/export") { exported.push(url.searchParams); return json({ rows: 1, path: "/test/requests.csv" }); }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 1, errors: 0, input: 1, output: 1, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 1, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -165,7 +162,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // the two switches, and the ranking by the most tokens: Claude, Relay, Codex
         assert.deepEqual(await p.locator("#ledMetric .opt").allTextContents(), w.metric);
         assert.deepEqual(await p.locator("#ledSplit .opt").allTextContents(), w.split);
-        assert.equal(await p.locator("#ledScope").textContent(), lang === "zh" ? "统计经过与不经过 magpie 的调用；本地拒绝的请求不计入汇总。" : "Calls through magpie or not; local rejections excluded from totals.");
+        assert.equal(await p.locator("#ledScope").textContent(), lang === "zh" ? "列出经网关处理和由插件上报的请求；本地拒绝的请求不计入汇总。" : "Gateway and plugin-reported requests are listed; local rejections are excluded from totals.");
         assert.equal(await p.locator("#ledMetric .opt.on").textContent(), w.metric[0]);
         assert.equal(await p.locator("#ledSplit .opt.on").textContent(), w.split[0]);
         assert.equal(await p.locator("#period .opt.on").textContent(), lang === "zh" ? "今天" : "Today");

@@ -52,16 +52,6 @@ func Shows(names []string, e Entry) bool {
 	return false
 }
 
-// Described is set by the gateway: whether an image sent to a model that
-// can't see is described to it by one that can (Settings › Vision). Agents
-// are then told every model takes images; told a model is text-only, they
-// turn the user's image away before magpie is asked (Codex: "does not
-// support image input").
-var Described func() bool
-
-// described is Described, false before the gateway sets it.
-func described() bool { return Described != nil && Described() }
-
 // CatalogFor is the catalog as agent is shown it, and what is kept from it
 // (none when its lists aren't narrowed): its visibility's, less the models
 // taken out of its lists one by one (HiddenModels), or, when it is shown

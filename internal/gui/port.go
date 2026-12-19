@@ -86,8 +86,8 @@ func setPort(p int) (portJSON, error) {
 	if err := settings.CheckPort(p); err != nil {
 		return portJSON{}, err
 	}
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
-		return portJSON{}, fmt.Errorf("MAGPIE_ADDR=%s sets the gateway's address, which comes before Settings: unset it to set the port here", a)
+	if a := settings.EnvAddr(); a != "" {
+		return portJSON{}, fmt.Errorf("PICA_ADDR=%s sets the gateway's address, which comes before Settings: unset it to set the port here", a)
 	}
 	want := p
 	if want == 0 {

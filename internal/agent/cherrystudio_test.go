@@ -221,8 +221,8 @@ func TestCherryStudioDetect(t *testing.T) {
 	if has, known := a.Added(); has || !known {
 		t.Fatalf("2.x, no magpie: has=%v known=%v, want known no", has, known)
 	}
-	cherryRow(t, db, "magpie", "http://127.0.0.1:3425/v1")
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	cherryRow(t, db, "magpie", "http://127.0.0.1:4425/v1")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
 	if has, known := cherryStudio(home).Added(); !has || !known {
 		t.Fatalf("magpie added: has=%v known=%v", has, known)
 	}
@@ -232,7 +232,7 @@ func TestCherryStudioDetect(t *testing.T) {
 // detected and read; a boot-config that can't be read leaves it unknown.
 func TestCherryStudioMovedUserData(t *testing.T) {
 	home, _ := cherrySandbox(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
 	moved := filepath.Join(home, "Elsewhere", "Cherry")
 	boot := filepath.Join(home, ".cherrystudio", "boot-config.json")
 	if err := os.MkdirAll(filepath.Dir(boot), 0o700); err != nil {
@@ -253,7 +253,7 @@ func TestCherryStudioMovedUserData(t *testing.T) {
 	if has, known := a.Added(); has || !known {
 		t.Fatalf("moved, no magpie: has=%v known=%v", has, known)
 	}
-	cherryRow(t, db, "magpie", "http://127.0.0.1:3425/v1")
+	cherryRow(t, db, "magpie", "http://127.0.0.1:4425/v1")
 	if has, known := cherryStudio(home).Added(); !has || !known {
 		t.Fatalf("moved, magpie added: has=%v known=%v", has, known)
 	}

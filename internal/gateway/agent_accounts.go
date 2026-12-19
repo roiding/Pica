@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -51,8 +50,6 @@ func agentHeld(next http.Handler) http.Handler {
 // editor's Accounts by agent sets it as "Magpie's own requests", and
 // every one of them is held to its accounts by the one rule an agent's
 // are (HeldToAgent). They are
-//   - Memory reading and tidying conversations (memdistill.Agent's
-//     token, through the Handler: holdAgent),
 //   - the classifier and decision models a routing group asks (askWaited
 //     for those asked at their own API, askChat through serve),
 //   - web search, by a model (searchWith) and by a plan's own search
@@ -66,7 +63,7 @@ func agentHeld(next http.Handler) http.Handler {
 // Not theirs: the advisor (the agent named its model, and it is asked as
 // the agent), Codex's own titles, summaries and compaction, an image an
 // agent's tool draws, a Settings check (it checks the route an agent's call
-// takes), and a page's or a tool's own agent (artifacts, billion-context).
+// takes), and a tool's own agent (billion-context).
 const OwnAgent = "magpie"
 
 // TranslateAgent and GroupDraftAgent are the User-Agents of two of
@@ -83,9 +80,6 @@ const (
 // holdAgent is the agent whose accounts hold a request of agent: magpie's
 // own requests are held as OwnAgent, whichever name they are counted by.
 func holdAgent(agent string) string {
-	if agent == memdistill.Agent {
-		return OwnAgent
-	}
 	return agent
 }
 
@@ -148,7 +142,7 @@ type beforeAgentKey struct{}
 // serves an agent's request, which reach serve past the Handler's chain.
 func ownAsked(r *http.Request) bool {
 	switch r.UserAgent() {
-	case RouterAgent, SearchAgent, VisionAgent:
+	case RouterAgent:
 		return true
 	}
 	return false
@@ -243,5 +237,5 @@ func agentRef(agent, pid string) string {
 // errOwnAccountOff is magpie's own ask of a plan's own service while the
 // account or key magpie's own requests are set to use on it is off.
 func errOwnAccountOff(p provider.Provider) error {
-	return cantServe{fmt.Errorf("%s: the account or key magpie's own requests are set to use is off (the provider's settings in magpie, Advanced, Accounts by agent)", p.Name)}
+	return fmt.Errorf("%s: the account or key magpie's own requests are set to use is off (the provider's settings in magpie, Advanced, Accounts by agent)", p.Name)
 }

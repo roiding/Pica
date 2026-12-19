@@ -25,7 +25,7 @@ func TestRestartBySelfComesBackQuietly(t *testing.T) {
 	t.Cleanup(func() { restartArranged.Store(false) })
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
-	mark := filepath.Join(home, "magpie", quietRestartFile)
+	mark := filepath.Join(home, "pica", quietRestartFile)
 
 	exe := filepath.Join(t.TempDir(), "magpie")
 	os.WriteFile(exe, []byte("old"), 0o755)

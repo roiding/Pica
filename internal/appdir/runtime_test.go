@@ -54,7 +54,7 @@ func TestRuntimeMigration(t *testing.T) {
 		t.Setenv("HOME", home)
 		t.Setenv("USERPROFILE", home)
 		t.Setenv("XDG_CONFIG_HOME", "relative")
-		if got := Runtimes(); got != filepath.Join(home, ".config", "magpie", "runtimes") {
+		if got := Runtimes(); got != filepath.Join(home, ".config", "pica", "runtimes") {
 			t.Fatalf("relative config used: %s", got)
 		}
 	})
@@ -90,7 +90,7 @@ func TestRuntimeMigration(t *testing.T) {
 		touch(t, filepath.Join(filepath.Dir(exe), MarkerName))
 		UseExecutable(exe)
 		defer UseExecutable("")
-		want := filepath.Join(home, "portable", "data", "cache")
+		want := filepath.Join(home, "portable", "pica-data", "cache")
 		if got := Runtimes(); got != want {
 			t.Fatalf("portable root = %s", got)
 		}

@@ -563,7 +563,6 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 		g.Off = nil // the ones it sent to are gone: those left are on
 	}
 	g.Pick = here[strings.TrimSpace(g.Pick)]
-	g.Review = here[strings.TrimSpace(g.Review)]
 	id := strings.ToLower(strings.TrimSpace(g.ID))
 	// the user's group of that id, which importing replaces (over)
 	mine := slices.IndexFunc(all, func(o Group) bool { return over && id != "" && o.ID == id && !o.Auto && !o.Hidden })

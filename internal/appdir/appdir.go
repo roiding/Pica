@@ -1,46 +1,49 @@
-// Package appdir decides where magpie keeps its own files: the one place
+// Package appdir decides where pica keeps its own files: the one place
 // every other package asks (#508).
 //
-// Installed, that is ~/.config/magpie ($XDG_CONFIG_HOME/magpie) for what
-// magpie keeps and ~/.cache/magpie ($XDG_CACHE_HOME/magpie) for what it
-// can fetch again, as it always was. Portable, when a folder named "data"
-// (or a file named ".portable") sits beside magpie, everything magpie
-// keeps goes into that data folder, its caches into data/cache and the
-// Windows webview's profile into data/webview2 (no Start-menu shortcut or
+// Installed, that is ~/.config/pica ($XDG_CONFIG_HOME/pica) for what
+// pica keeps and ~/.cache/pica ($XDG_CACHE_HOME/pica) for what it
+// can fetch again. Portable, when a folder named "pica-data"
+// (or a file named ".portable") sits beside pica, everything pica
+// keeps goes into that folder, its caches into pica-data/cache and the
+// Windows webview's profile into pica-data/webview2 (no Start-menu shortcut or
 // App Paths entry is made either), and
-// nothing of magpie's own is written to the user's profile, the way VS
-// Code's portable mode works. "Beside magpie" is the folder holding the
+// nothing of pica's own is written to the user's profile, the way VS
+// Code's portable mode works. The folder is named pica-data, not magpie's
+// "data", so a pica run beside an old magpie portable folder doesn't take
+// magpie's files for its own. "Beside pica" is the folder holding the
 // executable, with links followed; for a Mac app it is the folder holding
-// Magpie.app (a file put inside the bundle would break its signature), and
+// the .app (a file put inside the bundle would break its signature), and
 // for an AppImage the folder holding the .AppImage file, not the folder it
 // is mounted at while it runs.
 //
-// What isn't magpie's own stays where its owner reads it: the agents'
+// What isn't pica's own stays where its owner reads it: the agents'
 // configs (~/.claude, ~/.codex…), the sign-ins they keep in the system
-// keychain, the folders the OS reads for autostart and link handling, and
-// temporary folders.
+// keychain, and the folders the OS reads for autostart and link handling.
+// Temporary files live in pica's own folder under the OS temp folder
+// (Temp), apart from magpie's.
 //
-// On an installed Linux the runtimes magpie downloads (Bun) are kept in
+// On an installed Linux the runtimes pica downloads (Bun) are kept in
 // Config()/runtimes, not the cache: a cleaner that empties ~/.cache took
 // the ~100MB Bun with it, and every plugin waited for it again (#8376,
 // Runtime).
 //
-// A data folder in a folder every app or download shares (/Applications on
+// A pica-data folder in a folder every app or download shares (/Applications on
 // a Mac; the home folder, Downloads, Desktop and Documents everywhere) is
-// taken for magpie's own only when it already holds magpie's files and the
+// taken for pica's own only when it already holds pica's files and the
 // installed folder doesn't, or with a ".portable" marker: a "data" folder
 // there is as likely another app's or the user's own. Taking one showed a
-// user who had never asked for portable an empty magpie (#989), and wrote
-// magpie's files into a Downloads\data folder a Windows user's archiver
+// user who had never asked for portable an empty pica (#989), and wrote
+// pica's files into a Downloads\data folder a Windows user's archiver
 // empties, so a provider just added was gone (tangle778 on X). Where the
 // system keeps Downloads, Desktop or Documents off home (moved to D:\ or
-// OneDrive on Windows, ~/下载 on Linux) only a data folder holding none of
-// magpie's files is passed over: before v0.1.2648 those folders weren't
-// judged at all, so a data folder there holding magpie's files is one this
-// user's magpie has been keeping its files in, and an update never moves
+// OneDrive on Windows, ~/下载 on Linux) only a pica-data folder holding none of
+// pica's files is passed over: before v0.1.2648 those folders weren't
+// judged at all, so a pica-data folder there holding pica's files is one this
+// user's pica has been keeping its files in, and an update never moves
 // them back to an installed folder from long ago (jwaitq on Discord).
 //
-// The decision is made once, from the executable as it was when magpie
+// The decision is made once, from the executable as it was when pica
 // started: an update moving the running copy aside (into .magpie-update on
 // a Mac, to magpie.exe.old on Windows) leaves it running from somewhere
 // else, and its files must not move with it.
@@ -56,11 +59,13 @@ import (
 )
 
 const (
-	// DataName is the folder beside magpie that makes it portable and
+	// AppName is the folder pica keeps its own config and cache in.
+	AppName = "pica"
+	// DataName is the folder beside pica that makes it portable and
 	// holds its files.
-	DataName = "data"
-	// MarkerName is a file beside magpie that makes it portable too, its
-	// files then going into a data folder made beside it.
+	DataName = AppName + "-data"
+	// MarkerName is a file beside pica that makes it portable too, its
+	// files then going into a pica-data folder made beside it.
 	MarkerName = ".portable"
 )
 
@@ -69,7 +74,7 @@ var (
 	portable string // the data folder, or "" when installed
 )
 
-// Portable is the data folder magpie keeps everything in, or "" when it
+// Portable is the data folder pica keeps everything in, or "" when it
 // isn't portable.
 func Portable() string {
 	once.Do(func() {
@@ -87,8 +92,8 @@ func Portable() string {
 	return portable
 }
 
-// UseExecutable decides again as if magpie ran from exe ("" for an
-// installed magpie, whatever runs): for tests.
+// UseExecutable decides again as if pica ran from exe ("" for an
+// installed pica, whatever runs): for tests.
 func UseExecutable(exe string) {
 	once.Do(func() {})
 	portable = ""
@@ -97,7 +102,7 @@ func UseExecutable(exe string) {
 	}
 }
 
-// Resolve is the data folder of a magpie run from exe, or "" when it isn't
+// Resolve is the data folder of a pica run from exe, or "" when it isn't
 // portable.
 func Resolve(exe string) string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -114,9 +119,9 @@ func Resolve(exe string) string {
 	return ""
 }
 
-// Passed is the data folder beside a magpie run from exe that holds
-// magpie's files but that Resolve doesn't take for its own, because it is
-// in a shared folder while the installed folder has magpie's files too, or
+// Passed is the data folder beside a pica run from exe that holds
+// pica's files but that Resolve doesn't take for its own, because it is
+// in a shared folder while the installed folder has pica's files too, or
 // "". A data folder holding none of them is someone else's and isn't named.
 func Passed(exe string) string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -130,18 +135,18 @@ func Passed(exe string) string {
 	return ""
 }
 
-// shared says whether the data folder in dir can't be taken for magpie's:
+// shared says whether the data folder in dir can't be taken for pica's:
 // dir is a folder every app or download shares, where a folder named data
 // is as likely another app's or the user's own, and either data holds none
-// of magpie's files or the installed folder holds them too. One who keeps
-// magpie portable there has its files in data and never ran it installed,
+// of pica's files or the installed folder holds them too. One who keeps
+// pica portable there has its files in pica-data and never ran it installed,
 // and keeps it portable; a ".portable" marker beside it makes it portable
 // whatever is there.
 //
 // A data folder in the place the system keeps a user folder moved off home
 // (movedFolder) is passed over only when it holds none of magpie's files.
 // Releases before v0.1.2648 took any data folder there, so one holding
-// magpie's files is where this magpie has kept them, maybe for months,
+// pica's files is where this pica has kept them, maybe for months,
 // while an installed folder with files of its own is from before then:
 // judging it as in home\Downloads moved a user back to that old setup on
 // updating (jwaitq on Discord).
@@ -159,7 +164,7 @@ func shared(dir, data string) bool {
 	return false
 }
 
-// hasFiles says whether dir holds magpie's own files.
+// hasFiles says whether dir holds pica's own files.
 func hasFiles(dir string) bool {
 	for _, f := range []string{"providers.json", "logins.json", "settings.json"} {
 		if fi, err := os.Stat(filepath.Join(dir, f)); err == nil && !fi.IsDir() {
@@ -213,17 +218,17 @@ func sameAny(dir string, dirs []string) bool {
 	return false
 }
 
-// installed is the folder an installed magpie keeps its files in, or ""
+// installed is the folder an installed pica keeps its files in, or ""
 // with no home folder.
 func installed() string {
 	if x := os.Getenv("XDG_CONFIG_HOME"); rooted(x) {
-		return filepath.Join(x, "magpie")
+		return filepath.Join(x, AppName)
 	}
 	h, err := Home()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(h, ".config", "magpie")
+	return filepath.Join(h, ".config", AppName)
 }
 
 // Beside is the folder a portable magpie run from exe keeps its data folder
@@ -262,22 +267,22 @@ func absolute(p string) string {
 	return p
 }
 
-// Config is the folder magpie keeps its settings, providers, usage and the
+// Config is the folder pica keeps its settings, providers, usage and the
 // rest of its own state in.
 func Config() string {
 	if p := Portable(); p != "" {
 		return p
 	}
 	if x := os.Getenv("XDG_CONFIG_HOME"); rooted(x) {
-		return Join(x, "magpie")
+		return Join(x, AppName)
 	}
-	return Join(Join(mustHome(), ".config"), "magpie")
+	return Join(Join(mustHome(), ".config"), AppName)
 }
 
-// Redirected is the folder magpie keeps its files in when it is opened
-// from the Dock, the Start menu or a desktop launcher (~/.config/magpie),
-// while this magpie reads them from another that XDG_CONFIG_HOME, set in
-// the shell it was run from, names; "" when they are the same, or magpie
+// Redirected is the folder pica keeps its files in when it is opened
+// from the Dock, the Start menu or a desktop launcher (~/.config/pica),
+// while this pica reads them from another that XDG_CONFIG_HOME, set in
+// the shell it was run from, names; "" when they are the same, or pica
 // is portable. A magpie run in such a shell sees none of what the app's
 // window shows.
 func Redirected() string {
@@ -288,29 +293,29 @@ func Redirected() string {
 	if err != nil {
 		return ""
 	}
-	if def := filepath.Join(h, ".config", "magpie"); filepath.Clean(def) != filepath.Clean(Config()) {
+	if def := filepath.Join(h, ".config", AppName); filepath.Clean(def) != filepath.Clean(Config()) {
 		return def
 	}
 	return ""
 }
 
-// Cache is the folder for what magpie can fetch again (the models.dev
+// Cache is the folder for what pica can fetch again (the models.dev
 // catalog, exchange rates, market lists).
 func Cache() string {
 	if p := Portable(); p != "" {
 		return Join(p, "cache")
 	}
 	if x := os.Getenv("XDG_CACHE_HOME"); rooted(x) {
-		return Join(x, "magpie")
+		return Join(x, AppName)
 	}
-	return Join(Join(mustHome(), ".cache"), "magpie")
+	return Join(Join(mustHome(), ".cache"), AppName)
 }
 
 // Logs is the folder the desktop app writes its log in, where each system
-// keeps an app's logs: ~/Library/Logs/magpie on a Mac (beside the launch
-// agent's serve.log, `magpie daemon install`), %LOCALAPPDATA%\magpie\logs
-// on Windows, and $XDG_STATE_HOME/magpie (~/.local/state/magpie) elsewhere;
-// portable, data/logs. A user asked for magpie's log finds it there
+// keeps an app's logs: ~/Library/Logs/pica on a Mac (beside the launch
+// agent's serve.log, `magpie daemon install`), %LOCALAPPDATA%\pica\logs
+// on Windows, and $XDG_STATE_HOME/pica (~/.local/state/pica) elsewhere;
+// portable, pica-data/logs. A user asked for pica's log finds it there
 // (rayem1w on X: the app opened from the Finder had written none).
 func Logs() string {
 	return logsOn(runtime.GOOS)
@@ -323,18 +328,18 @@ func logsOn(goos string) string {
 	}
 	switch goos {
 	case "darwin":
-		return filepath.Join(mustHome(), "Library", "Logs", "magpie")
+		return filepath.Join(mustHome(), "Library", "Logs", AppName)
 	case "windows":
 		local := os.Getenv("LOCALAPPDATA")
 		if !rooted(local) {
 			local = filepath.Join(mustHome(), "AppData", "Local")
 		}
-		return filepath.Join(local, "magpie", "logs")
+		return filepath.Join(local, AppName, "logs")
 	}
 	if x := os.Getenv("XDG_STATE_HOME"); rooted(x) {
-		return filepath.Join(x, "magpie")
+		return filepath.Join(x, AppName)
 	}
-	return filepath.Join(mustHome(), ".local", "state", "magpie")
+	return filepath.Join(mustHome(), ".local", "state", AppName)
 }
 
 // WebView is the folder the Windows webview (WebView2) keeps its profile
@@ -376,8 +381,8 @@ func noted(path string) string {
 	return ""
 }
 
-// SystemCache is the cache folder the OS names for magpie
-// (~/Library/Caches/magpie on a Mac, %LocalAppData%\magpie on Windows),
+// SystemCache is the cache folder the OS names for pica
+// (~/Library/Caches/pica on a Mac, %LocalAppData%\pica on Windows),
 // which a few caches have always used; portable, it is Cache.
 func SystemCache() (string, error) {
 	if p := Portable(); p != "" {
@@ -387,5 +392,5 @@ func SystemCache() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "magpie"), nil
+	return filepath.Join(d, AppName), nil
 }

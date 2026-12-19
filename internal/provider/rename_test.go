@@ -190,7 +190,7 @@ func TestSiteOf(t *testing.T) {
 }
 
 // Renaming a provider must also rewrite DisabledModels and the built-in
-// Vision / Translate / ImageGen / VideoGen / Searcher / SearcherThen picks,
+// Translate / ImageGen / VideoGen picks,
 // so disabled models stay disabled under the new provider ID.
 func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	isolate(t)
@@ -206,12 +206,9 @@ func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	}
 	s := settings.Load()
 	s.DisabledModels = []string{"relay4/m1", "relay4/*", "other/m1"}
-	s.Vision = "relay4/m1"
 	s.Translate = "relay4/m2"
 	s.ImageGen = "relay4/img"
 	s.VideoGen = "relay4/vid"
-	s.Searcher = "relay4"
-	s.SearcherThen = []string{"relay4/m2", "other/m1"}
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +220,6 @@ func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	if !slices.Equal(got.DisabledModels, []string{"relay5/m1", "relay5/*", "other/m1"}) {
 		t.Errorf("DisabledModels = %v, want [relay5/m1 relay5/* other/m1]", got.DisabledModels)
 	}
-	if got.Vision != "relay5/m1" {
-		t.Errorf("Vision = %q, want relay5/m1", got.Vision)
-	}
 	if got.Translate != "relay5/m2" {
 		t.Errorf("Translate = %q, want relay5/m2", got.Translate)
 	}
@@ -234,11 +228,5 @@ func TestRenameMovesDisabledAndModelPicks(t *testing.T) {
 	}
 	if got.VideoGen != "relay5/vid" {
 		t.Errorf("VideoGen = %q, want relay5/vid", got.VideoGen)
-	}
-	if got.Searcher != "relay5" {
-		t.Errorf("Searcher = %q, want relay5", got.Searcher)
-	}
-	if !slices.Equal(got.SearcherThen, []string{"relay5/m2", "other/m1"}) {
-		t.Errorf("SearcherThen = %v, want [relay5/m2 other/m1]", got.SearcherThen)
 	}
 }

@@ -107,7 +107,7 @@ func (m hubSkillsReply) text() string {
 // skills.
 func TestHubGivesSkillsToAnotherComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := newSkillsHub()
@@ -199,11 +199,11 @@ func TestHubGivesSkillsToAnotherComputer(t *testing.T) {
 // a rebound Host, through a proxy here), not to a web page with the key,
 // another magpie's router (it borrows the Library as a whole), an agent
 // on this computer (the Library links them into its folder), a key held
-// to models or a budget unless it is let use Magpie Memory, a key held to
-// some MCP servers, or with the router off.
+// to models, accounts or a budget, a key held to some MCP servers, or
+// with the router off.
 func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := newSkillsHub()
@@ -221,7 +221,7 @@ func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 		}
 	}
 	refused("not shared", hubPostAt(h, HubMCPAll, there, call), http.StatusForbidden)
-	keys, secrets := newCaller(t, "Laptop", "Held", "Narrow", "Mine", "Mine narrow")
+	keys, secrets := newCaller(t, "Laptop", "Held", "Narrow", "Both")
 	key := []string{"Authorization", "Bearer " + secrets[0]}
 	for _, body := range []string{call, skillsInit, toolsList} {
 		refused("no key, no Origin", hubPostAt(h, HubMCPAll, there, body), http.StatusUnauthorized)
@@ -277,17 +277,10 @@ func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 	if _, err := access.Update("mcp-key", access.Change{Key: keys[2].ID, MCP: []string{"notes"}}); err != nil {
 		t.Fatal(err)
 	}
-	// the same two, let use Magpie Memory: the models one is the user's
-	// own, given the skills (Kautism on Discord); an MCP list still holds
-	for _, i := range []int{3, 4} {
-		if _, err := access.Update("memory-key", access.Change{Key: keys[i].ID, Memory: true}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := access.Update("models-key", access.Change{Key: keys[3].ID, Models: []string{"openai/gpt-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := access.Update("mcp-key", access.Change{Key: keys[4].ID, MCP: []string{"notes"}}); err != nil {
+	if _, err := access.Update("mcp-key", access.Change{Key: keys[3].ID, MCP: []string{"notes"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -296,9 +289,9 @@ func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 		why  string
 		says string
 	}{
-		{"a key held to models", 1, hubSkillsHeld, "Advanced › Magpie Memory"},
+		{"a key held to models", 1, hubSkillsHeld, "budget, models or accounts"},
 		{"a key held to some MCP servers", 2, hubSkillsHeldMCP, "MCP servers"},
-		{"a key let use memory, held to some MCP servers", 4, hubSkillsHeldMCP, "MCP servers"},
+		{"a key held to models and some MCP servers", 3, hubSkillsHeldMCP, "MCP servers"},
 	} {
 		k := []string{"Authorization", "Bearer " + secrets[c.i]}
 		notGiven(c.who, there, k...)
@@ -308,13 +301,6 @@ func TestHubSkillsOnlyWithAKeyFromThere(t *testing.T) {
 		if m := readHubSkills(t, hubPostAt(h, HubMCPAll, there, skillsInit, k...)); !strings.Contains(m.Result.Instructions, c.why) {
 			t.Errorf("%s isn't told why in the instructions: %q", c.who, m.Result.Instructions)
 		}
-	}
-	mine := []string{"Authorization", "Bearer " + secrets[3]}
-	if w := hubPostAt(h, HubMCPAll, there, call, mine...); !leaked(w) {
-		t.Errorf("a key of the user's own, let use memory and held to models, isn't given the skills: %d %s", w.Code, w.Body)
-	}
-	if m := readHubSkills(t, hubPostAt(h, HubMCPAll, there, skillsInit, mine...)); strings.Contains(m.Result.Instructions, "is held to") || !strings.Contains(m.Result.Instructions, hubSkillTool) {
-		t.Errorf("a key let use memory and held to models is told it is held: %q", m.Result.Instructions)
 	}
 	// the router off: none
 	f.mu.Lock()

@@ -1,10 +1,10 @@
-// Package shortcut puts magpie in the Start menu on Windows. There it is
+// Package shortcut puts Pica in the Start menu on Windows. There it is
 // one exe with no installer, so nothing else would: the first start of the
-// desktop app makes a Magpie shortcut in the user's Start menu opening the
+// desktop app makes a Pica shortcut in the user's Start menu opening the
 // exe it runs as, and Windows search finds it by that. It is made once:
-// magpie remembers it did, and a shortcut the user deleted stays deleted
+// Pica remembers it did, and a shortcut the user deleted stays deleted
 // (#508); one still there is pointed at the exe again when that was moved.
-// A portable magpie (a data folder beside it) makes none and registers
+// A portable Pica (a data folder beside it) makes none and registers
 // nothing, leaving no trace on the machine. Elsewhere it does nothing —
 // the Mac has the app in Applications, Linux its own ways.
 package shortcut
@@ -21,31 +21,31 @@ import (
 )
 
 // Name is what the shortcut is called, and what Windows search finds.
-const Name = "Magpie"
+const Name = "Pica"
 
-// StateName is the file in magpie's folder recording that the shortcut was
+// StateName is the file in Pica's folder recording that the shortcut was
 // made, and for which exe.
-const StateName = "start-menu-shortcut"
+const StateName = "pica-start-menu-shortcut"
 
 // what Ensure asks of the system; the tests put fakes in
 var (
-	// startMenu is where the shortcut goes (…\Start Menu\Programs\Magpie.lnk)
+	// startMenu is where the shortcut goes (…\Start Menu\Programs\Pica.lnk)
 	startMenu = startMenuLink
 	// writeLink has the shortcut at lnk open exe, and reports whether it had to
 	writeLink = writeShortcut
-	// register has Win+R and `start magpie` find exe
+	// register has Win+R and `start pica` find exe
 	register = registerAppPath
-	// registered reports whether a magpie registered itself there before
+	// registered reports whether a Pica registered itself there before
 	registered = registeredAppPath
 )
 
 // Ensure makes the shortcut on the first start, keeps it pointed at this
-// magpie after that while it is there, and never makes it again once the
-// user deleted it. A portable magpie makes none. It fails quietly — magpie
-// runs the same without one — and is skipped with MAGPIE_NO_SHORTCUT=1
-// (tests, sandboxes).
+// Pica after that while it is there, and never makes it again once the
+// user deleted it. A portable Pica makes none. It fails quietly — Pica
+// runs the same without one — and is skipped with PICA_NO_SHORTCUT=1 or
+// the legacy MAGPIE_NO_SHORTCUT=1 (tests, sandboxes).
 func Ensure() {
-	if os.Getenv("MAGPIE_NO_SHORTCUT") == "1" {
+	if os.Getenv("PICA_NO_SHORTCUT") == "1" || os.Getenv("MAGPIE_NO_SHORTCUT") == "1" {
 		return
 	}
 	exe, err := os.Executable()
@@ -64,7 +64,7 @@ func Ensure() {
 var errNoStartMenu = errors.New("no Start menu here")
 
 // ensure is Ensure for exe, portable being the data folder of a portable
-// magpie ("" installed) and state the file remembering the shortcut was
+// Pica ("" installed) and state the file remembering the shortcut was
 // made.
 func ensure(exe, portable, state string) error {
 	if portable != "" {
@@ -74,7 +74,7 @@ func ensure(exe, portable, state string) error {
 	if errors.Is(err, errNoStartMenu) {
 		return nil
 	}
-	// a magpie from before the state file registered itself at every start
+	// a Pica from before the state file registered itself at every start
 	before := registered()
 	register(exe)
 	if err != nil {
@@ -87,7 +87,7 @@ func ensure(exe, portable, state string) error {
 			return nil
 		}
 		if before {
-			// an older magpie made it at its every start, and it is gone:
+			// an older Pica made it at its every start, and it is gone:
 			// the user deleted it, so it isn't made again now either
 			return remember(state, exe)
 		}
@@ -107,10 +107,10 @@ func remember(state, exe string) error {
 }
 
 // aside is what an update moves the exe it replaces to, or stages the new
-// one as: magpie.exe.old, magpie.exe.old-2…, magpie.exe.new
+// one as: pica.exe.old, pica.exe.old-2…, pica.exe.new
 var aside = lazyre.New(`(?i)(\.exe)\.(old(-\d+)?|new)$`)
 
-// Target is what the shortcut opens for exe: exe itself, but for a magpie
+// Target is what the shortcut opens for exe: exe itself, but for a Pica
 // left running from where an update moved it aside, the exe in its place,
 // which is what the next start runs. An update replaces the exe where it
 // is, so the shortcut stays good through it.
@@ -128,10 +128,10 @@ func Stale(target, dir, exe string) bool {
 	return !same(target, exe) || !same(dir, filepath.Dir(exe))
 }
 
-// UninstallArgs are what Windows' Installed apps runs magpie with for its
-// Uninstall: the app's window on Settings › Uninstall magpie, which asks
-// first and puts every agent back before magpie's files go. It is started
-// with no console, so the terminal's `magpie uninstall` couldn't ask.
+// UninstallArgs are what Windows' Installed apps runs Pica with for its
+// Uninstall: the app's window on Settings › Uninstall Pica, which asks
+// first and puts every agent back before Pica's files go. It is started
+// with no console, so the terminal's `pica uninstall` couldn't ask.
 var UninstallArgs = []string{"uninstall", "--window"}
 
 // UninstallCommand is the command line Installed apps runs for exe.
@@ -139,29 +139,20 @@ func UninstallCommand(exe string) string {
 	return `"` + exe + `" ` + strings.Join(UninstallArgs, " ")
 }
 
-// ProductCode names magpie's Installed apps entry, the key under
-// …\CurrentVersion\Uninstall. winget reads that name as the app's
-// product code and takes an entry for the package declaring it. Under
-// "magpie", the name it had before, winget took magpie for
-// newdee.Magpie, an unrelated app whose NSIS installer declares product
-// code "magpie" and writes that same key, and `winget upgrade` installed
-// it (liushiqi on X). This one is magpie's own: the app's identity in
-// its Windows manifest (build/windows/winres.json).
-const ProductCode = "ai.usemagpie.magpie"
+// ProductCode names Pica's Installed apps entry, the key under
+// …\CurrentVersion\Uninstall. It is Pica's own identity, the one in its
+// Windows manifest (build/windows/winres.json), and never Magpie's key.
+const ProductCode = "com.roiding.pica"
 
-// LegacyProductCode is the name the entry had before ProductCode. An
-// entry under it is moved, while it is magpie's (OwnUninstall).
-const LegacyProductCode = "magpie"
+// Publisher is the entry's publisher, matching Pica's Windows manifest.
+const Publisher = "roiding"
 
-// Publisher is the entry's publisher: the one winget's own packages of
-// magpie name (yetone.Magpie.CLI). winget also matches an entry to a
-// package by its name and publisher, so this one matches magpie's only.
-const Publisher = "yetone"
+// URLInfoAbout is the entry's website.
+const URLInfoAbout = "https://github.com/roiding/Pica"
 
 // OwnUninstall reports whether cmd, an entry's UninstallString, is the
-// one magpie writes (UninstallCommand): the entry is magpie's. Another
-// app's entry under the same name (newdee.Magpie's runs its
-// uninstall.exe) is not, and stays.
+// one Pica writes (UninstallCommand): the entry is Pica's. Another app's
+// entry under the same name is not, and stays.
 func OwnUninstall(cmd string) bool {
 	exe, ok := strings.CutSuffix(cmd, `" `+strings.Join(UninstallArgs, " "))
 	return ok && len(exe) > 1 && exe[0] == '"' && !strings.Contains(exe[1:], `"`)
@@ -170,11 +161,12 @@ func OwnUninstall(cmd string) bool {
 // what Remove asks of the system besides startMenu; the tests put fakes in
 var unregister = unregisterAppPath
 
-// Remove takes out what Ensure made, for magpie uninstall: the Start menu
+// Remove takes out what Ensure made, for Pica uninstall: the Start menu
 // shortcut, the App Paths and Installed apps entries while they name exe
 // (or an exe gone), and
-// the record of having made them. A portable magpie made none, and an
-// entry another copy of magpie registered stays that copy's.
+// the record of having made them. A portable Pica made none, and an
+// entry another copy of Pica registered stays that copy's. Magpie's own
+// shortcut and entries are never touched.
 func Remove(exe string) error {
 	var errs []error
 	if lnk, err := startMenu(); err == nil {

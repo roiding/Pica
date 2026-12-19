@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -157,33 +156,6 @@ func TestSpeechPickServesEveryRoute(t *testing.T) {
 	speech, heard = sentModels(t, v.a.sp, v.a.sc)
 	if strings.Join(speech, ",") != "tts-1" || strings.Join(heard, ",") != "whisper-1" {
 		t.Fatalf("Automatic's provider was sent speech %v, transcriptions %v: only the named ones are its", speech, heard)
-	}
-}
-
-// A page's tts and dictation take the pick too.
-func TestSpeechPickServesPages(t *testing.T) {
-	noAgents(t)
-	s, v := voicesUp(t)
-	pickSpeech(t, "b/gpt-4o-transcribe", "b/gpt-4o-mini-tts")
-	dir := t.TempDir()
-	was := artifact.Dir
-	artifact.Dir = func() string { return dir }
-	t.Cleanup(func() { artifact.CloseDBs(); artifact.Dir = was })
-	h := lanGuard(s.Handler())
-	id := publishFor(t, h, map[string]any{"tts": map[string]any{}, "dictation": map[string]any{}})
-	tok := shellTokenOf(t, h, id)
-	if code, body, ec := ttsCall(h, id, map[string]any{"t": tok, "text": "Hi."}); code != 200 {
-		t.Fatalf("tts: %d %s %s", code, ec, body)
-	}
-	if code, body, ec := hearCall(h, id, tok, voice); code != 200 {
-		t.Fatalf("dictation: %d %s %s", code, ec, body)
-	}
-	speech, heard := sentModels(t, v.b.sp, v.b.sc)
-	if strings.Join(speech, ",") != "gpt-4o-mini-tts" || strings.Join(heard, ",") != "gpt-4o-transcribe" {
-		t.Fatalf("the pick was sent speech %v, transcriptions %v", speech, heard)
-	}
-	if speech, heard := sentModels(t, v.a.sp, v.a.sc); len(speech)+len(heard) != 0 {
-		t.Fatalf("Automatic's provider was sent speech %v, transcriptions %v", speech, heard)
 	}
 }
 

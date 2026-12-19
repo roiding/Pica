@@ -2,7 +2,6 @@ package backup
 
 import (
 	"encoding/json"
-	"reflect"
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
@@ -67,7 +66,6 @@ func TestRestoreSettingsKeysScope(t *testing.T) {
 			cur := settings.Load()
 			cur.Theme, cur.GitHubToken, cur.Proxy = "dark", "fixture-local-github", "direct"
 			cur.Window = []int{900, 700}
-			cur.OTel = settings.OTel{Endpoint: "https://local.example.com", Headers: map[string]string{"Authorization": "fixture-local-otel"}}
 			if err := settings.Save(cur); err != nil {
 				t.Fatal(err)
 			}
@@ -80,7 +78,7 @@ func TestRestoreSettingsKeysScope(t *testing.T) {
 			}
 			incoming := settings.Settings{Theme: "light", LAN: true, LANKeyID: "remote-lan", LANKey: "fixture-remote-lan",
 				GitHubToken: "fixture-remote-github", Proxy: "http://remote.example.com", Window: []int{1, 2},
-				OTel: settings.OTel{Endpoint: "https://remote.example.com", Headers: map[string]string{"Authorization": "fixture-remote-otel"}}}
+			}
 			keys := []access.Key{{ID: incoming.LANKeyID, Name: "Remote", LAN: true, Secret: incoming.LANKey},
 				{ID: "client", Name: "Client", Secret: "fixture-remote-client"}}
 			version := 1
@@ -96,15 +94,14 @@ func TestRestoreSettingsKeysScope(t *testing.T) {
 				t.Fatal("restore did not honor the selected parts", r, err)
 			}
 			got := settings.Load()
-			wantTheme, wantGitHub, wantLAN, wantID, wantHeaders := cur.Theme, cur.GitHubToken, cur.LANKey, cur.LANKeyID, cur.OTel.Headers
+			wantTheme, wantGitHub, wantLAN, wantID := cur.Theme, cur.GitHubToken, cur.LANKey, cur.LANKeyID
 			if tc.parts.Settings {
 				wantTheme = incoming.Theme
-				wantHeaders = nil // a keyless restore must not send headers to a different endpoint
 				if tc.keys {
-					wantGitHub, wantLAN, wantID, wantHeaders = incoming.GitHubToken, incoming.LANKey, incoming.LANKeyID, incoming.OTel.Headers
+					wantGitHub, wantLAN, wantID = incoming.GitHubToken, incoming.LANKey, incoming.LANKeyID
 				}
 			}
-			if got.Theme != wantTheme || got.GitHubToken != wantGitHub || got.LANKey != wantLAN || got.LANKeyID != wantID || !reflect.DeepEqual(got.OTel.Headers, wantHeaders) {
+			if got.Theme != wantTheme || got.GitHubToken != wantGitHub || got.LANKey != wantLAN || got.LANKeyID != wantID {
 				t.Error("settings credentials did not follow their selected credential scope")
 			}
 			if got.Proxy != cur.Proxy || !reflect.DeepEqual(got.Window, cur.Window) {

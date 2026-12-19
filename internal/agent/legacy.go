@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +23,7 @@ const legacyID = "dial"
 // still fix from the picker.
 func RenameLegacy() {
 	for _, a := range local() {
-		if _, err := os.Stat(a.Path); err != nil {
+		if _, err := os.Stat(a.Path); err != nil || migrationOwned(a) {
 			continue
 		}
 		if a.ID == "codex" {
@@ -84,12 +85,54 @@ func MoveCursorEfforts() { moveEfforts("cursor", provider.CursorBase) }
 // high when the agent's effort is unset and it has that one).
 func MoveAntigravityEfforts() { moveEfforts("antigravity", provider.AntigravityBase) }
 
+// migrationOwned reports whether a's config names another gateway, as
+// foreignOwner does, and also recognizes a config that still spells the
+// gateway dial. Start-up migrations run before a connect has recorded
+// Pica's ownership, so they must not claim another gateway's client.
+func migrationOwned(a *Agent) bool {
+	if a == nil || a.Path == "" {
+		return false
+	}
+	if err := foreignOwnerChecked(a); err != nil {
+		return true
+	}
+	entry, err := ownershipEntry(a)
+	if err != nil {
+		return true
+	}
+	var wired map[string][]byte
+	if entry.Owner == "pica" && a.Wired() {
+		wired = entry.Wired
+	}
+	paths, err := a.configFiles()
+	if err != nil {
+		return true
+	}
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		text := strings.ToLower(string(b))
+		if !strings.Contains(text, legacyID) && !strings.Contains(text, magpieID) {
+			continue
+		}
+		for _, endpoint := range endpointsIn(text) {
+			if parsed, err := url.Parse(endpoint); err == nil && parsed.Scheme != "" && parsed.Host != "" &&
+				!ownsGatewayEndpoint(endpoint) && !endpointOwnedBy(endpoint, wired) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func moveEfforts(pid string, base func(string) (string, string, bool)) {
 	offers := func(opts []Option, v string) bool {
 		return slices.ContainsFunc(opts, func(o Option) bool { return o.Value == v })
 	}
 	for _, a := range local() {
-		if _, err := os.Stat(a.Path); err != nil {
+		if _, err := os.Stat(a.Path); err != nil || migrationOwned(a) {
 			continue
 		}
 		var vals map[string]string

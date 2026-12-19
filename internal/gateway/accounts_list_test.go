@@ -295,7 +295,7 @@ func TestAccountsListTellsEveryModel(t *testing.T) {
 // past the 24, those its list names.
 func TestAccountsListModelsOfAHeldKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	p := provider.Provider{ID: "wide", Name: "Wide", Chat: "https://wide.example.invalid/v1", Key: firstKey}
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)

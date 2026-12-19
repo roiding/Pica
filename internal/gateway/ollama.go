@@ -13,7 +13,7 @@ import (
 // The Ollama API's model routes, for a client that takes a custom endpoint
 // only as an Ollama server (Visual Studio's Copilot BYOK, wani on Discord;
 // VS Code's Copilot "Ollama" provider): the user enters the gateway's own
-// address (http://127.0.0.1:3425) as the Ollama endpoint. VS Code's
+// address (http://127.0.0.1:4425) as the Ollama endpoint. VS Code's
 // Copilot (vscode-copilot-chat, ollamaProvider.ts) asks /api/version and
 // refuses a server older than 0.6.4, lists /api/tags and takes each
 // model's "model", asks /api/show of each (a model whose show fails or

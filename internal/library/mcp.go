@@ -291,7 +291,7 @@ func (s *Server) same(o *Server) bool {
 // does a built-in tool (toolExposure "direct", docs/mcp.md "Control tool
 // exposure"), not behind codemode, whose prompt has a line for the
 // server alone: told only that line, a Pi asked to draw an architecture
-// used a skill of its own and never Magpie Artifacts (owner, 11-24).
+// used a skill of its own and never the server's tools.
 // They are written while the entry has neither exposure nor toolExposure:
 // either is the user's, and stays as they wrote it (merged, behind).
 func piDirect(s *Server) []string {
@@ -302,30 +302,14 @@ func piDirect(s *Server) []string {
 }
 
 // ownDirect are the tools of magpie's own server s that are declared
-// whole, never behind an agent's tool search: Artifacts' (artifactsDirect)
-// and memory_search, which agents with their tools deferred never called
-// (af3g453f on X: 304 memories in a week, no search).
+// whole, never behind an agent's tool search.
 func ownDirect(s *Server) []string {
-	switch serverKey(s) {
-	case artifactsKey:
-		return artifactsDirect
-	case memoryKey:
-		return memoryDirect
-	}
 	return nil
 }
 
-// memoryKey is Magpie Memory's server as serverKey gives it, and
-// memoryDirect its tools Pi declares to its model whole (the gateway's
-// memorySearchTool, whose _meta marks it always loaded).
-const memoryKey = "magpie mcp memory"
-
-var memoryDirect = []string{"memory_search"}
-
 // piDirectBefore is whether old's toolExposure is one magpie wrote
 // before piDirect(s) grew: some of its tools, each "direct", and nothing
-// else (v0.1.4756 wrote publish_artifact alone). Anything else in it is
-// the user's.
+// else. Anything else in it is the user's.
 func piDirectBefore(s *Server, old map[string]any) bool {
 	if _, ok := old["exposure"]; ok {
 		return false
@@ -664,20 +648,10 @@ func (o ordered) MarshalYAML() (any, error) {
 }
 
 // selfTimeout is the seconds an agent waits for a tool of s: what
-// magpie-image's video tool needs, at least two minutes for
-// magpie-browser's, magpie-web-search's and magpie-vision's, else def.
+// magpie-image's video tool needs, else def.
 func selfTimeout(s *Server, def int) int {
 	if s.Name == selfServerName && s.Command != "" {
 		return int(imagemcp.ToolTimeout().Seconds())
-	}
-	if (s.Name == searchServerName || s.Name == visionServerName) && s.Command != "" {
-		// a search a searcher model answers, a slow page, or a look at a
-		// big image takes a while
-		return max(def, 120)
-	}
-	if s.Name == browserServerName && s.Command != "" {
-		// a browser_wait waits up to a minute, and the page settles after
-		return max(def, 120)
 	}
 	return def
 }

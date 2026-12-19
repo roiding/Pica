@@ -196,7 +196,6 @@ func TestTextToolOutputsGetTheImageInAUserTurn(t *testing.T) {
 		for _, at := range []provider.Protocol{provider.Responses, provider.Chat, provider.Anthropic} {
 			t.Run(string(in)+"-to-"+string(at), func(t *testing.T) {
 				fresh(t)
-				noVision(t)
 				up := &textToolsUp{}
 				srv := httptest.NewServer(up)
 				t.Cleanup(srv.Close)
@@ -282,7 +281,6 @@ func TestTextToolOutputsRefusalWords(t *testing.T) {
 // same words on a request whose image is the user's own aren't moved on.
 func TestTextToolOutputsRefusalNeedsAToolImage(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
@@ -362,32 +360,29 @@ func TestToolImagesAsUserTurn(t *testing.T) {
 	}
 }
 
-// A model that takes no image at all, and says so of the tool's first
-// ("Only text tool outputs are supported") and then of the image moved
-// into a user turn, is given it omitted, as one its list calls text-only
-// is: the image moved is the tool's still, not a new one of the user's
-// that would end the turn.
-func TestTextToolOutputsThenNoImageAtAllOmitted(t *testing.T) {
+// A model marked as taking no image is told so of a tool's image: the
+// request is refused 400 before it is sent, naming the model, rather than
+// going with the image omitted. Pica does not describe the image with
+// another model, and the client hears that this one can't read it.
+func TestTextToolOutputsThenNoImageAtAllRefused(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	up := &textToolsUp{blind: true}
 	srv := httptest.NewServer(up)
 	t.Cleanup(srv.Close)
 	if err := provider.Save(provider.Provider{ID: "ds", Name: "Deepseek 2", Key: "k", Responses: srv.URL + "/v1", Models: []string{"dm"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.SaveLive("ds", srv.URL+"/v1", []catalog.Model{{ID: "dm", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
+	if err := catalog.SaveLive("ds", srv.URL+"/v1", []catalog.Model{{ID: "dm", ImageInput: imageInputBool(false)}}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
 	ask := toolScreenshots[provider.Responses]
 	rec := blindAsk(s, ask.path, ask.body)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "seen") {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "does not support image input") {
+		t.Fatalf("%d %s, want a 400", rec.Code, rec.Body.String())
 	}
-	got := up.sent()
-	if len(got) != 3 || strings.Contains(got[2], "aGVsbG8=") || !strings.Contains(got[2], "Image omitted") {
-		t.Fatalf("want refused in the output, refused in a user turn, then omitted: %q", got)
+	if got := up.sent(); len(got) != 0 {
+		t.Fatalf("a request the model can't read an image in reached it: %q", got)
 	}
 }
 
@@ -405,7 +400,6 @@ func TestToolImageRefusedInOtherWords(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fresh(t)
-			noVision(t)
 			up := &textToolsUp{said: c.said}
 			srv := httptest.NewServer(up)
 			t.Cleanup(srv.Close)

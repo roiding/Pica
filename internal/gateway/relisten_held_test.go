@@ -35,7 +35,7 @@ func TestRelistenMovesPastACopyOfItsSocket(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fresh(t)
-			t.Setenv("MAGPIE_ADDR", "")
+			t.Setenv("PICA_ADDR", "")
 			s := New()
 			host := "127.0.0.1"
 			if c.from {
@@ -106,7 +106,7 @@ func TestRelistenMovesPastACopyOfItsSocket(t *testing.T) {
 // (Sharing turned off never goes back: TestSharingOffNeverStaysShared.)
 func TestRelistenThatCantMoveStaysWhereItWas(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	s := New()
 	ln, err := s.listen("127.0.0.1:0")
 	if err != nil {
@@ -209,7 +209,7 @@ func offLoopback(p int) (at string, tried bool) {
 // without a change to wake it.
 func TestSharingOffNeverStaysShared(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	s := New()
 	ln, err := s.listen("0.0.0.0:0")
 	if err != nil {
@@ -281,7 +281,7 @@ func TestSharingOffNeverStaysShared(t *testing.T) {
 // alone keeps it where it was.
 func TestSharingOffWithAPortRefusedNeverStaysShared(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	s := New()
 	ln, err := s.listen("0.0.0.0:0")
 	if err != nil {
@@ -331,7 +331,7 @@ func TestSharingOffWithAPortRefusedNeverStaysShared(t *testing.T) {
 // wait.
 func TestGatewayLeavesTheNetworkThoughLoopbackIsRefused(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var (
 		s     *Server
 		port  string

@@ -12,22 +12,22 @@ import (
 	"time"
 )
 
-// #4983, #2362: on macOS 13 every update quit magpie for good. Install
-// deleted the app magpie was running from, and a process whose program
+// #4983, #2362: on macOS 13 every update quit pica for good. Install
+// deleted the app pica was running from, and a process whose program
 // file is gone is refused every program it starts: the open of the new
 // version (the handover's, which waited 60s for nothing) and the shell
 // that relaunches it, which never wrote a line to relaunch.log. The copy
-// magpie runs from stays, on the app's volume, where neither the next
+// pica runs from stays, on the app's volume, where neither the next
 // download (Stage clears stageDir) nor anything else removes it, and it
 // isn't named like an app (#3965).
 func TestInstallKeepsTheAppItRunsFrom(t *testing.T) {
 	apps := filepath.Join(t.TempDir(), "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	app(t, bundle, "old")
-	// the file a running magpie is: the same file, moved, is still it
-	exe := filepath.Join(bundle, "Contents", "MacOS", "magpie")
+	// the file a running pica is: the same file, moved, is still it
+	exe := filepath.Join(bundle, "Contents", "MacOS", "pica")
 	os.MkdirAll(filepath.Dir(exe), 0o755)
-	os.WriteFile(exe, []byte("old magpie"), 0o755)
+	os.WriteFile(exe, []byte("old pica"), 0o755)
 	running, err := os.Stat(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -43,9 +43,9 @@ func TestInstallKeepsTheAppItRunsFrom(t *testing.T) {
 	}
 	// the next update's download starts its folder over
 	os.RemoveAll(stageDir(apps))
-	kept, _ := filepath.Glob(filepath.Join(retiredDir(bundle), "*", "Contents", "MacOS", "magpie"))
+	kept, _ := filepath.Glob(filepath.Join(retiredDir(bundle), "*", "Contents", "MacOS", "pica"))
 	if len(kept) != 1 {
-		t.Fatalf("install deleted the app magpie was running from: kept %q", kept)
+		t.Fatalf("install deleted the app pica was running from: kept %q", kept)
 	}
 	if fi, err := os.Stat(kept[0]); err != nil || !os.SameFile(fi, running) {
 		t.Errorf("the program kept isn't the one running (%v)", err)
@@ -69,14 +69,14 @@ func TestInstallKeepsTheAppItRunsFrom(t *testing.T) {
 	}
 }
 
-// leon38998 on Discord, #8280: macOS asked again to let magpie find
-// devices on the local network after every update. The magpie finishing
+// leon38998 on Discord, #8280: macOS asked again to let pica find
+// devices on the local network after every update. The pica finishing
 // its requests after an update ran from .magpie-old/<pid>-<random>, a
 // path new each time. The copy goes to the first free numbered place
 // instead, the same one each update once the copy before is gone.
 func TestRetiredCopyKeepsOneName(t *testing.T) {
 	apps := filepath.Join(t.TempDir(), "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	app(t, bundle, "v1")
 	was := runFrom
 	t.Cleanup(func() { runFrom = was })
@@ -135,7 +135,7 @@ func TestRetiredCopyKeepsOneName(t *testing.T) {
 // A failed swap leaves the app where it was, and no folder of old copies.
 func TestInstallFailingKeepsTheAppInPlace(t *testing.T) {
 	apps := filepath.Join(t.TempDir(), "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	app(t, bundle, "old")
 	if err := Install(filepath.Join(stageDir(apps), stagedName), bundle); err == nil {
 		t.Fatal("installed with nothing staged")
@@ -148,19 +148,25 @@ func TestInstallFailingKeepsTheAppInPlace(t *testing.T) {
 	}
 }
 
-// helperEnv has this test binary, copied into an app, run as the magpie
-// still running the old version (a `magpie web` beside the app).
+// helperEnv has this test binary, copied into an app, run as the pica
+// still running the old version (a `pica web` beside the app).
 const helperEnv = "MAGPIE_TEST_RETIRED_RUNNING"
+const retiredReadyEnv = "MAGPIE_TEST_RETIRED_READY"
 
 func TestRetiredHelper(t *testing.T) {
 	if os.Getenv(helperEnv) == "" {
 		t.Skip("the process TestRetiredKeptWhileRunFrom runs from the old app")
 	}
+	if p := os.Getenv(retiredReadyEnv); p != "" {
+		if err := os.WriteFile(p, []byte("ready"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	time.Sleep(time.Minute)
 }
 
 // The copy an update replaced is removed once nothing runs from it, and
-// not before: a `magpie web` started from the app runs on as the old
+// not before: a `pica web` started from the app runs on as the old
 // version after the app updated (#4983's reporter runs one under launchd),
 // and it starts agents and plugin hosts as long as it lives.
 func TestRetiredKeptWhileRunFrom(t *testing.T) {
@@ -168,23 +174,31 @@ func TestRetiredKeptWhileRunFrom(t *testing.T) {
 		t.Skip("lsof, and an app bundle")
 	}
 	apps := filepath.Join(t.TempDir(), "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	app(t, bundle, "old")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(bundle, "Contents", "MacOS", "magpie")
+	exe := filepath.Join(bundle, "Contents", "MacOS", "pica")
 	os.MkdirAll(filepath.Dir(exe), 0o755)
 	if b, err := exec.Command("cp", self, exe).CombinedOutput(); err != nil {
 		t.Fatalf("cp: %v %s", err, b)
 	}
+	ready := filepath.Join(t.TempDir(), "ready")
 	web := exec.Command(exe, "-test.run=^TestRetiredHelper$")
-	web.Env = append(os.Environ(), helperEnv+"=1")
+	web.Env = append(os.Environ(), helperEnv+"=1", retiredReadyEnv+"="+ready)
 	if err := web.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer web.Process.Kill()
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped {
+			web.Process.Kill()
+			web.Wait()
+		}
+	})
+	waitFor(t, ready, "the old app running")
 	staged := filepath.Join(stageDir(apps), stagedName)
 	app(t, staged, "new")
 	if err := Install(staged, bundle); err != nil {
@@ -193,10 +207,11 @@ func TestRetiredKeptWhileRunFrom(t *testing.T) {
 
 	RemoveRetired(bundle)
 	if kept, _ := os.ReadDir(retiredDir(bundle)); len(kept) != 1 {
-		t.Fatalf("the app a running magpie runs from was removed (%d kept)", len(kept))
+		t.Fatalf("the app a running pica runs from was removed (%d kept)", len(kept))
 	}
 	web.Process.Kill()
 	web.Wait()
+	stopped = true
 	RemoveRetired(bundle)
 	if _, err := os.Stat(retiredDir(bundle)); !os.IsNotExist(err) {
 		t.Errorf("the old copy outlived the last process running it: %v", err)
@@ -212,10 +227,10 @@ func TestRetiredKeptWhenUnknown(t *testing.T) {
 		t.Skip("lsof")
 	}
 	apps := filepath.Join(t.TempDir(), "Applications")
-	bundle := filepath.Join(apps, "magpie.app")
+	bundle := filepath.Join(apps, "Pica.app")
 	old := filepath.Join(retiredDir(bundle), "1-x")
 	os.MkdirAll(filepath.Join(old, "Contents", "MacOS"), 0o755)
-	os.WriteFile(filepath.Join(old, "Contents", "MacOS", "magpie"), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(old, "Contents", "MacOS", "pica"), []byte("x"), 0o755)
 	was := runFrom
 	runFrom = func(string) bool { return true }
 	defer func() { runFrom = was }()
@@ -226,7 +241,7 @@ func TestRetiredKeptWhenUnknown(t *testing.T) {
 }
 
 // diesFirst is a shell that is ended before it runs a line of its script,
-// as macOS 13 ends every process a magpie whose app was deleted starts.
+// as macOS 13 ends every process a pica whose app was deleted starts.
 func diesFirst(t *testing.T) {
 	t.Helper()
 	sh := filepath.Join(t.TempDir(), "sh")
@@ -239,13 +254,13 @@ func diesFirst(t *testing.T) {
 }
 
 // #4983: the handover's open and the relaunch's shell were started, and
-// ended before they ran; Start said nil, so magpie waited for a new
+// ended before they ran; Start said nil, so pica waited for a new
 // version no one opened and then quit with nothing to bring it back. A
 // shell that never ran is an error, which the restart turns into staying
 // up and saying so.
 func TestRelaunchShellThatNeverRanIsAnError(t *testing.T) {
 	diesFirst(t)
-	bundle := filepath.Join(t.TempDir(), "magpie.app")
+	bundle := filepath.Join(t.TempDir(), "Pica.app")
 	start := time.Now()
 	if err := Relaunch(bundle, false, false); err == nil {
 		t.Error("Relaunch said its shell started, though it never ran")

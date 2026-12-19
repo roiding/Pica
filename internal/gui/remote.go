@@ -235,7 +235,7 @@ var remoteProbe = func(c remoteConf) error {
 	case resp.StatusCode == http.StatusForbidden:
 		return errors.New("that magpie doesn't let this computer in: add this computer's address to its allowed addresses")
 	}
-	return fmt.Errorf("%s answered %s, not as a magpie page: check the address and port (magpie web's is 3430)", req.URL.Host, resp.Status)
+	return fmt.Errorf("%s answered %s, not as a magpie page: check the address and port (magpie web's is 4430)", req.URL.Host, resp.Status)
 }
 
 // remoteSignedIn: the answer sets magpie web's cookie.

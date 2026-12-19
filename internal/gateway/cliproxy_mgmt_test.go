@@ -112,7 +112,7 @@ const mgmtLoop, mgmtLAN, mgmtGW = "127.0.0.1:50123", "192.168.1.9:5000", "127.0.
 // rebound page), or another machine.
 func TestCLIProxyManagementNeedsAKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	now := time.Now()
 	mgmtFixture(t, now)
 	sent := mgmtVendors(t)
@@ -161,7 +161,7 @@ func TestCLIProxyManagementNeedsAKey(t *testing.T) {
 // 404, or 405 for a known one, to any key.
 func TestCLIProxyManagementReadOnlyKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	now := time.Now()
 	mgmtFixture(t, now)
 	sent := mgmtVendors(t)
@@ -316,7 +316,7 @@ type apiCallReply struct {
 // routed to is spent, until the earliest of them comes back.
 func TestCLIProxyManagementReadByT3Code(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	now := time.Now()
 	mgmtFixture(t, now)
 	mgmtVendors(t)

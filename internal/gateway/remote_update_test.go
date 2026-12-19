@@ -50,7 +50,7 @@ func setUpdater(t *testing.T, out provider.RemoteUpdate) *asks {
 // or app the gateway lets in on loopback without one), a page with the
 // key in it, a read-only key or a held one.
 func TestRemoteUpdateNeedsAFullKey(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	keys, secrets := newCaller(t, "Full", "Read only", "Held")
 	if _, err := access.Update("access-key", access.Change{Key: keys[1].ID, ReadOnly: true}); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestRemoteUpdateNeedsAFullKey(t *testing.T) {
 // asked to follow through the provider's key, once a version, and only
 // when it is behind. The row keeps what it answered.
 func TestRemoteMagpieAskedToFollow(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetRemoteUpdatesForTest()
 	t.Cleanup(provider.ForgetRemoteUpdatesForTest)
 	was := Version

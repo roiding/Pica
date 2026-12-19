@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/testenv"
 )
 
@@ -90,6 +91,7 @@ func TestRTKLeavesGoneAgentsOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	proc.Forget()
 	listed := func() bool {
 		return slices.ContainsFunc(ReadRTK().Agents, func(a RTKAgent) bool { return a.ID == "codex" })
 	}

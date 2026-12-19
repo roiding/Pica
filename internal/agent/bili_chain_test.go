@@ -21,7 +21,7 @@ import (
 // agent whose address names the gateway at the end of a local proxy's
 // path still reaches magpie, with no probe, and a sync keeps the chain.
 func TestBiliChainIsStillMagpie(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
@@ -187,7 +187,7 @@ func TestClaudeBehindBiliLaneKept(t *testing.T) {
 func TestClaudeConnectBehindBiliLane(t *testing.T) {
 	for _, up := range []string{"https://api.anthropic.com", "https://relay.example/api"} {
 		t.Run(up, func(t *testing.T) {
-			t.Setenv("MAGPIE_ADDR", "")
+			t.Setenv("PICA_ADDR", "")
 			const lane = "http://127.0.0.1:18787/bili/"
 			// as bili 0.1.216's `bili plugin install claude` leaves it, then
 			// magpie's biliKeepCompact
@@ -242,7 +242,7 @@ func TestClaudeConnectBehindBiliLane(t *testing.T) {
 // install puts its lane in front of the gateway. Reconnect and Connect
 // leave it, with no second /bili/.
 func TestClaudeBiliAfterConnectKept(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, path := claudeSettings(t, `{}`)
 	saveDeepseek(t)
 	fakeMagpieAt(t, map[string]bool{})
@@ -270,7 +270,7 @@ func TestClaudeBiliAfterConnectKept(t *testing.T) {
 // each to the new port behind the same prefix: bili's upstream follows
 // magpie, and nothing goes past bili to the gateway.
 func TestBiliChainFollowsPortMove(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }

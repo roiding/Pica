@@ -21,7 +21,7 @@ import (
 // a key held to no limit says so.
 func TestRemoteMagpieKeyLimitCards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	budget.Forget()
 	now := pinLimitClock(t)
 	limitedUpstream(t, 0)

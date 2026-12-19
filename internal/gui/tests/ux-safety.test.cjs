@@ -11,7 +11,7 @@ function fixture(lang, posts) {
   let settings = { theme: "light", lang, tray: "panel", currency: "usd", textSize: 100,
     version: "0.1.700", dir: "~/.config/magpie", gateway: "http://127.0.0.1:3999",
     proxy: "", proxyNow: "none", proxySource: "none", redactWords: [], visionModels: [], imageGenModels: [],
-    workbuddyCheckins: [], lanURLs: [], otel: {}, fx: { rate: 7.2, at: new Date().toISOString(), stale: false } };
+    workbuddyCheckins: [], lanURLs: [], fx: { rate: 7.2, at: new Date().toISOString(), stale: false } };
   const relay = { id: "relay", name: "Relay", icon: "generic", host: "relay.test", chat: "https://relay.test/v1",
     responses: "", anthropic: "", models: [{ id: "fixture-model", name: "Fixture model", on: true }], agents: [], fallback: [], headers: { "X-Fixture": "kept" },
     key: { set: true, masked: "sk-…1234" }, keyList: [], ready: true };

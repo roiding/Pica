@@ -79,13 +79,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const page = await open("en");
       await type(page, "hooks");
       assert.deepEqual(await libRows(page), ["Hooks"]);
+      await type(page, "claude plugins");
+      assert.deepEqual(await libRows(page), ["Claude plugins"]);
       assert.deepEqual(page.errors, []);
       await page.context().close();
     });
 
     for (const lang of LANGS) {
       await t.test(lang, async () => {
-        const page = await open(lang, { untaken: "hooks,env,subagents", hide: "memory" });
+        const page = await open(lang, { untaken: "hooks,env,subagents", hide: "plugins" });
         const tr = (s) => page.evaluate((s) => t(s), s);
         // no agent here takes them
         for (const q of ["hooks", "environment variables", "subagents", await tr("Hooks")]) {
@@ -93,8 +95,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual(await libRows(page), [], q);
         }
         // hidden in Library's Sections
-        await type(page, "memory");
-        assert(!(await libRows(page)).includes(await tr("Memory")), "Memory is hidden");
+        await type(page, "claude plugins");
+        assert(!(await libRows(page)).includes(await tr("Claude plugins")), "Claude plugins is hidden");
         // a tab it shows is found, and Open opens it
         await type(page, "skills");
         assert.deepEqual(await libRows(page), [await tr("Skills")]);

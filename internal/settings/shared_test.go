@@ -51,18 +51,18 @@ func TestUnchangedSettingsParsedOnce(t *testing.T) {
 // slices reaches neither the next Load nor Shared.
 func TestLoadIsTheCallersOwn(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeRaw(t, `{"modelImages":{"a/m":true},"pickedModels":{"codex":["a/m"]},"redactWords":["x"],"refusalRetries":2,"otel":{"headers":{"k":"v"}}}`)
+	writeRaw(t, `{"modelImages":{"a/m":true},"pickedModels":{"codex":["a/m"]},"redactWords":["x"],"refusalRetries":2,"modelHeaders":{"m1":{"X-A":"1"}}}`)
 	s := Load()
 	s.ModelImages["a/m"] = false
 	s.ModelImages["b/m"] = true
 	s.PickedModels["codex"][0] = "changed"
 	s.RedactWords[0] = "changed"
 	*s.RefusalRetries = 9
-	s.OTel.Headers["k"] = "changed"
+	s.ModelHeaders["m1"]["X-A"] = "changed"
 	for name, got := range map[string]Settings{"Load": Load(), "Shared": Shared()} {
 		if !got.ModelImages["a/m"] || len(got.ModelImages) != 1 || got.PickedModels["codex"][0] != "a/m" ||
-			got.RedactWords[0] != "x" || *got.RefusalRetries != 2 || got.OTel.Headers["k"] != "v" {
-			t.Errorf("%s after a caller changed Load's: %+v %+v %v %d %v", name, got.ModelImages, got.PickedModels, got.RedactWords, *got.RefusalRetries, got.OTel.Headers)
+			got.RedactWords[0] != "x" || *got.RefusalRetries != 2 || got.ModelHeaders["m1"]["X-A"] != "1" {
+			t.Errorf("%s after a caller changed Load's: %+v %+v %v %d %v", name, got.ModelImages, got.PickedModels, got.RedactWords, *got.RefusalRetries, got.ModelHeaders)
 		}
 	}
 }

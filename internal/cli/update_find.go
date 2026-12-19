@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net"
-	"os"
 	"strconv"
 
 	"github.com/yetone/magpie/internal/daemon"
@@ -12,13 +11,13 @@ import (
 
 // updateBase is where `magpie update` asks the running magpie to restart.
 // A magpie from before gateway.json never wrote where it listens (ljlwlcz
-// on X: a service with MAGPIE_ADDR=0.0.0.0:10100 was found nowhere by the
+// on X: a service with PICA_ADDR=0.0.0.0:10100 was found nowhere by the
 // first update, which said "isn't running" and left it on the old version
 // until a cold start). So when the record is missing and nothing answers at
 // the address the command would use, it looks where such a magpie runs:
 // the address the installed service was written with, the port in Settings,
 // the default port. The first that answers as magpie wins. --addr and
-// MAGPIE_ADDR are the user's word and are never second-guessed.
+// PICA_ADDR are the user's word and are never second-guessed.
 func updateBase(explicit string) string {
 	if explicit != "" {
 		return explicit
@@ -38,7 +37,7 @@ func updateBase(explicit string) string {
 	return base
 }
 
-func envAddr() bool { return os.Getenv("MAGPIE_ADDR") != "" }
+func envAddr() bool { return settings.EnvAddr() != "" }
 
 // updateProbe says whether a magpie answers at u; a var for the tests.
 var updateProbe = func(u string) bool { return gateway.ServedAt(u).Running }

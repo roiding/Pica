@@ -122,9 +122,16 @@ func TestPluginSOCKSProxy(t *testing.T) {
 	// through a SOCKS proxy that is down, the bridge answers as Go's
 	// transport fails: a 502 saying "socks connect", which the gateway
 	// takes for the proxy's failure
-	for _, url := range []string{"http://vendor.invalid/v1/chat/completions", "https://vendor.invalid/v1/chat/completions"} {
-		if code, b, err := fetch(deadSOCKS, url); err != nil || code != 502 || !strings.HasPrefix(b, "socks connect tcp 127.0.0.1:") {
-			t.Fatalf("%s through a SOCKS proxy that is down: %d %q, %v", url, code, b, err)
-		}
+	// A plain HTTP request goes through the bridge's own transport, whose
+	// 502 body is the "socks connect …" failure it writes. A CONNECT is
+	// refused at the handshake: Bun's transport reports the bridge's 502
+	// as "proxyconnect tcp: 502 Bad Gateway: socks connect …" and returns
+	// no response to read.
+	if code, b, err := fetch(deadSOCKS, "http://vendor.invalid/v1/chat/completions"); err != nil || code != 502 || !strings.HasPrefix(b, "socks connect tcp 127.0.0.1:") {
+		t.Fatalf("http through a SOCKS proxy that is down: %d %q, %v", code, b, err)
+	}
+	if _, b, err := fetch(deadSOCKS, "https://vendor.invalid/v1/chat/completions"); err == nil ||
+		!strings.Contains(err.Error(), "proxyconnect tcp: 502 Bad Gateway: socks connect tcp 127.0.0.1:") {
+		t.Fatalf("https through a SOCKS proxy that is down: %q, %v", b, err)
 	}
 }

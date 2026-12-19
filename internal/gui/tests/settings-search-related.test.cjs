@@ -3,8 +3,8 @@
 // "可访问性", "监控" and "自动选择模型" each said no setting matched, "缺少
 // 搜索时的智能联想"). When no setting has the words themselves, the
 // settings they are about are shown under "Settings related to “…”": a
-// concept's words in each language (accessibility, monitoring, picking a
-// model by itself) lead to the settings it covers, a long run of Chinese is
+// concept's words in each language (accessibility, VPN, picking a model
+// by itself) lead to the settings it covers, a long run of Chinese is
 // read by its two-character words, and a Latin word may have a typo. Words
 // a setting has are still found as before, with no such line, and words
 // nothing is about still say no setting matches. Nothing is posted, the
@@ -21,11 +21,6 @@ const { provPrefsProviders, recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.SEARCH_ASSETS || path.join(__dirname, "../assets"));
 
-const row = (id, name, sub, on, more) => ({ id, name, sub, on, chosen: on, source: "preset", state: on ? "active" : "off", inUse: 0, ...more });
-const builtins = [
-  row("otel", "Observability", "Send each request's trace to an OpenTelemetry collector", false, { setAt: "otel #otelList" }),
-];
-
 function server(lang, posts, web) {
   const cur = {
     theme: "light", lang, tray: "panel", quotaLeft: false, currency: "usd", textSize: 100,
@@ -35,18 +30,18 @@ function server(lang, posts, web) {
     version: "0.1.400", dir: "~/.config/magpie", gateway: "http://127.0.0.1:3425",
     proxyNow: "none", proxySource: "none", login: false,
     visionModels: [], imageGenModels: [], workbuddyCheckins: [], lanURLs: [],
-    fx: { rate: 7.2, at: new Date().toISOString(), stale: false }, builtins,
+    fx: { rate: 7.2, at: new Date().toISOString(), stale: false },
   };
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
     if (req.method() !== "GET" && url.pathname !== "/api/update/using" && url.pathname !== "/api/page-away" && url.pathname !== "/api/egress/check") posts.push(url.pathname);
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:${web},textSize:100,featuresOff:["otel"]};` });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:${web},textSize:100,featuresOff:[]};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light", textSize: 100 }, fx: cur.fx });
     if (url.pathname === "/api/settings") return json(cur);
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/plugins/builtin") return json(builtins);
+    if (url.pathname === "/api/plugins/builtin") return json([]);
     if (url.pathname === "/api/providers") return json(provPrefsProviders(["codex"], { codex: "ChatGPT" }));
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
@@ -77,11 +72,11 @@ const overflow = (page) => page.evaluate(() => {
 
 // what a reader in each language types for the three asks
 const ASKS = {
-  en: ["accessibility", "monitoring", "auto select model"],
-  zh: ["可访问性", "监控", "自动选择模型"],
-  "zh-TW": ["無障礙", "監控", "自動選擇模型"],
-  ja: ["アクセシビリティ", "監視", "モデル自動選択"],
-  de: ["barrierefreiheit", "überwachung", "automatische modellwahl"],
+  en: ["accessibility", "vpn", "auto select model"],
+  zh: ["可访问性", "vpn", "自动选择模型"],
+  "zh-TW": ["無障礙", "vpn", "自動選擇模型"],
+  ja: ["アクセシビリティ", "vpn", "モデル自動選択"],
+  de: ["barrierefreiheit", "vpn", "automatische modellwahl"],
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -120,7 +115,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const posts = [];
         const page = await open(lang, posts);
         const tr = (s, vars) => page.evaluate(([s, vars]) => t(s, vars), [s, vars]);
-        const [a11y, monitor, autoModel] = ASKS[lang];
+        const [a11y, proxy, autoModel] = ASKS[lang];
 
         // accessibility: the settings that make it easier to see and use
         await type(page, a11y);
@@ -131,22 +126,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(await overflow(page), []);
         shots.push([lang + "-a11y", await page.screenshot()]);
 
-        // monitoring: Observability, a built-in switched off here
-        await type(page, monitor);
-        const feats = await page.locator("#setFeats .feat-find:visible .name").allTextContents();
-        assert(feats.includes(await tr("Observability")), `"${monitor}" finds Observability: ${feats}`);
-        assert.match(await line(page), /^near: /);
+        // VPN: a concept with no setting of its own, leading to Proxy
+        await type(page, proxy);
+        assert(await seen(page, "#view-settings .row:has(> .who > .name[data-en='Proxy'])"), `"${proxy}" shows Proxy`);
+        assert.equal(await line(page), "near: " + await tr("Settings related to “{q}”", { q: proxy }));
         assert.deepEqual(await overflow(page), []);
-        shots.push([lang + "-monitor", await page.screenshot()]);
+        shots.push([lang + "-proxy", await page.screenshot()]);
 
         // a model picked by itself: Models' Routing settings
         await type(page, autoModel);
         assert(await seen(page, "#busyLoadRow"), `"${autoModel}" shows Busy models last`);
         assert(await seen(page, "#contextCapRow"), `"${autoModel}" shows Longest context, under the same Routing`);
         assert.equal(await seen(page, "#themeSegs"), false, "not Appearance");
-        // with a setting that has the words themselves (English's web
-        // search row says "auto", "select" and "model"), no line
-        assert.match(await line(page), lang === "en" ? /^$/ : /^near: /);
+        assert.match(await line(page), /^near: /);
         assert.deepEqual(await overflow(page), []);
         shots.push([lang + "-auto-model", await page.screenshot()]);
 

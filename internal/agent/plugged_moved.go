@@ -99,7 +99,7 @@ func agyHandover(at place, f pluggedFile) (pluggedStash, bool) {
 	}
 	b := agyIn(at)
 	if usesMagpie(jsonGet(b.Path, "model")()) {
-		if err := b.Sync(); err != nil {
+		if err := b.syncOwned(); err != nil {
 			return pluggedStash{}, false
 		}
 	}

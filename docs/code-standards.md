@@ -25,6 +25,15 @@ describe and review a change to a subsystem is in the
 
 ## Tests
 
+Tests describe Pica's current behavior, regardless of where they originated.
+An inherited regression test can serve as Pica's test when that behavior is
+unchanged; do not maintain a parallel copy just to give it a Pica name. Update
+tests when Pica deliberately changes a contract, and remove tests that only
+cover removed features. Keep an inherited test only when it protects behavior
+present in Pica's source or an explicitly retained Pica compatibility or
+coexistence contract. An unimplemented proposal or the test's Magpie origin is
+not a reason to keep it.
+
 | Rule | What a reviewer looks at |
 | --- | --- |
 | A fix comes with a test that fails without it. | The reviewer puts the old code back and runs the test, and the test must fail. A PR description says what it failed with. A test named for a guarantee goes red when that guarantee is broken by hand: #1318's TestHistoryWriteHoldsNoWaiter passed with the waiter held (#1358). On 10-12 bbe8825c0's memo test passed with its eviction reversed (9dd5917a4), and on 10-13 e21b1dbc1's tests passed with is_error dropped (cc93b566e). |
@@ -34,7 +43,7 @@ describe and review a change to a subsystem is in the
 | A test that fails on `main` is a bug to fix now. | "Fails the same on origin/main" is not a baseline, and neither is "fails under the full run, passes alone". Fix it at its cause, or open an issue naming the cause, in a commit of its own, before shipping on top of it. From 10-05 to 10-07 dozens of commits shipped past red tests. Some were real bugs: a data race (a45b3e09), test order (bfe8bcaf), and click-scroll red since 5d871723 while dcbae2ef, 76d82528 and b2345078 shipped past it. Run `go test -race -count=20 -run X` before calling a Go test a flake. |
 | A red's issue is read to its last comment, and a patch on it is taken first. | Before filing, commenting on or shipping past a red, search its test's name and read every comment. "Seen again" is not work on it, and neither is filing it: whoever files a red on main takes it, or names who has it. A patch posted there is reviewed and ported before anyone writes another. #1794 got four "seen again" comments before anyone took it (10-12). #2444 had ump45nose's patch for 22 hours while two sessions commented, until CI went red at f191d6423 (10-17). JoeyWu-tech's #3568 patch, with red-on-old tests, waited three days until 0a7633136's CI went red and 11c427eaa ported it (10-28). #9893 was filed by the review with no owner while ubuntu CI went red at three commits in a row; yishu-ziyu's patch, posted an hour later, was ported in 331d091c52 (12-12). |
 | A check that a value is gone looks past text magpie or the test made up. | A substring check strips placeholders and stand-ins first, or looks for a value no port, id, time, hash or random name can spell (letters only, longer than a few characters). 6c099edd's "ops" was in a placeholder's suffix ({{HOSTNAME_mlopsiy3}}, f0453192, 10-10). On 11-10 a port and then a route_id held TestSearchAPIFailureKeepsNoURL's "4410" (17b9b5b03). On 11-15 TestMoreKinds' "ops" was in the made-up user name zpxopsat (#4345, filed 11-12 as "passes on rerun"); a key found to spell it reproduces the red. |
-| Tests stay out of the real machine. | Run them under a temp HOME with Go's caches pinned (see the snippet in [provider-plugins.md](subsystems/provider-plugins.md)). Never touch a real agent's config or `~/.config/magpie`. An agent's variable goes in `agentenv.Vars`, so the sandbox clears it. |
+| Tests stay out of the real machine. | Run them under a temp HOME with Go's caches pinned (see the snippet in [provider-plugins.md](subsystems/provider-plugins.md)). Never touch a real agent's config or `~/.config/pica` / `~/.config/magpie`. An agent's variable goes in `agentenv.Vars`, so the sandbox clears it. |
 | Whatever a test starts ends when the test does. | A fake process, a goroutine or an async refresh a test sets going is stopped or waited for before the test returns, or it writes into the next test's folder ("directory not empty") or spins for days. A package that isolates itself in its own `TestMain` instead of `testenv.Run` sets what testenv sets, `testenv.Marker` included. TestClaudeSignInByPaste's fake polled for 2 days (38a0f470). On 10-11 a CLI-identity ask outliving its test broke the next one (#1524): 4ee3a76b fixed it in internal/gateway only, 9c377231 for every package through the marker, which the gateway never set (a349de82). The helper every test goes through (a new HOME, a reset of shared state) stops or waits for what is still out before the next test starts, and before `t.Setenv` gives HOME back: a write that reads HOME when it runs lands outside the test. #6761's plugin host (11-15); on 11-27 fakeReach dropped reach.m under a probe an earlier test left out and panicked internal/agent on CI (5456743b7), and pageHome's chunk write outlived its test (#4390, bcb683af5). |
 | A path or rule that differs by OS is tested on each OS. | A test that sets a folder variable (HOME, XDG_*, APPDATA) sets it before anything reads a path from it, gives the sandbox every variable the code reads, and forces the OS switch where the code has one. A change whose paths or rules differ by OS runs on Linux (`wsl-run`) as well as macOS; with the Linux box down, say so and wait for CI's ubuntu job before building on it. ee7a9b24a (10-11) read Grok App's folder from an XDG_DATA_HOME the sandbox didn't set (f38f65030). 8472f8a096 (12-04) took away only the programs of agents that Linux detects by folder (#8993). 32a6edd7ae (12-05) set XDG_CONFIG_HOME after placing files under the folder it moves on Linux (#9038). |
 | A new GUI test file runs the guards that read every GUI file. | With a file added or changed under `internal/gui/tests`, run the source guards CI's cli job runs (the "GUI guards that need no browser" step in test.yml: nav-timeout, i18n-keys, i18n-en-no-cjk). They take under a second and read every file there, so running only the new file misses them. A page given a short `setDefaultTimeout` gets `setDefaultNavigationTimeout(60000)` too. The cli job was red from this on 11-18 (cf20df721 to 2acc2660e), three times on 12-02, and on 12-09 at cfa7838ad6 until decf35d977, after 257285d337 and be5f4dca76 ran their own routing files only. On 12-11 618218c831 added panel-routing-hover.test.cjs, ran it beside the Routing files and `go test ./internal/gui`, and the cli job was red until 6b8f7e6c6b. internal/gui's TestGUITestPagesLoadWithAMinute is now the guard's twin, so the package an asset change runs catches it. |
@@ -56,21 +65,20 @@ listed as not run, never left out.
    the new test. It must fail with a real `FAIL` that names the behavior. A
    compile error or a skipped test doesn't count. Say which test fails and
    what it failed with. Then restore the change and check the test passes.
-2. **Tests in a sandbox.** Run Go tests under a temporary HOME with Go's
-   caches pinned: `GOPATH`, `GOMODCACHE` and `GOCACHE` taken from `go env`
-   before HOME is swapped. Remove the HOME afterwards with
-   `chmod -R u+w "$h"; rm -rf "$h"`, because the module cache in it is
-   read-only. The snippet is in [provider-plugins.md](subsystems/provider-plugins.md#verification).
-   Without the pinned caches, every run downloads 1–2 GB into a new temp
-   HOME. A test never reads or writes a live agent config (`~/.codex`,
-   `~/.claude`, `~/.claude.json`, `~/.gemini` and the rest) or
-   `~/.config/magpie`. Packages set this up in their `TestMain`, most with `testenv`.
+2. **Tests in a sandbox.** Run tests only through the exact-SHA remote
+   runners in [testing.md](testing.md): use Instabox directly or Docker on
+   the OCI host. Each run gets a temporary HOME and pinned caches. Never run
+   tests, builds or browser suites on the local Mac, and never read or write
+   a live agent config (`~/.codex`, `~/.claude`, `~/.claude.json`,
+   `~/.gemini` and the rest) or either `~/.config/pica` or
+   `~/.config/magpie`. Packages set their test environment up in `TestMain`,
+   most with `testenv`.
 3. **The build and the suite.** Run `gofmt -l` on the changed files (it
-   prints nothing), `go vet ./...`, `GOOS=linux go vet -tags nogui ./...`,
-   `GOOS=windows go vet ./...`, `go build`,
-   `GOOS=linux go build -tags nogui`, `GOOS=windows go build` and
-   `go test -tags nogui ./...`. A cross-OS build doesn't compile
-   `_test.go` files; vet does. On 10-08 bbf99143's test called
+   prints nothing), then use the remote `go` runner for vet, Linux build and
+   `go test -tags nogui -count=1 ./...`. Run the whole suite, not only the
+   packages you think you touched: repository guards live elsewhere. A
+   cross-OS build doesn't compile `_test.go` files; vet does. On 10-08
+   bbf99143's test called
    `syscall.Getsid`, which Linux's syscall package doesn't have, and
    bb8a3e30 and e7de897f shipped unformatted. In a chain of commands, set
    `set -o pipefail`, so that `go test | tail && git push` stops on a
@@ -131,11 +139,11 @@ listed as not run, never left out.
    00b2c11a6). Every package using testenv now fails its run while a
    page differs from docs-index.sums.
 4. **GUI tests in both engines.** A change to `internal/gui/assets` runs the
-   Playwright tests it touches in Chromium and WebKit (`make test-ui`, or
-   `BROWSER=webkit node --test …`). The suite must also pass in Chinese,
-   English, and `gui-zh-tw`/`gui-ja`/`gui-de` (every string has its
+   Playwright tests it touches in Chromium and WebKit through the remote `ui`
+   runner in `docs/testing.md`. CI doesn't run this suite; it must also pass
+   in Chinese, English, and `gui-zh-tw`/`gui-ja`/`gui-de` (every string has its
    Traditional Chinese, Japanese and German, with the same placeholders).
-   CI doesn't run this suite, so it is run locally. Run the whole suite, not only the touched page's tests, when a
+   Run the whole suite, not only the touched page's tests, when a
    change adds an API the GUI calls, a selector or class other pages share,
    a CSS feature older WebKit lacks (`:has()`), or a layout breakpoint. On
    10-07, 479865bc, 134d388b, 61838f7c and 51626258 cleared four tests left

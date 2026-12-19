@@ -41,7 +41,7 @@ func httpsMux(t *testing.T, w Windows) func(method, path, body, from string) (in
 // Save puts magpie-ca.crt in Downloads; off goes back to plain http://.
 func TestSettingsHTTPSOnSaveOff(t *testing.T) {
 	h := sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(gateway.TLSCertEnv, "")
 	t.Setenv(gateway.TLSKeyEnv, "")
 	os.MkdirAll(filepath.Join(h, "Downloads"), 0o755)
@@ -78,7 +78,7 @@ func TestSettingsHTTPSOnSaveOff(t *testing.T) {
 // off under itself; one on this computer can, and the app's window can.
 func TestSettingsHTTPSFarPage(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	call := httpsMux(t, webTab{})
 	if code, _, out := call("POST", "/api/settings/https", `{"on":true}`, "192.168.1.9:5000"); code < 400 || settings.Shared().HTTPS {
 		t.Fatalf("far page turned it on: %d %s", code, out)
@@ -111,7 +111,7 @@ func TestSettingsHTTPSImportRefused(t *testing.T) {
 // open from another computer can't change this computer's trust store.
 func TestSettingsHTTPSTrustRoute(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(gateway.TLSCertEnv, "")
 	t.Setenv(gateway.TLSKeyEnv, "")
 	call := httpsMux(t, webTab{})

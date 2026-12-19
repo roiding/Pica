@@ -1,11 +1,11 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// Share on local network while MAGPIE_ADDR puts the gateway on the network
+// Share on local network while PICA_ADDR puts the gateway on the network
 // (rael_tao on X: the switch said Off and the gateway still listened on
 // [::] after a restart). Docker's image and a service that carried
-// MAGPIE_ADDR listen on every address whatever the switch says, so the row
+// PICA_ADDR listen on every address whatever the switch says, so the row
 // says On, can't be switched, and says what keeps the gateway on this
 // computer: in a container, publishing the port on 127.0.0.1; elsewhere,
-// MAGPIE_ADDR set to 127.0.0.1 or unset. Off the network, the switch is as
+// PICA_ADDR set to 127.0.0.1 or unset. Off the network, the switch is as
 // it was. No backend, the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -22,7 +22,7 @@ function settingsPayload(over) {
     dock: false, dockWindow: false, proxy: "", redact: false, redactPersonal: false, redactWords: [],
     codexWarmup: "", claudeWarmup: "", codexWarmAt: "", claudeWarmAt: "", workbuddyCheckin: false, noStats: false,
     trayUsage: "", trayUsageEvery: 3, vision: "", imageGen: "",
-    version: "0.1.400", dir: "/config/magpie", gateway: "http://0.0.0.0:3425",
+    version: "0.1.400", dir: "/config/magpie", gateway: "http://0.0.0.0:4425",
     proxyNow: "none", proxySource: "none", login: false,
     visionModels: [], imageGenModels: [], workbuddyCheckins: [],
     lan: false, lanURLs: [],
@@ -53,18 +53,18 @@ function server(lang, over, posts) {
 
 const words = {
   en: {
-    container: "MAGPIE_ADDR=0.0.0.0:3425 listens on every address in this container: publish the port as -p 127.0.0.1:3425:3425 to keep the gateway on this computer",
-    service: "MAGPIE_ADDR=0.0.0.0:3999 has the gateway listen on the network whatever is set here: set it to 127.0.0.1:3999, or unset it, and restart magpie to keep the gateway on this computer",
+    container: "PICA_ADDR=0.0.0.0:4425 listens on every address in this container: publish the port as -p 127.0.0.1:4425:4425 to keep the gateway on this computer",
+    service: "PICA_ADDR=0.0.0.0:3999 has the gateway listen on the network whatever is set here: set it to 127.0.0.1:3999, or unset it, and restart Pica to keep the gateway on this computer",
   },
   zh: {
-    container: "MAGPIE_ADDR=0.0.0.0:3425 让网关在这个容器的所有地址上监听：发布端口时写 -p 127.0.0.1:3425:3425，网关就只在这台电脑上",
-    service: "MAGPIE_ADDR=0.0.0.0:3999 让网关在网络上监听，与这里的设置无关：把它设为 127.0.0.1:3999 或去掉，再重启 magpie，网关就只在这台电脑上",
+    container: "PICA_ADDR=0.0.0.0:4425 让网关在这个容器的所有地址上监听：发布端口时写 -p 127.0.0.1:4425:4425，网关就只在这台电脑上",
+    service: "PICA_ADDR=0.0.0.0:3999 让网关在网络上监听，与这里的设置无关：把它设为 127.0.0.1:3999 或去掉，再重启 Pica，网关就只在这台电脑上",
   },
   "zh-TW": {}, ja: {}, de: {},
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  test(engine + ": MAGPIE_ADDR on the network: Share says On and what turns it off", async (t) => {
+  test(engine + ": PICA_ADDR on the network: Share says On and what turns it off", async (t) => {
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
@@ -86,7 +86,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
       await t.test(lang, async () => {
         for (const [kind, over] of [
-          ["container", { addrEnv: "0.0.0.0:3425", onNetwork: true, inContainer: true }],
+          ["container", { addrEnv: "0.0.0.0:4425", onNetwork: true, inContainer: true }],
           ["service", { addrEnv: "0.0.0.0:3999", onNetwork: true, port: 3999, gateway: "http://0.0.0.0:3999" }],
         ]) {
           for (const width of [900, 380]) {
@@ -95,7 +95,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             if (lang === "en") english[kind] = sub;
             if (words[lang][kind]) assert.equal(sub, words[lang][kind]);
             else {
-              assert(sub.includes("MAGPIE_ADDR=" + over.addrEnv), sub);
+              assert(sub.includes("PICA_ADDR=" + over.addrEnv), sub);
               assert.notEqual(sub, english[kind], lang + " left in English");
             }
             const opts = row.locator(".segs .opt");
@@ -112,7 +112,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await page.context().close();
           }
         }
-        // MAGPIE_ADDR on this computer, or unset: the switch is as it was
+        // PICA_ADDR on this computer, or unset: the switch is as it was
         for (const over of [{}, { addrEnv: "127.0.0.1:3426", gateway: "http://127.0.0.1:3426" }]) {
           const { page, errors, posts, row } = await open(lang, over);
           const opts = row.locator(".segs .opt");

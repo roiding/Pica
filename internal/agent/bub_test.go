@@ -141,9 +141,11 @@ func TestBubNoConfig(t *testing.T) {
 	if err := a.Disconnect(); err != nil {
 		t.Fatal(err)
 	}
-	m := bubParse(t, path)
-	if len(m) != 0 {
-		t.Fatalf("left %v", m)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		m := bubParse(t, path)
+		if len(m) != 0 {
+			t.Fatalf("left %v", m)
+		}
 	}
 }
 

@@ -52,13 +52,13 @@ function server(lang, web, over) {
 
 const words = {
   en: {
-    open: "An internet address: anyone online can reach magpie here with a gateway key. To keep it to this network, list its range under Allowed addresses",
+    open: "An internet address: anyone online can reach Pica here with a gateway key. To keep it to this network, list its range under Allowed addresses",
     listed: "An internet address: only the addresses under Allowed addresses get in",
     note: "On the internet",
     lan: "Local network", local: "This computer",
   },
   zh: {
-    open: "公网地址：互联网上任何人凭网关密钥都能在这里连到 magpie。只想让这个局域网连入，请在「允许的地址」里填上它的网段",
+    open: "公网地址：互联网上任何人凭网关密钥都能在这里连到 Pica。只想让这个局域网连入，请在「允许的地址」里填上它的网段",
     listed: "公网地址：只有「允许的地址」里的地址能连入",
     note: "在公网上",
     lan: "局域网", local: "本机",

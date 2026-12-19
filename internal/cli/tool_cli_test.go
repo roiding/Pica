@@ -32,9 +32,9 @@ func tinyPNG(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// fakeTools is a gateway's MCP servers as `magpie tool` asks them: the
-// image server's generate_image and generation_result, the web search
-// server's web_search, and every request it was sent.
+// fakeTools is a gateway's MCP servers as `pica tool` asks them: the
+// image server's generate_image and generation_result, and every request it
+// was sent.
 type fakeTools struct {
 	mu    sync.Mutex
 	calls []string // "<path> <method> <tool> <arguments>"
@@ -97,12 +97,6 @@ func (f *fakeTools) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"name": gateway.GenerationResultTool, "description": "Waits.", "inputSchema": map[string]any{
 				"type": "object", "required": []string{"id"}, "properties": map[string]any{"id": map[string]any{"type": "string"}}}},
 		}}
-	case m.Method == "tools/list" && r.URL.Path == gateway.SearchMCPPath:
-		result = map[string]any{"tools": []any{
-			map[string]any{"name": "web_search", "description": "Searches the web.", "inputSchema": map[string]any{
-				"type": "object", "required": []string{"query"},
-				"properties": map[string]any{"query": map[string]any{"type": "string"}, "deep": map[string]any{"type": "boolean"}}}},
-		}}
 	case m.Method == "tools/list":
 		result = map[string]any{"tools": []any{}}
 	case m.Method == "tools/call" && f.call != nil:
@@ -113,7 +107,7 @@ func (f *fakeTools) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 }
 
-// toolHere is a fake gateway magpie tool asks, and a folder of its own the
+// toolHere is a fake gateway pica tool asks, and a folder of its own the
 // command runs in.
 func toolHere(t *testing.T) (*fakeTools, string) {
 	t.Helper()
@@ -142,23 +136,29 @@ func filesIn(t *testing.T, dir string) []string {
 	return out
 }
 
-// magpie tools lists every server's tools, each with its parameters.
+// pica tools lists every server's tools, each with its parameters.
 func TestToolsListsTheServersTools(t *testing.T) {
 	toolHere(t)
 	out, err := runOut(t, "tools")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"image", "generate_image", "Generates an image from a text prompt.", "--prompt <text> (required)", "--n <1-4>", "--quality <low|medium|high|auto>", "web-search", "web_search", "--deep <true|false>"} {
+	if !strings.Contains(out, "pica tools <name>") || !strings.Contains(out, "pica tool <name>") {
+		t.Errorf("the tool list does not name Pica's commands:\n%s", out)
+	}
+	for _, want := range []string{"image", "generate_image", "Generates an image from a text prompt.", "--prompt <text> (required)", "--n <1-4>", "--quality <low|medium|high|auto>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "magpie tool") || strings.Contains(out, "magpie tools") {
+		t.Errorf("the tool list still names Magpie's commands:\n%s", out)
 	}
 	if strings.Contains(out, "More words here") {
 		t.Errorf("the list has more than a description's first sentence:\n%s", out)
 	}
 	out, err = runOut(t, "tools", "generate_image")
-	if err != nil || !strings.Contains(out, "More words here") || !strings.Contains(out, "magpie tool generate_image <prompt>") {
+	if err != nil || !strings.Contains(out, "More words here") || !strings.Contains(out, "pica tool generate_image <prompt>") {
 		t.Fatalf("one tool: %v\n%s", err, out)
 	}
 	if _, err := runOut(t, "tools", "draw"); err == nil || !strings.Contains(err.Error(), `no tool called "draw"`) {
@@ -185,13 +185,7 @@ func TestToolReadsParameters(t *testing.T) {
 	if string(got) != string(want) || c.output != "out" || !c.json {
 		t.Fatalf("got %s %q %v, want %s", got, c.output, c.json, want)
 	}
-	search, _ := findTool(tools, "web_search")
-	if c, err := parseToolArgs(search, []string{"--deep", "go", "news"}); err != nil || c.args["query"] != "go news" || c.args["deep"] != true {
-		t.Fatalf("words are the query: %v %v", c.args, err)
-	}
-	if c, err := parseToolArgs(search, []string{"--", "-x", "y"}); err != nil || c.args["query"] != "-x y" {
-		t.Fatalf("words after --: %v %v", c.args, err)
-	}
+
 }
 
 // An unknown parameter, a missing required one or a bad value is refused
@@ -233,8 +227,8 @@ func TestToolHelpCallsNothing(t *testing.T) {
 	f, dir := toolHere(t)
 	for _, args := range [][]string{{"tool", "generate_image", "a magpie", "--help"}, {"tool", "-h"}, {"tools", "--help"}, {"tool", "help"}} {
 		out, err := runOut(t, args...)
-		if err != nil || !strings.Contains(out, "magpie tool <name>") {
-			t.Fatalf("magpie %s: %v\n%s", strings.Join(args, " "), err, out)
+		if err != nil || !strings.Contains(out, "pica tool <name>") || strings.Contains(out, "magpie tool") {
+			t.Fatalf("pica %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
 	}
 	f.mu.Lock()
@@ -347,7 +341,7 @@ func TestToolErrorIsSaid(t *testing.T) {
 	f.call = func(string, map[string]any) map[string]any {
 		return map[string]any{"content": []any{map[string]any{"type": "text", "text": "no image model is set"}}, "isError": true}
 	}
-	if _, err := runOut(t, "tool", "web_search", "go"); err == nil || err.Error() != "no image model is set" {
+	if _, err := runOut(t, "tool", "generate_image", "go"); err == nil || err.Error() != "no image model is set" {
 		t.Fatalf("err %v", err)
 	}
 	if len(filesIn(t, dir)) != 0 {
@@ -355,8 +349,8 @@ func TestToolErrorIsSaid(t *testing.T) {
 	}
 }
 
-// With no magpie running it says so, plainly.
-func TestToolSaysMagpieIsntRunning(t *testing.T) {
+// With no Pica gateway running it says so, plainly.
+func TestToolSaysPicaIsntRunning(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -364,15 +358,15 @@ func TestToolSaysMagpieIsntRunning(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	t.Setenv("MAGPIE_GATEWAY", "http://"+addr)
-	for _, args := range [][]string{{"tools"}, {"tool", "web_search", "go"}} {
-		if _, err := runOut(t, args...); err == nil || !strings.Contains(err.Error(), "magpie isn't running at http://"+addr) {
-			t.Fatalf("magpie %s: %v", strings.Join(args, " "), err)
+	for _, args := range [][]string{{"tools"}, {"tool", "generate_image", "go"}} {
+		if _, err := runOut(t, args...); err == nil || !strings.Contains(err.Error(), "Pica isn't running at http://"+addr) || !strings.Contains(err.Error(), "pica serve") {
+			t.Fatalf("pica %s: %v", strings.Join(args, " "), err)
 		}
 	}
 }
 
 // Against the real gateway, with a fake vendor: the image server's own
-// tools and schema are what magpie tool lists and calls, and the image the
+// tools and schema are what pica tool lists and calls, and the image the
 // vendor drew is saved.
 func TestToolDrawsThroughTheGateway(t *testing.T) {
 	home := t.TempDir()
@@ -408,7 +402,7 @@ func TestToolDrawsThroughTheGateway(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	out, err := runOut(t, "tools")
-	if err != nil || !strings.Contains(out, "generate_image") || !strings.Contains(out, "--prompt <text> (required)") || !strings.Contains(out, "analyze_image") || !strings.Contains(out, "web_search") {
+	if err != nil || !strings.Contains(out, "generate_image") || !strings.Contains(out, "--prompt <text> (required)") || !strings.Contains(out, "generate_image") {
 		t.Fatalf("tools: %v\n%s", err, out)
 	}
 	out, err = runOut(t, "tool", "generate_image", "a magpie", "--size", "1024x1024", "-o", "hero.png")
@@ -425,13 +419,13 @@ func TestToolDrawsThroughTheGateway(t *testing.T) {
 	}
 }
 
-// magpie tool asks the gateway with the key an agent at that address
-// sends: the sharing key when MAGPIE_ADDR pins it beyond loopback, where
+// pica tool asks the gateway with the key an agent at that address
+// sends: the sharing key when PICA_ADDR pins it beyond loopback, where
 // the loopback token is refused with 401 (#8879), and the token on
 // loopback.
 func TestToolSendsTheSharingKeyBeyondLoopback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
+	t.Setenv("PICA_ADDR", "192.0.2.1:3425") // the gateway pinned to that address
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}

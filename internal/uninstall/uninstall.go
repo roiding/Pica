@@ -131,15 +131,9 @@ func Agents(ctx context.Context, r *Report) {
 		r.Agents = append(r.Agents, d)
 		codex = codex || a.ID == "codex"
 	}
-	// Claude Magpie.app, which Claude Desktop's Disconnect took away if it
-	// was on magpie, and which stayed in Applications otherwise
-	if was, err := leaveTwin(); was || err != nil {
-		d := Done{What: "Claude Magpie"}
-		if err != nil {
-			d.Err = err.Error()
-		}
-		r.System = append(r.System, d)
-	}
+	// Claude Magpie.app belongs to the old Magpie installation and is
+	// deliberately left untouched.
+	_ = leaveTwin
 	// what no Disconnect could name: an agent whose config points at
 	// magpie's gateway with the marks magpie kept gone (its folder deleted
 	// by hand, a fresh install beside an old config) reads as not
@@ -190,7 +184,7 @@ func System(r *Report) {
 		{"background service", removeService},
 		{"open at login", autostartOff},
 		{"Start menu shortcut", func() error { return removeShortcut(exe) }},
-		{"magpie:// links", func() error { return removeScheme(exe) }},
+		{"pica:// links", func() error { return removeScheme(exe) }},
 		{"privacy model's helper", endPII},
 		// Windows: the folder chosen to install in, so a download opened
 		// after this asks again
@@ -349,7 +343,7 @@ var startAfter = func(cmd *exec.Cmd) error {
 	return proc.StartReaped(cmd)
 }
 
-// DataAfterExit starts `magpie uninstall --data-after <this pid>`, which
+// DataAfterExit starts `pica uninstall --data-after <this pid>`, which
 // removes magpie's files once this process, the app, has quit: the app's
 // half of Run after Agents and System.
 func DataAfterExit() error {

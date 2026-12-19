@@ -35,7 +35,7 @@ func TestReadingBesideServeAsksItsRestAgain(t *testing.T) {
 		return
 	}
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", freeAddr(t))
+	t.Setenv("PICA_ADDR", freeAddr(t))
 	stop, done := listening(t, New())
 	defer func() {
 		stop()
@@ -88,16 +88,16 @@ func TestReadingBesideServeAsksItsRestAgain(t *testing.T) {
 
 // toldChild is the magpie the test above started: it serves no gateway,
 // reads agent's account twice, and ends once what it told has reached the
-// serving magpie at MAGPIE_ADDR.
+// serving magpie at PICA_ADDR.
 func toldChild(t *testing.T, spec string) {
 	parts := strings.Split(spec, "|")
 	if len(parts) != 3 {
 		t.Fatalf("bad spec %q", spec)
 	}
 	agent, user := parts[0], parts[1]
-	addr := os.Getenv("MAGPIE_ADDR")
+	addr := os.Getenv("PICA_ADDR")
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", addr)
+	t.Setenv("PICA_ADDR", addr)
 	// TellOwner turns nothing on in a test binary (the user's own magpie
 	// listens at the default address); this one tells its parent
 	tellOwner.Store(parts[2] == "on")
@@ -140,7 +140,7 @@ func TestReadingsWordsReachTheServingMagpie(t *testing.T) {
 	fresh(t)
 	srv := httptest.NewServer(New().Handler())
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	tellOwner.Store(true)
 	t.Cleanup(func() { tellOwner.Store(false) })
 	far := time.Now().Add(5 * time.Hour).Truncate(time.Second)
@@ -186,7 +186,7 @@ func TestReadingRelayedOnlyBesideTheGateway(t *testing.T) {
 		w.Write([]byte(`{"models":["m-1"]}`))
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	t.Cleanup(func() { tellOwner.Store(false) })
 	tell := func() []string {
 		t.Helper()
@@ -251,7 +251,7 @@ func TestToldOwnerWaitsBesideRelaysStarting(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 	tellOwner.Store(true)
 	t.Cleanup(func() { tellOwner.Store(false) })
 

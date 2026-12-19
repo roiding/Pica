@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/iconproxy"
 	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // The market is where the page finds MCP servers and skills to add in one
@@ -98,14 +99,7 @@ func secretEnv(key, label, where string) Input {
 // package is published, its endpoint answers.
 var featured = []MarketServer{
 	selfServer(),
-	browserServer(),
-	searchServer(),
-	visionServer(),
-	memoryServer(),
-	sessionsServer(),
 	settingsServer(),
-	mailboxServer(),
-	artifactsServer(),
 	evermeServer(),
 	nowledgeServer(),
 	hindsightServer(),
@@ -196,90 +190,6 @@ func selfServer() MarketServer {
 	return m
 }
 
-// browserServerName is the name Magpie Browser's server is written under.
-const browserServerName = "magpie-browser"
-
-// browserServer is Magpie Browser: the agent uses the user's own browser,
-// its tabs signed in to the sites they use, through the extension magpie
-// sets up (gateway/browser.go). It acts as the user wherever they are
-// signed in, so it is given only to the agents picked for it.
-func browserServer() MarketServer {
-	m := localServer(browserServerName, "Magpie Browser", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Use your own browser: your tabs, signed in to the sites you use. Open pages, click, type, upload, read and take screenshots, through the Magpie Browser extension.", magpieCommand, []string{"mcp", "browser"})
-	m.OptIn = true
-	return m
-}
-
-// searchServerName is the name Magpie Web Search's server is written
-// under, the name the gateway's own search server goes by (ownMCP).
-const searchServerName = "magpie-web-search"
-
-// searchServer is Magpie Web Search: magpie's web search (Settings ›
-// Models › Web search) as a web_search and a web_fetch tool, through
-// `magpie mcp search`, which passes each call to the gateway's
-// SearchMCPPath. Settings named it, by its address only, and the Library
-// didn't have it (lutra_fs on Discord). A search costs what the searcher
-// or the search API it asks charges, and an agent mostly has a search of
-// its own, so it is given only to the agents picked for it.
-func searchServer() MarketServer {
-	m := localServer(searchServerName, "Magpie Web Search", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Search the web with the search set in Magpie (Settings › Models › Web search), and read a page by its URL.", magpieCommand, []string{"mcp", "search"})
-	m.OptIn = true
-	return m
-}
-
-// visionServerName is the name Magpie Image Recognition's server is
-// written under, the name the gateway's own image recognition server goes
-// by (ownMCP).
-const visionServerName = "magpie-vision"
-
-// visionServer is Magpie Image Recognition: magpie's image recognition
-// (Settings › Models › Images › Image recognition) as an analyze_image
-// tool, through `magpie mcp vision`, which passes each call to the
-// gateway's VisionMCPPath. Settings named it by its address only, and the
-// Library had image generation and search but not it (matrix0487 on
-// Discord, #4653). A look costs what the model that sees charges, and
-// most agents' models see for themselves, so it is given only to the
-// agents picked for it.
-func visionServer() MarketServer {
-	m := localServer(visionServerName, "Magpie Image Recognition", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Read an image (a file, a URL, a screenshot) with the image recognition model set in Magpie (Settings › Models › Images), for a model that can't see.", magpieCommand, []string{"mcp", "vision"})
-	m.OptIn = true
-	return m
-}
-
-// memoryServerName is the name Magpie Memory's server is written under,
-// the name the gateway's own memory server goes by (ownMCP).
-const memoryServerName = "magpie-memory"
-
-// memoryServer is Magpie Memory: what is known about the user, kept by
-// magpie for every agent, as memory_search, memory_save, memory_forget and
-// memory_context,
-// through `magpie mcp memory`, which passes each call to the gateway's
-// MemoryMCPPath with the folder the agent started it in. It is there to be
-// shared and costs nothing, so, unlike magpie's other servers, it is given
-// to every agent that can take it.
-func memoryServer() MarketServer {
-	return localServer(memoryServerName, "Magpie Memory", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Memory shared by every agent: your preferences, rules and what each project needs, kept in Magpie. Agents search it when they start a task and before asking again, and save what you ask them to remember.", magpieCommand, []string{"mcp", "memory"})
-}
-
-// sessionsServerName is the name Magpie Sessions' server is written
-// under, the name the gateway's own sessions server goes by (ownMCP).
-const sessionsServerName = "magpie-sessions"
-
-// sessionsServer is Magpie Sessions: what was said in every agent's
-// sessions on this computer, as search_sessions and read_session, through
-// `magpie mcp sessions`, which passes each call to the gateway's
-// SessionsMCPPath (cryingLiu on X). An agent given it reads the user's
-// other conversations, so it is given only to the agents picked for it.
-func sessionsServer() MarketServer {
-	m := localServer(sessionsServerName, "Magpie Sessions", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Search and read what was said in every agent's sessions on this computer: an earlier conversation, decision or fix, from Claude Code, Codex or any agent Magpie reads.", magpieCommand, []string{"mcp", "sessions"})
-	m.OptIn = true
-	return m
-}
-
 // settingsServerName is the name Magpie Settings' server is written
 // under, the name the gateway's own settings server goes by (ownMCP).
 const settingsServerName = "magpie-settings"
@@ -297,23 +207,6 @@ func settingsServer() MarketServer {
 	return m
 }
 
-// mailboxServerName is the name Magpie Mailbox's server is written under,
-// the name the gateway's own mailbox server goes by (ownMCP).
-const mailboxServerName = "magpie-mailbox"
-
-// mailboxServer is Magpie Mailbox: channels the agents on this computer,
-// in any harness, write to each other in to coordinate their work
-// (list_channels, post, read, wait), through `magpie mcp mailbox`, which
-// passes each call to the gateway's MailboxMCPPath (zhDoveLie on X). What
-// one agent posts is read by the others as part of their work, so it is
-// given only to the agents picked for it.
-func mailboxServer() MarketServer {
-	m := localServer(mailboxServerName, "Magpie Mailbox", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Channels where your agents, in Claude Code, Codex, OpenCode or any other, write to each other to share out and coordinate work: post, read on from where they left off, and wait for an answer.", magpieCommand, []string{"mcp", "mailbox"})
-	m.OptIn = true
-	return m
-}
-
 // evermeServer is EverMe's memory (EverMind-AI/EverMe, @everme/memory-mcp,
 // the generic stdio server its README gives for any MCP host): mem_search,
 // mem_context, mem_save_fact and mem_save_turn against the EverMe backend.
@@ -323,7 +216,7 @@ func mailboxServer() MarketServer {
 // on X).
 func evermeServer() MarketServer {
 	m := localServer("everme-memory", "EverMe Memory", "EverMind", gh("EverMind-AI"), "https://github.com/EverMind-AI/EverMe",
-		"Cross-device, cross-agent memory from EverMe, as a second memory beside Magpie Memory: agents search it and save facts to it.", "npx", []string{"-y", "@everme/memory-mcp"},
+		"Cross-device, cross-agent memory from EverMe: agents search it and save facts to it.", "npx", []string{"-y", "@everme/memory-mcp"},
 		Input{Key: "EVERME_AGENT_ID", Where: "env", Label: "Agent ID", Description: "agt_… , from EverMe (evercli auth login)", Placeholder: "agt_…", Required: true},
 		Input{Key: "EVERME_AGENT_TOKEN", Where: "env", Label: "Agent token", Description: "evt_… , never an emk_ account key", Placeholder: "evt_…", Secret: true, Required: true})
 	m.server.Env = map[string]string{"EVERME_API_BASE": "https://api.everme.evermind.ai"}
@@ -337,7 +230,7 @@ func evermeServer() MarketServer {
 // address, both edited after adding (OipsAnthony on X).
 func nowledgeServer() MarketServer {
 	return remoteServer("nowledge-mem", "Nowledge Mem", "Nowledge", gh("nowledge-co"), "http://127.0.0.1:14242/mcp",
-		"Nowledge Mem's graph memory, as a second memory beside Magpie Memory. Mem must be running on this computer; for a remote Mem, edit the address and add its API key.", false,
+		"Nowledge Mem's graph memory. Mem must be running on this computer; for a remote Mem, edit the address and add its API key.", false,
 		Input{Key: "Authorization", Where: "header", Label: "API key", Description: "Optional — only for a Mem reached over Access Anywhere", Placeholder: "nmem_…", Secret: true, format: "Bearer {}"})
 }
 
@@ -388,11 +281,11 @@ func selfCommand(s *Server) {
 	if exe, err := selfExe(); err == nil {
 		s.Command = exe
 	}
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
+	if a := settings.EnvAddr(); a != "" {
 		if s.Env == nil {
 			s.Env = map[string]string{}
 		}
-		s.Env["MAGPIE_ADDR"] = a
+		s.Env[settings.AddrEnv] = a
 	}
 }
 
@@ -644,7 +537,7 @@ func serverKey(s *Server) string {
 	if s.Remote() {
 		return strings.TrimSuffix(strings.ToLower(s.URL), "/")
 	}
-	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "image" || s.Args[1] == "browser" || s.Args[1] == "search" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "sessions" || s.Args[1] == "settings" || s.Args[1] == "mailbox" || s.Args[1] == "artifacts") {
+	if len(s.Args) == 2 && s.Args[0] == "mcp" && (s.Args[1] == "image" || s.Args[1] == "search" || s.Args[1] == "vision" || s.Args[1] == "memory" || s.Args[1] == "sessions" || s.Args[1] == "settings" || s.Args[1] == "mailbox") {
 		return "magpie mcp " + s.Args[1] // magpie's own, wherever its binary is
 	}
 	uv := progName(s.Command) == "uvx"
@@ -1302,10 +1195,9 @@ type MarketSkill struct {
 // magpie-community/plugins, beside its plugins. magpie-setup has an agent
 // set magpie up as the user asks, through its commands (Leyuu_5 on X: so
 // many features that an AI could do the setting up); magpie-quota reads
-// what magpie quota tells (ttmouse on X); magpie-sessions searches and
-// reads every agent's sessions through magpie sessions search and show
-// (yansheng1003 on X); magpie-api teaches an agent the gateway's own HTTP
-// API, /v1/magpie/quotas, /v1/models and /v1/magpie/route, for one that
+// what magpie quota tells (ttmouse on X); magpie-api teaches an agent the
+// gateway's own HTTP API, /v1/magpie/quotas, /v1/models and /v1/magpie/route,
+// for one that
 // orchestrates work across models (thedavidweng on X; its copy in
 // internal/gateway/testdata is held to the handlers).
 var featuredSkills = []MarketSkill{{
@@ -1314,9 +1206,6 @@ var featuredSkills = []MarketSkill{{
 }, {
 	Source: "magpie-community/plugins", SkillID: "magpie-quota", Name: "magpie-quota", Official: true, Featured: true,
 	Description: "Check how much is left of the user's AI subscriptions, coding plans and API key balances through magpie: each usage window's percent used and when it resets, each key's balance, and wait until a subscription has allowance again.",
-}, {
-	Source: "magpie-community/plugins", SkillID: "magpie-sessions", Name: "magpie-sessions", Official: true, Featured: true,
-	Description: "Search what was said in every coding agent's sessions on this computer through magpie, Claude Code's, Codex's and the others', and read the session a hit is in: find an earlier conversation, decision or fix.",
 }, {
 	Source: "magpie-community/plugins", SkillID: "magpie-api", Name: "magpie-api", Official: true, Featured: true,
 	Description: "Read magpie's own HTTP API from an agent: what is left of every subscription, coding plan and key balance, the models available now, and which model a routing group picked for a session and what it fell back from. For an agent orchestrating work across models.",

@@ -139,7 +139,7 @@ func whoHolds(ctx context.Context, port string,
 // line for a log or a terminal.
 func (b PortHeld) Sentence() string {
 	if b.Reserved {
-		return fmt.Sprintf("Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: move the gateway to another port (Settings' Gateway port, or MAGPIE_ADDR=127.0.0.1:<port>), %s", b.Port, proc.ReservedFix)
+		return fmt.Sprintf("Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: move the gateway to another port (Settings' Gateway port, or PICA_ADDR=127.0.0.1:<port>), %s", b.Port, proc.ReservedFix)
 	}
 	who := "another program"
 	switch {

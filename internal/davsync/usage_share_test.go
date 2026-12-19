@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -194,14 +193,6 @@ func TestUsageSharedBetweenComputers(t *testing.T) {
 	check(t, 4, 707)
 	if fake.backupPuts != puts {
 		t.Fatalf("the backup was written %d times more for usage", fake.backupPuts-puts)
-	}
-	// the ledger read whole (the CSV's, and a reader of session logs given)
-	usage.LogCalls = func(time.Time) []sessions.Call { return nil }
-	l := usage.LedgerOf(usage.All, usage.Filter{})
-	q := page(t, usage.Filter{})
-	usage.LogCalls = nil
-	if len(l.Rows) != 4 || q.Total != 4 || len(q.Computers) != 2 {
-		t.Fatalf("whole ledger: %d rows; page %d, computers %v", len(l.Rows), q.Total, q.Computers)
 	}
 
 	// a, synced: b's call is there; a new call of a's goes up

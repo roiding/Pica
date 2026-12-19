@@ -162,6 +162,9 @@ func TestGroupLinkOpensItsPreview(t *testing.T) {
 	if !ok || view != "groups&shared="+sharedID {
 		t.Fatalf("groupView = %q, %v", view, ok)
 	}
+	if view, ok := groupView("pica://group?id="+sharedID, time.Now().Add(time.Hour)); !ok || view != "groups&shared="+sharedID {
+		t.Fatalf("groupView(pica://) = %q, %v", view, ok)
+	}
 	if !strings.HasPrefix(mainURL(view, ""), "/?view=groups&shared=") {
 		t.Fatalf("the window opens at %s", mainURL(view, ""))
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The image a magpie in a container names for a release is that
+// The image a Pica in a container names for a release is that
 // release's own tag, the one docker.yml writes, never a floating tag
 // (latest, daily, stable) that may hold another release (fishmagic80 on
 // X: Daily found 0.1.4479 and the hint said :latest).

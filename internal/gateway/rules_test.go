@@ -82,7 +82,8 @@ func ruled(t *testing.T, rules ...provider.Rule) (*Server, *ruleUp, *ruleUp) {
 	} {
 		srv := httptest.NewServer(x.up)
 		t.Cleanup(srv.Close)
-		if err := provider.Save(provider.Provider{ID: x.id, Name: strings.ToUpper(x.id), Key: "k" + x.id, Models: []string{x.model}, Chat: srv.URL + "/v1"}); err != nil {
+		searchesOn(t, provider.Chat, srv.URL)
+		if err := provider.Save(provider.Provider{ID: x.id, Name: strings.ToUpper(x.id), Key: "k" + x.id, Models: []string{x.model}, Chat: srv.URL + "/v1", Searches: true}); err != nil {
 			t.Fatal(err)
 		}
 		if err := catalog.SaveLive(x.id, srv.URL+"/v1", []catalog.Model{x.m}); err != nil {
@@ -314,7 +315,6 @@ func TestRuleUnreadyMember(t *testing.T) {
 func TestRuleImages(t *testing.T) {
 	img := `{"model":"group/r","messages":[{"role":"user","content":[{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`
 	s, _, b := ruled(t)
-	noVision(t)
 	if code, out := postAs(t, s, "x", img); code != 200 || !strings.Contains(out, "from kb") || b.n() != 1 {
 		t.Fatalf("no rules: %d %s, b %d", code, out, b.n())
 	}
@@ -429,11 +429,11 @@ func TestRuleDirectSenderStillMatches(t *testing.T) {
 	})
 }
 
-// magpie's own ask made for a passed-on request (search, vision, the
-// router) keeps that request's context, and is matched as magpie's own
-// ask, as before #8885, not as the agent it was made for.
+// magpie's own ask made for a passed-on request (the router) keeps that
+// request's context, and is matched as magpie's own ask, as before #8885,
+// not as the agent it was made for.
 func TestRuleOwnAskForPassedOnRequest(t *testing.T) {
-	for _, ua := range []string{SearchAgent, VisionAgent, RouterAgent} {
+	for _, ua := range []string{RouterAgent} {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 		r.Header.Set("User-Agent", ua)
 		r = r.WithContext(context.WithValue(r.Context(), callerCtx{}, caller{agent: "claude", via: "laptop"}))
@@ -660,7 +660,6 @@ func TestRuleTurnOutgrowsNinetyFivePercentOfAnOverriddenWindow(t *testing.T) {
 func TestRuleImagesUnlistedMember(t *testing.T) {
 	img := `{"model":"group/r","messages":[{"role":"user","content":[{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`
 	s, a, b := ruled(t)
-	noVision(t)
 	p, err := provider.Find("a")
 	if err != nil {
 		t.Fatal(err)
@@ -678,7 +677,6 @@ func TestRuleImagesUnlistedMember(t *testing.T) {
 // attached when the vision provider fails.
 func TestImageRuleDoesNotLeakImageToTextOnlyFallback(t *testing.T) {
 	s, a, b := ruled(t, provider.Rule{Use: "b/big", Images: true})
-	noVision(t)
 	b.mu.Lock()
 	b.fail = 503
 	b.mu.Unlock()
@@ -689,20 +687,6 @@ func TestImageRuleDoesNotLeakImageToTextOnlyFallback(t *testing.T) {
 	}
 	if a.n() != 0 {
 		t.Fatalf("image was sent to text-only fallback %d times", a.n())
-	}
-}
-
-// With the vision member down, nothing is left to describe the image: the
-// text-only fallback isn't sent it, or a turn without it.
-func TestImageRuleFallbackCantHaveTheImageDescribedByTheFailedMember(t *testing.T) {
-	s, a, b := ruled(t, provider.Rule{Use: "b/big", Images: true})
-	b.mu.Lock()
-	b.fail = 503
-	b.mu.Unlock()
-	img := `{"model":"group/r","messages":[{"role":"user","content":[{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`
-	code, out := postAs(t, s, "image-fallback", img)
-	if code != 502 || !strings.Contains(out, "couldn't describe the image") || a.n() != 0 {
-		t.Fatalf("%d %s, a %d", code, out, a.n())
 	}
 }
 
@@ -777,7 +761,6 @@ func TestRuleTurnHoldsItsModelOnASharedAccount(t *testing.T) {
 // text-only first; and once the first rests, the second's goes first.
 func TestRuleFailsOverToTheNextRule(t *testing.T) {
 	_, a, b := ruled(t)
-	noVision(t)
 	c := &ruleUp{key: "kc"}
 	srv := httptest.NewServer(c)
 	t.Cleanup(srv.Close)

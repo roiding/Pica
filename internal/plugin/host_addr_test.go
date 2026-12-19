@@ -19,6 +19,8 @@ import (
 // magpie runs under, on loopback when it listens on every interface.
 func TestHostToldTheGatewayAddress(t *testing.T) {
 	sandbox(t)
+	t.Setenv("PICA_ADDR", "")
+	os.Unsetenv("PICA_ADDR")
 	t.Setenv("MAGPIE_ADDR", "")
 	os.Unsetenv("MAGPIE_ADDR")
 	was := proxyLookNone
@@ -78,11 +80,12 @@ export default { id: "addr-probe", server: async () => ({}) }
 	if got := told(); got != "127.0.0.1:3592" {
 		t.Errorf("after the port moved to 3592 the plugin was told MAGPIE_ADDR=%s", got)
 	}
-	// magpie's own MAGPIE_ADDR comes first, reached on loopback
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:4999")
+	// Pica's PICA_ADDR is passed to the plugin as MAGPIE_ADDR, reached on loopback
+	t.Setenv("PICA_ADDR", "0.0.0.0:4999")
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
 	Restart()
 	if got := told(); got != "127.0.0.1:4999" {
-		t.Errorf("under MAGPIE_ADDR=0.0.0.0:4999 the plugin was told MAGPIE_ADDR=%s", got)
+		t.Errorf("under PICA_ADDR=0.0.0.0:4999 the plugin was told MAGPIE_ADDR=%s", got)
 	}
 }
 
@@ -94,6 +97,8 @@ export default { id: "addr-probe", server: async () => ({}) }
 // one told so.
 func TestHostToldTheKeyHere(t *testing.T) {
 	sandbox(t)
+	t.Setenv("PICA_ADDR", "")
+	os.Unsetenv("PICA_ADDR")
 	t.Setenv("MAGPIE_ADDR", "")
 	os.Unsetenv("MAGPIE_ADDR")
 	t.Setenv("MAGPIE_KEY", "")

@@ -36,6 +36,20 @@ func registryHome(t *testing.T) (home string, shell map[string]string) {
 	return home, shell
 }
 
+// fakeRegistryHome points Registry at u, as a test's fake registry. Setting
+// npmRegistry alone isn't enough: Registry takes the user's own npm settings
+// before npm's own, which a real machine can name even in a sandboxed HOME.
+func fakeRegistryHome(t *testing.T, u string) {
+	t.Helper()
+	registryHome(t)
+	wasMirror := npmMirrorOf
+	npmMirrorOf = func(string) string { return "" }
+	t.Cleanup(func() { npmMirrorOf = wasMirror })
+	if _, err := SetRegistry(u); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func writeFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

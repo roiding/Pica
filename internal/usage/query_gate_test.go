@@ -25,13 +25,17 @@ func TestPagesPastTheirTurnReadNothing(t *testing.T) {
 	rows := bigBuildRows
 	bigBuildRows = 1
 	t.Cleanup(func() { bigBuildRows = rows })
-	// the first big build pairs until let go; the others wait for it
+	// the first big build holds its turn until let go; the others wait for it
 	in, hold := make(chan struct{}), make(chan struct{})
 	var first sync.Once
-	pairing = func() { first.Do(func() { close(in); <-hold }) }
-	t.Cleanup(func() { pairing = nil })
+	enterTurn := func() { first.Do(func() { close(in); <-hold }) }
 	var read atomic.Int32
-	building = func() { read.Add(1) }
+	building = func() {
+		read.Add(1)
+		if read.Load() == 1 {
+			enterTurn()
+		}
+	}
 	t.Cleanup(func() { building = nil })
 	// every ask has answered when the test ends, the pairing let go first
 	var asking sync.WaitGroup

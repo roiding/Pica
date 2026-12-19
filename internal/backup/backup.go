@@ -27,7 +27,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -39,7 +38,6 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memory"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/profile"
 	"github.com/yetone/magpie/internal/provider"
@@ -87,9 +85,6 @@ type Bundle struct {
 	Profiles      map[string]profile.Profile `json:"profiles,omitempty"`
 	Agents        map[string]string          `json:"agents,omitempty"`  // every agent's fields as they are now
 	Library       *library.Bundle            `json:"library,omitempty"` // nil from a magpie before it, or with none
-	// Searches are the web search APIs (#419), their keys with the
-	// providers'; nil from a magpie before them.
-	Searches *[]provider.SearchAPI `json:"searches,omitempty"`
 	// Order is the order the user put the providers in (#499), by id;
 	// none from a magpie before it went, or when they were never arranged.
 	Order []string `json:"order,omitempty"`
@@ -114,10 +109,6 @@ type Bundle struct {
 	// with their credentials: only when the user asked for them
 	// (WithSignIns). Nil otherwise, and from a magpie before them.
 	SignIns *provider.SignIns `json:"signIns,omitempty"`
-	// Memory is what the agents know (memory.Collect): merged where it is
-	// put back, memory by memory, never put over what is there. Nil from
-	// a magpie before it, or with no memory.
-	Memory *memory.Bundle `json:"memory,omitempty"`
 	// Usage is the history of the calls made here and of the accounts'
 	// windows (WithUsage): merged where it is put back, never put over
 	// what is there. Nil when left out, and from a magpie before it.
@@ -326,14 +317,6 @@ func Collect(keys bool, app string) (Bundle, error) {
 		plugins = []plugin.Entry{} // none, as against a file that carries no list
 	}
 	b.Plugins = &plugins
-	searches := []provider.SearchAPI{}
-	for _, a := range provider.StoredSearchAPIs() {
-		if !keys {
-			a = a.WithoutKeys() // those switched off too
-		}
-		searches = append(searches, a)
-	}
-	b.Searches = &searches
 	// the saved proxies ride with the providers that name them
 	proxies := settings.Load().Proxies
 	if !keys {
@@ -356,7 +339,6 @@ func Collect(keys bool, app string) (Bundle, error) {
 		s.UpdateHook, s.UpdateHookToken = "", ""
 		if !keys {
 			s.LANKey, s.LANKeyID = "", ""
-			s.OTel.Headers = nil
 			s.GitHubToken = ""
 			s.BarkKey = ""
 			// a bot's token and its chat go together: a chat with another
@@ -388,10 +370,6 @@ func Collect(keys bool, app string) (Bundle, error) {
 	}
 	if !keys && b.Library != nil {
 		b.Library.WithoutSecrets(Secret)
-	}
-	// memory that can't be read stops it too: unknown, not none
-	if b.Memory, err = memory.Collect(); err != nil {
-		return b, fmt.Errorf("memory: %w", err)
 	}
 	return b, nil
 }
@@ -549,9 +527,6 @@ type Parts struct {
 	// SignIns puts the backup's sign-ins in, when it has them
 	// (provider.RestoreSignIns: nothing renewed later here is written over).
 	SignIns bool
-	// Memory merges the backup's memory into this computer's
-	// (memory.Put): a memory here is never taken away by it.
-	Memory bool
 	// Usage merges the backup's usage history into this computer's
 	// (usage.MergeLog): a call here already is never added again.
 	Usage bool
@@ -571,7 +546,7 @@ type Parts struct {
 }
 
 // All is every part.
-var All = Parts{Providers: true, Settings: true, Profiles: true, Agents: true, Library: true, SignIns: true, Memory: true, Usage: true, AgentFiles: true}
+var All = Parts{Providers: true, Settings: true, Profiles: true, Agents: true, Library: true, SignIns: true, Usage: true, AgentFiles: true}
 
 // Result says what a restore did.
 type Result struct {
@@ -589,7 +564,6 @@ type Result struct {
 	Agents       int      // agent fields changed
 	Skipped      []string // agent fields left alone: the agent is not on this machine, or the value failed
 	Library      bool     // the library was put in
-	Memory       bool     `json:",omitempty"` // memory changed: the backup's merged in
 	// Usage is how many of the backup's calls were added to the usage
 	// history here; nil when it had none, or they weren't asked for.
 	Usage           *int              `json:",omitempty"`
@@ -683,16 +657,6 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if err := provider.MirrorGroupOrder(b.GroupOrder); err != nil {
 			return r, err
 		}
-		if b.Searches != nil {
-			if err := provider.RestoreSearchAPIs(*b.Searches); err != nil {
-				return r, err
-			}
-			for _, a := range provider.StoredSearchAPIs() {
-				if !a.Ready() && slices.ContainsFunc(*b.Searches, func(x provider.SearchAPI) bool { return x.Vendor == a.Vendor }) {
-					r.NeedKey = append(r.NeedKey, a.Name())
-				}
-			}
-		}
 		if b.Plugins != nil {
 			r.Plugins, r.PluginErrors = AddPlugins(*b.Plugins)
 		}
@@ -721,17 +685,13 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if !keys {
 			s.LANKey, s.LANKeyID = cur.LANKey, cur.LANKeyID
 			s.GitHubToken = cur.GitHubToken
-			// a key stays with the server it is sent to, as the OTLP
-			// headers below do: a backup's own Bark or Telegram Bot API
+			// a key stays with the server it is sent to: a backup's own
+			// Bark or Telegram Bot API
 			// server would be handed this machine's key or bot token
 			s.BarkServer, s.BarkKey = cur.BarkServer, cur.BarkKey
 			s.TelegramToken, s.TelegramChat, s.TelegramAPI, s.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.TelegramAPI, cur.DiscordWebhook
 			s.PushoverToken, s.PushoverUser = cur.PushoverToken, cur.PushoverUser
 			s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
-			s.OTel.Headers = nil
-			if strings.TrimRight(strings.TrimSpace(s.OTel.Endpoint), "/") == cur.OTel.Endpoint {
-				s.OTel.Headers = cur.OTel.Headers
-			}
 		} else if b.GatewayKeys == nil {
 			// An older backup may carry a marker without its named-key store.
 			s.LANKeyID = ""
@@ -874,19 +834,6 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 			return r, fmt.Errorf("the agents' settings: %w", err)
 		}
 		r.AgentFiles = res
-	}
-	if parts.Memory && b.Memory != nil {
-		changed, err := memory.Put(b.Memory)
-		if err != nil {
-			return r, fmt.Errorf("memory: %w", err)
-		}
-		if r.Memory = changed; changed {
-			// the agents' instructions given what came, as after a change
-			// the user made to memory
-			if _, err := library.PublishMemory(false); err != nil {
-				log.Printf("backup: memory digest: %v", err)
-			}
-		}
 	}
 	if parts.Usage && b.Usage != nil {
 		n, err := restoreUsage(b.Usage)

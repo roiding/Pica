@@ -19,7 +19,7 @@ import (
 // may use with them on, and an account it may not use is no such account.
 func TestPinnedAccountTellsAHeldKeyOnlyItsOwn(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	v := &keyVendor{bad: map[string]bool{}}
 	up := httptest.NewServer(v)
 	t.Cleanup(up.Close)

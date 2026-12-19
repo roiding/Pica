@@ -143,7 +143,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await save.click();
       await form.waitFor({ state: "detached" });
       assert.deepEqual(posts, [{ url: "s3://magpie-sync/team", user: "AKIDEXAMPLE", password: "s3cr3t", endpoint: "https://acct.r2.cloudflarestorage.com",
-        region: "auto", pathStyle: true, passphrase: "correct horse", keys: true, agents: true, library: true, memory: true }]);
+        region: "auto", pathStyle: true, passphrase: "correct horse", keys: true, agents: true, library: true }]);
+      assert.equal(Object.hasOwn(posts[0], "memory"), false, "Pica's sync keeps no memory part");
 
       assert.equal(await first.locator(".name").textContent(), zh ? "S3 同步" : "S3 sync");
       assert.equal(await first.locator(".sub").textContent(), (zh ? "尚未同步 · " : "Not synced yet · ") + "s3://magpie-sync/team · acct.r2.cloudflarestorage.com");

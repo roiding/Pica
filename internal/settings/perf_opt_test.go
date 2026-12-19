@@ -73,7 +73,6 @@ func TestSettingsCloneDeepCopy(t *testing.T) {
 		ModelNames:       map[string]string{"m1": "Model 1"},
 		Visible:          map[string][]string{"claude": {"a", "b"}},
 		ModelHeaders:     map[string]map[string]string{"m1": {"X-A": "1"}},
-		OTel:             OTel{Enabled: true, Headers: map[string]string{"Auth": "x"}},
 		RedactModelScore: map[string]float64{"SECRET": 0.8},
 	}
 	cp := orig.clone()
@@ -84,7 +83,6 @@ func TestSettingsCloneDeepCopy(t *testing.T) {
 	orig.ModelNames["m1"] = "Mutated"
 	orig.Visible["claude"][0] = "mut"
 	orig.ModelHeaders["m1"]["X-A"] = "2"
-	orig.OTel.Headers["Auth"] = "y"
 	orig.RedactModelScore["SECRET"] = 0.1
 
 	if !*cp.Lightweight || *cp.RefusalRetries != 3 {
@@ -93,7 +91,7 @@ func TestSettingsCloneDeepCopy(t *testing.T) {
 	if cp.CardHide[0] != "a" || cp.ClockZones["checkinAt"] != "UTC" || cp.ModelNames["m1"] != "Model 1" {
 		t.Fatalf("top-level slice/map aliased: %+v %+v %+v", cp.CardHide, cp.ClockZones, cp.ModelNames)
 	}
-	if cp.Visible["claude"][0] != "a" || cp.ModelHeaders["m1"]["X-A"] != "1" || cp.OTel.Headers["Auth"] != "x" || cp.RedactModelScore["SECRET"] != 0.8 {
+	if cp.Visible["claude"][0] != "a" || cp.ModelHeaders["m1"]["X-A"] != "1" || cp.RedactModelScore["SECRET"] != 0.8 {
 		t.Fatalf("nested map/slice aliased")
 	}
 }

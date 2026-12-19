@@ -483,7 +483,7 @@ func TestRelayOpenCodexLeftForRunningCodex(t *testing.T) {
 		}
 	}
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	remember()
 	if err := RelayOpenCodex(); err != nil {
 		t.Fatal(err)
@@ -492,7 +492,7 @@ func TestRelayOpenCodexLeftForRunningCodex(t *testing.T) {
 		t.Fatalf("no relay for the open Codex: %+v", started)
 	}
 	// a gateway on every interface is reached on loopback, and relayed
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3498")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3498")
 	remember()
 	if err := RelayOpenCodex(); err != nil || len(started) != 2 || started[1].addr != "127.0.0.1:3498" {
 		t.Fatalf("%v %+v", err, started)
@@ -502,7 +502,7 @@ func TestRelayOpenCodexLeftForRunningCodex(t *testing.T) {
 		t.Fatalf("a relay with no Codex running: %v %+v", err, started)
 	}
 	running = []int{41}
-	t.Setenv("MAGPIE_ADDR", "192.0.2.7:3425")
+	t.Setenv("PICA_ADDR", "192.0.2.7:4425")
 	if err := RelayOpenCodex(); err != nil || len(started) != 2 {
 		t.Fatalf("a relay for another computer's address: %v %+v", err, started)
 	}

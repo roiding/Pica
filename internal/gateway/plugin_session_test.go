@@ -713,9 +713,9 @@ func TestPluginToldTheSession(t *testing.T) {
 		}
 	})
 
-	// magpie's own ask made while a Codex nested subagent's turn is out (a web
-	// search, searchWith) enters serve again on that turn's context: serve
-	// tells the plugin the ask's own subagent, none, not the turn's
+	// magpie's own ask made while a Codex nested subagent's turn is out (a
+	// routing group's classifier) enters serve again on that turn's context:
+	// serve tells the plugin the ask's own subagent, none, not the turn's
 	t.Run("a re-entry from a codex subagent's turn", func(t *testing.T) {
 		mu.Lock()
 		got = nil
@@ -723,7 +723,7 @@ func TestPluginToldTheSession(t *testing.T) {
 		ctx := context.WithValue(withCodexPluginSubagent(context.Background(), "codex-grand-1", "codex-child-1"), callerCtx{}, caller{agent: "codex"})
 		r := httptest.NewRequestWithContext(ownAsk(magpieChose(ctx)), "POST", "http://magpie/v1/messages", nil)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("User-Agent", SearchAgent)
+		r.Header.Set("User-Agent", RouterAgent)
 		rec := httptest.NewRecorder()
 		New().serve(rec, r, provider.Anthropic, []byte(`{"model":"`+pid+`/fake-claude","max_tokens":64,"stream":false,"messages":[{"role":"user","content":"hi"}]}`))
 		if rec.Code != 200 {
@@ -746,13 +746,13 @@ func TestPluginToldTheSession(t *testing.T) {
 }
 
 func TestPluginSessionEdges(t *testing.T) {
-	// Re-entering serve (as searchWith does) overwrites the outer Codex
+	// Re-entering serve (as the router's classifier ask does) overwrites the outer Codex
 	// subagent and parent subagent in ctx with "".
 	outer := withCodexPluginSubagent(context.Background(), "codex-grand-1", "codex-child-1")
 	inner := withCodexPluginSubagent(outer, "", "")
-	in := http.Header{"User-Agent": []string{SearchAgent}}
+	in := http.Header{"User-Agent": []string{RouterAgent}}
 	if s, sub, parent := pluginSessionOf(inner, in, nil); s != "" || sub != "" || parent != "" {
-		t.Errorf("inner search got (%q, %q, %q); want (\"\", \"\", \"\")", s, sub, parent)
+		t.Errorf("inner own ask got (%q, %q, %q); want (\"\", \"\", \"\")", s, sub, parent)
 	}
 
 	// Bypassing serve (as count_tokens does) still derives Codex subagent

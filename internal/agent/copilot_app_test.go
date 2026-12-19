@@ -332,7 +332,7 @@ func TestCopilotAppProvider(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k", Models: []string{"pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}

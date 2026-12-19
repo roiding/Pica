@@ -141,12 +141,18 @@ var saidOld = []string{"said-v1.db", "said-v2.db"}
 // every hit, and the one older Claude Code session wasn't shown on the
 // Codex page).
 func SearchSaid(ctx context.Context, needle, agent, not string, limit int) (SaidFound, error) {
+	if !nativeReads() {
+		return SaidFound{Hits: []SaidHit{}}, ErrNotRead
+	}
 	return saidIdx.searchPick(ctx, needle, saidPick{agent: agent, not: not}, limit)
 }
 
 // SearchSaidTyped is SearchSaid of only what the user typed in each
 // session (SearchSessionTyped).
 func SearchSaidTyped(ctx context.Context, needle, agent, not string, limit int) (SaidFound, error) {
+	if !nativeReads() {
+		return SaidFound{Hits: []SaidHit{}}, ErrNotRead
+	}
 	return saidIdx.searchPick(ctx, needle, saidPick{agent: agent, not: not, typed: true}, limit)
 }
 
@@ -155,6 +161,9 @@ func SearchSaidTyped(ctx context.Context, needle, agent, not string, limit int) 
 // is run from (not, CallersOf): those that say needle are named in
 // LeftOut instead.
 func SearchSaidSince(ctx context.Context, needle, agent string, since time.Time, limit int, not ...Caller) (SaidFound, error) {
+	if !nativeReads() {
+		return SaidFound{Hits: []SaidHit{}}, ErrNotRead
+	}
 	return saidIdx.searchSince(ctx, needle, agent, since, limit, not...)
 }
 
@@ -163,6 +172,9 @@ func SearchSaidSince(ctx context.Context, needle, agent string, since time.Time,
 // search`) has no next search to find the rest by. progress, when
 // given, is told every second how far it got.
 func SaidReady(ctx context.Context, wait time.Duration, progress func(indexed, total int)) error {
+	if !nativeReads() {
+		return ErrNotRead
+	}
 	return saidIdx.ready(ctx, wait, progress)
 }
 

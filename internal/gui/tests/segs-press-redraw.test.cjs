@@ -271,7 +271,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.deepEqual(await page.evaluate(() => optClicks), [{ place, i, live: true }], `${tab}: ${place} option ${i}`);
           }
         };
-        for (const tab of ["general", "usage", "network", "models", "privacy", "otel", "sync", "about"]) {
+        for (const tab of ["general", "usage", "network", "models", "privacy", "sync", "about"]) {
           await page.evaluate((tab) => document.querySelector("#setTab-" + tab).click(), tab);
           await page.locator(`#setPage-${tab}`).waitFor();
           await settle(page);
@@ -290,7 +290,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await sweep(id, ".editor .prov-prefs");
         }
         assert.deepEqual(missed, [], "controls the redraw left in place");
-        // Theme, Language, Text size, … each warm-up's and check-in's, Proxy, the local network's, Privacy's, OTel's, Sync's, About's
+        // Theme, Language, Text size, … each warm-up's and check-in's, Proxy, the local network's, Privacy's, Sync's, About's
         assert(done.size >= 49, `only ${done.size} controls: ${[...done].join(", ")}`);
         assert.deepEqual(posted, [], "a stopped click saved something");
         assert.deepEqual(errors, []);
@@ -310,7 +310,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     // is the one that may draw them late
     await page.waitForFunction(() => typeof window.trayWindowsRow === "function" && window.currencyPrefs);
     const left = [], seen = [];
-    for (const tab of ["general", "usage", "network", "models", "privacy", "otel", "sync", "about"]) {
+    for (const tab of ["general", "usage", "network", "models", "privacy", "sync", "about"]) {
       await page.evaluate((tab) => document.querySelector("#setTab-" + tab).click(), tab);
       await page.locator(`#setPage-${tab}`).waitFor();
       await settle(page);

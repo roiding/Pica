@@ -4,8 +4,10 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -135,5 +137,33 @@ func TestDanglingProxyReferenceFailsClosed(t *testing.T) {
 	req, _ := http.NewRequestWithContext(With(context.Background(), "@nothere"), http.MethodGet, "http://vendor.example/", nil)
 	if u, err := Func(req); err == nil {
 		t.Fatalf("Func gave %v, nil for a reference to nothing", u)
+	}
+}
+
+func TestLegacyProxyGroupDoesNotFailOver(t *testing.T) {
+	clearProxyEnv(t)
+	var secondAsked atomic.Int32
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		secondAsked.Add(1)
+		io.WriteString(w, "second proxy carried the request")
+	}))
+	defer second.Close()
+	if err := settings.Save(settings.Settings{Proxies: []settings.NamedProxy{
+		{ID: "first", Name: "First", URL: "http://127.0.0.1:1"},
+		{ID: "second", Name: "Second", URL: second.URL},
+		{ID: "group", Name: "Legacy group", URL: "http://127.0.0.1:1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(With(context.Background(), "@group"), http.MethodGet, "http://vendor.example/v1/models", nil)
+	res, err := Dispatch(&http.Transport{Proxy: Func}).RoundTrip(req)
+	if res != nil {
+		res.Body.Close()
+	}
+	if err == nil {
+		t.Fatal("a legacy group's unavailable first-member snapshot unexpectedly succeeded")
+	}
+	if secondAsked.Load() != 0 {
+		t.Fatalf("legacy group failed over to its second member %d times", secondAsked.Load())
 	}
 }

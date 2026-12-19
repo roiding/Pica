@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/testenv"
 )
 
@@ -32,7 +33,7 @@ func fakes(t *testing.T, os_ string) (log, dir string) {
 	// the login shell of whoever runs the tests is no test's PATH
 	widenPath = func() {}
 	goos = os_
-	self = func() (string, error) { return "/opt/my magpie/magpie%1", nil }
+	self = func() (string, error) { return "/opt/my pica/pica%1", nil }
 	autostartEnabled = func() bool { return false }
 	dir = t.TempDir()
 	// a home of the test's own: nothing one test installs is the next's
@@ -73,7 +74,7 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-// On Linux, install writes a user unit that runs `magpie serve` with the
+// On Linux, install writes a user unit that runs `pica serve` with the
 // shell's PATH, proxy and agents' folders, readable by the user alone,
 // then enables and starts it through systemctl --user; uninstall stops,
 // disables and removes it (HuanCheng on Discord).
@@ -84,14 +85,14 @@ func TestSystemdInstallAndUninstall(t *testing.T) {
 	if err := Install(Options{}); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "magpie.service")
+	file := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "pica.service")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	unit := string(b)
 	for _, want := range []string{
-		"ExecStart=\"/opt/my magpie/magpie%%1\" serve\n",
+		"ExecStart=\"/opt/my pica/pica%%1\" serve\n",
 		"Restart=on-failure\n",
 		"Environment=\"PATH=" + os.Getenv("PATH") + "\"\n",
 		"Environment=\"HTTPS_PROXY=http://me:p%%ss@proxy:8080\"\n",
@@ -118,7 +119,7 @@ func TestSystemdInstallAndUninstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(calls(t, log), "\n")
-	want := "systemctl --user is-system-running\nsystemctl --user daemon-reload\nsystemctl --user enable magpie.service\nsystemctl --user restart magpie.service"
+	want := "systemctl --user is-system-running\nsystemctl --user daemon-reload\nsystemctl --user enable pica.service\nsystemctl --user restart pica.service"
 	if got != want {
 		t.Errorf("install ran\n%s\nwant\n%s", got, want)
 	}
@@ -131,7 +132,7 @@ func TestSystemdInstallAndUninstall(t *testing.T) {
 		t.Errorf("the unit is still there: %v", err)
 	}
 	got = strings.Join(calls(t, log), "\n")
-	want = "systemctl --user is-system-running\nsystemctl --user disable --now magpie.service\nsystemctl --user daemon-reload"
+	want = "systemctl --user is-system-running\nsystemctl --user disable --now pica.service\nsystemctl --user daemon-reload"
 	if got != want {
 		t.Errorf("uninstall ran\n%s\nwant\n%s", got, want)
 	}
@@ -186,7 +187,7 @@ func TestSystemdStatus(t *testing.T) {
 	if len(st.Advice) != 1 || !strings.Contains(st.Advice[0], "sudo loginctl enable-linger ") {
 		t.Errorf("advice %q, want enable-linger", st.Advice)
 	}
-	if !strings.HasPrefix(st.Logs, "journalctl --user -u magpie") {
+	if !strings.HasPrefix(st.Logs, "journalctl --user -u pica") {
 		t.Errorf("logs %q", st.Logs)
 	}
 	// stopped by hand: SIGTERM's 15 is no failure to show
@@ -227,7 +228,7 @@ func TestRefusedBesideAutostart(t *testing.T) {
 		t.Run(os_, func(t *testing.T) {
 			log, _ := fakes(t, os_)
 			autostartEnabled = func() bool { return true }
-			if err := Install(Options{}); err == nil || !strings.Contains(err.Error(), "magpie autostart off") {
+			if err := Install(Options{}); err == nil || !strings.Contains(err.Error(), "pica autostart off") {
 				t.Errorf("got %v", err)
 			}
 			if c := calls(t, log); c[0] != "" {
@@ -237,7 +238,7 @@ func TestRefusedBesideAutostart(t *testing.T) {
 	}
 }
 
-// On the Mac, install writes a launch agent that runs `magpie serve` at
+// On the Mac, install writes a launch agent that runs `pica serve` at
 // login and again when it fails, and loads it; an install over one loaded
 // takes the old one out first.
 func TestLaunchdInstall(t *testing.T) {
@@ -248,15 +249,15 @@ func TestLaunchdInstall(t *testing.T) {
 	if err := Install(Options{}); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
+	file := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.roiding.pica.serve.plist")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := string(b)
 	for _, want := range []string{
-		"<key>Label</key><string>com.yetone.magpie.serve</string>",
-		"<array><string>/opt/my magpie/magpie%1</string><string>serve</string></array>",
+		"<key>Label</key><string>com.roiding.pica.serve</string>",
+		"<array><string>/opt/my pica/pica%1</string><string>serve</string></array>",
 		"<key>SuccessfulExit</key><false/>",
 		"<key>ProcessType</key><string>Standard</string>",
 		"<key>HTTP_PROXY</key><string>http://a&amp;b&lt;c&gt;@proxy</string>",
@@ -279,7 +280,7 @@ func TestLaunchdInstall(t *testing.T) {
 	}
 	uid := strconv.Itoa(os.Getuid())
 	got := strings.Join(calls(t, log), "\n")
-	want := "launchctl print gui/" + uid + "/com.yetone.magpie.serve\nlaunchctl bootstrap gui/" + uid + " " + file
+	want := "launchctl print gui/" + uid + "/com.roiding.pica.serve\nlaunchctl bootstrap gui/" + uid + " " + file
 	if got != want {
 		t.Errorf("install ran\n%s\nwant\n%s", got, want)
 	}
@@ -287,7 +288,7 @@ func TestLaunchdInstall(t *testing.T) {
 	// loaded: install again takes it out first; restart takes it out and
 	// loads it again (the fake still says loaded, so start kickstarts)
 	os.Remove(filepath.Join(dir, "launchctl.print.fail"))
-	write(t, filepath.Join(dir, "launchctl.print.out"), "gui/501/com.yetone.magpie.serve = {\n\tactive count = 1\n\tstate = running\n\tprogram = /opt/magpie\n\tpid = 777\n\tlast exit code = (never exited)\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n")
+	write(t, filepath.Join(dir, "launchctl.print.out"), "gui/501/com.roiding.pica.serve = {\n\tactive count = 1\n\tstate = running\n\tprogram = /opt/pica\n\tpid = 777\n\tlast exit code = (never exited)\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n")
 	os.Remove(log)
 	if err := Install(Options{}); err != nil {
 		t.Fatal(err)
@@ -296,7 +297,7 @@ func TestLaunchdInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = strings.Join(calls(t, log), "\n")
-	svc := "gui/" + uid + "/com.yetone.magpie.serve"
+	svc := "gui/" + uid + "/com.roiding.pica.serve"
 	want = "launchctl print " + svc + "\nlaunchctl bootout " + svc + "\nlaunchctl bootstrap gui/" + uid + " " + file + "\nlaunchctl print " + svc + "\nlaunchctl bootout " + svc + "\nlaunchctl print " + svc + "\nlaunchctl kickstart " + svc
 	if got != want {
 		t.Errorf("reinstall and restart ran\n%s\nwant\n%s", got, want)
@@ -305,7 +306,7 @@ func TestLaunchdInstall(t *testing.T) {
 	if err != nil || !st.Running || st.PID != 777 || st.State != "running" || st.LastExit != "" {
 		t.Errorf("status %+v, %v", st, err)
 	}
-	if !strings.Contains(st.Logs, filepath.Join("Library", "Logs", "magpie", "serve.log")) {
+	if !strings.Contains(st.Logs, filepath.Join("Library", "Logs", "pica", "serve.log")) {
 		t.Errorf("logs %q", st.Logs)
 	}
 
@@ -325,7 +326,7 @@ func TestLaunchdInstall(t *testing.T) {
 // plist only builds text, so this runs without the shell fakes and without
 // a Mac.
 func TestLaunchdPlistProcessType(t *testing.T) {
-	p := plist("/opt/magpie", []string{"serve"}, nil)
+	p := plist("/opt/pica", []string{"serve"}, nil)
 	if want := "<key>ProcessType</key><string>Standard</string>"; !strings.Contains(p, want) {
 		t.Errorf("the plist has no %q:\n%s", want, p)
 	}
@@ -339,7 +340,7 @@ func TestLaunchdPlistProcessType(t *testing.T) {
 func TestUnsupported(t *testing.T) {
 	prev := goos
 	t.Cleanup(func() { goos = prev })
-	for os_, want := range map[string]string{"windows": "magpie autostart on", "android": "Termux:Boot"} {
+	for os_, want := range map[string]string{"windows": "pica autostart on", "android": "Termux:Boot"} {
 		goos = os_
 		if err := Install(Options{}); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", os_, err)
@@ -347,7 +348,7 @@ func TestUnsupported(t *testing.T) {
 	}
 }
 
-// The service runs magpie by the name on PATH when that is this same file
+// The service runs Pica by the name on PATH when that is this same file
 // (a package manager's link survives an update), never a build `go run`
 // deletes, nor a copy macOS runs from a random place.
 func TestPick(t *testing.T) {
@@ -355,20 +356,20 @@ func TestPick(t *testing.T) {
 		t.Skip("links")
 	}
 	dir := t.TempDir()
-	real := filepath.Join(dir, "Cellar", "magpie", "1.0", "magpie")
+	real := filepath.Join(dir, "Cellar", "pica", "1.0", "pica")
 	os.MkdirAll(filepath.Dir(real), 0o755)
 	write(t, real, "x")
 	os.Chmod(real, 0o755)
 	bin := filepath.Join(dir, "bin")
 	os.MkdirAll(bin, 0o755)
-	if err := os.Symlink(real, filepath.Join(bin, "magpie")); err != nil {
+	if err := os.Symlink(real, filepath.Join(bin, "pica")); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	if got, err := pick(real, real); err != nil || got != filepath.Join(bin, "magpie") {
+	if got, err := pick(real, real); err != nil || got != filepath.Join(bin, "pica") {
 		t.Errorf("got %q, %v; want the link on PATH", got, err)
 	}
-	// another magpie on PATH: this one
+	// another Pica on PATH: this one
 	other := filepath.Join(dir, "other")
 	write(t, other, "y")
 	t.Setenv("PATH", t.TempDir())
@@ -376,8 +377,8 @@ func TestPick(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	for _, p := range []string{
-		filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "magpie"),
-		"/private/var/folders/x/T/AppTranslocation/ABC/d/magpie.app/Contents/MacOS/magpie",
+		filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "pica"),
+		"/private/var/folders/x/T/AppTranslocation/ABC/d/Pica.app/Contents/MacOS/pica",
 	} {
 		if _, err := pick(p, p); err == nil {
 			t.Errorf("%s was taken", p)
@@ -390,12 +391,49 @@ func TestEnviron(t *testing.T) {
 	t.Setenv("PATH", "/a:/b")
 	t.Setenv("no_proxy", "localhost")
 	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
 	got := strings.Join(environ(), "\n")
-	if !strings.Contains(got, "PATH=/a:/b") || !strings.Contains(got, "no_proxy=localhost") || strings.Contains(got, "MAGPIE_ADDR") {
+	if !strings.Contains(got, "PATH=/a:/b") || !strings.Contains(got, "no_proxy=localhost") ||
+		!strings.Contains(got, "PICA_ADDR=127.0.0.1:4425") || strings.Contains(got, "MAGPIE_ADDR") {
 		t.Errorf("environ:\n%s", got)
 	}
 	if strings.Count(got, "PATH=/a:/b") != 1 {
 		t.Errorf("PATH twice:\n%s", got)
+	}
+}
+
+// A Pica service persists and reads its gateway address under PICA_ADDR,
+// the variable the running app and settings use; Magpie's MAGPIE_ADDR is
+// left to Magpie, including when it reaches a plugin host.
+func TestAddrUsesPICAAddr(t *testing.T) {
+	const addr = "127.0.0.1:4425"
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			fakes(t, goos)
+			t.Setenv("PICA_ADDR", addr)
+			t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+			if err := Install(Options{}); err != nil {
+				t.Fatal(err)
+			}
+			st, err := Get()
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(st.File)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantEnv := settings.AddrEnv + "=" + addr
+			if goos == "darwin" {
+				wantEnv = "<key>" + settings.AddrEnv + "</key><string>" + addr + "</string>"
+			}
+			if !strings.Contains(string(b), wantEnv) || strings.Contains(string(b), "MAGPIE_ADDR") {
+				t.Errorf("the service has no PICA_ADDR, or has MAGPIE_ADDR:\n%s", b)
+			}
+			if got := Addr(); got != addr {
+				t.Errorf("Addr() = %q, want %q", got, addr)
+			}
+		})
 	}
 }
 
@@ -446,10 +484,10 @@ func TestInstallFindsNvmNode(t *testing.T) {
 
 var realWiden = widenPath
 
-// Installed with the page, the service runs `magpie serve --web=<addr>`
+// Installed with the page, the service runs `pica serve --web=<addr>`
 // with the page's key in its environment, on both systems, and Web reads
 // both back from the service's own file: the key stays the same across
-// restarts and is what `magpie daemon status` prints the link with
+// restarts and is what `pica daemon status` prints the link with
 // (HuanCheng on Discord). Installed again without, both are gone, and a
 // MAGPIE_WEB_KEY in the shell is never carried into a service with no page.
 func TestInstallWithWeb(t *testing.T) {
@@ -460,11 +498,11 @@ func TestInstallWithWeb(t *testing.T) {
 		arg, keyIn string
 	}{
 		{"linux", func() string {
-			return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "magpie.service")
-		}, "ExecStart=\"/opt/my magpie/magpie%%1\" serve \"--web=0.0.0.0:3430\"\n", "Environment=\"MAGPIE_WEB_KEY=" + key + "\"\n"},
+			return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "pica.service")
+		}, "ExecStart=\"/opt/my pica/pica%%1\" serve \"--web=0.0.0.0:3430\"\n", "Environment=\"MAGPIE_WEB_KEY=" + key + "\"\n"},
 		{"darwin", func() string {
-			return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
-		}, "<array><string>/opt/my magpie/magpie%1</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>", "<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>"},
+			return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.roiding.pica.serve.plist")
+		}, "<array><string>/opt/my pica/pica%1</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>", "<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>"},
 	} {
 		t.Run(c.goos, func(t *testing.T) {
 			fakes(t, c.goos)
@@ -585,7 +623,7 @@ func TestUninstallRecordsTheUsersNo(t *testing.T) {
 
 // Program is what the installed service runs, read from its own file.
 func TestProgramOf(t *testing.T) {
-	exe := `/Users/a b/.local/bin/magpie`
+	exe := `/Users/a b/.local/bin/pica`
 	if got := programOf(plist(exe, []string{"serve"}, nil)); got != exe {
 		t.Errorf("plist: %q", got)
 	}
@@ -597,7 +635,7 @@ func TestProgramOf(t *testing.T) {
 	}
 }
 
-// A launch agent an older magpie wrote, running the gateway as Background,
+// A launch agent an older Pica wrote, running the gateway as Background,
 // is mended to Standard in place: by the service as it starts (Mend), with
 // nothing else in it changed and launchd left alone, and by a restart,
 // which loads it anew for launchd to read it (#2961).
@@ -607,7 +645,7 @@ func TestLaunchdOldAgentMended(t *testing.T) {
 	if err := Install(Options{}); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
+	file := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.roiding.pica.serve.plist")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -648,7 +686,7 @@ func TestLaunchdOldAgentMended(t *testing.T) {
 	}
 	mended("Restart")
 	uid := strconv.Itoa(os.Getuid())
-	svc := "gui/" + uid + "/com.yetone.magpie.serve"
+	svc := "gui/" + uid + "/com.roiding.pica.serve"
 	// the fake still says loaded after the bootout, so start kickstarts
 	// what bootstrap would load: what matters is the bootout first
 	got := strings.Join(calls(t, log), "\n")
@@ -662,5 +700,74 @@ func TestLaunchdOldAgentMended(t *testing.T) {
 	Mend()
 	if b, _ := os.ReadFile(file); string(b) != old {
 		t.Errorf("Mend on Linux changed the plist")
+	}
+}
+
+// Pica's service is its own: Magpie's unit or launch agent is never
+// read, written, enabled or removed, and Pica's service path is its own.
+func TestServiceLeavesMagpieAlone(t *testing.T) {
+	for _, c := range []struct {
+		goos       string
+		magpieFile func() string
+		picaFile   func() string
+	}{
+		{
+			"linux",
+			func() string {
+				return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "magpie.service")
+			},
+			func() string {
+				return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", "pica.service")
+			},
+		},
+		{
+			"darwin",
+			func() string {
+				return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
+			},
+			func() string {
+				return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.roiding.pica.serve.plist")
+			},
+		},
+	} {
+		t.Run(c.goos, func(t *testing.T) {
+			fakes(t, c.goos)
+			magpieFile, picaFile := c.magpieFile(), c.picaFile()
+			if magpieFile == picaFile {
+				t.Fatal("Pica and Magpie share a service file")
+			}
+			const sentinel = "Magpie's own service file\n"
+			if err := os.MkdirAll(filepath.Dir(magpieFile), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(magpieFile, []byte(sentinel), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			st, err := Get()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Installed || st.File != picaFile {
+				t.Fatalf("Get before install: %+v, want not installed at %s", st, picaFile)
+			}
+			if err := Install(Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(picaFile); err != nil {
+				t.Fatalf("Pica's service file wasn't written: %v", err)
+			}
+			if b, err := os.ReadFile(magpieFile); err != nil || string(b) != sentinel {
+				t.Fatalf("Magpie's service file changed after install (%v):\n%s", err, b)
+			}
+			if err := Uninstall(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(picaFile); !os.IsNotExist(err) {
+				t.Fatalf("Pica's service file stayed after uninstall: %v", err)
+			}
+			if b, err := os.ReadFile(magpieFile); err != nil || string(b) != sentinel {
+				t.Fatalf("Magpie's service file changed after uninstall (%v):\n%s", err, b)
+			}
+		})
 	}
 }

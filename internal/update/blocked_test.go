@@ -18,7 +18,7 @@ import (
 func relaunchFiles(t *testing.T) (exe, old string) {
 	t.Helper()
 	dir := t.TempDir()
-	exe, old = filepath.Join(dir, "magpie.exe"), filepath.Join(dir, "magpie.exe.old")
+	exe, old = filepath.Join(dir, "pica.exe"), filepath.Join(dir, "pica.exe.old")
 	os.WriteFile(exe, []byte("new version"), 0o755)
 	os.WriteFile(old, []byte("running version"), 0o755)
 	return exe, old
@@ -161,7 +161,7 @@ func TestRelaunchWithoutATempFolder(t *testing.T) {
 	}
 }
 
-// What the started magpie writes is what the one starting it waits for.
+// What the started pica writes is what the one starting it waits for.
 func TestReportStarted(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "started")
 	t.Setenv(startedEnv, p)
@@ -194,7 +194,7 @@ func TestBlockedNote(t *testing.T) {
 	}
 }
 
-// The started magpie's word goes in a file no one else could have made
+// The started pica's word goes in a file no one else could have made
 // first: the temp folder can be shared (/tmp on Linux), and a link left at
 // the old fixed name "magpie-started-<pid>" was followed, emptying and
 // writing over the file of the user's it named. A file someone else left
@@ -213,7 +213,7 @@ func TestRelaunchMarkerNotAGuessableName(t *testing.T) {
 	for _, forward := range []bool{false, true} {
 		name := "magpie-started-" + strconv.Itoa(os.Getpid())
 		if forward {
-			name = "magpie-installed-" + strconv.Itoa(os.Getpid())
+			name = "pica-installed-" + strconv.Itoa(os.Getpid())
 		}
 		planted := filepath.Join(tmp, name)
 		os.Remove(planted)
@@ -257,8 +257,8 @@ func TestRelaunchMarkerNotAGuessableName(t *testing.T) {
 		os.Remove(planted)
 	}
 
-	// a file at the old name already holding a pid is not the started
-	// magpie's word: one that never writes is still ended and refused
+	// a file at the started marker's name already holding a pid is not
+	// pica's word: one that never writes is still ended and refused
 	planted := filepath.Join(tmp, "magpie-started-"+strconv.Itoa(os.Getpid()))
 	os.WriteFile(planted, []byte("1"), 0o644)
 	exe, old := relaunchFiles(t)

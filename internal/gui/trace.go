@@ -481,28 +481,7 @@ func quotaView(id string) string {
 // as the Sessions page heads a session it knows only from there
 // (flandern1211_58540 on Discord: Routing named a session by its folder and
 // id). Nothing is read that the Sessions page doesn't show already.
-func withGatewayTitles(out map[string]string, keys []string) map[string]string {
-	var title func(agent, id string) string
-	for _, k := range keys {
-		agent, id, ok := strings.Cut(k, ":")
-		if !ok || id == "" || out[k] != "" {
-			continue
-		}
-		if title == nil {
-			title = sessions.GatewayTitler()
-		}
-		// recorded under the agent its User-Agent named, as a route's
-		// agent may not have been
-		name := title(agent, id)
-		if name == "" {
-			if a := usage.AgentOf(agent); a != agent {
-				name = title(a, id)
-			}
-		}
-		if name != "" {
-			out[k] = name
-		}
-	}
+func withGatewayTitles(out map[string]string, _ []string) map[string]string {
 	return out
 }
 

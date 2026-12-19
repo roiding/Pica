@@ -21,10 +21,10 @@ renderReplies = function (s, keep) {
 };
 
 // renderPort: the gateway's address on this computer (Magic_zero on Discord:
-// 3425 taken by another program, or one easier to tell apart). Only its
+// 4425 is pica's own default). Only its
 // port, 1024 up, is typed here; magpie moves its gateway there and every
 // agent it connected with it, or says why it can't (another program has
-// it). MAGPIE_ADDR, a whole host:port, comes first and the field shows it,
+// it). PICA_ADDR, a whole host:port, comes first and the field shows it,
 // off, the row titled an address then (Chicring on Discord: the row was
 // titled a port while it showed one).
 let portDraft = { value: null, err: "" };
@@ -34,7 +34,7 @@ function portSays(m) {
   let x;
   if ((x = /^port (\d+) is in use by another program/.exec(m))) return t("Port {p} is in use by another program: pick another one", { p: x[1] });
   if ((x = /^port (\d+) is reserved by Windows/.exec(m))) return t("Windows reserves port {p} for Hyper-V, WSL or Docker: pick another one", { p: x[1] });
-  if ((x = /^another magpie serves the gateway at (\S+):/.exec(m))) return t("Another magpie serves the gateway at {url}: set its port there, or quit it first", { url: x[1] });
+  if ((x = /^another magpie serves the gateway at (\S+):/.exec(m))) return t("Another Pica serves the gateway at {url}: set its port there, or quit it first", { url: x[1] });
   if (/from 1024 to 65535/.test(m)) return t("A port is a number from 1024 to 65535");
   return t(m);
 }
@@ -42,15 +42,15 @@ function renderPort(s) {
   const box = $("#portList");
   const r = el("div", "row pref port-row");
   const who = el("div", "who");
-  // a port is all that is typed here, so it is called one; MAGPIE_ADDR's
+  // a port is all that is typed here, so it is called one; PICA_ADDR's
   // whole host:port is an address (the owner, 11-12: the row titled an
-  // address over a field that takes 3425)
+  // address over a field that takes 4425)
   const title = t(s.addrEnv ? "Gateway address" : "Gateway port");
   who.append(el("div", "name", title));
   const sub = el("div", "sub");
   const d = portDraft;
-  const now = s.addrEnv ? "" : String(s.port || 3425);
-  const field = input(d.value ?? now, "3425");
+  const now = s.addrEnv ? "" : String(s.port || 4425);
+  const field = input(d.value ?? now, "4425");
   field.className = "words gateway-port";
   field.inputMode = "numeric";
   field.setAttribute("aria-label", title);
@@ -58,11 +58,11 @@ function renderPort(s) {
   if (s.addrEnv) {
     field.value = s.addrEnv;
     field.disabled = save.disabled = true;
-    sub.textContent = t("MAGPIE_ADDR={addr} sets the gateway’s whole address, host:port: unset it to set the port here", { addr: s.addrEnv });
+    sub.textContent = t("PICA_ADDR={addr} sets the gateway’s whole address, host:port: unset it to set the port here", { addr: s.addrEnv });
   } else if (d.err) {
     sub.textContent = d.err;
     sub.classList.add("err");
-  } else sub.textContent = t("Only the port is set here, 1024 to 65535; MAGPIE_ADDR=host:port sets the whole address instead. Agents magpie connected move with it. Now {url}", { url: s.gateway || "" });
+  } else sub.textContent = t("Only the port is set here, 1024 to 65535; PICA_ADDR=host:port sets the whole address instead. Agents Pica connected move with it. Now {url}", { url: s.gateway || "" });
   who.append(sub);
   save.onclick = () => {
     const p = Number(field.value.trim());
@@ -70,7 +70,7 @@ function renderPort(s) {
       d.value = field.value; d.err = t("A port is a number from 1024 to 65535");
       return renderPort(s);
     }
-    if (p === (s.port || 3425)) { d.value = null; d.err = ""; return renderPort(s); }
+    if (p === (s.port || 4425)) { d.value = null; d.err = ""; return renderPort(s); }
     save.disabled = true;
     writingPrefs(api("settings/port", { port: p }).then((res) => res.settings && (prefs = res.settings, res)))
       .then((res) => {
@@ -206,7 +206,7 @@ let corsDraft = { value: "", err: "" };
 // corsSays is the gateway's word on an origin it didn't take, in the
 // page's language
 function corsSays(m) {
-  if (/wildcard/.test(m)) return t("Name each origin: a wildcard would let every web page use magpie");
+  if (/wildcard/.test(m)) return t("Name each origin: a wildcard would let every web page use Pica");
   if (/is not an (extension's )?origin/.test(m)) return t("Write an origin as http://localhost:3000 or https://app.example.com, or a browser extension's as chrome-extension://, moz-extension:// or safari-web-extension:// followed by its ID");
   return t(m);
 }
@@ -235,7 +235,7 @@ function renderCORS(s) {
   field.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") add.onclick(); };
   const r = el("div", "row pref rule-row");
   const who = el("div", "who");
-  who.append(el("div", "name", t("Web pages that may call magpie")),
+  who.append(el("div", "name", t("Web pages that may call Pica")),
     el("div", "sub" + (d.err ? " err" : ""), d.err || t("Scripts on these origins can call the gateway from a browser, each request with a gateway key from Gateway. A page from any other site is refused; pages on this computer are not")));
   // where those keys are: the Gateway page shows them once a page is listed
   const nav = $('#nav [data-view="gateway"]');
@@ -278,7 +278,7 @@ let allowDraft = { value: "", err: "", addr: "", tried: null };
 function allowSays(m) {
   if (/is not an IP address/.test(m)) return t("Write an address as 203.0.113.7, or a range as 10.0.0.0/8 or 2001:db8::/32");
   const out = /shut out (\S+), the address/.exec(m);
-  if (out) return t("That list leaves out {addr}, the address magpie sees this page open from: add it first, or this page can’t reach magpie", { addr: out[1] });
+  if (out) return t("That list leaves out {addr}, the address Pica sees this page open from: add it first, or this page can’t reach Pica", { addr: out[1] });
   if (/MAGPIE_ALLOW_IPS/.test(m)) return t("MAGPIE_ALLOW_IPS sets this list; change it there");
   return t(m);
 }
@@ -299,8 +299,8 @@ function renderAllow(s) {
     });
   const r = el("div", "row pref rule-row");
   const who = el("div", "who");
-  const sub = d.err || (env ? t("Set by MAGPIE_ALLOW_IPS. Other computers reach magpie only from these addresses, even with a gateway key; this computer always can")
-    : t("Other computers reach magpie only from these addresses or ranges (CIDR), even with a gateway key; this computer always can. None listed lets every address in"));
+  const sub = d.err || (env ? t("Set by MAGPIE_ALLOW_IPS. Other computers reach Pica only from these addresses, even with a gateway key; this computer always can")
+    : t("Other computers reach Pica only from these addresses or ranges (CIDR), even with a gateway key; this computer always can. None listed lets every address in"));
   who.append(el("div", "name", t("Allowed addresses")), el("div", "sub" + (d.err ? " err" : ""), sub));
   // the address the refusal named, added to the list that was refused in
   // one click
@@ -354,8 +354,8 @@ function renderAllow(s) {
 // Downloads (client.pem, client-key.pem, ca.pem), one row each to revoke.
 let mtlsDraft = { value: "", err: "" };
 function mtlsSays(m) {
-  if (/^this page is open from another computer/.test(m)) return t("This page is open from another computer without a certificate, so turning this on would shut it out: turn it on from the computer magpie runs on");
-  if (/^this page came with that certificate/.test(m)) return t("This page uses that certificate, so it would be shut out: do this from another device, or from the computer magpie runs on");
+  if (/^this page is open from another computer/.test(m)) return t("This page is open from another computer without a certificate, so turning this on would shut it out: turn it on from the computer Pica runs on");
+  if (/^this page came with that certificate/.test(m)) return t("This page uses that certificate, so it would be shut out: do this from another device, or from the computer Pica runs on");
   if (/a name can.t hold/.test(m)) return t("A name can’t hold / \\ : * ? \" < > |");
   return t(m);
 }
@@ -383,7 +383,7 @@ function renderMTLS(s) {
     return r;
   };
   row("mtls-row", t("Require a client certificate"),
-    d.err ? el("div", "sub err", d.err) : t("Other computers reach magpie over HTTPS only with a certificate issued here, even with a gateway key; this computer always can"),
+    d.err ? el("div", "sub err", d.err) : t("Other computers reach Pica over HTTPS only with a certificate issued here, even with a gateway key; this computer always can"),
     segs([["off", t("Off")], ["on", t("On")]], s.mtls ? "on" : "off", (v) => post("", { on: v === "on" })));
   const field = input(d.value, t("Device name"));
   field.className = "words rule-match mtls-name";
@@ -402,7 +402,7 @@ function renderMTLS(s) {
   const add = el("div", "val rule-add");
   add.append(field, issue);
   const r = row("rule-row mtls-issue", t("Client certificates"),
-    s.mtlsError ? el("div", "sub err", t(s.mtlsError)) : t("Saved to Downloads for the device: the certificate, its key and magpie’s CA"));
+    s.mtlsError ? el("div", "sub err", t(s.mtlsError)) : t("Saved to Downloads for the device: the certificate, its key and Pica’s CA"));
   r.querySelector(".val").replaceWith(add);
   for (const c of s.mtlsCerts || []) {
     const until = new Date(c.expires).toLocaleDateString(intlLang(), { year: "numeric", month: "short", day: "numeric" });
@@ -431,13 +431,13 @@ let httpsState = null, httpsAsking = false;
   if (part) new MutationObserver(() => { if (!part.hidden && prefs) renderHTTPS(prefs); }).observe(part, { attributes: true, attributeFilter: ["hidden"] });
 }
 function httpsSays(m) {
-  if (/^this page is open from another computer: trust/.test(m)) return t("This page is open from another computer: trust magpie from the computer it runs on");
-  if (/^this page is open from another computer/.test(m)) return t("This page is open from another computer: turn HTTPS on or off from the computer magpie runs on");
+  if (/^this page is open from another computer: trust/.test(m)) return t("This page is open from another computer: trust Pica from the computer it runs on");
+  if (/^this page is open from another computer/.test(m)) return t("This page is open from another computer: turn HTTPS on or off from the computer Pica runs on");
   let k = /^macOS can't ask for your password in this session: run this in Terminal on the Mac itself: (.*)$/s.exec(m);
   if (k) return t("macOS can’t ask for your password here: run this in Terminal on the Mac: {command}", { command: k[1] });
   k = /^run this in a terminal, then try again: (.*)$/s.exec(m);
   if (k) return t("Run this in a terminal, then try again: {command}", { command: k[1] });
-  if (/^magpie doesn't know where this system keeps/.test(m)) return t("magpie doesn’t know where this system keeps its trusted certificates");
+  if (/^magpie doesn't know where this system keeps/.test(m)) return t("Pica doesn’t know where this system keeps its trusted certificates");
   if (/^a certificate but no private key/.test(m)) return t("A certificate but no private key: choose the key’s file too");
   if (/^a private key but no certificate/.test(m)) return t("A private key but no certificate: choose the certificate’s file too");
   if (/^the private key belongs to none/.test(m)) return t("The private key belongs to none of the certificates");
@@ -480,7 +480,7 @@ function renderHTTPS(s, asked) {
     return r;
   };
   row("https-row", "HTTPS",
-    h.served && !h.on ? t("Already served over https:// by Require a client certificate or --tls-cert") : t("magpie answers at https:// too; http:// still works on this computer"),
+    h.served && !h.on ? t("Already served over https:// by Require a client certificate or --tls-cert") : t("Pica answers at https:// too; http:// still works on this computer"),
     segs([["off", t("Off")], ["on", t("On")]], h.on ? "on" : "off", (v) => post("", { on: v === "on" })));
   const code = (cls, name, text) => {
     const c = el("code", "sub https-cmd", text);
@@ -498,7 +498,7 @@ function renderHTTPS(s, asked) {
   if (h.served && far) {
     const c = h.cert;
     const until = c && new Date(c.until).toLocaleDateString(intlLang(), { year: "numeric", month: "short", day: "numeric" });
-    const from = !c ? "" : c.from === "files" ? "--tls-cert " + c.file : c.from === "imported" ? t("Your certificate") : t("Signed by magpie’s CA");
+    const from = !c ? "" : c.from === "files" ? "--tls-cert " + c.file : c.from === "imported" ? t("Your certificate") : t("Signed by Pica’s CA");
     const sub = h.certError ? el("div", "sub err", t(h.certError))
       : el("div", "sub", [from, (c.names || []).join(", "), t("Until {date}", { date: until })].filter(Boolean).join(" · "));
     sub.title = sub.textContent;
@@ -531,8 +531,8 @@ function renderHTTPS(s, asked) {
     const save = el("button", "text", t("Save"));
     save.type = "button";
     save.onclick = () => post("/ca", {});
-    const sub = el("div", "sub wraps", t("Trust it once on each computer that calls magpie · SHA-256 {fp}", { fp: h.ca }));
-    row("https-ca", t("magpie’s CA"), sub, save);
+    const sub = el("div", "sub wraps", t("Trust it once on each computer that calls Pica · SHA-256 {fp}", { fp: h.ca }));
+    row("https-ca", t("Pica’s CA"), sub, save);
     // the address picked under Share on local network, else the first
     const at = (h.caURLs || []).find((u) => u.startsWith(lanSelectedURL + "/")) || h.caURLs?.[0];
     const steps = [
@@ -594,10 +594,10 @@ function gwLAN(g) {
     { url: g?.lazyCat || "", box: !!g?.lazyCatBox });
 }
 // lazyPort: the gateway's port, for the LazyCat line: its listen address'
-// (bootPrefs or Settings' gateway), 3425 when it names none
+// (bootPrefs or Settings' gateway), 4425 when it names none
 function lazyPort() {
   const at = prefs?.gateway || sideGwAt?.url || "";
-  return /:(\d+)\/?$/.exec(at)?.[1] || "3425";
+  return /:(\d+)\/?$/.exec(at)?.[1] || "4425";
 }
 // addrWho: the words every list of the gateway's addresses names one by,
 // for g (providers' gateway, or Settings' read as one): this computer's,
@@ -653,7 +653,7 @@ function mcpLan() {
 // is no far address, and mcpAddress goes on as before
 function mcpBase(s) {
   const far = mcpFar(s);
-  return far && (mcpLan() ? far.url : s.gateway || providers?.gateway?.url || `http://127.0.0.1:${s.port || 3425}`);
+  return far && (mcpLan() ? far.url : s.gateway || providers?.gateway?.url || `http://127.0.0.1:${s.port || 4425}`);
 }
 // mcpWhere: the This computer / far address switch beside an MCP server's
 // address, none while there is only one; redo draws the page again
@@ -661,10 +661,10 @@ function mcpWhere(s, redo) {
   const far = mcpFar(s);
   return far ? [segs([["this", t("This computer")], ["lan", far.who]], mcpLan() ? "lan" : "this", (v) => { keepPick("magpie.mcpWhere", v); redo(); })] : [];
 }
-// mcpRows: Image recognition's and Image generation's MCP servers, each with
+// mcpRows: Image generation's MCP server, with
 // its address (mcpWhere's pick); Settings › Models, under the image rows
 function mcpRows(s, box) {
-  // both as the gateway's MCP servers, for an agent with no Library (JonahFu on X)
+  // a gateway MCP server, for an agent with no Library (JonahFu on X)
   const mcpRow = (id, path, name, sub) => {
     const url = mcpAddress(s, path), r = el("div", "row pref"), who = el("div", "who"), val = el("div", "val");
     who.append(el("div", "name", name), el("div", "sub", sub));
@@ -673,7 +673,6 @@ function mcpRows(s, box) {
     r.id = id;
     box.append(r);
   };
-  mcpRow("visionMcpRow", "/mcp/magpie/vision", t("Image recognition MCP server"), t("Agents can add image recognition as an MCP server (Streamable HTTP) with one analyze_image tool, which reads an image with the Image recognition model from a file path, a URL or a data URL. From another computer, send a gateway key as Authorization: Bearer <key> and the image as a URL or data URL."));
   mcpRow("imageMcpRow", "/mcp/magpie/image", t("Image generation MCP server"), t("Agents can add image generation as an MCP server (Streamable HTTP) with generate_image, generate_video and generation_result tools, which draw with the Image generation model. An image comes back in the answer and at a URL kept for an hour, a video at a URL; nothing is saved in the agent's project. From another computer, send a gateway key as Authorization: Bearer <key>."));
 }
 // the line was drawn from boot.js before this script came
@@ -693,7 +692,7 @@ function sideGwRead() {
 // the address shown from the start, not only once a page has read the
 // providers: read for the sidebar only while there is one
 if (mode === "window") setTimeout(() => { sideGwRead.due = true; sideGwRead(); }, 1500);
-// the gateway moved outside the page (MAGPIE_ADDR, settings.json's port):
+// the gateway moved outside the page (PICA_ADDR, settings.json's port):
 // each read of the state (app.js load) names gateway.URL(), and a line that
 // names another address, or the list read early for it, is read again as
 // at boot (#8856). The boot line's list still on its way is waited for: it
@@ -710,7 +709,7 @@ window.sideGwMoved = (gw) => {
 // computer (ZhenZhi on Discord: a cloud agent through a Cloudflare
 // Tunnel). On, a tunnel or proxy here (cloudflared, Tailscale Funnel) is
 // answered with a gateway key while sharing is off; the gateway stays on
-// loopback. Sharing on, or MAGPIE_ADDR on the network, answers tunnels
+// loopback. Sharing on, or PICA_ADDR on the network, answers tunnels
 // already, so the row isn't drawn then. Its own row in Advanced's list,
 // beside the name's (instancename.js).
 function renderTunnels(s) {
@@ -780,19 +779,19 @@ function renderLAN(s) {
     if (ns.rekeyed) status(ns.rekeyed, "err");
   })
     .catch((e) => { status(t(e.message), "err"); renderSettings(); });
-  // MAGPIE_ADDR on the network (Docker's image, a service that carried
+  // PICA_ADDR on the network (Docker's image, a service that carried
   // it) listens there whatever the switch says: the row says it is on, and
   // what turns it off (rael_tao on X: Off, and still [::] after a restart)
   if (s.onNetwork && !s.lan) {
-    const port = (s.addrEnv || "").split(":").pop() || String(s.port || 3425);
+    const port = (s.addrEnv || "").split(":").pop() || String(s.port || 4425);
     const on = segs([["off", t("Off")], ["on", t("On")]], "on", () => {});
     for (const b of on.querySelectorAll("button")) b.disabled = true;
     row(t("Share on local network"), s.inContainer
-      ? t("MAGPIE_ADDR={addr} listens on every address in this container: publish the port as -p 127.0.0.1:{port}:{port} to keep the gateway on this computer", { addr: s.addrEnv, port })
-      : t("MAGPIE_ADDR={addr} has the gateway listen on the network whatever is set here: set it to 127.0.0.1:{port}, or unset it, and restart magpie to keep the gateway on this computer", { addr: s.addrEnv, port }), "", on);
+      ? t("PICA_ADDR={addr} listens on every address in this container: publish the port as -p 127.0.0.1:{port}:{port} to keep the gateway on this computer", { addr: s.addrEnv, port })
+      : t("PICA_ADDR={addr} has the gateway listen on the network whatever is set here: set it to 127.0.0.1:{port}, or unset it, and restart Pica to keep the gateway on this computer", { addr: s.addrEnv, port }), "", on);
     return;
   }
-  row(t("Share on local network"), t("Agents on other computers on this network, or through a tunnel to this one such as Cloudflare Tunnel, can use magpie’s models with a gateway key from Gateway"), "",
+  row(t("Share on local network"), t("Agents on other computers on this network, or through a tunnel to this one such as Cloudflare Tunnel, can use Pica’s models with a gateway key from Gateway"), "",
     segs([["off", t("Off")], ["on", t("On")]], s.lan ? "on" : "off", (v) => set({ on: v === "on" })));
   if (!s.lan) return;
   const { urls, others, sub, head } = lanShown(s.lanURLs || [], s.lanContainer, s.lanContainerHost,
@@ -833,7 +832,7 @@ function renderLAN(s) {
       who.querySelector(".sub")?.remove();
       if (far.has(lanSelectedURL)) who.append(el("div", "sub", listed
         ? t("An internet address: only the addresses under Allowed addresses get in")
-        : t("An internet address: anyone online can reach magpie here with a gateway key. To keep it to this network, list its range under Allowed addresses")));
+        : t("An internet address: anyone online can reach Pica here with a gateway key. To keep it to this network, list its range under Allowed addresses")));
     };
     controls.append(segs([["openai", "OpenAI"], ["anthropic", "Anthropic"]], lanProtocol,
       (v) => { lanProtocol = v; update(); }), address, copyControl);
@@ -933,12 +932,12 @@ function renderWebPage(asked) {
     rows.push(r);
     return r;
   };
-  row(t("Open magpie in a browser"),
-    t("The app serves this window’s page with a key in its link, as magpie web does, while it runs. For a tunnel such as Cloudflare Tunnel, point it at http://127.0.0.1:{port}", { port: s.port }),
+  row(t("Open Pica in a browser"),
+    t("The app serves this window’s page with a key in its link, as pica web does, while it runs. For a tunnel such as Cloudflare Tunnel, point it at http://127.0.0.1:{port}", { port: s.port }),
     segs([["", t("Off")], ["local", t("This computer")], ["lan", t("Local network")]], s.mode || "", (mode) => set({ mode }))).classList.add("web-page-mode");
   if (s.mode) {
     const why = s.error ? el("div", "sub err", /^port \d+ is reserved by Windows/.test(s.error) ? portSays(s.error)
-      : s.error.startsWith("port ") ? t("Port {p} is taken by another program, magpie web perhaps: magpie tries again every few seconds", { p: s.port }) : t(s.error))
+      : s.error.startsWith("port ") ? t("Port {p} is taken by another program, pica web perhaps: Pica tries again every few seconds", { p: s.port }) : t(s.error))
       : el("div", "sub say", s.serving ? t("Served; anyone with this link can change every setting") : t("Starting…"));
     const links = [s.link, ...(s.mode === "lan" ? s.network || [] : [])].filter(Boolean);
     const box2 = el("div", "web-page-links");
@@ -950,7 +949,7 @@ function renderWebPage(asked) {
     const rekey = el("button", "text", t("New key"));
     rekey.onclick = () => set({ newKey: true });
     row(t("Link"), why, box2, rekey).classList.add("web-page-link-row");
-    const field = input(webPagePort ?? String(s.port), "3430");
+    const field = input(webPagePort ?? String(s.port), "4430");
     field.className = "words gateway-port";
     field.inputMode = "numeric";
     field.setAttribute("aria-label", t("Port"));
@@ -990,7 +989,7 @@ function remoteSays(m) {
   if ((x = /^(\S+) is a Tailscale address, which a Mac opens over https:\/\/ only/.exec(m))) return t("{host} is a Tailscale address, which a Mac opens over https:// only: type the machine’s .ts.net name, or open it over https://", { host: x[1] });
   if ((x = /^(\S+)'s certificate isn't trusted/.exec(m))) return t("{host}’s certificate isn’t trusted by this computer", { host: x[1] });
   if ((x = /^(\S+) doesn't answer/.exec(m))) return t("{host} doesn’t answer", { host: x[1] });
-  if ((x = /^(\S+) answered .*not as a magpie page/.exec(m))) return t("{host} doesn’t answer as a magpie page: check the address and port (magpie web’s is 3430)", { host: x[1] });
+  if ((x = /^(\S+) answered .*not as a magpie page/.exec(m))) return t("{host} doesn’t answer as a magpie page: check the address and port (magpie web’s is 4430)", { host: x[1] });
   if (/^the key is \d+ characters/.test(m)) return t("The key is too short");
   if (/^the key takes letters/.test(m)) return t("The key takes letters, digits and - . _ ~ only");
   return t(m);

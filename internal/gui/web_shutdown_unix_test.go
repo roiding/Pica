@@ -34,7 +34,7 @@ func TestWebShutdownKeepsClaudeSession(t *testing.T) {
 			testenv.SetHome(t, home)
 			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 			t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-			t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+			t.Setenv("PICA_ADDR", "127.0.0.1:0")
 			config := filepath.Join(home, ".claude")
 			t.Setenv("CLAUDE_CONFIG_DIR", config)
 			write := func(path string, value any) {

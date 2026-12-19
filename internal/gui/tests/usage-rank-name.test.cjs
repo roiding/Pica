@@ -29,8 +29,8 @@ const row = (i, provider, providerName, model) => ({
   ms: 2000, ttft_ms: 300, status: 200, rid: "req_" + i, ep: "/v1/messages", cost: 0.01, priced: true,
 });
 // the reporter's three: a speed measured on n replies (decode_n), each of
-// their tokens over their time; the last also read from session files, with
-// more of those (floor_n) than measured, so its floor is its figure
+// their tokens over their time; the last also has gateway floors, with more
+// of those (floor_n) than measured, so its floor is its figure
 const share = (id, name, icon, n, tps, more) => ({
   id, name, icon, calls: 2 * n, errors: 3, input: 900000, output: 300000, cache_read: 2000000, cache_write: 0, cost: 1.91,
   timed: n, ttft_ms: n * 8400, decode_n: n, decode_out: tps * 10 * n, decode_ms: 10000 * n, ...more,
@@ -74,7 +74,7 @@ function server(lang) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 0, errors: 0, input: 0, output: 0, reasoning: 0, unpriced: 0, cost: 0, bucket: "day", series: [], agents: [], models: [], path: "" });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], models: [], gateway: { running: false } });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});

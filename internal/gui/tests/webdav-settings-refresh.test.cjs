@@ -92,9 +92,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // off, nothing changed by anything: the description of the whole lot
       assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV / S3 / GitHub / Azure 同步" : "WebDAV, S3, GitHub or Azure sync");
-      assert.equal(await first.locator(".sub").textContent(), zh
-        ? "让每台电脑上的供应商（含 API Key）、设置、Profile、agent 的模型、资源库、记忆保持一致"
-        : "Keeps providers with their API keys, settings, profiles, agents' models, library, memory the same on every computer");
+      const all = await first.locator(".sub").textContent();
+      assert.equal(all, zh
+        ? "让每台电脑上的供应商（含 API Key）、设置、Profile、agent 的模型、资源库保持一致"
+        : "Keeps providers with their API keys, settings, profiles, agents' models, library the same on every computer");
+      assert.equal(/memory|记忆/i.test(all), false, "Pica's sync description keeps no memory part");
 
       // an open form is someone typing: a focus while one is open must not
       // rebuild it under them (#104)
@@ -141,9 +143,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         "an S3 setup changed behind the window must reach the page too");
       assert.equal(await first.locator(".name").textContent(), zh ? "S3 同步" : "S3 sync");
 
-      // off again, keys, agents and memory out: the description names what is on,
+      // off again, keys and agents out: the description names what is on,
       // as the CLI's list does
-      sync.value = { on: false, keys: false, agents: false, library: true, memory: false };
+      sync.value = { on: false, keys: false, agents: false, library: true };
       await focus();
       assert.equal(await settle(async () => (await first.locator(".sub").textContent()) === (zh
         ? "让每台电脑上的供应商（不含 API Key）、设置、Profile、资源库保持一致"
@@ -155,10 +157,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the whole lot, as Status' off view is
       sync.value = { on: false };
       await focus();
-      assert.equal(await settle(async () => (await first.locator(".sub").textContent()) === (zh
-        ? "让每台电脑上的供应商（含 API Key）、设置、Profile、agent 的模型、资源库、记忆保持一致"
-        : "Keeps providers with their API keys, settings, profiles, agents' models, library, memory the same on every computer")), true,
+      const fallback = zh
+        ? "让每台电脑上的供应商（含 API Key）、设置、Profile、agent 的模型、资源库保持一致"
+        : "Keeps providers with their API keys, settings, profiles, agents' models, library the same on every computer";
+      assert.equal(await settle(async () => (await first.locator(".sub").textContent()) === fallback), true,
         "a view with no toggles must read as the defaults");
+      assert.equal(/memory|记忆/i.test(await first.locator(".sub").textContent()), false, "Pica's default sync description keeps no memory part");
 
       assert.deepEqual(errors, []);
     });

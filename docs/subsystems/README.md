@@ -17,8 +17,6 @@ These pages describe current responsibilities, runtime paths, state, and contrac
 | Providers, keys, subscription accounts, refresh and allowance | [Providers and accounts](providers-accounts.md) |
 | Instructions, MCP servers, skills and RTK written into agents | [Library](library.md) |
 | One MCP server, magpie, given to every agent in place of the Library's servers | [MCP router](mcp-router.md) |
-| Memory shared by every agent: the memory MCP server, the digest in instructions, the Memory tab | [Memory](memory.md) |
-| Pages agents make for the user: the artifacts MCP server, the sandboxed pages, Work › Artifacts, Claude Code's own Artifact tool left out | [Artifacts](artifacts.md) |
 | Antigravity's fast-tools plugin: batched search, reads, edits and checks (MCP), the workspace snapshot hook, the rules | [Fast tools](fast-tools.md) |
 | One skill, magpie-skills (or a name the user gives it), listing the Library's skills in place of each agent's own | [Skill router](skill-router.md) |
 | Tray, panel, window, `magpie web` and the page's JSON API | [GUI app shell](gui-shell.md) |
@@ -50,3 +48,8 @@ This is an author-provided explanation that a reviewer verifies against the diff
 4. Check that the cited tests or runtime evidence exercise the claimed behavior. Report checks that were not run.
 
 A documentation update alone does not prove the implementation. Existing tests and runtime evidence remain necessary for behavior changes.
+
+Verification commands listed in subsystem references describe test coverage
+and, where present, record earlier runs. Execute tests, builds and browser
+suites only through the exact-SHA remote runners in [`../testing.md`](../testing.md);
+do not run them on the local Mac.

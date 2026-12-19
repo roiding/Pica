@@ -133,7 +133,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await box("Container").fill(address + "?" + sas);
       await save.click();
       await form.waitFor({ state: "detached" });
-      assert.deepEqual(posts, [{ container: address + "?" + sas, password: "", passphrase: "correct horse", keys: true, agents: true, library: true, memory: true }]);
+      assert.deepEqual(posts, [{ container: address + "?" + sas, password: "", passphrase: "correct horse", keys: true, agents: true, library: true }]);
+      assert.equal(Object.hasOwn(posts[0], "memory"), false, "Pica's sync keeps no memory part");
       await page.waitForFunction((name) => document.querySelector("#syncList .row.pref .name")?.textContent === name, tr("Azure Blob sync"));
       assert.equal(await first.locator(".sub").textContent(), tr("Not synced yet · {host}").replace("{host}", address));
 
@@ -165,7 +166,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await toEnd();
       await form.locator(".bar .primary").click();
       await form.waitFor({ state: "detached" });
-      assert.deepEqual(posts, [{ container: address, password: "ZmFrZS1hY2NvdW50LWtleQ==", passphrase: "correct horse", keys: true, agents: true, library: true, memory: true }]);
+      assert.deepEqual(posts, [{ container: address, password: "ZmFrZS1hY2NvdW50LWtleQ==", passphrase: "correct horse", keys: true, agents: true, library: true }]);
+      assert.equal(Object.hasOwn(posts[0], "memory"), false, "Pica's sync keeps no memory part");
       await page.waitForFunction((name) => document.querySelector("#syncList .row.pref .name")?.textContent === name, tr("Azure Blob sync"));
 
       // editing it again: Advanced open on the key, which stays on the server

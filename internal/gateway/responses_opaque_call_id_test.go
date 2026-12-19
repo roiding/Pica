@@ -48,7 +48,7 @@ func TestResponsesTranslationKeepsOpaqueCallIDs(t *testing.T) {
 					`data: {"type":"response.completed","response":{"id":"resp_done","status":"completed","output":[`+item+`],"usage":{"input_tokens":5,"output_tokens":1}}}`))
 			}))
 			t.Cleanup(upstream.Close)
-			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Responses: upstream.URL + "/v1", Models: []string{"gemini-4-neon"}}); err != nil {
+			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Responses: upstream.URL + "/v1", Models: []string{"gemini-4-neon"}, Searches: true}); err != nil {
 				t.Fatal(err)
 			}
 			input := []any{map[string]any{"type": "message", "role": "user", "content": []any{map[string]any{"type": "input_text", "text": "Run the simulated tools and finish."}}}}

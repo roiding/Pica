@@ -50,9 +50,7 @@ type ServerHealth struct {
 	// protocol, home (exits in home, works in a project: Project),
 	// novar (a ${NAME} magpie's environment hasn't: Detail names
 	// them), wsldown (a command only agents in WSL start, whose distros,
-	// Detail, aren't running: it wasn't checked), nobrowser (it listed its
-	// Tools, and starts a Chrome the container it runs in hasn't: Detail
-	// is its option for one it can reach, mcp_browser.go), version (it
+	// Detail, aren't running: it wasn't checked), version (it
 	// takes only MCP versions with no initialize, statelessFrom: Detail
 	// lists them; version-direct: the same, for a server no agent is
 	// given through magpie, throughMagpie); with State auth, own: a
@@ -335,12 +333,6 @@ func checkServer(ctx context.Context, s *Server, own ownSignIns) ServerHealth {
 		h = checkSSE(ctx, s)
 	default:
 		h = checkHTTP(ctx, s)
-	}
-	if h.State == "ok" && s.Transport == "stdio" {
-		// it lists its tools, and every one fails for want of a Chrome
-		if opt := noBrowser(s); opt != "" {
-			h.State, h.Why, h.Detail = "error", "nobrowser", opt
-		}
 	}
 	// one of the stateless versions only (#6137) that no agent is given
 	// through magpie: each connects to it with its own client, which

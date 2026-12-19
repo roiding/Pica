@@ -156,8 +156,7 @@ func settingsSet(key, text string, reset bool) error {
 	var value json.RawMessage
 	if reset {
 		// the default as a new install has it; a list's as an empty one,
-		// which a list the save keeps when it is not sent (searcherThen)
-		// needs to be cleared
+		// which a list the save keeps when it is not sent needs to be cleared
 		d, _ := settingsapi.Value(settings.Defaults(), key)
 		b, err := json.Marshal(d)
 		if err != nil {

@@ -3,19 +3,15 @@ package usage
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/sessions"
 )
 
@@ -27,7 +23,7 @@ func pageHome(t *testing.T) {
 	// .cache/magpie; it ends before TempDir's cleanup removes the folder
 	// (registered after it, so run before it), or the removal finds the
 	// folder not empty (#4390)
-	t.Cleanup(func() { requestDiskSaves.Wait(); sessions.Reset(); catalog.Reset() })
+	t.Cleanup(func() { sessions.Reset(); catalog.Reset() })
 	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0700)
 	os.WriteFile(catalog.CachePath(), []byte(`{"openai":{"id":"openai","models":{"m":{"id":"m","cost":{"input":2,"output":8,"cache_read":0.5,"cache_write":2.5}}}}}`), 0600)
 }
@@ -75,7 +71,6 @@ func TestCompactPageMatchesLedger(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 	var recs []Record
-	var logs []sessions.Call
 	for i := 0; i < 180; i++ {
 		at := Today.Since(now).AddDate(0, 0, -i%80).Add(time.Duration(i%24) * time.Hour)
 		r := Record{Time: at, Agent: []string{"claude", "codex", "opencode"}[i%3], Provider: []string{"a", "b"}[i%2], Model: "m", Input: 10 + i, Output: 2, CacheRead: 3, Status: 200, FirstText: 7, TTFT: 5, Millis: 100, Session: fmt.Sprint(i), RequestID: fmt.Sprintf("r%d", i), NativeSession: fmt.Sprint(i)}
@@ -87,31 +82,7 @@ func TestCompactPageMatchesLedger(t *testing.T) {
 			r.Rejected = true
 		}
 		recs = append(recs, r)
-		c := sessions.Call{Time: at.Add(time.Second), Agent: r.Agent, Session: r.Session, Model: "m", Tokens: sessions.Tokens{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead}, File: "/session", To: int64(i + 1)}
-		switch i % 5 {
-		case 0:
-			c.RequestID = r.RequestID
-		case 1:
-			c.RequestID = ""
-		case 2:
-			c.RequestID = "different"
-		default:
-			c.Session = "local"
-		}
-		if r.Failed() {
-			c.Error = "rate_limit"
-			c.ErrorText = "limited"
-		}
-		logs = append(logs, c)
 	}
-	// Same timestamp keeps gateway rows first, newest file order within locals.
-	logs = append(logs, sessions.Call{Time: recs[0].Time, Agent: "claude", Session: "tied", Model: "m", Tokens: sessions.Tokens{Input: 1}, File: "/session", To: 999})
-	slices.SortStableFunc(logs, func(a, b sessions.Call) int {
-		if n := b.Time.Compare(a.Time); n != 0 {
-			return n
-		}
-		return int(b.To - a.To)
-	})
 	price := Pricer()
 	pack := func(r Record, source string) Row {
 		x := Row{Record: r, Source: source, Swapped: r.Served != "" && Swapped(r.Model, r.Served)}
@@ -126,10 +97,6 @@ func TestCompactPageMatchesLedger(t *testing.T) {
 	for i, r := range recs {
 		gateway.add(pack(r, ""), "", int64(i), false)
 	}
-	local := &rowChunk{Source: sessions.CallSource{Path: "/session"}}
-	for _, c := range logs {
-		local.add(pack(logRecord(c), "log"), "", c.To, c.Error != "")
-	}
 	for _, period := range []Period{Today, Week, Month, All} {
 		since := period.Since(now)
 		gs := since
@@ -137,14 +104,13 @@ func TestCompactPageMatchesLedger(t *testing.T) {
 			gs = gs.Add(-24 * time.Hour)
 		}
 		rs := slices.DeleteFunc(slices.Clone(recs), func(r Record) bool { return r.Time.Before(gs) })
-		cs := slices.DeleteFunc(slices.Clone(logs), func(c sessions.Call) bool { return c.Time.Before(since) })
-		rows, sum, agents, providers := ledgerWith(since, Filter{}, rs, cs)
+		rows, sum, agents, providers := ledgerWith(since, Filter{}, rs)
 		all := Ledgered{rows, sum, agents, providers}
 		day := now.AddDate(0, 0, -1).Format(time.DateOnly)
-		for _, f := range []Filter{{}, {Agent: "claude"}, {Provider: "a"}, {Failed: true}, {Query: "LOCAL"}, {Agent: "codex", Provider: UnknownProvider}, {Query: "no match"}, {Day: day}, {Day: day, Provider: "a"}, {Day: day, Model: "m", Failed: true}, {Day: "1900-01-01"}, {Through: SourceGateway}, {Through: SourceSession}} {
+		for _, f := range []Filter{{}, {Agent: "claude"}, {Provider: "a"}, {Failed: true}, {Agent: "codex", Provider: UnknownProvider}, {Query: "no match"}, {Day: day}, {Day: day, Provider: "a"}, {Day: day, Model: "m", Failed: true}, {Day: "1900-01-01"}, {Through: SourceGateway}} {
 			for _, offset := range []int{0, 7, 500, int(^uint(0) >> 1)} {
 				t.Run(fmt.Sprintf("%s/%+v/%d", period, f, offset), func(t *testing.T) {
-					equalPage(t, buildRequestPage(period, f, offset, 7, gateway, []*rowChunk{local}), pageFromLedger(period, f, offset, 7, all))
+					equalPage(t, buildRequestPage(period, f, offset, 7, gateway, nil), pageFromLedger(period, f, offset, 7, all))
 				})
 			}
 		}
@@ -201,80 +167,6 @@ func TestRequestPageModelRankingKeepsAlternatives(t *testing.T) {
 	}
 }
 
-func TestQueryPageSourceAndIdentityInvalidation(t *testing.T) {
-	pageHome(t)
-	// QueryPage saves a copy of the account Codex is signed in to, at most
-	// once every 30s (rememberLogins), and this test expects only auth.json's
-	// identity. Look at the accounts before signing in, as an earlier test in
-	// a package run does, so no copy is saved while it runs.
-	provider.ForgetAccounts()
-	provider.Accounts()
-	sessionAuth(t, sessions.CodexDir(), "a", "u", "one@example.com")
-	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	path := filepath.Join(sessions.CodexDir(), "sessions", "rollout-2026-09-30T00-00-00-test.jsonl")
-	os.MkdirAll(filepath.Dir(path), 0700)
-	meta := `{"type":"session_meta","payload":{"id":"test","model_provider":"custom","creator_account_id":"a","creator_user_id":"u"}}` + "\n" + `{"type":"turn_context","payload":{"model":"m","effort":"high"}}` + "\n"
-	line := func(n int) string {
-		return fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":%d,"output_tokens":%d},"last_token_usage":{"input_tokens":10,"output_tokens":1}}}}`+"\n", now.Format(time.RFC3339Nano), n*10, n)
-	}
-	os.WriteFile(path, []byte(meta+line(1)), 0600)
-	check := func(n int, account string, official bool) {
-		t.Helper()
-		p := QueryPage(All, Filter{}, 0, 100)
-		if p.Total != n {
-			t.Fatalf("total %d want %d", p.Total, n)
-		}
-		for _, r := range p.Rows {
-			if r.Source == "log" && (r.SessionAccount != account || r.SessionOfficialLogin != official) {
-				t.Fatalf("identity %+v", r)
-			}
-		}
-		equalPage(t, p, pageFromLedger(All, Filter{}, 0, 100, LedgerOf(All, Filter{})))
-	}
-	check(1, "one@example.com", true)
-	before := requestCache.chunks[path]
-	check(1, "one@example.com", true)
-	if requestCache.chunks[path] != before {
-		t.Fatal("unchanged source rebuilt")
-	}
-	appendFile := func(p, s string) {
-		f, e := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0600)
-		if e != nil {
-			t.Fatal(e)
-		}
-		defer f.Close()
-		f.WriteString(s)
-	}
-	appendFile(path, line(2))
-	check(2, "one@example.com", true)
-	sessionAuth(t, sessions.CodexDir(), "a", "u", "two@example.com")
-	check(2, "two@example.com", true)
-	sessionAuth(t, sessions.CodexDir(), "other", "u", "wrong@example.com")
-	check(2, "", false)
-	os.MkdirAll(filepath.Dir(Path()), 0700)
-	r, _ := json.Marshal(Record{Time: now, Model: "m", Agent: "opencode", Input: 10, Output: 1})
-	os.WriteFile(Path(), r, 0600)
-	check(2, "", false) // partial gateway line
-	appendFile(Path(), "\n")
-	check(3, "", false)
-	appendFile(Path(), string(r)+"\n")
-	check(4, "", false)
-	os.WriteFile(Path(), []byte(string(r)+"\n"), 0600)
-	check(3, "", false)
-	// Reprice cached rows when the shared catalogue changes.
-	b, _ := os.ReadFile(catalog.CachePath())
-	os.WriteFile(catalog.CachePath(), []byte(strings.Replace(string(b), `"input":2`, `"input":9`, 1)), 0600)
-	catalog.Reset()
-	check(3, "", false)
-	// a session file gone on its own keeps what its calls spent
-	// (kept_gone.go), with no account: the gateway's line and the two
-	// calls alike
-	os.Remove(path)
-	check(3, "", false)
-	os.Remove(Path())
-	check(2, "", false)
-}
-
 // One model at two providers is ranked once at each, with each one's own
 // first token and decode, and a provider picked still ranks the other
 // (inaction on Discord).
@@ -321,124 +213,8 @@ func TestRequestPageRanksModelAtEachProvider(t *testing.T) {
 	}
 }
 
-// A Claude message written again in another file (a resumed or forked
-// session's copy) is counted once, at its first file, and only it: a
-// message id seen once, or none, is never left out.
-func TestVisibleLocalLeavesOutRepeatedMessages(t *testing.T) {
-	a, b := &rowChunk{}, &rowChunk{}
-	a.add(Row{}, "msg_1", 0, false)
-	a.add(Row{}, "msg_2", 1, false)
-	b.add(Row{}, "msg_1", 0, false)
-	b.add(Row{}, "", 1, false)
-	b.add(Row{}, "msg_3", 2, false)
-	b.add(Row{}, "msg_2", 3, false)
-	a, b = a.pack(), b.pack()
-	got := refMap(visibleLocal([]*rowChunk{a, b}))
-	if len(got) != 2 || !got[rowRef{b, 0}] || !got[rowRef{b, 3}] {
-		t.Fatalf("left out %v, want b's rows 0 and 3 only", got)
-	}
-}
-
-// A chunk's message ids are read once while its serial stands: a pairing
-// decoded every session file of the period for them on every poll
-// (#2278), and what is left out is the same either way.
-func TestVisibleLocalKeptBySerial(t *testing.T) {
-	a, b, c := &rowChunk{}, &rowChunk{}, &rowChunk{}
-	a.add(Row{}, "msg_1", 0, false)
-	a.add(Row{}, "msg_2", 1, false)
-	b.add(Row{}, "msg_2", 0, false)
-	b.add(Row{}, "msg_3", 1, false)
-	c.add(Row{}, "msg_3", 0, false)
-	c.add(Row{}, "msg_1", 1, false)
-	a, b, c = a.pack(), b.pack(), c.pack()
-	a.serial, b.serial = nextChunkSerial(), nextChunkSerial()
-	opened := 0
-	msgKeysOpening = func(*rowChunk) { opened++ }
-	t.Cleanup(func() { msgKeysOpening = nil })
-	want := map[rowRef]bool{{b, 0}: true, {c, 0}: true, {c, 1}: true}
-	for i, open := range []int{3, 1, 1} {
-		opened = 0
-		got := refMap(visibleLocal([]*rowChunk{a, b, c}))
-		if !maps.Equal(got, want) {
-			t.Fatalf("call %d left out %v, want %v", i, got, want)
-		}
-		if opened != open {
-			t.Fatalf("call %d decoded %d chunks, want %d (c has no serial)", i, opened, open)
-		}
-	}
-	// in another order, the kept keys are read in that order
-	opened = 0
-	got := refMap(visibleLocal([]*rowChunk{c, b, a}))
-	if want := map[rowRef]bool{{b, 1}: true, {a, 0}: true, {a, 1}: true}; !maps.Equal(got, want) || opened != 1 {
-		t.Fatalf("reversed: left out %v (decoded %d), want %v", got, opened, want)
-	}
-}
-
-// A settled chunk's message ids are read for each pairing and not kept:
-// a cold start's pairing of the whole history kept every one, ~67 MB of
-// its live heap (#2278). What is left out is the same as when they are.
-func TestVisibleLocalSettledNotKept(t *testing.T) {
-	old := time.Now().AddDate(0, 0, -30)
-	a, b := &rowChunk{}, &rowChunk{}
-	a.add(Row{Record: Record{Time: old}}, "msg_1", 0, false)
-	a.add(Row{Record: Record{Time: old}}, "msg_2", 1, false)
-	b.add(Row{}, "msg_2", 0, false)
-	b.add(Row{}, "msg_3", 1, false)
-	a, b = a.pack(), b.pack()
-	a.Latest = old
-	a.serial, b.serial = nextChunkSerial(), nextChunkSerial()
-	for i := range 3 {
-		got := refMap(visibleLocal([]*rowChunk{a, b}))
-		if want := map[rowRef]bool{{b, 0}: true}; !maps.Equal(got, want) {
-			t.Fatalf("call %d left out %v, want %v", i, got, want)
-		}
-	}
-	msgKeys.Lock()
-	_, kept := msgKeys.by[a.serial]
-	_, keptB := msgKeys.by[b.serial]
-	msgKeys.Unlock()
-	if kept || !keptB {
-		t.Fatalf("settled chunk's keys kept %v, recent chunk's %v; want false, true", kept, keptB)
-	}
-}
-
-// The ids one call saw are kept as an empty set for the next (#2278): a
-// call after another, on other chunks, leaves out what a first call does,
-// and ReleaseScratch lets the set go.
-func TestVisibleLocalSeenKeptEmpty(t *testing.T) {
-	a, b := &rowChunk{}, &rowChunk{}
-	a.add(Row{}, "msg_1", 0, false)
-	a.add(Row{}, "msg_2", 1, false)
-	b.add(Row{}, "msg_2", 0, false)
-	b.add(Row{}, "msg_3", 1, false)
-	a, b = a.pack(), b.pack()
-	t.Cleanup(ReleaseScratch)
-	ReleaseScratch()
-	if got := refMap(visibleLocal([]*rowChunk{a, b})); len(got) != 1 || !got[rowRef{b, 0}] {
-		t.Fatalf("left out %v, want b's row 0", got)
-	}
-	kept := keptSeen.Load()
-	if kept == nil || len(kept.ids) != 0 {
-		t.Fatal("the ids seen weren't kept empty")
-	}
-	// b alone repeats nothing; the last call's msg_2 doesn't stand
-	if got := refMap(visibleLocal([]*rowChunk{b})); len(got) != 0 {
-		t.Fatalf("after another call left out %v", got)
-	}
-	if keptSeen.Load() != kept {
-		t.Fatal("a call right after made a set of its own")
-	}
-	ReleaseScratch()
-	if keptSeen.Load() != nil {
-		t.Fatal("ReleaseScratch kept the ids seen")
-	}
-}
-
-// A page read again after a call takes each chunk's newest rows from its
-// part, refs and rows: decoding the newest chunks for every page was
-// ~390 MB of 90s while an agent worked, a long session's file among them,
-// and as much again to read the page's rows (#2278). A page that wants
-// more rows than a chunk gave reads it again.
+// A page reuses newest-row refs from request chunks and opens another chunk
+// only when the selected page needs more rows.
 func TestNewestKeptOnPart(t *testing.T) {
 	at := time.Date(2026, 10, 30, 12, 0, 0, 0, time.Local)
 	a, b := &rowChunk{}, &rowChunk{}
@@ -501,95 +277,5 @@ func TestNewestKeptOnPart(t *testing.T) {
 	parts = []*chunkPart{{kept: 3}, {kept: 3}}
 	if got := refs(ps.newest(Filter{}, parts, 2)); !slices.Equal(got, []rowRef{{b, 1}, {b, 2}}) || opened != 1 {
 		t.Fatalf("new parts: %v, decoded %d", got, opened)
-	}
-}
-
-// A read keeps one chunk a source, the map's and the page's both: a copy
-// for each was 13.5 MB after 34k sessions' start (#2278). A chunk an
-// earlier read published is taken as it is, its use counted on it: a copy
-// on every read was 255 MB in 80s of polls (#2278).
-func TestRequestBlocksKeepOneChunkASource(t *testing.T) {
-	pageHome(t)
-	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	path := filepath.Join(sessions.CodexDir(), "sessions", "rollout-2026-09-30T00-00-00-one.jsonl")
-	os.MkdirAll(filepath.Dir(path), 0700)
-	os.WriteFile(path, []byte(`{"type":"session_meta","payload":{"id":"one","model_provider":"custom"}}`+"\n"+`{"type":"turn_context","payload":{"model":"m"}}`+"\n"+
-		fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1},"last_token_usage":{"input_tokens":10,"output_tokens":1}}}}`+"\n", now.Format(time.RFC3339Nano))), 0600)
-	st := readRequestState(now)
-	shared := &requestIndex{}
-	shared.adopt(st)
-	read := func() (*rowChunk, *requestIndex) {
-		idx := shared.private()
-		b := readRequestBlocks(idx, st, All, now, time.Time{}, sessions.ReadCallSource, true)
-		defer b.priced.release()
-		if len(b.chunks) != 1 {
-			t.Fatalf("%d chunks, want 1", len(b.chunks))
-		}
-		return b.chunks[0], idx
-	}
-	built, idx := read()
-	if idx.chunks[path] != built || built.lastUse() != idx.tick {
-		t.Fatalf("a built chunk is copied: map %p, page %p", idx.chunks[path], built)
-	}
-	shared.keep(idx, map[string]bool{path: true})
-	used := built.lastUse()
-	again, idx := read()
-	if again != built || idx.chunks[path] != again || again.lastUse() != idx.tick || idx.tick <= used {
-		t.Fatalf("a published chunk read again: %p (was %p), map %p, used %d (was %d)", again, built, idx.chunks[path], again.lastUse(), used)
-	}
-}
-
-// visibleLocal's bit sets only narrow what goes in its set of ids: what it
-// leaves out is what a set of every id leaves out, for many chunks, ids
-// repeated in a chunk and across chunks, settled chunks among them, and so
-// few ids that most slots are shared.
-func TestVisibleLocalBitsAreExact(t *testing.T) {
-	t.Cleanup(ReleaseScratch)
-	old := time.Now().AddDate(0, 0, -30)
-	rng := rand.New(rand.NewPCG(7, 9))
-	for _, ids := range []int{1, 3, 40, 5000} {
-		var chunks []*rowChunk
-		want := map[rowRef]bool{}
-		seen := map[string]bool{}
-		var made [][]string
-		for c := range 30 {
-			ch := &rowChunk{}
-			var msgs []string
-			for j := range 1 + rng.IntN(300) {
-				msg := ""
-				if rng.IntN(10) != 0 {
-					msg = fmt.Sprintf("msg_%d", rng.IntN(ids*20))
-				}
-				r := Row{}
-				if c%3 == 0 {
-					r.Time = old
-				}
-				ch.add(r, msg, int64(j), false)
-				msgs = append(msgs, msg)
-			}
-			ch = ch.pack()
-			if c%3 == 0 {
-				ch.Latest = old
-			}
-			ch.serial = nextChunkSerial()
-			chunks = append(chunks, ch)
-			made = append(made, msgs)
-		}
-		for c, msgs := range made {
-			for j, msg := range msgs {
-				if msg == "" {
-					continue
-				}
-				if seen[msg] {
-					want[rowRef{chunks[c], j}] = true
-				}
-				seen[msg] = true
-			}
-		}
-		for i := range 2 { // the second with the scratch kept
-			if got := refMap(visibleLocal(chunks)); !maps.Equal(got, want) {
-				t.Fatalf("%d ids, call %d: left out %d rows, want %d", ids, i, len(got), len(want))
-			}
-		}
 	}
 }

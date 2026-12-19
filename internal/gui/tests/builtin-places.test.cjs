@@ -6,7 +6,7 @@
 // (featGo); its settings, while it is off, say so first and turn it on
 // (featOff); Masking's head goes back to Settings › Privacy, and its row
 // says so when nothing is chosen to mask. Settings
-// hidden while their plugin is off (Observability) get no link then.
+// hidden while their plugin is off (warm-ups) get no link then.
 // Routing groups on while Routing is off have no page (theirs is
 // Routing's): their row says so and turns Routing on.
 // Every language, Chromium and WebKit, at 1100 and 420 wide, nothing
@@ -24,14 +24,13 @@ const { I18N } = strings();
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
 const tr = (lang, s) => (lang === "en" ? s : I18N[lang]?.[s] ?? s);
 
-function fixture(lang, { redact = true, otel = true, masks = true, routing = true } = {}) {
-  const st = { redact, otel, routing, groups: true };
+function fixture(lang, { redact = true, masks = true, routing = true } = {}) {
+  const st = { redact, routing, groups: true };
   const posts = [];
   const row = (id, name, sub, on, more) => ({ id, name, sub, on, chosen: on, source: "preset", state: on ? "active" : "off", inUse: 0, ...more });
   const builtins = () => [
     row("redact", "Privacy masking", "Secrets, personal data and your own words go to vendors as placeholders, and come back as they were", st.redact,
       { setAt: "privacy #redactList", page: "masking", ...(st.redact ? { inUse: 1, use: "Masking is on" } : {}) }),
-    row("otel", "Observability", "Send each request's trace to an OpenTelemetry collector", st.otel, { setAt: "otel #otelList" }),
     row("library", "Library", "Instructions, MCP servers, skills and hooks, kept once and given to every agent", true, { page: "library" }),
     row("routing", "Routing", "Each request as the gateway routes it", st.routing, {}),
     row("groups", "Routing groups", "Several models agents pick as one", st.groups, { opens: "groups" }),
@@ -129,8 +128,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.equal(await wide(page), 0);
             assert.deepEqual(await past(featRow(page, "redact")), []);
             if (!link) shots.push([`${lang}-${width}-builtin`, await featRow(page, "redact").screenshot()]);
-            // Observability on: its settings; Library: a page and no settings, the page
-            assert.equal((await featRow(page, "otel").locator(".feat-go").textContent()).trim(), w("Settings") + " › " + w("Observability"));
+            // Library: a page and no settings, the page
             assert.equal((await featRow(page, "library").locator(".feat-go").textContent()).trim(), w("Library"));
             await line.locator("button.link").nth(link).click();
             if (link) await page.locator("#view-masking #maskCard .msk-head").waitFor();
@@ -166,12 +164,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.context().close();
         });
         await t.test(`${lang} at ${width}px: off, Built-in goes to its settings only, and they say it is off`, async () => {
-          const { page, posts } = await open(lang, width, "?view=plugins", { redact: false, otel: false });
+          const { page, posts } = await open(lang, width, "?view=plugins", { redact: false });
           await builtinTab(page);
           const line = featRow(page, "redact").locator(".who .feat-go");
           assert.equal((await line.textContent()).trim(), w("Settings") + " › " + w("Privacy"));
-          // Observability's settings go with it
-          assert.equal(await featRow(page, "otel").locator(".feat-go").count(), 0);
           await line.locator("button.link").click();
           const off = page.locator("#redactList .row.feat-off");
           await off.waitFor();

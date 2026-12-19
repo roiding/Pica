@@ -44,26 +44,3 @@ func TestRefSet(t *testing.T) {
 		t.Fatal("a nil set holds rows")
 	}
 }
-
-// A match key's sum is the same for the same key and differs when any of
-// its parts does, the session's end against the tokens' start too.
-func TestMatchKeySum(t *testing.T) {
-	k := matchKey{session: "s", tokens: [3]int64{1, 2, 3}, hasID: true}
-	if k.sum() != (matchKey{session: "s", tokens: [3]int64{1, 2, 3}, hasID: true}).sum() {
-		t.Fatal("one key, two sums")
-	}
-	for _, o := range []matchKey{
-		{session: "t", tokens: [3]int64{1, 2, 3}, hasID: true},
-		{session: "s\x01", tokens: [3]int64{0, 2, 3}, hasID: true},
-		{session: "s", tokens: [3]int64{1, 2, 4}, hasID: true},
-		{session: "s", tokens: [3]int64{1, 2, 3}},
-		{session: "s", tokens: [3]int64{1, 2, 3}, hasID: true, failed: true},
-	} {
-		if o.sum() == k.sum() {
-			t.Fatalf("%+v sums as %+v", o, k)
-		}
-	}
-	if n := testing.AllocsPerRun(100, func() { k.sum() }); n != 0 {
-		t.Fatalf("a sum allocated %v times", n)
-	}
-}

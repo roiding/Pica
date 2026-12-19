@@ -163,6 +163,9 @@ func piDesktop(home string) *Agent {
 		// Pi, whose "pi-" would take it otherwise (#1966, dgmico)
 		UA:  []string{"pi-desktop"},
 		Dir: dir, Path: filepath.Join(dir, "pi.sqlite"),
+		ForeignEndpoint: func() string {
+			return PIDesktopURL(&Agent{Dir: dir})
+		},
 		detect: func() bool {
 			d, err := piDesktopDir(home)
 			return err == nil && isDir(d) || macBundle(piDesktopApp)

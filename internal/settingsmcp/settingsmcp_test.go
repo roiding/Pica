@@ -50,8 +50,8 @@ func codex(t *testing.T) *agent.Agent {
 }
 
 // Nothing get_config or list_settings say carries a key, a token, a
-// proxy's password, a base URL's user, OpenTelemetry's headers or the
-// words the user masks, wherever magpie keeps them.
+// proxy's password, a base URL's user or the words the user masks,
+// wherever magpie keeps them.
 func TestNoSecretIsRead(t *testing.T) {
 	home(t)
 	const (
@@ -59,9 +59,9 @@ func TestNoSecretIsRead(t *testing.T) {
 		urlPass, proxyPass = "pw-in-url", "proxy-pass"
 		pluginPass, update = "plugin-pass", "update-pass"
 		syncPass           = "sync-pass"
-		otelToken, word    = "otel-token", "masked-word"
+		word               = "masked-word"
 	)
-	secrets := []string{key, key2, keyName, urlPass, proxyPass, pluginPass, update, syncPass, otelToken, word}
+	secrets := []string{key, key2, keyName, urlPass, proxyPass, pluginPass, update, syncPass, word}
 	if err := provider.Save(provider.Provider{
 		ID: "relay", Name: "Relay", Key: key, Keys: []provider.KeyAccount{{Name: keyName, Key: key2}},
 		Chat: "https://someone:" + urlPass + "@relay.example/v1", Models: []string{"m1", "m2"},
@@ -74,7 +74,6 @@ func TestNoSecretIsRead(t *testing.T) {
 	s.PluginProxy = "http://u:" + pluginPass + "@10.0.0.1:8080"
 	s.UpdateProxy = "http://u:" + update + "@10.0.0.1:8080"
 	s.SyncProxy = "http://u:" + syncPass + "@10.0.0.1:8080"
-	s.OTel = settings.OTel{Enabled: true, Endpoint: "https://otel.example", Headers: map[string]string{"Authorization": "Bearer " + otelToken}}
 	s.RedactWords = []string{word}
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
@@ -125,7 +124,7 @@ func TestEverySettingIsClassified(t *testing.T) {
 	for _, k := range settingsapi.Keys {
 		f, _ := settingsapi.Field(k)
 		lk := strings.ToLower(k)
-		secretish := strings.Contains(lk, "proxy") || strings.Contains(lk, "otel") || strings.Contains(lk, "redactwords")
+		secretish := strings.Contains(lk, "proxy") || strings.Contains(lk, "redactwords")
 		if secretish && f.Type.Kind() != reflect.Bool && !slices.Contains(Hidden, k) {
 			t.Errorf("%q can hold a secret and isn't hidden", k)
 		}
@@ -141,30 +140,15 @@ func TestSetSettingRoundTrip(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	out, err := call(t, setSettingTool, `{"key":"vision","value":"off"}`)
-	if err != nil || settings.Load().Vision != "off" || !strings.Contains(out, `"now": "off"`) {
-		t.Fatalf("%s %v, vision %q", out, err, settings.Load().Vision)
-	}
 	if _, err := call(t, setSettingTool, `{"key":"groupSink","value":"on"}`); err != nil || !settings.Load().GroupSink {
 		t.Fatalf("groupSink: %v", err)
 	}
 	if _, err := call(t, setSettingTool, `{"key":"imageTimeout","value":"5"}`); err != nil || settings.Load().ImageTimeout != 5 {
 		t.Fatalf("imageTimeout: %v %d", err, settings.Load().ImageTimeout)
 	}
-	// a list given as words between commas is the list; settings.Save
-	// then checks each searcher, as it does for the window
-	f, _ := settingsapi.Field("searcherThen")
-	if got, err := typed("searcherThen", f.Type, json.RawMessage(`"a, b"`)); err != nil || string(got) != `["a","b"]` {
-		t.Fatalf("searcherThen: %s %v", got, err)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"searcherThen","value":"a, b"}`); err == nil || len(settings.Load().SearcherThen) != 0 {
-		t.Fatalf("searchers no provider has were saved: %v", settings.Load().SearcherThen)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"vision","value":null}`); err != nil || settings.Load().Vision != "" {
-		t.Fatalf("reset: %v %q", err, settings.Load().Vision)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"searcherThen","value":null}`); err != nil || len(settings.Load().SearcherThen) != 0 {
-		t.Fatalf("reset a list: %v %v", err, settings.Load().SearcherThen)
+	// a retired model pick is refused, and writes nothing
+	if _, err := call(t, setSettingTool, `{"key":"vision","value":"off"}`); err == nil {
+		t.Fatal("retired vision setting was saved")
 	}
 	if got := settings.Load(); got.Theme != "dark" || !got.GroupSink {
 		t.Fatalf("another setting moved: theme %q, groupSink %v", got.Theme, got.GroupSink)

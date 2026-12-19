@@ -231,44 +231,4 @@ func TestLaterTryZeroCacheReadNotTold(t *testing.T) {
 			t.Errorf("ledger %+v, want input 7+11, the cut try's 100 reads once", r)
 		}
 	})
-	t.Run("search", func(t *testing.T) {
-		fresh(t)
-		apis := newSearchAPIs(t)
-		if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-			t.Fatal(err)
-		}
-		calls := 0
-		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			io.ReadAll(r.Body)
-			calls++
-			if calls == 1 {
-				writeStream(w, []string{
-					start(5, 100),
-					`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"call_1","name":"web_search","input":{}}}`,
-					`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"latest go\"}"}}`,
-					`{"type":"content_block_stop","index":0}`,
-					`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}}`,
-					`{"type":"message_stop"}`,
-				}, false, "")
-				return
-			}
-			writeStream(w, []string{start(9, 0), anthText("Go 1.27.1 is out."), anthStop(4), `{"type":"message_stop"}`}, false, "")
-		}))
-		t.Cleanup(up.Close)
-		if err := provider.Save(provider.Provider{ID: "up", Name: "UP", Key: "k", Models: []string{"m"}, Anthropic: up.URL}); err != nil {
-			t.Fatal(err)
-		}
-		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"up/m","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"What is the latest Go?"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`))
-		r.Header.Set("x-api-key", Token)
-		r.RemoteAddr = "127.0.0.1:12345"
-		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
-		if w.Code != 200 || calls != 2 {
-			t.Fatalf("search reply = %d after %d rounds: %s", w.Code, calls, w.Body)
-		}
-		wantPrompt(t, anthUsageOf(t, w.Body.String()), 9, 0, 0)
-		if r := usage.Load(time.Time{}); len(r) != 1 || r[0].Input != 14 || r[0].CacheRead != 100 {
-			t.Errorf("ledger %+v, want input 5+9, the first round's 100 reads once", r)
-		}
-	})
 }

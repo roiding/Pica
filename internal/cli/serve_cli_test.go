@@ -9,9 +9,9 @@ import (
 )
 
 // The serve banner says the gateway takes any key from this machine alone,
-// and, when MAGPIE_ADDR puts it on the network (a Docker image) or it is
+// and, when PICA_ADDR puts it on the network (a Docker image) or it is
 // shared from Settings, a gateway key from others: never from anyone. A
-// MAGPIE_ADDR pinned to one network address hears this machine from it
+// PICA_ADDR pinned to one network address hears this machine from it
 // too, so a key is needed here as well (#8879).
 func TestKeyNote(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -28,9 +28,9 @@ func TestKeyNote(t *testing.T) {
 		{"192.168.1.5:3425", "this machine needs an enabled gateway key"},
 		{"[fd00::5]:3425", "this machine needs an enabled gateway key"},
 	} {
-		t.Setenv("MAGPIE_ADDR", c.addr)
+		t.Setenv("PICA_ADDR", c.addr)
 		if n := keyNote(); !strings.Contains(n, c.want) || strings.Contains(n, "anyone") {
-			t.Errorf("MAGPIE_ADDR=%q: %q", c.addr, n)
+			t.Errorf("PICA_ADDR=%q: %q", c.addr, n)
 		}
 	}
 	for _, key := range []string{"", "sk-magpie-k"} {
@@ -38,7 +38,7 @@ func TestKeyNote(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, addr := range []string{"", "0.0.0.0:3425"} {
-			t.Setenv("MAGPIE_ADDR", addr)
+			t.Setenv("PICA_ADDR", addr)
 			if n := keyNote(); !strings.Contains(n, "gateway key") || strings.Contains(n, "only listens on localhost") {
 				t.Error("shared:", n)
 			}
@@ -52,7 +52,7 @@ func TestKeyNote(t *testing.T) {
 func TestAdvertisedURL(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	for _, c := range []struct{ public, want string }{
 		{"", "http://127.0.0.1:3425"},
 		{"https://magpie.example.com", "https://magpie.example.com"},
@@ -73,7 +73,7 @@ func TestShareLines(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_PUBLIC_URL", "http://192.168.1.20:3425/")
 	if l := shareLines(); len(l) != 0 {
 		t.Error("unshared:", l)

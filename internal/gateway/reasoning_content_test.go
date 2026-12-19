@@ -55,7 +55,7 @@ func saveDSK(t *testing.T, u http.Handler) {
 	t.Helper()
 	srv := httptest.NewServer(u)
 	t.Cleanup(srv.Close)
-	if err := provider.Save(provider.Provider{ID: "dsk", Name: "DSK", Key: "k", Models: []string{"deepseek-flash"}, Responses: srv.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "dsk", Name: "DSK", Key: "k", Models: []string{"deepseek-flash"}, Responses: srv.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -157,11 +157,10 @@ func TestTranslatedChatReasoningCarriesNoContent(t *testing.T) {
 	}
 }
 
-// A Responses upstream's reasoning item with its text in it, served
-// translated (Codex asked a search the model doesn't run itself), goes to
-// Codex as the upstream wrote it today: stored, and poison when the thread
-// replays to OpenAI, on magpie or off it (#2855). It goes as an item
-// magpie makes, its text a summary, nothing sealed.
+// A Responses upstream's reasoning item with its text in it goes to
+// Codex as the upstream wrote it today: stored, and poison when the
+// thread replays to OpenAI, on magpie or off it (#2855). It goes as an
+// item magpie makes, its text a summary, nothing sealed.
 func TestForeignSealedReasoningGivenCodexCarriesNoContent(t *testing.T) {
 	fresh(t)
 	saveDSK(t, &dskRelay{})

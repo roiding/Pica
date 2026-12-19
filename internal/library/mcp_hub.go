@@ -23,13 +23,11 @@ package library
 // gateway asks the agent for its roots on each call (gateway.HubCaller)
 // and the call carries them to it, in _meta (imageMeta). An agent in WSL
 // is given it directly still, run in the distro, whose paths it takes.
-// magpie's memory server (isMemory) is sent the same, for the project and
-// the agent a memory is kept for, and so is Magpie Artifacts' publish, for
-// the agent and folder a version is kept with (wantsCaller). A
-// server the user keeps direct (Server.Hub, #4382) is each agent's own
-// too: a command that reads its project from the folder it starts in, or
-// keeps a session's state. What a server lists is kept until it says its
-// tools changed, or the server is edited.
+// A server the user keeps
+// direct (Server.Hub, #4382) is each agent's own too: a command that
+// reads its project from the folder it starts in, or keeps a session's
+// state. What a server lists is kept until it says its tools changed, or
+// the server is edited.
 
 import (
 	"bufio"
@@ -84,8 +82,8 @@ func SetMCPHub(on bool) (*Result, error) {
 const HubDirect = "direct"
 
 // inHub is whether the hub gives s to agent id: every server but one the
-// user keeps direct (Server.Hub), and Image, Artifacts and Vision for an agent
-// in WSL, which run through interop with its distro's paths (mcpFile.side).
+// user keeps direct (Server.Hub), and Image and Vision for an agent in
+// WSL, which run through interop with its distro's paths (mcpFile.side).
 func inHub(s *Server, id string) bool {
 	return s.Hub != HubDirect && (!usesWSLPaths(s) || !strings.Contains(id, "@wsl:"))
 }
@@ -420,13 +418,7 @@ func hubAbouts(ss []*Server) []gateway.HubServer {
 // another magpie's router (keepsSession), and magpie's image, memory,
 // sessions, settings and mailbox servers.
 func hereOnly(s *Server) bool {
-	return keepsSession(s) || isSelf(s) || isMemory(s) || isSessions(s) || isSettings(s) || isMailbox(s)
-}
-
-// isMailbox is whether s is magpie's own mailbox server (`magpie mcp
-// mailbox`), where this computer's agents write to each other.
-func isMailbox(s *Server) bool {
-	return !s.Remote() && len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "mailbox"
+	return keepsSession(s) || isSelf(s) || isSessions(s) || isSettings(s)
 }
 
 // isSettings is whether s is magpie's own settings server (`magpie mcp
@@ -442,12 +434,6 @@ func isSessions(s *Server) bool {
 	return !s.Remote() && len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "sessions"
 }
 
-// isMemory is whether s is magpie's own memory server (`magpie mcp
-// memory`), which holds what is known about this computer's user.
-func isMemory(s *Server) bool {
-	return !s.Remote() && len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "memory"
-}
-
 // ownRoute is the gateway's own route that serves what s, one of magpie's
 // own servers that passes each call on to it, does (HubServer's Own): ""
 // for any other server. It is known by its arguments, as isSelf knows it.
@@ -458,26 +444,14 @@ func ownRoute(s *Server) string {
 	switch s.Args[1] {
 	case "image":
 		return gateway.ImageMCPPath
-	case "vision":
-		return gateway.VisionMCPPath
-	case "search":
-		return gateway.SearchMCPPath
 	}
 	return ""
 }
 
 // wantsCaller is whether a call of tool on s is made with the calling
-// agent's roots and name (imageMeta): magpie's image and memory servers,
-// and Magpie Artifacts' publish, which keeps who published a version and
-// the folder it worked in, so a comment on the page goes back to that
-// agent's session. The router runs `magpie mcp artifacts` once, in
-// magpie's own folder, so its bridge names neither (czr on Discord: a
-// page Pi published through the router was sent to Claude Code, in the
-// user's home). Its other tools read no folder and keep no agent.
-// Magpie Mailbox's post keeps the agent that posted and its folder, as
-// publish does; reading keeps nothing.
+// agent's roots and name (imageMeta): magpie's image server.
 func wantsCaller(s *Server, tool string) bool {
-	return isSelf(s) || isMemory(s) || (serverKey(s) == artifactsKey && tool == artifactPublish) || (isMailbox(s) && tool == "post")
+	return isSelf(s)
 }
 
 // visitorServers are ss without those the hub's caller of ctx isn't
@@ -571,14 +545,6 @@ func (theHub) Call(ctx context.Context, agentID, server, tool string, args json.
 	if wantsCaller(s, tool) {
 		meta = imageMeta(gateway.HubCallerOf(ctx))
 	}
-	if c := gateway.HubCallerOf(ctx); c.Base != "" && serverKey(s) == artifactsKey {
-		// an agent on another computer is given links at the address it
-		// reaches magpie at, not this computer's 127.0.0.1 (#7890)
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		meta[gateway.HubBaseMeta] = c.Base
-	}
 	if c := gateway.HubCallerOf(ctx); c.Session != "" && keepsSession(s) {
 		if meta == nil {
 			meta = map[string]any{}
@@ -592,20 +558,17 @@ func (theHub) Call(ctx context.Context, agentID, server, tool string, args json.
 }
 
 // keepsSession is whether s is told which of the hub's callers a call is
-// from: Magpie Browser, which works in a tab of each caller's own (one
-// process serves every agent behind the hub, so its own session would be
-// all of theirs), and another magpie's router, which passes it on to its
-// Magpie Browser. No other server is sent it.
+// from: another magpie's router, which passes it on to its own caller.
 func keepsSession(s *Server) bool {
 	if s.Remote() {
 		u, err := url.Parse(s.URL)
 		return err == nil && strings.HasPrefix(u.Path, gateway.HubMCPAll)
 	}
-	return len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "browser"
+	return false
 }
 
-// imageMeta is the _meta a call of magpie's image or memory server, or
-// Magpie Artifacts' publish, is made with:
+// imageMeta is the _meta a call of magpie's image server is
+// made with:
 // the calling agent's roots, which it saves into, and its name, which its
 // requests go under.
 func imageMeta(c gateway.HubCaller) map[string]any {
@@ -1102,8 +1065,6 @@ func healthErr(h ServerHealth) error {
 		s = "it answered " + h.Detail
 	case h.Why == "refused" || h.Why == "unreachable":
 		s = "it couldn't be reached: " + h.Detail
-	case h.Why == "nobrowser":
-		s = "it starts a Chrome, and there is none where magpie runs: use Magpie Browser, or give it " + h.Detail + " for a Chrome it can reach"
 	case h.Why == "novar":
 		s = h.Detail + " isn't set where magpie runs"
 	case h.Why == "version":

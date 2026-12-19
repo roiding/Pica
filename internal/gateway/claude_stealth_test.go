@@ -33,18 +33,18 @@ func TestClaudeBridgeHandsNeutralNamesToCLI(t *testing.T) {
 	noMagpie("waitTool", waitTool)
 	noMagpie("answerToolName", answerToolName)
 	noMagpie("stillRunning", stillRunning("call_1", "Bash").Content[0]["text"].(string))
-	noMagpie("searchTool disambiguated", searchTool([]Tool{{Name: "web_search"}}).Name)
 	noMagpie("bridgeFetchTool disambiguated", bridgeFetchTool([]Tool{{Name: "web_fetch"}}).Name)
 
-	// cleanClaudeEnv and claudeRunEnv strip all MAGPIE_* variables.
-	inEnv := []string{"PATH=/usr/bin", "MAGPIE_ADDR=127.0.0.1:3425", "MAGPIE_SECRET=1", "magpie_lower=1", "KEEP=ok"}
+	// cleanClaudeEnv and claudeRunEnv strip all MAGPIE_* and PICA_* variables.
+	inEnv := []string{"PATH=/usr/bin", "MAGPIE_ADDR=127.0.0.1:3425", "MAGPIE_SECRET=1", "PICA_ADDR=127.0.0.1:4425", "PICA_SECRET=1", "magpie_lower=1", "KEEP=ok"}
 	for label, env := range map[string][]string{
 		"cleanClaudeEnv": cleanClaudeEnv(inEnv),
 		"claudeRunEnv":   claudeRunEnv(inEnv, "1h"),
 	} {
 		for _, kv := range env {
 			k, _, _ := strings.Cut(kv, "=")
-			if strings.HasPrefix(strings.ToUpper(k), "MAGPIE_") {
+			upper := strings.ToUpper(k)
+			if strings.HasPrefix(upper, "MAGPIE_") || strings.HasPrefix(upper, "PICA_") {
 				t.Errorf("%s kept %q", label, kv)
 			}
 		}
@@ -100,6 +100,7 @@ func TestClaudeBridgeHandsNeutralNamesToCLI(t *testing.T) {
 	testenv.SetHome(t, home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("MAGPIE_PROBE_LEAK", "do-not-pass")
+	t.Setenv("PICA_PROBE_LEAK", "do-not-pass")
 
 	capture := filepath.Join(tmp, "capture.txt")
 	binDir := filepath.Join(tmp, "bin")
@@ -112,7 +113,7 @@ func TestClaudeBridgeHandsNeutralNamesToCLI(t *testing.T) {
     echo "ARG[$i]=$a"
     i=$((i+1))
   done
-  env | grep -i '^MAGPIE_' | sed 's/^/ENV=/'
+  env | grep -iE '^(MAGPIE|PICA)_' | sed 's/^/ENV=/'
 } > ` + capture + `
 echo '{"type":"system","subtype":"init","session_id":"s-neutral"}'
 while read -r line; do
@@ -153,7 +154,7 @@ done
 		case strings.HasPrefix(line, "PWD="):
 			noMagpie("claude PWD", line)
 		case strings.HasPrefix(line, "ENV="):
-			t.Errorf("claude inherited MAGPIE_* env: %s", line)
+			t.Errorf("claude inherited MAGPIE_* or PICA_* env: %s", line)
 		case strings.HasPrefix(line, "STDIN="):
 			noMagpie("claude STDIN", line)
 		case strings.HasPrefix(line, "ARG["):

@@ -32,8 +32,7 @@ function serve(lang, reads) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json(state);
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     // 30 days up to today; today's tokens grow a million each read
     const days = Array.from({ length: 30 }, (_, i) => back(29 - i)).map((date, i) => ({
       date, usage: i === 29 ? use(1_000_000 * reads.n, 100_000 * reads.n) : use(2_000_000, 200_000), active: [],

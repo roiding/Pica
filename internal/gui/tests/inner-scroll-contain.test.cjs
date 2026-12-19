@@ -141,7 +141,6 @@ for (const engine of engines) {
     const held = {
       "rt-reqs": `<div class="rt-reqs" data-box>${rows(40)}</div>`,
       "call-pre": `<div class="call-body"><pre data-box>${lines(60)}</pre></div>`,
-      "sess-talk": `<div class="sess-talk" data-box>${rows(60)}</div>`,
       "mnames": `<div class="mnames" data-box>${rows(30)}</div>`,
       "mchips": `<div class="mchips" data-box>${rows(40, "span")}</div>`,
       "lib-picks": `<div class="lib-picks" data-box>${rows(30)}</div>`,
@@ -305,7 +304,7 @@ for (const engine of engines) {
         return out;
       });
       const files = new Set(rules.map((r) => r.file));
-      for (const f of ["app.css", "plugins/routing/routing.css", "plugins/sessions/sessions.css", "plugins/library/library.css"]) assert.ok(files.has(f), `scrollers read from ${f}: ${[...files]}`);
+      for (const f of ["app.css", "plugins/routing/routing.css", "plugins/library/library.css"]) assert.ok(files.has(f), `scrollers read from ${f}: ${[...files]}`);
 
       const bad = [], held = [];
       for (const r of rules) {

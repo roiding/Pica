@@ -24,21 +24,18 @@ const PLUGINS = [
   { id: "groups", name: "Routing groups", sub: "Several models agents pick as one: each request goes to the right one, and to the next when one fails", one: "1 group in use", many: "{n} groups in use" },
   { id: "library", name: "Library", sub: "Instructions, MCP servers, skills and hooks, kept once and given to every agent", one: "1 item given to agents", many: "{n} items given to agents" },
   { id: "middleware", name: "JS gateway plugins", sub: "Run the JavaScript gateway plugins: middleware on agents' requests and replies, routings and usage observers", one: "1 gateway plugin on", many: "{n} gateway plugins on" },
-  { id: "otel", name: "Observability", sub: "Send each request's traces and metrics to an OpenTelemetry collector, such as Langfuse", one: "Sending to a collector", many: "Sending to a collector" },
   { id: "redact", name: "Privacy masking", sub: "Secrets, personal data and your own words go to vendors as placeholders, and come back as they were", one: "Masking is on", many: "Masking is on" },
   { id: "rotation", name: "Routing strategies", sub: "The routings besides Quota first: In order, Until used up, In turn, Least used first, Use before expiry, By weight, Free first, Speed first and Cheapest first", one: "1 provider or group routed so", many: "{n} providers and groups routed so" },
   { id: "routing", name: "Routing", sub: "Each request as the gateway routes it, the accounts it weighed and what each answered, and your routing groups", one: "1 group in use", many: "{n} groups in use" },
-  { id: "search", name: "Web search", sub: "Models that can't search the web search with a provider that can, or a search API", one: "1 search source set up", many: "{n} search sources set up" },
-  { id: "sessions", name: "Sessions", sub: "Your agents' past conversations: read, search, resume and export them", one: "Recording gateway conversations", many: "Recording gateway conversations" },
   { id: "tools", name: "Plugin tools", sub: "Offer the tools your plugins give to every agent, as an MCP server", one: "1 plugin gives tools", many: "{n} plugins give tools" },
   { id: "usage", name: "Usage", sub: "Your allowances, what was spent and on what, each request, and what filled the context window" },
   { id: "warmups", name: "Warm-up and check-in", sub: "Start a subscription's usage window at a time you pick, and claim vendors' daily check-in credits", one: "1 warm-up or check-in on", many: "{n} warm-ups and check-ins on" },
 ];
 // the Essentials preset, picked by the user: all off but the Gateway, Routing
 // and Usage pages, the routing strategies, the gateway middleware, privacy
-// masking, web search, key limits and plugin tools, which are essential,
-// and two routing groups the user made
-const START = { budget: [true, 0], gateway: [true, 0], groups: [false, 2], library: [false, 0], middleware: [true, 0], otel: [false, 0], redact: [true, 0], rotation: [true, 0], routing: [true, 0], search: [true, 0], sessions: [false, 0], tools: [true, 0], usage: [true, 0], warmups: [false, 0] };
+// masking, key limits and plugin tools, which are essential, and two routing
+// groups the user made
+const START = { budget: [true, 0], gateway: [true, 0], groups: [false, 2], library: [false, 0], middleware: [true, 0], redact: [true, 0], rotation: [true, 0], routing: [true, 0], tools: [true, 0], usage: [true, 0], warmups: [false, 0] };
 
 // the Gateway page's settings, as pluginrt.SchemaOf makes them
 const GATEWAY_SCHEMA = {
@@ -54,7 +51,7 @@ function builtins(st, broken, config) {
     const f = { id: p.id, name: p.name, sub: p.sub, on, chosen, source: inUse > 0 && !chosen ? "in use" : "preset", state: on ? "active" : "off", inUse, use: inUse === 1 ? p.one : inUse > 1 ? p.many : undefined, broken };
     if (p.id === "gateway") Object.assign(f, { schema: GATEWAY_SCHEMA, config });
     // as the manifests say them: the page each has, or is used on
-    const page = { gateway: "gateway", library: "library", redact: "masking", routing: "routing", sessions: "sessions", usage: "usage" }[p.id];
+    const page = { gateway: "gateway", library: "library", redact: "masking", routing: "routing", usage: "usage" }[p.id];
     const opens = { budget: "gateway", groups: "groups", rotation: "providers", warmups: "providers", middleware: "plugins", tools: "plugins" }[p.id];
     if (page) f.page = page;
     if (opens) f.opens = opens;
@@ -116,13 +113,12 @@ function server(lang, posts, broken) {
 // the pages' tabs shown, the page shown
 const tabs = (page) => page.evaluate(() => [...document.querySelectorAll("#nav button[data-view]")].filter((b) => !b.hidden && b.offsetParent && getComputedStyle(b).display !== "none").map((b) => b.dataset.view));
 const viewShown = (page) => page.evaluate(() => [...document.querySelectorAll("main.view")].filter((v) => !v.hidden).map((v) => v.id));
-// the tabs with Sessions and Library (and its Artifacts) off, the preset's masking on
-// (Routing groups and Artifacts have a tab of their own in the
-// sidebar only, from 1024 points; under it their parent pages lead to them)
+// the tabs with Library off, the preset's masking on
+// (Routing groups have a tab of their own in the sidebar only, from 1024
+// points; under it their parent page leads to it)
 const KEPT = ["agents", "providers", "routing", "gateway", "usage", "masking", "plugins"];
 const keptAt = (width) => (width >= 1024 ? KEPT.flatMap((k) => (k === "routing" ? [k, "groups"] : [k])) : KEPT);
-// with Library on: Artifacts beside it in the sidebar only (VIOLETee0, #7752)
-const libraryAt = (width) => ["agents", "library", ...(width >= 1024 ? ["artifacts"] : []), ...keptAt(width).slice(1)];
+const libraryAt = (width) => ["agents", "library", ...keptAt(width).slice(1)];
 const rowsOf = (page) => page.evaluate(() => [...document.querySelectorAll("#builtinList .feat-row")].map((r) => {
   const b = r.querySelector('[role="switch"]');
   return { id: r.dataset.id, name: r.querySelector(".name").textContent, on: b.getAttribute("aria-checked"), disabled: b.disabled, why: r.querySelector(".feat-why")?.textContent || "" };
@@ -151,16 +147,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const errors = [], posts = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, posts));
-        await page.goto("http://magpie.test/?view=sessions");
+        await page.goto("http://magpie.test/?view=library");
         await page.waitForSelector("#nav button.on");
         const side = await page.evaluate(() => document.body.classList.contains("side-nav"));
         assert.equal(side, width >= 1024, `${where}: the layout`);
-        if (width >= 800) assert.deepEqual(await tabs(page), keptAt(width), `${where}: Sessions' and Library's tabs gone`);
-        // an address kept for a page switched off opens Agents
-        assert.deepEqual(await viewShown(page), ["view-agents"], `${where}: ?view=sessions`);
-        // Settings has no Features tab of its own, and Observability's is off
+        if (width >= 800) assert.deepEqual(await tabs(page), keptAt(width), `${where}: Library's tabs gone`);
+        // unknown pages open Agents
+        assert.deepEqual(await viewShown(page), ["view-agents"], `${where}: ?view=library-with-feature-off`);
+        // Settings has no Features tab of its own
         assert.equal(await page.locator("#setTab-features").count(), 0, `${where}: no Settings › Features`);
-        assert.ok(await page.locator("#setTab-otel").isHidden(), `${where}: Observability's tab, off`);
 
         await page.goto("http://magpie.test/?view=plugins");
         await pluginTabs(page, side).first().waitFor();
@@ -184,13 +179,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual([rt.on, rt.disabled], ["true", false], `${where}: the Routing page, on`);
         const ro = rows.find((r) => r.id === "rotation");
         assert.deepEqual([ro.on, ro.disabled], ["true", false], `${where}: the routing strategies, on`);
-        for (const id of ["budget", "middleware", "redact", "search", "tools"]) {
+        for (const id of ["budget", "middleware", "redact", "tools"]) {
           const r = rows.find((r) => r.id === id);
           assert.deepEqual([r.on, r.disabled], ["true", false], `${where}: ${id}, on`);
         }
         const us = rows.find((r) => r.id === "usage");
         assert.deepEqual([us.on, us.disabled], ["true", false], `${where}: the Usage page, on`);
-        for (const r of rows.filter((r) => !["budget", "groups", "gateway", "middleware", "redact", "rotation", "routing", "search", "tools", "usage"].includes(r.id))) assert.deepEqual([r.on, r.disabled, r.why], ["false", false, ""], `${where}: ${r.id}`);
+        for (const r of rows.filter((r) => !["budget", "groups", "gateway", "middleware", "redact", "rotation", "routing", "tools", "usage"].includes(r.id))) assert.deepEqual([r.on, r.disabled, r.why], ["false", false, ""], `${where}: ${r.id}`);
         await page.locator('#builtinList [data-id="groups"] [role="switch"]').click({ force: true });
         await page.waitForTimeout(100);
         assert.deepEqual(posts, [], `${where}: a locked switch posts nothing`);
@@ -225,7 +220,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(posts, [["library", true]], where);
         if (width >= 800) assert.deepEqual(await tabs(page), libraryAt(width), `${where}: Library back`);
         assert.deepEqual(await viewShown(page), ["view-plugins"], `${where}: Plugins stays`);
-        // Observability's, Routing's and Usage's rows can be below the fold:
+        // Routing's and Usage's rows can be below the fold:
         // the reader scrolls to them with the wheel, since the page puts back
         // a scroll that isn't the reader's (scrollOnPurpose), a click's own
         // too. The wheel turns over what shows of the list (its top may have
@@ -261,12 +256,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           }
           assert.equal(await clearOfHead(id), true, `${where}: ${id}'s switch clear of the sticky head`);
         };
-        // and Observability: its Settings tab is back
-        await wheelTo("otel");
-        await outFromUnder("otel");
-        await page.locator('#builtinList [data-id="otel"] [role="switch"]').click();
-        await page.waitForSelector('#builtinList [data-id="otel"] [aria-checked="true"]');
-        assert.ok(await page.locator("#setTab-otel").evaluate((b) => getComputedStyle(b).display !== "none"), `${where}: Observability back`);
         // Routing switched off: its tab and the panel's go, the page stays.
         await wheelTo("routing");
         await outFromUnder("routing");

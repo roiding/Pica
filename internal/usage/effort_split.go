@@ -142,15 +142,15 @@ func effortDiskWrite(key string, cut, since time.Time, sums map[string][]session
 // pairing of every chunk, for when the kept effort doesn't stand. False:
 // p can't be split so (it begins after cut, or its chunks can't be
 // named), and nothing was added.
-func effortSplit(sums effortSums, p Period, now time.Time, gateways, chunks, others []*rowChunk, identities map[string]sessions.CodexIdentity, disk heatDiskRef, full func() *pairedRows) bool {
+func effortSplit(sums effortSums, p Period, now time.Time, gateways, others []*rowChunk, disk heatDiskRef, full func() *pairedRows) bool {
 	since, until := p.Since(now), p.Until(now)
 	cut := time.Date(now.Year(), now.Month(), now.Day()-heatRecent, 0, 0, 0, 0, now.Location())
 	if !cut.After(since) || disk.root == "" {
 		return false
 	}
-	sets := [3][]*rowChunk{gateways, chunks, others}
+	sets := [2][]*rowChunk{gateways, others}
 	recent, settled := splitAt(cut, sets)
-	serials, ok := pairSerials(settled[0], settled[1], settled[2])
+	serials, ok := pairSerials(settled[0], settled[1])
 	if !ok {
 		return false
 	}
@@ -161,7 +161,7 @@ func effortSplit(sums effortSums, p Period, now time.Time, gateways, chunks, oth
 	}
 	kept := same(old) && slices.Equal(old.settled, serials) && time.Since(old.at) < heatOldFresh
 	if !kept {
-		key, named := heatSettledKey(disk, cut, since, Filter{}, identities, settled, before)
+		key, named := heatSettledKey(disk, cut, since, Filter{}, settled, before)
 		if !named {
 			return false
 		}
@@ -175,15 +175,15 @@ func effortSplit(sums effortSums, p Period, now time.Time, gateways, chunks, oth
 		default:
 			if s, found := effortDiskRead(key); found {
 				old, kept = &effortOld{root: disk.root, cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, sums: s}, true
-			} else if s, found := effortAdvance(disk, cut, since, until, identities, sets, key); found {
+			} else if s, found := effortAdvance(disk, cut, since, until, sets, key); found {
 				old, kept = &effortOld{root: disk.root, cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, sums: s}, true
-			} else if s, found := effortCold(cut, since, until, identities, sets, key, newCellPass(p, Filter{}, now, true), settledKey); found {
+			} else if s, found := effortCold(cut, since, until, sets, key, newCellPass(p, Filter{}, now, true), settledKey); found {
 				old, kept = &effortOld{root: disk.root, cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, sums: s}, true
 			}
 		}
 		if !kept {
 			if effortPairing != nil {
-				effortPairing(len(gateways) + len(chunks) + len(others))
+				effortPairing(len(gateways) + len(others))
 			}
 			part := effortSums{}
 			full().visitActors(func(r *Row) {
@@ -208,7 +208,7 @@ func effortSplit(sums effortSums, p Period, now time.Time, gateways, chunks, oth
 	if effortPairing != nil {
 		effortPairing(chunksIn(recent))
 	}
-	pairRowsIn(cut, until, recent[0], recent[1], recent[2], identities).visitActors(func(r *Row) { sums.add(r) })
+	pairRowsIn(cut, until, recent[0], recent[1]).visitActors(func(r *Row) { sums.add(r) })
 	return true
 }
 
@@ -217,15 +217,15 @@ func effortSplit(sums effortSums, p Period, now time.Time, gateways, chunks, oth
 // cut of the period's unfiltered page, read through pass, are counted of
 // the same pairing and kept too, when the file doesn't have them: the
 // warm-up's page of All paired the whole history again after (pageCold).
-func effortCold(cut, since, until time.Time, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key string, pass *cellPass, settledKey string) (map[string][]sessions.ModelEffort, bool) {
+func effortCold(cut, since, until time.Time, sets [2][]*rowChunk, key string, pass *cellPass, settledKey string) (map[string][]sessions.ModelEffort, bool) {
 	part := effortSums{}
 	pageKey := pageKeyOf(until, pass, settledKey)
 	var cells *chunkPart
 	if _, found := pageDiskFind(pageKey); !found {
 		cells = &chunkPart{}
 	}
-	if !coldSpans(since, cut, sets, func(from, to time.Time, span [3][]*rowChunk) {
-		ps := pairRowsIn(from, to, span[0], span[1], span[2], identities)
+	if !coldSpans(since, cut, sets, func(from, to time.Time, span [2][]*rowChunk) {
+		ps := pairRowsIn(from, to, span[0], span[1])
 		ps.visitActors(part.add)
 		if cells != nil {
 			cells = addCells(cells, ps.cellsBefore(pass, to))
@@ -244,7 +244,7 @@ func effortCold(cut, since, until time.Time, identities map[string]sessions.Code
 // effortAdvance is the effort before cut, from the file's effort before
 // an earlier cut counted under the same key there and a pairing of the
 // chunks of the days between, written under key; or false.
-func effortAdvance(d heatDiskRef, cut, since, until time.Time, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key string) (map[string][]sessions.ModelEffort, bool) {
+func effortAdvance(d heatDiskRef, cut, since, until time.Time, sets [2][]*rowChunk, key string) (map[string][]sessions.ModelEffort, bool) {
 	var e effortDiskEntry
 	for _, o := range effortDiskEntries() {
 		if o.Since.Equal(since) {
@@ -256,7 +256,7 @@ func effortAdvance(d heatDiskRef, cut, since, until time.Time, identities map[st
 		return nil, false
 	}
 	at := e.Cut.In(cut.Location())
-	recent, k, ok := settledAt(d, at, since, Filter{}, identities, sets)
+	recent, k, ok := settledAt(d, at, since, Filter{}, sets)
 	if !ok || fmt.Sprintf("%x", sha256.Sum256([]byte("effort-v1\x00"+k))) != e.Key {
 		return nil, false
 	}
@@ -269,7 +269,7 @@ func effortAdvance(d heatDiskRef, cut, since, until time.Time, identities map[st
 			part.addValue(actor, v)
 		}
 	}
-	pairRowsIn(at, until, recent[0], recent[1], recent[2], identities).visitActors(func(r *Row) {
+	pairRowsIn(at, until, recent[0], recent[1]).visitActors(func(r *Row) {
 		if r.Time.Before(cut) {
 			part.add(r)
 		}

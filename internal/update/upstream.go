@@ -191,19 +191,23 @@ var offerable = ownFiles
 // else the download of the program's next build (stagedFiles, and the
 // cache's update folder) and the program itself.
 func ownFiles() []string {
-	if b := Bundle(); b != "" {
-		out := []string{filepath.Join(filepath.Dir(b), ".magpie-update", AppAsset())}
+	return ownFilesFrom(Bundle(), Executable)
+}
+
+func ownFilesFrom(bundle string, executable func() (string, error)) []string {
+	if b := bundle; b != "" {
+		out := []string{filepath.Join(filepath.Dir(b), ".pica-update", AppAsset())}
 		if cache, err := appdir.SystemCache(); err == nil && cache != "" {
 			out = append(out, filepath.Join(cache, "update", AppAsset()))
 		}
 		return out
 	}
-	exe, err := Executable()
+	exe, err := executable()
 	if err != nil {
 		return nil
 	}
 	out := stagedFiles(exe)
-	// where binaryStage puts it when magpie may not write beside exe
+	// where binaryStage puts it when Pica may not write beside exe
 	if cache, err := stageCache(); err == nil && cache != "" {
 		out = append(out, filepath.Join(cache, "update", filepath.Base(exe)+".new"))
 	}

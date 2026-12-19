@@ -77,10 +77,6 @@ func startBackend() (gw *gateway.Server) {
 	// the Antigravity app on Windows, switched into WSL mode, finds the
 	// distro's config.json on magpie as its own row is (Windows only)
 	go agent.KeepAntigravityWSLFollowed(backendCtx)
-	// memory kept here as the app keeps it, magpie web's and magpie serve
-	// --web's backend too (#7399): read from conversations by the one
-	// serving the gateway
-	memoryKept = keepMemory(backendCtx, served.Load)
 	// Model lists are fetched, never compiled in: whatever the agents can see
 	// comes from the models.dev catalog plus each vendor's own /models answer.
 	// Keep both halves warm without making the user click anything.

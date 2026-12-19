@@ -85,18 +85,6 @@ func helpFor(args []string) string {
 		return goroutinesUsage
 	case "log", "logs":
 		return logUsage
-	case "sessions":
-		if len(args) > 1 && args[1] == "search" {
-			return sessionsSearchUsage
-		}
-		if len(args) > 1 && args[1] == "show" {
-			return sessionsShowUsage
-		}
-		return sessionsUsage
-	case "search":
-		return searchUsage
-	case "artifacts", "artifact":
-		return artifactsUsage
 	case "tool", "tools":
 		return toolUsage
 	case "visible":
@@ -133,13 +121,13 @@ func helpFor(args []string) string {
 	return usage
 }
 
-// usageLines are the lines of magpie's usage for `magpie <cmd>`, with the
+// usageLines are the lines of Pica's usage for `pica <cmd>`, with the
 // lines that carry on from them.
 func usageLines(cmd string) string {
 	var b strings.Builder
 	in := false
 	for _, l := range strings.Split(usage, "\n") {
-		if rest, ok := strings.CutPrefix(l, "  magpie "); ok {
+		if rest, ok := strings.CutPrefix(l, "  pica "); ok {
 			in = rest == cmd || strings.HasPrefix(rest, cmd+" ")
 		} else if !strings.HasPrefix(l, "          ") {
 			in = false

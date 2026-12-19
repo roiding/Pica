@@ -12,7 +12,6 @@ import (
 // as if no audio had been sent (Parlevent_ on X, Gemini on Vertex AI).
 func TestChatAudioReachesGemini(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	gem, gemUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "gem", Name: "Gem", Gemini: gemUp.URL + "/v1beta", Key: "k", Models: []string{"v", "t", "u"}}, gemUp.URL+"/v1beta")
 	s := New()
@@ -50,7 +49,6 @@ func toolAudioChat(model, audio string) string {
 // X, after TestChatAudioReachesGemini's fix for a user's audio).
 func TestChatToolAudioReachesGemini(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	gem, gemUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "gem", Name: "Gem", Gemini: gemUp.URL + "/v1beta", Key: "k", Models: []string{"v", "t", "u"}}, gemUp.URL+"/v1beta")
 	s := New()

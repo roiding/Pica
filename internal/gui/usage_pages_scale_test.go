@@ -130,51 +130,12 @@ func TestUsagePagesScale(t *testing.T) {
 		get(fmt.Sprintf("after a call %d sessions", i), "/api/sessions")
 		get(fmt.Sprintf("after a call %d stats", i), "/api/sessions/stats?days=30")
 	}
-	for _, q := range []string{"Synthetic", "nomatch-zzz"} {
-		get("sessions search "+q, "/api/sessions/search?agent=claude&q="+q)
-		get("sessions said "+q, "/api/sessions/said?q="+q+"&limit=50")
-	}
 }
 
-// pagesSeed writes a heavy user's history: 2000 native sessions of 150
-// calls each, and 300k gateway calls in 3000 sessions over 120 days.
+// pagesSeed writes a heavy user's history as 300k gateway calls in 3000
+// sessions over 120 days. Pica never reads native session files.
 func pagesSeed(t *testing.T) {
 	now := time.Now().Add(-time.Hour)
-	for i := 0; i < 2000; i++ {
-		at := now.AddDate(0, 0, -(i % 120))
-		sid := fmt.Sprintf("scale-%04d", i)
-		path := filepath.Join(sessions.ClaudeDir(), "projects", fmt.Sprintf("proj%d", i%20), sid+".jsonl")
-		if i%4 == 3 {
-			path = filepath.Join(sessions.CodexDir(), "sessions", "2026", "09", "30", "rollout-2026-09-30T00-00-00-"+sid+".jsonl")
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		f, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		w := bufio.NewWriter(f)
-		if i%4 == 3 {
-			fmt.Fprintf(w, `{"timestamp":%q,"type":"session_meta","payload":{"id":%q,"cwd":"/work/scale"}}`+"\n", at.Format(time.RFC3339), sid)
-			fmt.Fprintln(w, `{"type":"turn_context","payload":{"model":"gpt-6.1-sol","effort":"high"}}`)
-		} else {
-			fmt.Fprintf(w, `{"type":"user","timestamp":%q,"message":{"role":"user","content":"Synthetic scale fixture %d"},"sessionId":%q,"cwd":"/work/proj%d"}`+"\n", at.Format(time.RFC3339), i, sid, i%20)
-		}
-		for j := 0; j < 150; j++ {
-			stamp := at.Add(time.Duration(j+1) * 10 * time.Second).Format(time.RFC3339)
-			if i%4 == 3 {
-				fmt.Fprintf(w, `{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":%d,"cached_input_tokens":%d,"output_tokens":%d},"last_token_usage":{"input_tokens":100,"cached_input_tokens":20,"output_tokens":10}}}}`+"\n", stamp, (j+1)*100, (j+1)*20, (j+1)*10)
-			} else {
-				fmt.Fprintf(w, `{"type":"assistant","timestamp":%q,"sessionId":%q,"requestId":"r-%d-%d","message":{"id":"m-%d-%d","model":"claude-sonnet-5","content":[{"type":"text","text":"Synthetic reply %d"}],"usage":{"input_tokens":80,"cache_read_input_tokens":20,"output_tokens":10}}}`+"\n", stamp, sid, i, j, i, j, j)
-			}
-		}
-		if err := w.Flush(); err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
-		os.Chtimes(path, at.Add(30*time.Minute), at.Add(30*time.Minute))
-	}
 	if err := os.MkdirAll(filepath.Dir(usage.Path()), 0700); err != nil {
 		t.Fatal(err)
 	}

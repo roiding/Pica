@@ -21,10 +21,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/yetone/magpie/internal/agent"
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/daemon"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/gui"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -2196,7 +2196,7 @@ func refreshLive(ctx context.Context) {
 
 // keyNote says who the gateway takes any key from: this machine (in a
 // container, the container) alone. Shared from Settings, or put on the
-// network by MAGPIE_ADDR (a server, a Docker image), it takes others with
+// network by PICA_ADDR (a server, a Docker image), it takes others with
 // an enabled gateway key.
 func keyNote() string {
 	// pinned to one network address, the gateway hears this machine from
@@ -2329,10 +2329,6 @@ func serve() error {
 	// and the skills and prompts of a Remote magpie whose Library is
 	// used here, as the app's KeepLinked reads them (frankittee)
 	go library.KeepBorrowing(ctx, 30*time.Second)
-	// memory kept as the app's backend keeps it: conversations read and
-	// the nightly tidy through this gateway, retention, and memories read
-	// for search by meaning; Docker's default runs this (#7399)
-	serveMemory = gui.KeepMemory(ctx, s)
 	drained := make(chan struct{})
 	// a SIGTERM (Kubernetes', Docker's, a service manager's) finishes the
 	// requests in flight first (serve_drain.go)
@@ -2354,12 +2350,8 @@ func serve() error {
 	return err
 }
 
-// serveMemory is closed once the memory workers serve started have
-// returned, after it stops; a variable for tests.
-var serveMemory <-chan struct{}
-
-// importCmd adds the provider a magpie://import link describes, after
-// showing it: magpie import [-y] <link>.
+// importCmd adds the provider a pica://import link describes, after
+// showing it: pica import [-y] <link>.
 func importCmd(args []string) error {
 	yes := false
 	var link string
@@ -2372,11 +2364,11 @@ func importCmd(args []string) error {
 		}
 	}
 	if link == "" {
-		return errors.New("magpie import [-y] 'magpie://import?…'")
+		return errors.New("pica import [-y] 'pica://import?…'")
 	}
 	// a routing group shared on usemagpie.ai is added as a group, a copy
 	// the user can change or remove like any of theirs
-	if u, err := url.Parse(link); err == nil && strings.EqualFold(u.Scheme, provider.Scheme) && strings.EqualFold(u.Host, "group") {
+	if u, err := url.Parse(link); err == nil && appscheme.Is(u.Scheme) && strings.EqualFold(u.Host, "group") {
 		return groupImportCmd([]string{link})
 	}
 	// a plugin link installs nothing by itself, here too: it says how
@@ -2386,7 +2378,7 @@ func importCmd(args []string) error {
 			return err
 		}
 		fmt.Println("The link names the plugin " + name + ". Read what it does, then install it with:")
-		fmt.Println("  magpie plugin add " + name)
+		fmt.Println("  pica plugin add " + name)
 		return nil
 	}
 	p, err := provider.ParseImport(link)
@@ -2411,7 +2403,7 @@ func importCmd(args []string) error {
 		}
 	}
 	if p.Key == "" && !p.Ready() {
-		fmt.Println(amber.Render("!"), "the link has no key · magpie provider key", p.ID, "<key>")
+		fmt.Println(amber.Render("!"), "the link has no key · pica provider key", p.ID, "<key>")
 	}
 	return saveNew(p)
 }

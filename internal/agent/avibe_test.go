@@ -299,7 +299,7 @@ func TestAvibeFollowsTheGateway(t *testing.T) {
 	if err := a.Field("provider").Set(magpieID); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3426")
 	if msg := a.Check(); !strings.Contains(msg, "base_url") {
 		t.Errorf("Check on a moved gateway: %q", msg)
 	}

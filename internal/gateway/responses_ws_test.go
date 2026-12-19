@@ -549,7 +549,7 @@ func TestResponsesSocketCutReplyFails(t *testing.T) {
 // one at all.
 func TestResponsesSocketGuards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	budget.Forget()
 	pinLimitClock(t)

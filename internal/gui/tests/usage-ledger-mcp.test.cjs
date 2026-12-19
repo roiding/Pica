@@ -24,7 +24,7 @@ function page(q, called) {
     period: "today", rows, offset: 0, total: rows.length, ...tot(1, 4500, 0.08), reasoning: 0, unpriced: 0,
     bucket: "hour", series: [], by: { provider: [], agent: [], model: [] },
     agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color" }], providers: [{ id: "anthropic", name: "Claude", icon: "claudecode-color" }],
-    through: tot(1, 4500, 0.08), direct: tot(0, 0, 0), purposes: called ? ["kind:mcp", "unmarked"] : ["unmarked"],
+    through: tot(1, 4500, 0.08), purposes: called ? ["kind:mcp", "unmarked"] : ["unmarked"],
   };
 }
 
@@ -38,7 +38,7 @@ function server(lang, theme, called, asked) {
     if (url.pathname === "/api/usage/requests") { asked.push(url.searchParams); return json(page(url.searchParams, called)); }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 1, errors: 0, input: 1, output: 1, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 1, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});

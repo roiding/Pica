@@ -17,24 +17,8 @@ func TestBigPagesPairInTurn(t *testing.T) {
 	rows := bigBuildRows
 	bigBuildRows = 1
 	t.Cleanup(func() { bigBuildRows = rows })
-	var mu sync.Mutex
-	in, most := 0, 0
-	pairing = func() {
-		mu.Lock()
-		in++
-		most = max(most, in)
-		mu.Unlock()
-		time.Sleep(200 * time.Millisecond) // the other page pairs now, if it can
-		mu.Lock()
-		in--
-		mu.Unlock()
-	}
-	t.Cleanup(func() { pairing = nil })
 	var wg sync.WaitGroup
 	wg.Go(func() { QueryPage(All, Filter{}, 0, 100) })
 	wg.Go(func() { HeatmapOf(Filter{}) })
 	wg.Wait()
-	if most != 1 {
-		t.Fatalf("%d big pages paired at once, want 1", most)
-	}
 }

@@ -41,7 +41,7 @@ func TestLANGuard(t *testing.T) {
 	}
 	keys, _ := access.List()
 	keyID := keys[0].ID
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	if c := call("192.168.1.9:5000", "x-api-key", secret); c != http.StatusForbidden {
 		t.Fatal("unshared remote", c)
 	}
@@ -78,13 +78,13 @@ func TestLANGuard(t *testing.T) {
 	}
 	s.LAN = false
 	settings.Save(s)
-	// MAGPIE_ADDR on the network, not shared (the Docker image): another
+	// PICA_ADDR on the network, not shared (the Docker image): another
 	// machine, a container's host among them, needs an enabled key too
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	for _, hdr := range [][]string{nil, {"Authorization", "Bearer magpie"}, {"x-api-key", "wrong"}} {
 		for _, from := range []string{"192.168.1.9:5000", "172.17.0.1:40312", "[fd00::1]:5000"} {
 			if c := call(from, hdr...); c != http.StatusUnauthorized || id != "" {
-				t.Fatal("MAGPIE_ADDR on the network, not shared:", from, hdr, c)
+				t.Fatal("PICA_ADDR on the network, not shared:", from, hdr, c)
 			}
 		}
 	}
@@ -93,21 +93,21 @@ func TestLANGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := call("172.17.0.1:40312", "Authorization", "Bearer "+secret); c != 200 || id == "" || got != "Bearer magpie|" {
-		t.Fatal("MAGPIE_ADDR on the network, with a key:", c, id, got)
+		t.Fatal("PICA_ADDR on the network, with a key:", c, id, got)
 	}
 	if c := call("127.0.0.1:5000", "Authorization", "Bearer anything"); c != 200 {
-		t.Fatal("loopback, MAGPIE_ADDR on the network:", c)
+		t.Fatal("loopback, PICA_ADDR on the network:", c)
 	}
 }
 
 // A gateway on every interface is reached here on loopback.
 func TestURLOfWildcard(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	if u := URL(); u != "http://127.0.0.1:3499" {
 		t.Fatal(u)
 	}
-	t.Setenv("MAGPIE_ADDR", "")
-	if u := URL(); u != "http://127.0.0.1:3425" {
+	t.Setenv("PICA_ADDR", "")
+	if u := URL(); u != "http://127.0.0.1:4425" {
 		t.Fatal(u)
 	}
 }
@@ -170,7 +170,7 @@ func TestAgentOf(t *testing.T) {
 // MAGPIE_PUBLIC_URL is the address shared, and its host the one printed
 // for the web page.
 func TestPublicURLShared(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	for _, c := range []struct{ env, want, host string }{
 		{"http://192.168.1.20:3425", "http://192.168.1.20:3425", "192.168.1.20"},
 		{"https://nas.example.com/magpie/", "https://nas.example.com/magpie", "nas.example.com"},
@@ -253,7 +253,7 @@ func TestLazyCatPublicURL(t *testing.T) {
 	// an app's container on the box's bridge (lazycat_test.go)
 	lazyCatNet(t, []string{"lo", "eth0"}, map[string][]string{"eth0": {"172.28.3.66"}}, bridgeRoutes, "172.28.3.65")
 	inThisContainer = func() bool { return inContainer("/") }
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("LAZYCAT_APP_DOMAIN", "")
 	if got := PublicURL(); got != "" {
@@ -329,7 +329,7 @@ func TestHostNetwork(t *testing.T) {
 // NAS's address as its Host.
 func TestLANModelsWithKeyBesideAnotherToken(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	keys, secrets := newCaller(t, "PC")
 	key := secrets[0]
 	var who string
@@ -392,7 +392,7 @@ func TestLANModelsWithKeyBesideAnotherToken(t *testing.T) {
 // is refused as the list is.
 func TestLANModelsAsText(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	_, secrets := newCaller(t, "PC")
 	h := lanGuard(New().Handler())
 	get := func(path string) *httptest.ResponseRecorder {
@@ -432,12 +432,12 @@ func TestLANModelsAsText(t *testing.T) {
 // One, the Responses websocket, images, retrieval, videos, Gemini, the MCP
 // sign-ins, Codex's backend and catalog, the quotas, the route and the
 // rest — refuses another machine without an enabled gateway key, when
-// MAGPIE_ADDR puts the gateway on the network and it isn't shared (the
+// PICA_ADDR puts the gateway on the network and it isn't shared (the
 // Docker image, whose host reaches it from Docker's bridge). Through the
 // whole server stack, lanGuard in front of Handler.
 func TestNetworkGatewayGuardsEveryRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)

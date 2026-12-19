@@ -2,29 +2,27 @@ package usage
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
-// advanceHistory writes a Codex call, each with its gateway call, 368,
-// 40, 20, 10, 5, 2 and 0 days before Sunday 2026-10-04 noon, and holds
-// the clock there. The call two days back is after that day's cut and
-// before the next day's; the one 368 days back is in that day's heatmap
-// and not in the next day's, which begins a week later.
+// advanceHistory writes calls 368, 40, 20, 10, 5, 2 and 0 days before
+// Sunday 2026-10-04 noon, and holds the clock there: the oldest in another
+// computer's shared day and the others through this computer's gateway.
+// The call two days back is after that day's cut and before the next day's;
+// the one 368 days back is in that day's heatmap and not in the next day's,
+// which begins a week later.
 func advanceHistory(t *testing.T) (yesterday, today time.Time) {
 	pageHome(t)
 	pairAtOnce(t)
 	yesterday = holdClock(t, time.Date(2026, 10, 4, 12, 0, 0, 0, time.Local))
-	for i, days := range []int{368, 40, 20, 10, 5, 2, 0} {
-		id := string(rune('a' + i))
+	at := yesterday.AddDate(0, 0, -368).Add(-time.Hour)
+	keepSharedTestDay(t, "a1b2c3d4", at.Local().Format(time.DateOnly), sharedTestCall(at, 100))
+	for i, days := range []int{40, 20, 10, 5, 2, 0} {
+		id := string(rune('b' + i))
 		at := yesterday.AddDate(0, 0, -days).Add(-time.Hour)
-		path := filepath.Join(sessions.CodexDir(), "sessions", at.Format("2006/01/02"), "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-		writeCodexCall(t, path, id, "s"+id, `"vscode"`, "resp-"+id, "m", "low", at, 100+i, 10)
-		Append(Record{Time: at.Add(time.Minute), Agent: "codex", Provider: "openai", Model: "m", Input: 100 + i, Output: 10, Status: 200, ResponseID: "resp-" + id, Session: "s" + id})
+		Append(Record{Time: at.Add(time.Minute), Agent: "codex", Provider: "openai", Model: "m", Input: 101 + i, Output: 10, Status: 200, ResponseID: "resp-" + id, Session: "s" + id})
 	}
 	return yesterday, yesterday.AddDate(0, 0, 1)
 }
@@ -119,51 +117,5 @@ func TestPageCellsAdvanceACut(t *testing.T) {
 	}
 	if cold.Total != 7 {
 		t.Fatalf("cold page: %d rows", cold.Total)
-	}
-}
-
-// The first start of a day pairs only the last days' chunks for Codex's
-// effort (#2278), and tells the effort a pairing of every chunk does.
-func TestCodexEffortAdvancesACut(t *testing.T) {
-	_, today := advanceHistory(t)
-	paired := []int{}
-	effortPairing = func(n int) { paired = append(paired, n) }
-	t.Cleanup(func() { effortPairing = nil })
-	restart := func() {
-		codexEffort.Lock()
-		codexEffort.periods = map[Period]*effortEntry{}
-		codexEffort.Unlock()
-		codexEffortBuilding.Lock()
-		effortOlds = map[Period]*effortOld{}
-		codexEffortBuilding.Unlock()
-		requestCache.Lock()
-		requestCache.pairs = nil
-		requestCache.Unlock()
-	}
-	restart()
-	t.Cleanup(restart)
-	CodexModelEffort(All)
-	all := paired[0]
-	holdClock(t, today)
-	restart()
-	from := len(paired)
-	warm := CodexModelEffort(All)
-	pairedBelow(t, "the next day", paired, from, all)
-	restart()
-	os.Remove(effortDiskPath())
-	cold := CodexModelEffort(All)
-	if len(cold) != 7 || len(warm) != len(cold) {
-		t.Fatalf("the next day %d threads, cold %d", len(warm), len(cold))
-	}
-	for id, c := range cold {
-		w := warm[id]
-		if len(w) != len(c) {
-			t.Fatalf("thread %s: the next day %+v, cold %+v", id, w, c)
-		}
-		for i := range c {
-			if w[i].Tokens != c[i].Tokens || w[i].Priced != c[i].Priced {
-				t.Fatalf("thread %s: the next day %+v, cold %+v", id, w, c)
-			}
-		}
 	}
 }

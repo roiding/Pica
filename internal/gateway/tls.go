@@ -220,7 +220,7 @@ func ServeTLS(ln net.Listener) (net.Listener, error) {
 
 // fromThisComputer: the connection's peer is this computer — loopback, or
 // this computer calling one of its own addresses, which the kernel answers
-// without the network (a MAGPIE_ADDR on one interface's address, which
+// without the network (a PICA_ADDR on one interface's address, which
 // the agents wired here then call). A var for the tests, which have no
 // other computer to call from.
 var fromThisComputer = func(c net.Conn) bool {

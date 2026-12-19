@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPicked(t *testing.T) {
@@ -98,30 +97,6 @@ func TestGroupAskedIsTheRouter(t *testing.T) {
 		}
 		if n := c.g.PickedName(); n != c.are {
 			t.Errorf("%q: PickedName %q, want %q", c.g.ID, n, c.are)
-		}
-	}
-}
-
-// The summary of a page's own calls (direct, the Requests page's ledger
-// rows) groups a router's calls as the overview does.
-func TestDirectCountsARoutersCallsByTheModelItPicked(t *testing.T) {
-	resetUsageTest(t)
-	now := time.Now()
-	row := func(model, served string, in int) Row {
-		return Row{Record: Record{Time: now.Add(-time.Minute), Agent: "codex", Provider: "nexus", Model: model, Served: served, Input: in, Status: 200}, Source: "log"}
-	}
-	s := direct(All, now, []Row{row("auto", "kimi-k2p6", 10), row("auto", "kimi-k2p6", 5), row("auto", "glm-5", 3), row("glm-5", "glm-5", 1)})
-	got := map[string]int{}
-	for _, g := range s.Models {
-		got[g.ID+" | "+g.Model+" | "+g.Asked()] = g.Input
-	}
-	want := map[string]int{"nexus/auto → kimi-k2p6 | kimi-k2p6 | auto": 15, "nexus/auto → glm-5 | glm-5 | auto": 3, "nexus/glm-5 | glm-5 | ": 1}
-	if len(got) != len(want) {
-		t.Fatalf("models %v, want %v", got, want)
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Fatalf("models %v, want %v", got, want)
 		}
 	}
 }

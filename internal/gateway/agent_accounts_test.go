@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -254,9 +253,9 @@ func heldCtx(t *testing.T, agent string) context.Context {
 	return ctx
 }
 
-// relayKeys is keys less the fallback's: a search the fake relay answers
-// without streaming goes on to the model's fallback too (and rests the
-// key, so each ask starts with noRests).
+// relayKeys is keys less the fallback's: an own ask the fake relay answers
+// can go on to the model's fallback too (and rests the key, so each ask
+// starts with noRests).
 func relayKeys(keys []string) []string {
 	return slices.DeleteFunc(keys, func(k string) bool { return k == "sk-S" })
 }
@@ -264,11 +263,10 @@ func relayKeys(keys []string) []string {
 // Magpie's own requests set to one key of a provider (nb5p on Discord:
 // Claude Code and Codex each on a relay key, magpie's own on a third)
 // are on that key, every one of them, whichever agent's request they are
-// made for: Memory tidying conversations (its token, through the
-// Handler), a web search by a model, an image description and a routing
-// group's classifier asked through chat (in process, past the Handler,
-// in the context of the agent's request). Unset, they go as before: the
-// in-process ones on the agent's key, Memory on any.
+// made for: Memory tidying conversations (its token, through the Handler)
+// and a routing group's classifier asked through chat (in process, past
+// the Handler, in the context of the agent's request). Unset, they go as
+// before: the in-process one on the agent's key, Memory on any.
 func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 	got, _ := agentRelay(t)
 	if err := provider.SetAgentAccount("relay", "claude", provider.KeyID("sk-A")); err != nil {
@@ -277,15 +275,9 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 	s := New()
 	h := s.Handler()
 	memory := func() *httptest.ResponseRecorder {
-		return agentAsk(t, h, memdistill.Agent, "/v1/messages", agentRoutes[2].body)
+		return agentAsk(t, h, OwnAgent, "/v1/messages", agentRoutes[2].body)
 	}
 	inProcess := map[string]func(context.Context){
-		"search": func(ctx context.Context) { s.searchWith(ctx, provider.Provider{ID: "relay"}, "m", "q", "") },
-		"vision": func(ctx context.Context) {
-			r := httptest.NewRequestWithContext(ownAsk(magpieChose(ctx)), "POST", "http://magpie/v1/chat/completions", nil)
-			r.Header.Set("User-Agent", VisionAgent)
-			s.serve(httptest.NewRecorder(), r, provider.Chat, []byte(agentRoutes[0].body))
-		},
 		"classifier": func(ctx context.Context) {
 			s.askWaited(ctx)(access.Identity{}, "relay/m", []string{"code", "chat"}, before{}, false, "hi")
 		},
@@ -336,7 +328,7 @@ func TestOwnRequestsRestingKeyFallsBack(t *testing.T) {
 	h := New().Handler()
 	body := agentRoutes[2].body
 	limited["sk-B"] = true
-	w := agentAsk(t, h, memdistill.Agent, "/v1/messages", body)
+	w := agentAsk(t, h, OwnAgent, "/v1/messages", body)
 	if keys := got(); w.Code != 200 || !slices.Equal(keys, []string{"sk-B", "sk-S"}) {
 		t.Fatalf("magpie's key limited: %d %s (%v)", w.Code, w.Body.String(), keys)
 	}
@@ -350,7 +342,7 @@ func TestOwnRequestsRestingKeyFallsBack(t *testing.T) {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	w = agentAsk(t, h, memdistill.Agent, "/v1/messages", body)
+	w = agentAsk(t, h, OwnAgent, "/v1/messages", body)
 	if keys := got(); w.Code != 403 || !strings.Contains(w.Body.String(), "magpie's own requests are set to use") || !strings.Contains(w.Body.String(), "Accounts by agent") || len(keys) != 0 {
 		t.Fatalf("magpie's key off: %d %s (%v)", w.Code, w.Body.String(), keys)
 	}

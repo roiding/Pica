@@ -32,7 +32,7 @@ func sandboxRun(t *testing.T) {
 	installedApp = func() string { return "" }
 }
 
-// runValue is the magpie Run value as Windows reads it, "" when none.
+// runValue is the Pica Run value as Windows reads it, "" when none.
 func runValue(t *testing.T) string {
 	t.Helper()
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
@@ -68,14 +68,14 @@ func setRunValue(t *testing.T, v string) {
 // running has the test run as the program at path.
 func running(path string) { executable = func() (string, error) { return path, nil } }
 
-// `magpie autostart on` from magpie-cli.exe wrote a Run value starting
-// `magpie-cli.exe tray`, which exits at once: magpie never came back after
+// `pica autostart on` from pica-cli.exe wrote a Run value starting
+// `pica-cli.exe tray`, which exits at once: Pica never came back after
 // a reboot (#5308). Whichever build turns it on, the value opens the app,
 // quoted for a folder with spaces, and off takes it away.
 func TestAnyBuildNamesTheAppInTheRunKey(t *testing.T) {
 	sandboxRun(t)
-	dir := filepath.Join(t.TempDir(), "My Programs", "magpie")
-	app, cli := filepath.Join(dir, "magpie.exe"), filepath.Join(dir, "magpie-cli.exe")
+	dir := filepath.Join(t.TempDir(), "My Programs", "Pica")
+	app, cli := filepath.Join(dir, "pica.exe"), filepath.Join(dir, "pica-cli.exe")
 	fakePE(t, app, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
 	fakePE(t, cli, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
 	want := `"` + app + `" tray`
@@ -103,8 +103,8 @@ func TestAnyBuildNamesTheAppInTheRunKey(t *testing.T) {
 		}
 	}
 
-	// magpie-cli.exe kept in a folder of its own names the app installed
-	elsewhere := filepath.Join(t.TempDir(), "tools", "magpie-cli.exe")
+	// pica-cli.exe kept in a folder of its own names the app installed
+	elsewhere := filepath.Join(t.TempDir(), "tools", "pica-cli.exe")
 	fakePE(t, elsewhere, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
 	running(elsewhere)
 	guiBuild = false
@@ -119,9 +119,9 @@ func TestAnyBuildNamesTheAppInTheRunKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// with no app to name (a magpie.exe that is a terminal build renamed
+	// with no app to name (a pica.exe that is a terminal build renamed
 	// isn't one), it says so and writes nothing
-	renamed := filepath.Join(t.TempDir(), "magpie.exe")
+	renamed := filepath.Join(t.TempDir(), "pica.exe")
 	fakePE(t, renamed, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
 	installedApp = func() string { return renamed }
 	if err := Set(true); !errors.Is(err, ErrNoApp) {
@@ -132,15 +132,15 @@ func TestAnyBuildNamesTheAppInTheRunKey(t *testing.T) {
 	}
 }
 
-// The app opening repairs a Run value an older magpie-cli.exe wrote, kept
+// The app opening repairs a Run value an older pica-cli.exe wrote, kept
 // switched off in Task Manager if it was; any other value is left.
 func TestRefreshRepairsATerminalBuildsRunValue(t *testing.T) {
 	sandboxRun(t)
-	dir := filepath.Join(t.TempDir(), "My Programs", "magpie")
-	app, cli := filepath.Join(dir, "magpie.exe"), filepath.Join(dir, "magpie-cli.exe")
+	dir := filepath.Join(t.TempDir(), "My Programs", "Pica")
+	app, cli := filepath.Join(dir, "pica.exe"), filepath.Join(dir, "pica-cli.exe")
 	fakePE(t, app, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
 	fakePE(t, cli, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
-	otherApp := filepath.Join(t.TempDir(), "magpie.exe")
+	otherApp := filepath.Join(t.TempDir(), "pica.exe")
 	fakePE(t, otherApp, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
 	// a real console program's bytes: the test's own
 	own, err := os.Executable()
@@ -148,7 +148,7 @@ func TestRefreshRepairsATerminalBuildsRunValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	// unquoted, as one written by hand would be: a folder with no spaces
-	plain := filepath.Join(t.TempDir(), "magpie-cli.exe")
+	plain := filepath.Join(t.TempDir(), "pica-cli.exe")
 	fakePE(t, plain, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
 	running(app)
 	guiBuild = true
@@ -160,7 +160,7 @@ func TestRefreshRepairsATerminalBuildsRunValue(t *testing.T) {
 		// another copy of the app, a program not there, a bare name: left
 		{`"` + otherApp + `" tray`, `"` + otherApp + `" tray`},
 		{`"` + filepath.Join(dir, "gone.exe") + `" tray`, `"` + filepath.Join(dir, "gone.exe") + `" tray`},
-		{`magpie-cli.exe tray`, `magpie-cli.exe tray`},
+		{`pica-cli.exe tray`, `pica-cli.exe tray`},
 		{`"` + app + `" tray`, `"` + app + `" tray`},
 	} {
 		setRunValue(t, c.was)

@@ -46,7 +46,7 @@ func TestPluginCallsToTheGatewayCarryTheKeyHere(t *testing.T) {
 	defer other.Close()
 	addr := strings.TrimPrefix(gw.URL, "http://")
 	port := addr[strings.LastIndex(addr, ":")+1:]
-	t.Setenv("MAGPIE_ADDR", addr)
+	t.Setenv("PICA_ADDR", addr)
 	t.Setenv("OTHER_URL", other.URL)
 
 	key := "local-" + strings.Repeat("cd", 24)

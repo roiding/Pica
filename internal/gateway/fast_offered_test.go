@@ -45,6 +45,7 @@ func TestFastOfferedPresetGetsPriority(t *testing.T) {
 		t.Run(string(proto), func(t *testing.T) {
 			f := &fake{t: t, reply: optionalFieldReply(proto)}
 			setup(t, proto, f)
+			servesSearches(t, "fake")
 			p, err := provider.Find("fake")
 			if err != nil {
 				t.Fatal(err)
@@ -103,6 +104,7 @@ func TestFastOfferedRefusedOnceAtSameEffort(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, proto, f)
+			servesSearches(t, "fake")
 			srv := New()
 
 			// asked again without the tier: what isn't the user's word to

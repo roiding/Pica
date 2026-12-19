@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-// A gateway-sessions-hidden.json that doesn't parse holds deletions magpie
-// made before, not nothing: the next DeleteGateway or Restore keeps it aside
-// (as stash.json's and logins.json's unread files are kept) instead of
-// writing the list over, so what it held can still be got back.
+// A gateway-sessions-hidden.json that doesn't parse holds deletions made
+// before, not nothing: the next write keeps it aside, as stash.json's and
+// logins.json's unread files are kept, instead of writing the list over, so
+// what it held can still be got back.
 func TestUnreadHiddenKeptAside(t *testing.T) {
-	gatewayHome(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	last := time.Now().Add(-2 * time.Hour)
 	if _, err := DeleteGateway("claude", "gone", "gone", last); err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestUnreadHiddenKeptAside(t *testing.T) {
 	if !strings.Contains(string(was), `"gone"`) {
 		t.Fatalf("the hidden file lost the first deletion: %s", was)
 	}
-	// half a write, as an older magpie's cut-short one would leave
+	// half a write, as a cut-short one would leave
 	bad := was[:len(was)/2]
 	if err := os.WriteFile(p, bad, 0o600); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestUnreadHiddenKeptAside(t *testing.T) {
 // JSON that isn't a list (an object, as a hand edit or another program might
 // leave) is no more read than half a write, so it is kept aside too.
 func TestUnreadHiddenObjectKeptAside(t *testing.T) {
-	gatewayHome(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p := gatewayHiddenPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)

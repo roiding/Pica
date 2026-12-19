@@ -41,8 +41,6 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 		writePrevNotFound(w, id)
 		return
 	}
-	w, recorded := recordConversation(w, r, from, body)
-	defer recorded()
 	// a conversation going round one tool call has the model told so, and
 	// is answered here when it goes on after that, before anything of it
 	// is asked of a hook, a middleware or a provider
@@ -253,7 +251,7 @@ func forwarded(r *http.Request) bool {
 // ownComputer: r's connection was made on this computer, where magpie
 // writes the sharing key into agents (agent.keyAt): loopback (a WSL
 // distro on the WSL network is mapped to it by lanGuard), one of this
-// computer's own addresses (an agent calling MAGPIE_ADDR beyond loopback),
+// computer's own addresses (an agent calling PICA_ADDR beyond loopback),
 // or a WSL distro's address under NAT calling this computer's network
 // address. Never a request with forwarding headers, a trusted proxy's
 // included, nor one through magpie web's page port.

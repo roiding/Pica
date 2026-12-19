@@ -7,7 +7,7 @@ package gateway
 // settings.json, and a command naming a binary inside it runs nowhere
 // else). The host needs only curl:
 //
-//	curl -fsS -m 1 -H 'Authorization: Bearer <key>' --data-binary @- http://<host>:3425/v1/magpie/statusline || true
+//	curl -fsS -m 1 -H 'Authorization: Bearer <key>' --data-binary @- http://<host>:4425/v1/magpie/statusline || true
 //
 // Claude Code puts its JSON on the command's stdin, and curl sends it as
 // the body, whose session_id picks the "→ model" part (?session= does as

@@ -118,7 +118,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           page.on("pageerror", (e) => errors.push(e.message));
           await page.route("**/*", serve(lang, theme));
           await watchSettingsReads(page);
-          for (const tab of ["general", "usage", "network", "models", "privacy", "otel", "sync", "plugins", "about"]) {
+          for (const tab of ["general", "usage", "network", "models", "privacy", "sync", "plugins", "about"]) {
             await page.goto(`http://magpie.test/?view=settings&tab=${tab}`);
             await page.locator(`#setTab-${tab}`).waitFor({ state: "attached" });
             await settingsDrawn(page);

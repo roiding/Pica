@@ -96,7 +96,7 @@ func TestHubEventsSayToolsChanged(t *testing.T) {
 // changes.
 func TestHubEventsGuarded(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	f := &fakeHub{on: true, version: "1"}
 	withHub(t, f)

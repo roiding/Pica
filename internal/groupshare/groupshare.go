@@ -34,6 +34,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -649,7 +650,7 @@ var idRe = lazyre.New(`^[a-z2-7]{12}$`)
 func ValidID(id string) bool { return idRe.MatchString(id) }
 
 // LinkID is the shared group's id in text: a link to its page
-// (https://usemagpie.ai/g/<id>), a magpie://group?id=<id> link, or the id
+// (https://usemagpie.ai/g/<id>), a pica://group?id=<id> link, or the id
 // alone; "" for anything else, a group shared as text included.
 func LinkID(text string) string {
 	text = strings.TrimSpace(text)
@@ -664,7 +665,7 @@ func LinkID(text string) string {
 		return ""
 	}
 	switch strings.ToLower(u.Scheme) {
-	case provider.Scheme:
+	case appscheme.Scheme, appscheme.LegacyScheme:
 		host := strings.ToLower(u.Host + strings.Trim(u.Opaque+u.Path, "/"))
 		if id := u.Query().Get("id"); host == "group" && ValidID(id) {
 			return id

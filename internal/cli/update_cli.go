@@ -212,7 +212,7 @@ func updateCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	// --addr: where the running magpie is, when it isn't where MAGPIE_ADDR
+	// --addr: where the running magpie is, when it isn't where PICA_ADDR
 	// or the gateway's own record says
 	args, addr, err := addrFlag(args)
 	if err != nil {

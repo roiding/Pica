@@ -22,7 +22,7 @@ import (
 // the list on. No list lets every address in.
 func TestAllowList(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(AllowIPsEnv, "")
 	secret, err := access.Update("add-key", access.Change{Name: "Laptop"})
 	if err != nil {
@@ -104,7 +104,7 @@ func TestAllowList(t *testing.T) {
 		{"127.0.0.1:5000", "", 200},
 	})
 
-	// this computer's own address (MAGPIE_ADDR on one interface's) is it
+	// this computer's own address (PICA_ADDR on one interface's) is it
 	if a := ownIPv4(); a != "" {
 		check("own", []want{{net.JoinHostPort(a, "5000"), secret, 200}})
 	}
@@ -115,7 +115,7 @@ func TestAllowList(t *testing.T) {
 // judged before the key: the refusal says so, not that the key is wrong.
 func TestAllowListServed(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(AllowIPsEnv, "192.0.2.1")
 	srv := httptest.NewServer(lanGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "in") })))
 	t.Cleanup(srv.Close)
@@ -163,7 +163,7 @@ func TestKeepsOut(t *testing.T) {
 // started, only this computer is let in, told why. No file is no list.
 func TestAllowListUnreadableSettings(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3499")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3499")
 	t.Setenv(AllowIPsEnv, "")
 	forgetAllow := func() {
 		lastAllow.Lock()

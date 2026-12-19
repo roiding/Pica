@@ -378,6 +378,8 @@ func TestLinkID(t *testing.T) {
 		"usemagpie.ai/i/abcdefghijkl/":                "instructions abcdefghijkl",
 		"magpie://rule?id=abcdefghijkl":               "rules abcdefghijkl",
 		"magpie://instructions?id=abcdefghijkl":       "instructions abcdefghijkl",
+		"pica://rule?id=abcdefghijkl":                 "rules abcdefghijkl",
+		"PICA://Instructions?id=abcdefghijkl":         "instructions abcdefghijkl",
 		"https://usemagpie.ai/g/abcdefghijkl":         " ",
 		"https://evil.example/r/abcdefghijkl":         " ",
 		"magpie://rule?id=ABCDEFGHIJKL":               " ",

@@ -76,7 +76,7 @@ func TestGitHubOnlyReadsTheChannelFromGitHub(t *testing.T) {
 				if limited && w.pickRawHits.Load() == 0 {
 					t.Fatal("a limited API didn't go on to github.com for the pick")
 				}
-				staged, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "magpie"))
+				staged, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "pica"))
 				if err != nil {
 					t.Fatal(err)
 				}

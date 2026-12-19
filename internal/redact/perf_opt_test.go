@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 )
 
 func TestWriteJSONEscapedMatchesEncoder(t *testing.T) {
@@ -36,7 +37,18 @@ func TestWriteJSONEscapedMatchesEncoder(t *testing.T) {
 		}
 		want := strings.TrimSuffix(encBuf.String(), "\n")
 		want = want[1 : len(want)-1]
-		if got := jsonEscape(s); got != want {
+		got := jsonEscape(s)
+		if got == want {
+			continue
+		}
+		// Go 1.27's encoding/json writes U+FFFD for invalid UTF-8; older
+		// encodings wrote the same replacement character as \ufffd. Both
+		// decode to the same string, so accept either representation for
+		// invalid input while still requiring an exact match otherwise.
+		if !utf8.ValidString(s) && strings.ReplaceAll(got, `\ufffd`, "\ufffd") == want {
+			continue
+		}
+		if got != want {
 			t.Errorf("jsonEscape(%q) = %q, want %q", s, got, want)
 		}
 	}

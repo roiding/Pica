@@ -7,6 +7,9 @@ import (
 
 func TestParseLink(t *testing.T) {
 	good := map[string]string{
+		"pica://plugin?name=%40magpie-community%2Fopencode-zed-auth":       "@magpie-community/opencode-zed-auth",
+		"PICA://Plugin?name=opencode-foo":                                  "opencode-foo",
+		"pica:plugin?name=opencode-foo":                                    "opencode-foo",
 		"magpie://plugin?name=%40magpie-community%2Fopencode-zed-auth":     "@magpie-community/opencode-zed-auth",
 		"magpie://plugin?name=@magpie-community/opencode-zed-auth":         "@magpie-community/opencode-zed-auth",
 		"MAGPIE://Plugin?name=opencode-foo":                                "opencode-foo",

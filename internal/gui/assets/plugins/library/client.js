@@ -16,7 +16,7 @@ function libKey() {
 }
 // libWay: a row's way to give agents magpie's own server name in the
 // Library, or to turn it on; none in gateway mode (#2091, matrix0487).
-// Settings' rows draw it (app.js, plugins/search), at render time, once
+// Settings' rows draw it (app.js), at render time, once
 // app.js is up.
 function libWay(name, label, cls) {
   if (gatewayMode) return [];
@@ -63,6 +63,9 @@ magpie.plugin("library", (ctx) => {
   const partAt = {};     // when each key was last set by a part of the page
   let tab = "instructions";
   let shown = "";        // the tab the page last drew, which fades in only when it changes
+  let mcpMore = null;
+  let routerMore = false;
+  let skillMore = null;
   let fits = [];         // textareas to fit before the page is painted
   let tabPicked = false; // the reader picked the tab, here or before: with no agent the page opens on MCP otherwise
   try { const was = localStorage.getItem("magpie.libTab"); if (was) { tab = was; tabPicked = true; } } catch {}
@@ -128,6 +131,22 @@ magpie.plugin("library", (ctx) => {
     reconnect: "M12.6 8a4.6 4.6 0 1 1-1.35-3.25 M11.6 2.4v2.6H9",
   };
 
+  let checkLoad = null;
+  const loadCheck = () => window.skillCheck ? Promise.resolve(window.skillCheck)
+    : (checkLoad ||= import(new URL("plugins/library/skillcheck.js", document.baseURI).href).then(() => window.skillCheck, () => { checkLoad = null; return null; }));
+  function withCheck(f) {
+    if (window.skillCheck) return f(window.skillCheck);
+    loadCheck().then((c) => c && f(c));
+  }
+  function menuButton(text, cls, onclick) {
+    const b = el("button", "sess-pick lib-menu " + cls);
+    b.type = "button";
+    b.setAttribute("aria-haspopup", "menu");
+    b.append(el("span", "", text), svg(CHEV, 11, 1.6));
+    b.onclick = (e) => { e.stopPropagation(); onclick(e); };
+    return b;
+  }
+
   const tilde = (p) => (lib?.home && p?.startsWith(lib.home) ? "~" + p.slice(lib.home.length) : p || "");
   // ~/.agents/skills as this computer writes it: with backslashes on
   // Windows, as tilde gives the paths beside it (YujunT46308 on X: a
@@ -178,10 +197,9 @@ magpie.plugin("library", (ctx) => {
   let wasAgentless = false;
   try { wasAgentless = localStorage.getItem("magpie.libAgentless") === "1"; } catch {}
   const tabsAgentless = () => lib ? agentless() : gatewayPage() || wasAgentless;
-  // Memory too (ZeroRay_1995 on X): agents on other computers save to it
   // through the MCP router, with a gateway key let use it, and the page
   // is the owner's (the web page's key), as the rest of /api is
-  const AGENTLESS_TABS = ["instructions", "memory", "mcp", "skills"];
+  const AGENTLESS_TABS = ["instructions", "mcp", "skills"];
   // A gone one is on a row of a kind only while it still holds that kind
   // (holds: what of it is still on disk, windy on Discord: an uninstall
   // that deleted the agent's folder left it on every row).
@@ -1369,8 +1387,6 @@ magpie.plugin("library", (ctx) => {
       box.append(card, head("60px"), rows(6, true));
     } else if (which === "rtk" || which === "bili" || which === "ctxmode") {
       box.append(rows(1, false), head("60px"), rows(which === "rtk" ? 5 : 3, true));
-    } else if (which === "memory") {
-      box.append(rows(1, true), rows(6, false));
     } else if (which === "pi" || which === "omp") {
       box.append(head("60px"), rows(4, true));
     } else {
@@ -1396,8 +1412,6 @@ magpie.plugin("library", (ctx) => {
     if (id === "omp" && ompView) loadOmp();
     // and the plugins and packages the agents installed themselves
     if (NATIVE_TABS.includes(id) && nativeView) loadNative();
-    // memory too: agents save to it while the page is open
-    if (id === "memory" && mem) loadMemory();
     if (!lib) return page.querySelector(":scope > .lib-skel")?.replaceWith(skeleton(id));
     render(); syncLists();
     if (id === "mcp") retryFailed(true, 10000);
@@ -1441,12 +1455,10 @@ magpie.plugin("library", (ctx) => {
     const off = tabsAgentless() ? null : untaken();
     return tabsAgentless() ? [
       ["instructions", t("Instructions")],
-      ["memory", t("Memory")],
       ["mcp", t("MCP servers") + n("mcp")],
       ["skills", t("Skills") + n("skills")],
     ] : [
       ["instructions", t("Instructions")],
-      ["memory", t("Memory")],
       ["mcp", t("MCP servers") + n("mcp")],
       ["skills", t("Skills") + n("skills")],
       ["hooks", t("Hooks") + n("hooks")],
@@ -1586,12 +1598,6 @@ magpie.plugin("library", (ctx) => {
     if (lib) back.title = t("magpie keeps a copy of every file before it writes it.") + "\n" + tilde(lib.backups);
     else back.disabled = true;
     acts.append(more, back);
-    // Artifacts' way in where the header's row has no tab for it (markNav)
-    const art = button("", "lib-toart", () => window.show("artifacts"));
-    art.title = t("Artifacts");
-    art.append(glyph(GLYPH.doc, "lib-mini"), el("span", "", t("Artifacts")));
-    art.setAttribute("aria-label", t("Artifacts"));
-    acts.prepend(art);
     head.append(acts);
     return head;
   }
@@ -1611,9 +1617,8 @@ magpie.plugin("library", (ctx) => {
     // it would fade and slide in on every render, which a poll's made a
     // jitter every 2s (Nietzsche_Li on X)
     const had = new Set([...page.querySelectorAll(".lib-detail[data-detail]")].map((d) => d.dataset.detail));
-    const memq = tab === "memory" ? page.querySelector(".lib-memq") : null;
-    const next = memq ? document.createDocumentFragment() : page;
-    if (!memq) page.replaceChildren();
+    page.replaceChildren();
+    const next = page;
     fits = [];
     // with no agent to write to, the tabs a Remote magpie's client takes
     // from; the tab the reader last picked is kept for when there is one
@@ -1639,7 +1644,6 @@ magpie.plugin("library", (ctx) => {
     else if (tab === "rtk") renderRTK(body);
     else if (tab === "bili") renderBili(body);
     else if (tab === "ctxmode") renderCtx(body);
-    else if (tab === "memory") renderMemory(body);
     else if (tab === "pi") renderPi(body);
     else if (tab === "omp") renderOmp(body);
     else if (tab === "hooks") renderHooks(body);
@@ -1650,18 +1654,6 @@ magpie.plugin("library", (ctx) => {
     else if (tab === "plugins") renderPlugins(body);
     else renderSkills(body);
     next.append(body);
-    // The input and every ancestor up to the page stay connected while an
-    // IME composes, even when an asynchronous ranking redraws Memory (#6935)
-    const fresh = body.querySelector(".lib-memq");
-    if (memq && fresh) {
-      const bar = memq.parentElement, before = bar.parentElement;
-      memq.placeholder = fresh.placeholder;
-      before.className = body.className;
-      replaceKeeping(bar, [...fresh.parentElement.childNodes].map((n) => n === fresh ? memq : n));
-      replaceKeeping(before, [...body.childNodes].map((n) => n.classList?.contains("lib-membar") ? bar : n));
-      replaceKeeping(page, [...next.childNodes].map((n) => n === body ? before : n));
-      body = before;
-    } else if (memq) page.replaceChildren(next);
     for (const n of body.querySelectorAll(".row-head .note")) if (!n.closest(".fold")) n.title = n.textContent;
     for (const d of page.querySelectorAll(".lib-detail[data-detail]")) if (had.has(d.dataset.detail)) d.classList.add("kept");
     for (const f of fits.splice(0)) f();
@@ -1692,768 +1684,15 @@ magpie.plugin("library", (ctx) => {
     let v = null;
     try { v = await api("davsync"); } catch {}
     const was = follow;
-    follow = v && v.on && v.followServer ? { library: !!v.library, memory: !!v.memory } : null;
+    follow = v && v.on && v.followServer ? { library: !!v.library } : null;
     if (JSON.stringify(follow) !== JSON.stringify(was) && lib && page.isConnected) render();
   }
   function followNote() {
-    const part = tab === "memory" ? "memory" : ["instructions", "mcp", "skills", "hooks", "env", "subagents", "commands", "rules", "plugins"].includes(tab) ? "library" : "";
-    if (!part || !follow?.[part]) return null;
+    if (!follow?.library || !["instructions", "mcp", "skills", "hooks", "env", "subagents", "commands", "rules", "plugins"].includes(tab)) return null;
     const p = el("p", "lib-intro lib-follow", t("This computer follows the server: what you change here is replaced by the next sync.") + " ");
     const go = button(t("Sync settings"), "link", (e) => openSettingsAt(e, "sync", "#syncList .sync-follows"));
     p.append(go);
     return p;
-  }
-
-  // ---------- memory ----------
-
-  // What the agents know about the user and their projects, shared by all
-  // of them (internal/memory): agents search it and save to it through the
-  // Magpie Memory server, and the ones ticked for instructions read its
-  // digest. A memory an agent only guessed waits under Suggested until the
-  // user keeps it.
-  let mem = null;        // /api/memory
-  let dist = null;       // /api/memory/distill: conversations read into memory
-  let distPoll = 0;
-  let sem = null;        // /api/memory/semantic: search by meaning (memembed)
-  let cm = null;         // /api/memory/claudemem: claude-mem's memories not here yet (#8642)
-  let cmBusy = false;
-  let semPoll = 0;
-  let memRank = null;    // {q, status, ids}: the search's ranking by meaning, best first
-  let rankT = 0;
-  let memLoading = false;
-  let memQ = "";         // the search typed
-  let memStatus = "active";
-  let memScope = "";     // "" every scope
-  let memOpen = null;    // the memory open to edit, or "new"
-  let memDraft = null;   // its fields as typed
-  let memRemoving = null; // the memory whose Delete was clicked once
-  let memMore = false;   // the Advanced fold under the card, opened by the user
-  let mcpMore = null;    // the MCP tab's Advanced fold, as the user left it
-  let routerMore = false; // the skill router's Advanced fold, opened by the user
-  let skillMore = null;  // the Skills tab's Advanced fold, as the user left it
-  // Select (RealZeroP27 on X): a box on each memory shown, and a bar that
-  // keeps, archives, restores or deletes the ones picked at once
-  let memPicking = false;
-  const memPicked = new Set(); // ids
-  let memAnchor = null;  // the one picked or unpicked last: a Shift-click's range starts there
-  let memSure = false;   // the bar's Delete was clicked once
-  let memShown = [];     // the memories listed, in their order
-  // the list draws its first MEM_PAGE and Show more adds as many again:
-  // drawn whole, 18,750 imported memories took seconds a redraw, and one
-  // ran on every key typed in the search (ApocalypseYun on X)
-  const MEM_PAGE = 100;
-  let memLimit = MEM_PAGE;
-  const MEM_KINDS = ["profile", "preference", "rule", "reference", "fact", "procedure", "episode"];
-  const kindName = (k) => ({ profile: t("About you"), preference: t("Preference"), rule: t("Rule"), reference: t("Reference"), fact: t("Fact"), procedure: t("How-to"), episode: t("Decision") })[k] || k;
-  function scopeName(s) {
-    if (!s || s === "global") return t("Everywhere");
-    if (s.startsWith("project:")) {
-      const k = s.slice(8), p = mem?.projects?.[k];
-      return p?.name || k;
-    }
-    if (s.startsWith("agent:")) return t("Only {agent}", { agent: nameOf(s.slice(6)) });
-    return s;
-  }
-  async function loadMemory() {
-    if (memLoading) return;
-    memLoading = true;
-    try {
-      [mem, dist, sem, cm] = await Promise.all([api("memory"), api("memory/distill").catch(() => null), api("memory/semantic").catch(() => null), api("memory/claudemem").catch(() => null)]);
-    } catch (e) {
-      status(e.message, "err");
-    }
-    memLoading = false;
-    if (tab === "memory" && mem) render();
-    distWatch();
-    semWatch();
-    rankSoon();
-  }
-  function memDirty() {
-    if (!memOpen || !memDraft) return false;
-    const m = mem?.memories.find((x) => x.id === memOpen);
-    if (!m) return !!memDraft.text.trim();
-    return memDraft.text !== m.text || memDraft.why !== (m.why || "") || memDraft.tags !== (m.tags || []).join(", ") || memDraft.kind !== m.kind || memDraft.scope !== m.scope;
-  }
-  let memBusy = false;
-  async function memChange(path, body, done) {
-    if (memBusy) return false;
-    memBusy = true;
-    page.setAttribute("aria-busy", "true");
-    try {
-      const v = await api(path, body);
-      mem = v;
-      if (v.problem) status(v.problem, "err", 10000);
-      else if (done) status(done, "", 4000);
-      return true;
-    } catch (e) {
-      status(e.message, "err", 6000);
-      return false;
-    } finally {
-      memBusy = false;
-      page.removeAttribute("aria-busy");
-      render();
-    }
-  }
-  // a picker: the app's menu, never a <select>
-  function menuButton(text, cls, onclick) {
-    const b = el("button", "sess-pick lib-menu " + cls);
-    b.type = "button";
-    b.setAttribute("aria-haspopup", "menu");
-    b.append(el("span", "", text), svg(CHEV, 11, 1.6));
-    b.onclick = (e) => { e.stopPropagation(); onclick(e); };
-    return b;
-  }
-  const memTags = (s) => s.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
-  function openMemory(m) {
-    memRemoving = null;
-    if (!m) { memOpen = "new"; memDraft = { text: "", why: "", tags: "", kind: "preference" }; memDraft.scope = memNewScope(memDraft.kind); return; }
-    memOpen = m.id;
-    memDraft = { text: m.text, why: m.why || "", tags: (m.tags || []).join(", "), kind: m.kind, scope: m.scope };
-  }
-  // where a new memory of kind k holds until the user picks (#8188), as
-  // memory_save and memdistill keep it (memory.DefaultScope): everywhere
-  // for the kinds /api/memory names, else the project the list is
-  // narrowed to; narrowed to none, everywhere. The filter finds memories,
-  // it doesn't put them somewhere.
-  const memNewScope = (k) => memScope.startsWith("project:") && !(mem.globalKinds || []).includes(k) ? memScope : "global";
-  async function saveMemory() {
-    if (!memDraft || !memDraft.text.trim()) return;
-    const isNew = memOpen === "new";
-    const body = { text: memDraft.text.trim(), why: memDraft.why.trim(), tags: memTags(memDraft.tags), kind: memDraft.kind, scope: memDraft.scope };
-    if (!isNew) body.id = memOpen;
-    if (await memChange("memory", body, isNew ? t("Remembered") : t("Saved"))) { memOpen = null; memDraft = null; render(); }
-  }
-  // every scope a memory is kept in, and the places one can be put
-  function memScopes(withAgents) {
-    const out = ["global"];
-    for (const k of Object.keys(mem.projects || {})) out.push("project:" + k);
-    for (const m of mem.memories) if (!out.includes(m.scope) && (withAgents || !m.scope.startsWith("agent:"))) out.push(m.scope);
-    if (withAgents) for (const a of chosenOf(shownAgents())) if (!out.includes("agent:" + a.id.split("@")[0])) out.push("agent:" + a.id.split("@")[0]);
-    return out;
-  }
-  function renderMemory(body) {
-    // with no agent here nothing reads the summary in its instructions: the
-    // agents are another computer's, and reach memory through Magpie Memory
-    const here = !agentless();
-    body.append(intro(here
-      ? t("What your agents know about you and your projects, shared by all of them. They search it and save to it with Magpie Memory, and the agents switched on under Instructions read a summary of it.")
-      : t("What your agents know about you and your projects. Agents on another computer search it and save to it with Magpie Memory, through the MCP router and a gateway key let use it.")));
-    if (!mem) {
-      loadMemory();
-      body.append(skeleton("memory").lastChild);
-      return;
-    }
-    body.append(memStats());
-    const card = el("div", "list lib-list lib-memcard");
-    if (here) {
-      const row = el("div", "row lib-row lib-memdigest");
-      const who = el("div", "who");
-      who.append(el("div", "name", t("In the agents' instructions")));
-      who.append(el("div", "sub", mem.agents.length ? mem.agents.map(nameOf).join(", ") : t("No agent is switched on under Instructions")));
-      const sw = toggle(mem.digest, t("In the agents' instructions"), (on) => memChange("memory/digest", { on }, on ? t("The agents read the memories' summary") : t("The memories' summary is taken out of the agents' instructions")));
-      row.append(glyph(GLYPH.doc), who, sw);
-      card.append(row);
-    }
-    if (dist) card.append(distillRow(), dreamRow());
-    if (sem) card.append(semRow());
-    if (cm?.error || cm?.new > 0) card.append(claudeMemRow());
-    if (!lib.servers.some((s) => s.name === "magpie-memory")) {
-      const r = el("div", "row lib-row lib-memtools");
-      const w = el("div", "who");
-      w.append(el("div", "name", "Magpie Memory"), el("div", "sub", t("Add it for agents to search and save memories")));
-      r.append(glyph(GLYPH.search), w, button(t("Add"), "action", () => change("market/server", { id: "magpie-memory", values: {} }, t("{name} is in the library now", { name: "Magpie Memory" }))));
-      card.append(r);
-    }
-    if (card.childElementCount) body.append(card);
-    // what few change, folded under Advanced below the card: while the
-    // summary is in the instructions, whether it gives each memory's why
-    // (#7780); while conversations are read, whether what is learned is
-    // in use at once (#8712). Open while one isn't its default, or while
-    // the user keeps it open.
-    const keepRow = !!dist?.on, whyRow = here && mem.digest;
-    if (whyRow || keepRow) {
-      const [more, list] = advFold({ cls: "lib-memmore", open: memMore || !!(whyRow && mem.digestOmitWhy) || !!(keepRow && dist.keep), keep: (o) => { memMore = o; }, inner: "list lib-list" });
-      if (whyRow) {
-        const r = el("div", "row lib-row lib-memwhy");
-        const w = el("div", "who");
-        w.append(el("div", "name", t("Include reasons in summary")));
-        r.append(glyph(GLYPH.rule), w, toggle(!mem.digestOmitWhy, t("Include reasons in summary"), (on) => memChange("memory/digest", { omitWhy: !on }, on ? t("Reasons are shown in the memories' summary") : t("Reasons are left out of the memories' summary"))));
-        list.append(r);
-      }
-      if (keepRow) {
-        const d = dist;
-        const r = el("div", "row lib-row lib-memkeep");
-        const w = el("div", "who");
-        w.append(el("div", "name", t("Keep what is learned at once")));
-        r.append(glyph(GLYPH.search), w, toggle(!!d.keep, t("Keep what is learned at once"), (on) => distChange("memory/distill", { on: d.on, model: d.model || "", keep: on })));
-        list.append(r);
-      }
-      body.append(more);
-    }
-
-    const all = mem.memories;
-    const counts = {};
-    for (const m of all) {
-      const s = m.status === "superseded" ? "archived" : m.status;
-      counts[s] = (counts[s] || 0) + 1;
-    }
-    const count = (st) => counts[st] || 0;
-    const bar = el("div", "lib-membar");
-    const q = input(memQ, t("Search memories"));
-    q.type = "search";
-    q.className = "lib-memq";
-    q.dataset.lib = "memq";
-    q.oninput = () => { memQ = q.value; memLimit = MEM_PAGE; render(); rankSoon(); };
-    q.onkeydown = (e) => e.stopPropagation();
-    const sugg = count("candidate");
-    const st = segs([
-      ["active", t("In use") + (count("active") ? " · " + count("active") : "")],
-      ...(sugg || memStatus === "candidate" ? [["candidate", t("To review") + (sugg ? " · " + sugg : "")]] : []),
-      ["archived", t("Archived") + (count("archived") ? " · " + count("archived") : "")],
-    ], memStatus, (v) => { memStatus = v; memOpen = null; memLimit = MEM_PAGE; render(); rankSoon(); });
-    st.classList.add("lib-memstatus");
-    const sc = menuButton(memScope ? scopeName(memScope) : t("All"), "lib-memscope", () => openProtoMenu(sc, [{ v: "", name: t("Everywhere and every project"), literalName: true, note: "" }, ...memScopes(true).filter((s) => all.some((m) => m.scope === s)).map((s) => ({ v: s, name: scopeName(s), literalName: true, note: "" }))], memScope, (v) => { memScope = v; memLimit = MEM_PAGE; render(); }, "Where it applies"));
-    const words = memQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    // with search by meaning on, what it ranked comes first, best first,
-    // then what holds the words typed and it didn't rank
-    const ranked = memRank && memRank.q === memQ && memRank.status === memStatus ? memRank.ids : [];
-    const at = new Map(ranked.map((id, i) => [id, i]));
-    const shown = all.filter((m) => (memStatus === "archived" ? m.status === "archived" || m.status === "superseded" : m.status === memStatus)
-      && (!memScope || m.scope === memScope)
-      && (at.has(m.id) || words.every((w) => memWords(m).includes(w))))
-      .sort((a, b) => (at.has(b.id) - at.has(a.id)) || (at.get(a.id) - at.get(b.id)) || (!!b.pinned - !!a.pinned) || (b.updated > a.updated ? 1 : b.updated < a.updated ? -1 : 0));
-    // what's picked is what's listed: a search, a filter or another
-    // status leaves the rest unpicked, and an empty list ends Select
-    memShown = shown;
-    const listed = new Set(shown.map((m) => m.id));
-    for (const id of memPicked) if (!listed.has(id)) memPicked.delete(id);
-    if (memAnchor && !memPicked.has(memAnchor) && !listed.has(memAnchor)) memAnchor = null;
-    if (memPicking && !shown.length) endMemPick();
-    bar.append(q, sc, st, el("span", "grow"));
-    if (memPicking || shown.length > 1) bar.append(memPickButton());
-    bar.append(button("+ " + t("Add"), "action lib-memadd", () => { endMemPick(); openMemory(null); render(); }));
-    body.append(bar);
-
-    if (memStatus === "active" && !words.length && !memScope && !memPicking && (mem.suggestions || []).length) body.append(memSuggestions());
-    // what is learned waits here unseen by agents, which read and search
-    // only what is approved, or what a second conversation proposed too (#8712;
-    // af3g453f on X took 378 of these for memories in use)
-    if (memStatus === "candidate" && shown.length) body.append(el("p", "lib-intro lib-memreview", t("Agents don't use these until you approve them or a second conversation says the same.")));
-    const list = el("div", "list lib-list lib-mems" + (memPicking ? " picking" : ""));
-    if (memOpen === "new") list.append(memDetail(null));
-    // the one open to edit is drawn wherever it is in the list
-    const upto = Math.max(memLimit, shown.findIndex((m) => m.id === memOpen) + 1);
-    for (const m of shown.slice(0, upto)) list.append(...memRow(m));
-    if (!shown.length && memOpen !== "new") {
-      list.append(el("div", "lib-none", words.length || memScope ? t("No memory matches.")
-        : memStatus === "candidate" ? t("Nothing to review.")
-        : memStatus === "archived" ? t("Nothing archived.")
-        : t("Nothing remembered yet. Tell an agent “remember that…”, or add one here.")));
-    }
-    body.append(list);
-    if (shown.length > upto) body.append(memNext(list, shown, upto));
-    if (memPicking) body.append(memPickBar());
-  }
-  // what a search looks in, made once a memory and language, not on each
-  // key typed for every memory
-  const memWordsOf = new WeakMap();
-  function memWords(m) {
-    const lang = intlLang();
-    let w = memWordsOf.get(m);
-    if (!w || w.lang !== lang) memWordsOf.set(m, w = { lang, s: [m.text, m.why || "", ...(m.tags || []), kindName(m.kind), scopeName(m.scope)].join(" ").toLowerCase() });
-    return w.s;
-  }
-  // the next page of the list, added under the rows drawn, which stay as
-  // they are; Select's All and Shift-click count every one listed
-  function memNext(list, shown, from) {
-    const more = button(t("Show more ({n} left)", { n: (shown.length - from).toLocaleString(intlLang()) }), "action lib-memnext", () => {
-      memLimit = from + MEM_PAGE;
-      const rows = [];
-      for (const m of shown.slice(from, memLimit)) rows.push(...memRow(m));
-      list.append(...rows);
-      const next = shown.length > memLimit ? memNext(list, shown, memLimit) : null;
-      if (next) more.replaceWith(next);
-      else more.remove();
-      return rows;
-    });
-    return more;
-  }
-
-  // the tab's numbers and trend (memstats.js), imported the first time
-  // the tab draws; until then a place of the card's height holds the page
-  // still
-  let memStatsAsked = false;
-  function memStats() {
-    if (window.memStatsCard) return window.memStatsCard(mem);
-    const hold = el("div", "lib-memstats-hold");
-    if (!memStatsAsked) {
-      memStatsAsked = true;
-      import(new URL("plugins/library/memstats.js", document.baseURI).href).then(() => tab === "memory" && render(), () => { memStatsAsked = false; });
-    }
-    return hold;
-  }
-
-  // the skill check (skillcheck.js), imported the first time a skill's
-  // row, sheet or pick is drawn; f runs with it once it is here
-  let checkLoad = null;
-  const loadCheck = () => window.skillCheck ? Promise.resolve(window.skillCheck)
-    : (checkLoad ||= import(new URL("plugins/library/skillcheck.js", document.baseURI).href).then(() => window.skillCheck, () => { checkLoad = null; return null; }));
-  function withCheck(f) {
-    if (window.skillCheck) return f(window.skillCheck);
-    loadCheck().then((c) => c && f(c));
-  }
-
-  // what memory suggests (memory.Suggest): a memory learned in several
-  // projects to hold everywhere, a procedure searched for often to be a
-  // skill; each taken or turned down for good
-  function memSuggestions() {
-    const list = el("div", "list lib-list lib-memsugg");
-    for (const s of mem.suggestions) {
-      const r = el("div", "row lib-row");
-      r.dataset.sugg = s.key;
-      const w = el("div", "who");
-      w.append(el("div", "name", firstLine(s.text)));
-      const acts = el("div", "lib-acts");
-      if (s.to === "global") {
-        w.append(el("div", "sub", t("Learned in {projects}", { projects: s.projects.map((k) => mem.projects?.[k]?.name || k).join(", ") })));
-        acts.append(button(t("Use everywhere"), "action", () => memChange("memory/promote", { ids: s.ids }, t("It holds everywhere now"))));
-      } else {
-        w.append(el("div", "sub", t("Searched {n} times", { n: s.uses })));
-        acts.append(button(t("Make a skill"), "action", async () => { if (await memChange("memory/skill", { id: s.ids[0] }, t("It is a skill in the library now"))) load(true); }));
-      }
-      acts.append(button(t("Not now"), "action", () => memChange("memory/decline", { key: s.key })));
-      r.append(glyph(s.to === "global" ? GLYPH.web : GLYPH.skill), w, acts);
-      list.append(r);
-    }
-    return list;
-  }
-
-  // ---------- some memories, picked, acted on at once ----------
-
-  function endMemPick() {
-    memPicking = false;
-    memPicked.clear();
-    memAnchor = null;
-    memSure = false;
-  }
-  function memPickButton() {
-    const b = button(memPicking ? t("Done") : t("Select"), "action lib-select lib-memselect", () => {
-      const on = !memPicking;
-      endMemPick();
-      if (on) { memPicking = true; memOpen = null; memDraft = null; memRemoving = null; }
-      render();
-      if (on) requestAnimationFrame(() => page.querySelector(".lib-mems .lib-pickbox")?.focus({ preventScroll: true }));
-    });
-    b.dataset.alt = memPicking ? t("Select") : t("Done"); // as wide as the other, see library.css
-    b.title = memPicking ? t("Stop picking memories") : t("Pick some memories and act on them together");
-    return b;
-  }
-  // a click picks one or unpicks it; with Shift, every one from the last
-  // clicked to this one takes the last one's state
-  function memPick(id, range) {
-    const ids = memShown.map((m) => m.id);
-    const to = ids.indexOf(id), from = range && memAnchor ? ids.indexOf(memAnchor) : -1;
-    if (from >= 0 && to >= 0) {
-      const on = memPicked.has(memAnchor);
-      for (const x of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? memPicked.add(x) : memPicked.delete(x);
-    } else if (memPicked.has(id)) memPicked.delete(id);
-    else memPicked.add(id);
-    memAnchor = id;
-    memSync();
-  }
-  function memPickAll(on) {
-    for (const m of memShown) on ? memPicked.add(m.id) : memPicked.delete(m.id);
-    memSync();
-  }
-  // every box and the bar as the picks are now, without drawing the page
-  // again: the box with the focus keeps it
-  function memSync() {
-    memSure = false;
-    for (const row of page.querySelectorAll(".lib-mems .lib-mem")) {
-      const on = memPicked.has(row.dataset.id);
-      row.classList.toggle("picked", on);
-      const box = row.querySelector(".lib-pickbox");
-      if (box) box.checked = on;
-    }
-    page.querySelector(".lib-mempickbar")?.replaceWith(memPickBar());
-  }
-  // the keys a picked list answers to: ↑ ↓ move between the boxes (with
-  // Shift, picking as they go), ⌘A / Ctrl+A picks every one shown, Escape
-  // ends Select
-  function memPickKeys(e, id) {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endMemPick(); render(); page.querySelector(".lib-memselect")?.focus({ preventScroll: true }); return; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "a") { e.preventDefault(); e.stopPropagation(); memPickAll(memPicked.size !== memShown.length); return; }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    e.stopPropagation();
-    let boxes = [...page.querySelectorAll(".lib-mems .lib-pickbox")];
-    const i = boxes.findIndex((b) => b.closest(".lib-mem")?.dataset.id === id);
-    if (e.key === "ArrowDown" && i === boxes.length - 1) {
-      page.querySelector(".lib-memnext")?.click();
-      boxes = [...page.querySelectorAll(".lib-mems .lib-pickbox")];
-    }
-    const next = boxes[i + (e.key === "ArrowDown" ? 1 : -1)];
-    if (!next) return;
-    next.focus({ preventScroll: true });
-    next.closest(".lib-mem")?.scrollIntoView({ block: "nearest" });
-    if (e.shiftKey) {
-      const nid = next.closest(".lib-mem").dataset.id;
-      if (!memAnchor) memAnchor = id;
-      memPick(nid, true);
-    }
-  }
-  function memPickBar() {
-    const bar = el("div", "row lib-row lib-pickbar lib-mempickbar");
-    const n = memShown.filter((m) => memPicked.has(m.id)).length;
-    const every = el("label", "lib-pickall");
-    const all = el("input", "lib-pickbox lib-mempickall");
-    all.type = "checkbox";
-    all.checked = n > 0 && n === memShown.length;
-    all.indeterminate = n > 0 && n < memShown.length;
-    all.onclick = (e) => { e.stopPropagation(); memPickAll(n !== memShown.length); };
-    all.onkeydown = (e) => { if (e.key === "Escape") memPickKeys(e, ""); };
-    every.append(all, el("span", "", t("All {n}", { n: memShown.length })));
-    bar.append(every, el("span", "lib-pickn" + (n ? "" : " none"), n ? t("{n} selected", { n }) : t("Shift-click picks a range")), el("span", "grow"));
-    if (n) {
-      const ids = memShown.filter((m) => memPicked.has(m.id)).map((m) => m.id);
-      const act = async (path, body, done) => {
-        const ok = await memChange(path, body, done);
-        if (ok) { memPicked.clear(); memAnchor = null; memSure = false; render(); }
-      };
-      // what the status shown moves them to: kept, archived or brought back
-      const to = memStatus === "candidate" ? ["active", t("Approve for use"), t("{n} approved for use", { n })]
-        : memStatus === "active" ? ["archived", t("Archive"), t("{n} archived", { n })]
-        : ["active", t("Restore"), t("{n} restored", { n })];
-      bar.append(button(to[1], "action lib-updall lib-memto", () => act("memory/status", { ids, status: to[0] }, to[2])));
-      // deleted on a second click, as one memory's Delete is
-      const del = button(memSure ? t("Delete {n} for good", { n }) : t("Delete"), (memSure ? "primary danger-fill" : "action danger") + " lib-updall lib-memdel", () => {
-        if (!memSure) {
-          memSure = true;
-          const b = memPickBar();
-          bar.replaceWith(b);
-          b.querySelector(".lib-memdel")?.focus({ preventScroll: true });
-          return;
-        }
-        act("memory/remove", { ids }, t("{n} deleted", { n }));
-      });
-      bar.append(del);
-      const c = button(t("Clear"), "lib-updall lib-pickclear", () => { memPicked.clear(); memAnchor = null; memSync(); });
-      c.title = t("Unpick them all");
-      bar.append(c);
-    }
-    bar.append(button(t("Done"), "action lib-updall lib-pickdone", () => { endMemPick(); render(); }));
-    bar.onkeydown = (e) => { if (e.key === "Escape") memPickKeys(e, ""); };
-    return bar;
-  }
-  // the model conversations are read and memory tidied with: the
-  // automatic one or one picked, shared by both rows. One picked
-  // translates Discover's descriptions too (translateModel, TonyRL on
-  // Discord), which its tooltip says
-  function memModelPick(d) {
-    const modelName = (id) => { const m = d.models.find((x) => x.id === id); return m ? (m.name || m.id) : id; };
-    const auto = d.auto ? t("Automatic") + " · " + modelName(d.auto) : t("Automatic");
-    const b = modelButton("lib-menu lib-distmodel", { value: d.model || "", models: d.models, name: d.model ? modelName(d.model) : auto,
-      extras: [{ value: "", label: t("Automatic"), note: d.auto ? modelName(d.auto) : t("No models"), icon: d.models.find((x) => x.id === d.auto)?.icon || "generic" }],
-      onPick: (v) => distChange("memory/distill", { on: d.on, model: v }) });
-    if (d.model) b.title = t("Also translates Discover's descriptions");
-    return b;
-  }
-  // the reasoning level the model reads and tidies at, when its levels
-  // are known: Default sends none (RealZeroP27 on X)
-  function memEffortPick(d) {
-    if (!d.efforts?.length) return null;
-    const shown = d.effort ? d.effortNow || d.effort : "";
-    const b = menuButton(shown ? t(shown) : t("Default"), "lib-disteffort", () => openProtoMenu(b,
-      [{ v: "", name: "Default", note: "The model's own" }, ...d.efforts.map((l) => ({ v: l, name: l, note: "" }))],
-      shown, (v) => v !== (d.effort || "") && distChange("memory/distill", { on: d.on, model: d.model || "", effort: v }), "Thinking"));
-    b.prepend(effortIcon({ options: d.efforts.map((l) => ({ value: l })), value: shown }));
-    b.title = t("How hard this model thinks");
-    return b;
-  }
-  // how far back conversations are read: 7 days unless picked, All the
-  // latest 400 (memdistill.Listed); a longer range reads at once
-  const rangeName = (n) => n === -1 ? t("All") : n === 365 ? t("1 year") : t("{n} days", { n });
-  function memRangePick(d) {
-    const cur = d.days || 7;
-    const b = menuButton(rangeName(cur), "lib-distrange", () => openProtoMenu(b,
-      (d.ranges || [7, 30, 90, 365, -1]).map((n) => ({ v: String(n), name: rangeName(n), literalName: true, note: n === -1 ? "The latest 400 conversations" : "" })),
-      String(cur), (v) => +v !== cur && distChange("memory/distill", { on: d.on, model: d.model || "", days: +v }), "How far back it reads"));
-    b.title = t("How far back it reads");
-    return b;
-  }
-  // Conversations read into memory (internal/memdistill): what the
-  // agents' finished sessions say worth keeping waits under To review.
-  // Off until switched on; the model is the automatic one or one picked.
-  function distillRow() {
-    const d = dist;
-    const r = el("div", "row lib-row lib-memdistill");
-    const w = el("div", "who");
-    w.append(el("div", "name", t("Learn from conversations")));
-    let line = t("Reads each finished conversation for what to remember. Agents use what you keep, or what a second conversation says too.");
-    let err = false;
-    // a run's progress, and what one left, so a long backlog is seen
-    // going and Read now reads the rest (RealZeroP27 on X)
-    const left = d.left ? " · " + t("{n} not read yet", { n: d.left }) : "";
-    if (d.on && d.running) line = d.of ? t("Reading conversations… {n} of {m}", { n: d.doing || 0, m: d.of }) : t("Reading conversations…");
-    else if (d.on && d.error) { line = t("Stopped {when}: {error}", { when: ago(d.last), error: d.error }) + left; err = true; }
-    else if (d.on && d.last) line = (d.kept ? t("Read {when} · {k} new in use", { when: ago(d.last), k: d.added || 0 }) : t("Read {when} · {k} new to review", { when: ago(d.last), k: d.added || 0 })) + left;
-    else if (d.on) line = t("Reads conversations quiet for 30 minutes, every hour");
-    w.append(el("div", "sub" + (err ? " err" : ""), line));
-    const acts = el("div", "lib-acts");
-    if (d.on) {
-      acts.append(memModelPick(d), ...[memEffortPick(d)].filter(Boolean), memRangePick(d));
-      if (d.canRunHere === false) w.append(el("div", "sub", t("Run by the magpie serving the gateway")));
-      else if (!d.running) acts.append(button(t("Read now"), "action lib-distnow", () => distChange("memory/distill/run", {})));
-      else if (d.of > 1) acts.append(button(t("Stop"), "action lib-diststop", () => distChange("memory/distill/stop", {})));
-    }
-    acts.append(toggle(d.on, t("Learn from conversations"), (on) => distChange("memory/distill", { on, model: d.model || "" })));
-    r.append(glyph(GLYPH.search), w, acts);
-    return r;
-  }
-  // The nightly tidy (memdistill's Dream): memories that repeat are
-  // merged, ones out of date set aside, the last night's undone at once.
-  // The model is the one picked above; with reading off, it is picked here.
-  function dreamRow() {
-    const d = dist;
-    const r = el("div", "row lib-row lib-memdream");
-    const w = el("div", "who");
-    w.append(el("div", "name", t("Tidy up every night")));
-    const ch = d.changes || [];
-    const merged = ch.filter((c) => c.action === "merge").length, aside = ch.length - merged;
-    let line = t("Merges memories that repeat and sets aside ones out of date. What you wrote or pinned stays.");
-    let err = false;
-    if (d.dreaming) line = t("Tidying…");
-    else if (d.dreamError) { line = t("Couldn't tidy: {error}", { error: d.dreamError }); err = true; }
-    else if (d.dreamt && d.undone) line = t("Tidied {when} · undone", { when: ago(d.dreamt) });
-    else if (d.dreamt && ch.length) line = t("Tidied {when} · {m} merged, {a} set aside", { when: ago(d.dreamt), m: merged, a: aside });
-    else if (d.dreamt) line = t("Nothing to tidy {when}", { when: ago(d.dreamt) });
-    w.append(el("div", "sub" + (err ? " err" : ""), line));
-    const acts = el("div", "lib-acts");
-    if (ch.length && !d.undone && !d.dreaming) acts.append(button(t("Undo"), "action lib-dreamundo", () => distChange("memory/dream/undo", {}, true)));
-    if (d.dream && !d.on) acts.append(memModelPick(d), ...[memEffortPick(d)].filter(Boolean));
-    if (d.dream && d.canRunHere === false) w.append(el("div", "sub", t("Run by the magpie serving the gateway")));
-    else if (d.dream && !d.dreaming && !d.running) acts.append(button(t("Tidy now"), "action lib-dreamnow", () => distChange("memory/dream/run", {})));
-    acts.append(toggle(d.dream, t("Tidy up every night"), (on) => distChange("memory/dream", { on })));
-    r.append(glyph(GLYPH.backup), w, acts);
-    return r;
-  }
-  // Search by meaning (memembed): a small model on this computer reads
-  // each memory once, and the search finds what means the same in other
-  // words or another language. Switched off, the model is deleted.
-  function semRow() {
-    const s = sem;
-    const r = el("div", "row lib-row lib-memsem");
-    const w = el("div", "who");
-    w.append(el("div", "name", t("Search by meaning")));
-    let line = t("Finds memories that mean what you search for, in any language. Downloads a {size} model that runs on this computer.", { size: Math.round(s.size / 1e6) + " MB" });
-    let err = false;
-    if (s.on && s.downloading) line = t("Downloading the model · {p}%", { p: Math.floor(100 * s.done / (s.size || 1)) });
-    else if (s.on && s.error && !s.installed) { line = t("Couldn't download the model: {error}", { error: s.error }); err = true; }
-    else if (s.on && s.failed) { line = t("Couldn't read the memories: {error}", { error: s.failed }); err = true; }
-    else if (s.on && s.installed && s.read < s.of) line = t("Reading the memories · {n} of {m}", { n: s.read, m: s.of });
-    else if (s.on && s.installed) line = t("Finds memories that mean what you search for, in any language, on this computer.");
-    w.append(el("div", "sub" + (err ? " err" : ""), line));
-    const acts = el("div", "lib-acts");
-    if (s.on && s.error && !s.installed && !s.downloading) acts.append(button(t("Try again"), "action lib-semretry", () => semChange(true)));
-    acts.append(toggle(s.on, t("Search by meaning"), (on) => semChange(on)));
-    r.append(glyph(GLYPH.search), w, acts);
-    return r;
-  }
-  async function semChange(on) {
-    try {
-      sem = await api("memory/semantic", { on });
-    } catch (e) {
-      status(e.message, "err", 6000);
-    }
-    memRank = null;
-    render();
-    semWatch();
-    rankSoon();
-  }
-  // while the model downloads or the memories are read, the row is read
-  // again every 2s
-  function semWatch() {
-    clearTimeout(semPoll);
-    const s = sem;
-    if (!s?.on || !(s.downloading || s.reading || (s.installed && s.read < s.of && !s.failed))) return;
-    semPoll = setTimeout(async () => {
-      if (tab !== "memory") return;
-      const was = s.installed, before = JSON.stringify(sem);
-      try { sem = await api("memory/semantic"); } catch {}
-      if (JSON.stringify(sem) !== before) redrawRow(".lib-memsem", semRow);
-      semWatch();
-      if (!was && sem.installed) rankSoon();
-    }, 2000);
-  }
-  // the search, ranked by meaning a moment after the typing stops
-  function rankSoon() {
-    clearTimeout(rankT);
-    if (!sem?.on || !sem.installed || !memQ.trim()) { memRank = null; return; }
-    rankT = setTimeout(async () => {
-      const q = memQ, st = memStatus;
-      let r;
-      try { r = await api("memory/rank", { q, status: st }); } catch { return; }
-      if (q !== memQ || st !== memStatus || tab !== "memory") return;
-      memRank = r.ids ? { q, status: st, ids: r.ids } : null;
-      render();
-    }, 250);
-  }
-  async function distChange(path, body, reload) {
-    try {
-      dist = await api(path, body);
-      if (reload) mem = await api("memory");
-    } catch (e) {
-      status(e.message, "err", 6000);
-    }
-    render();
-    distWatch();
-  }
-  // while a run goes, the row is read again every 2s; when it ends the
-  // memories are too, for what it proposed
-  function distWatch() {
-    clearTimeout(distPoll);
-    if (!dist?.running && !dist?.dreaming) return;
-    distPoll = setTimeout(async () => {
-      if (tab !== "memory") return;
-      const before = JSON.stringify(dist), memWas = JSON.stringify(mem);
-      try {
-        dist = await api("memory/distill");
-        if (!dist.running && !dist.dreaming) mem = await api("memory");
-      } catch {}
-      if (JSON.stringify(mem) !== memWas) render();
-      else if (JSON.stringify(dist) !== before) { redrawRow(".lib-memdistill", distillRow); redrawRow(".lib-memdream", dreamRow); }
-      distWatch();
-    }, 2000);
-  }
-  // claude-mem's memories (#8642): offered while some aren't here yet,
-  // imported in use with their dates and projects, since the user asked
-  // for them; one that can't be read says why
-  function claudeMemRow() {
-    const r = el("div", "row lib-row lib-memclaudemem");
-    const w = el("div", "who");
-    w.append(el("div", "name", "claude-mem"));
-    w.append(el("div", "sub" + (cm.error ? " err" : ""), cm.error || (cm.new === 1 ? t("1 memory to import") : t("{n} memories to import", { n: cm.new }))));
-    r.append(glyph(GLYPH.down), w);
-    if (cm.error) return r;
-    // thousands take a minute: it says so, and a redraw meanwhile keeps it
-    const go = button(cmBusy ? t("Importing…") : t("Import"), "action lib-cmimport", async () => {
-      if (cmBusy) return;
-      cmBusy = true;
-      redrawRow(".lib-memclaudemem", claudeMemRow);
-      let n = 0;
-      try {
-        if (await memChange("memory/claudemem", {}, "")) {
-          n = mem.imported || 0;
-          status(n === 1 ? t("Imported 1 memory") : t("Imported {n} memories", { n }), "ok", 6000);
-          if (n) { memStatus = "active"; memLimit = MEM_PAGE; }
-        }
-        cm = await api("memory/claudemem").catch(() => null);
-      } finally {
-        cmBusy = false;
-      }
-      render();
-    });
-    go.disabled = cmBusy;
-    r.append(go);
-    return r;
-  }
-  // a poll's news drawn in its own row of the memory card, so the
-  // memories under it, and the one open to edit, stay as they are
-  function redrawRow(sel, make) {
-    const old = page.querySelector(".lib-memcard > " + sel);
-    if (old) old.replaceWith(make());
-    else render();
-  }
-  // a memory folded: its first line, and an ellipsis when more follow
-  // (_meouwu on X: a memory of several lines was run into one)
-  function firstLine(text) {
-    const lines = String(text || "").trim().split(/\r?\n/);
-    return lines[0].trimEnd() + (lines.length > 1 ? " …" : "");
-  }
-  function memRow(m) {
-    const isOpen = !memPicking && memOpen === m.id;
-    const row = el("div", "row lib-row click lib-mem" + (isOpen ? " open" : ""));
-    row.dataset.id = m.id;
-    const who = el("div", "who");
-    who.append(el("div", "name", isOpen ? m.text : firstLine(m.text)));
-    const sub = [scopeName(m.scope), ...(m.tags || []).map((x) => "#" + x)];
-    const from = m.origin === "agent" || m.origin === "inferred" ? (m.sources || []).find((s) => s.agent)?.agent : "";
-    if (from) sub.push(t("from {agent}", { agent: nameOf(from) }));
-    who.append(el("div", "sub", sub.join(" · ")));
-    const tags = el("div", "lib-tags");
-    if (m.pinned) tags.append(tag(t("Pinned"), "", t("Given to the agents first")));
-    tags.append(tag(kindName(m.kind)));
-    const chev = el("span", "chev");
-    chev.append(svg(CHEV_R, 11, 1.7));
-    row.append(who, tags, chev);
-    if (memPicking) {
-      // a row with a box, which its click ticks rather than opening it
-      const box = el("input", "lib-pickbox");
-      box.type = "checkbox";
-      box.checked = memPicked.has(m.id);
-      box.setAttribute("aria-label", m.text);
-      box.onclick = (e) => { e.stopPropagation(); memPick(m.id, e.shiftKey); };
-      box.onkeydown = (e) => memPickKeys(e, m.id);
-      row.prepend(box);
-      row.classList.toggle("picked", box.checked);
-      // a Shift-click picks a range, not the text between
-      row.onmousedown = (e) => { if (e.shiftKey) e.preventDefault(); };
-      row.onclick = (e) => { memPick(m.id, e.shiftKey); box.focus({ preventScroll: true }); };
-      return [row];
-    }
-    row.onclick = () => { if (isOpen) { memOpen = null; memDraft = null; } else openMemory(m); render(); };
-    return isOpen ? [row, memDetail(m)] : [row];
-  }
-  function memDetail(m) {
-    const d = memDraft;
-    const det = el("div", "lib-detail lib-memdetail");
-    det.dataset.detail = "mem:" + (m ? m.id : "new");
-    const ta = el("textarea", "lib-text small");
-    ta.dataset.lib = "mem:" + (m ? m.id : "new");
-    ta.value = d.text;
-    ta.placeholder = t("What to remember, in a sentence — e.g. Use pnpm, never npm, in this repo");
-    ta.oninput = () => { d.text = ta.value; };
-    ta.onkeydown = (e) => { e.stopPropagation(); if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); saveMemory(); } };
-    autosize(ta, 52);
-    // a new one's text takes the focus when it opens, not on every render
-    // after (the reader may be in its tags)
-    if (!m) queueMicrotask(() => { if (!det.classList.contains("kept")) ta.focus(); });
-    const pick = (label, value, opts, head, set) => {
-      const b = menuButton(label(value), "lib-mempick", () => openProtoMenu(b, opts.map((v) => ({ v, name: label(v), literalName: true, note: "" })), value, (v) => { set(v); render(); }, head));
-      return b;
-    };
-    const line = el("div", "lib-memline");
-    // a new one's place follows its kind until the user picks one
-    line.append(pick(kindName, d.kind, MEM_KINDS, "Kind", (v) => { d.kind = v; if (!m && !d.scopePicked) d.scope = memNewScope(v); }), pick(scopeName, d.scope, memScopes(true), "Where it applies", (v) => { d.scope = v; d.scopePicked = true; }));
-    const tg = input(d.tags, t("Tags, separated by commas"));
-    tg.className = "lib-memtags grow";
-    tg.dataset.lib = "memtags:" + (m ? m.id : "new");
-    tg.oninput = () => { d.tags = tg.value; };
-    tg.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") saveMemory(); };
-    line.append(tg);
-    const why = input(d.why, t("Why (optional)"));
-    why.className = "lib-memwhy";
-    why.dataset.lib = "memwhy:" + (m ? m.id : "new");
-    why.oninput = () => { d.why = why.value; };
-    why.onkeydown = tg.onkeydown;
-    det.append(ta, line, why);
-    const acts = el("div", "lib-acts");
-    if (m) {
-      acts.append(button(m.pinned ? t("Unpin") : t("Pin"), "action", () => memChange("memory", { id: m.id, pinned: !m.pinned })));
-      if (m.status === "candidate") acts.append(button(t("Approve for use"), "action", () => memChange("memory", { id: m.id, status: "active" }, t("Approved for use"))));
-      else if (m.status === "active") acts.append(button(t("Archive"), "action", () => { memOpen = null; memChange("memory", { id: m.id, status: "archived" }, t("Archived")); }));
-      else acts.append(button(t("Restore"), "action", () => { memOpen = null; memChange("memory", { id: m.id, status: "active" }, t("Restored")); }));
-      const sure = memRemoving === m.id;
-      acts.append(button(sure ? t("Delete for good") : t("Delete"), sure ? "primary danger-fill" : "action danger", () => {
-        if (!sure) { memRemoving = m.id; render(); return; }
-        memRemoving = null; memOpen = null; memDraft = null;
-        memChange("memory/remove", { ids: [m.id] }, t("Deleted"));
-      }));
-    }
-    acts.append(el("span", "grow"), button(t("Cancel"), "", () => { memOpen = null; memDraft = null; memRemoving = null; render(); }), button(m ? t("Save") : t("Remember"), "primary", saveMemory));
-    det.append(acts);
-    det.onclick = (e) => e.stopPropagation();
-    return det;
   }
 
   // ---------- RTK ----------
@@ -3823,7 +3062,6 @@ magpie.plugin("library", (ctx) => {
   }
   async function discard(force = false) {
     if (force !== true && dirty() && !(await confirmDiscard())) return;
-    if (force === true) { memOpen = null; memDraft = null; }
     for (const k of Object.keys(texts)) delete texts[k];
     for (const k of Object.keys(extras)) delete extras[k];
     for (const k of Object.keys(projTexts)) delete projTexts[k];
@@ -4390,7 +3628,7 @@ magpie.plugin("library", (ctx) => {
   }
 
   // What few change, folded under Advanced right below the server list,
-  // as the memory's and the skill router's are below their cards: whether
+  // as the skill router's are below their cards: whether
   // the servers are given their telemetry opt-outs (noTrack in the
   // library; 狮子座 on Discord). Open while it is off, till the user folds
   // it; then as they left it (Yi_timeL on X: below the project servers it
@@ -5357,7 +4595,6 @@ magpie.plugin("library", (ctx) => {
       ...serverSwitch(s));
     if (picking) return pickRow(row, s.name);
     // a line of its own under the row, not in the name's column (tao0194)
-    if (s.name === "magpie-browser" && !s.agents?.length) row.append(browserAsk(row));
     row.onclick = (e) => { if (!(lib.servers.length > 1 && mcpAgents().length && modPick(e, "servers", s.name))) editServer(s); };
     row.title = t("Edit {name}", { name: s.name });
     // a right-click reconnects it, whatever its status shows
@@ -5441,48 +4678,6 @@ magpie.plugin("library", (ctx) => {
     const on = !s.hidden;
     return [toggle(on, t("Turn {name} on or off", { name: s.name }), (v) => change("servers/on", { name: s.name, on: v },
       v ? t("{name} is on again", { name: s.name }) : t("{name} is off; its settings are kept", { name: s.name })))];
-  }
-
-  // Magpie Browser connected and given to no agent: it is added opt-in, so
-  // until an agent is ticked the router offers it to none, and an agent
-  // asked to use the browser reached for something else (AppleScript).
-  // Once the extension connects, its row asks which agents may use it,
-  // each a button that clicks that agent's chip in the row; the first one
-  // taken, it says nothing more. Read again every few seconds while the
-  // row is shown, so connecting the extension shows it without a reload.
-  let browserSeen = null; // { at, link } — the last read of the extension's state, shared by redrawn rows
-  function browserLink() {
-    if (browserSeen && Date.now() - browserSeen.at < 2500) return browserSeen.link;
-    const link = api("library/browser").then((b) => !!b?.connected, () => false);
-    browserSeen = { at: Date.now(), link };
-    return link;
-  }
-  function browserAsk(row) {
-    const ask = el("div", "lib-browserask");
-    ask.hidden = true;
-    ask.onclick = (e) => e.stopPropagation();
-    const draw = () => {
-      const chips = [...row.querySelectorAll(":scope > .lib-agents > .lib-ag[data-agent]")].filter((c) => !cannot(c) && !c.classList.contains("gone"));
-      const picks = el("div", "lib-browserask-picks");
-      for (const c of chips) {
-        const b = button("", "lib-browserask-pick", () => { c.click(); ask.remove(); });
-        b.dataset.agent = c.dataset.agent;
-        b.append(agentIcon(agentOf(c.dataset.agent)?.icon), el("span", "", nameOf(c.dataset.agent)));
-        picks.append(b);
-      }
-      ask.replaceChildren(el("span", "lib-browserask-dot"), el("span", "lib-browserask-q", t("Connected to your browser. Which agents may use it? They act in your tabs, signed in as you are.")), picks);
-    };
-    const look = async () => {
-      if (!ask.isConnected && ask.dataset.drawn) return;
-      ask.dataset.drawn = "1";
-      const on = await browserLink();
-      if (on && ask.hidden) draw();
-      ask.hidden = !on;
-      row.classList.toggle("lib-asking", on);
-      setTimeout(look, 3000);
-    };
-    requestAnimationFrame(look);
-    return ask;
   }
 
   // A server's or a hook's own Remove on its row, as a skill's has (#2364,
@@ -5801,7 +4996,6 @@ magpie.plugin("library", (ctx) => {
       case "home": return [t("won't start in home"), more(t("It exits when started in your home folder, where magpie runs it for the agents given it, and works in a project folder. Turn off Through the MCP router in its editor, so each agent starts it in its own project"))];
       // Chrome DevTools' or Playwright's server in magpie's container: its
       // tools are listed, and each fails for want of a Chrome
-      case "nobrowser": return [t("no Chrome here"), t("It lists its {n} tools, but they drive a Chrome it starts itself, and there is none where magpie runs. Magpie Browser, in the Library, uses your own Chrome instead; or start it with {opt} at a Chrome it can reach", { n: h.tools, opt: h.detail })];
       case "notfound": return [t("can't start: {cmd} not found", { cmd: h.detail }), t("Can't start it: there is no {cmd} on the PATH magpie has", { cmd: h.detail })];
       case "start": return [t("can't start"), more(t("Can't start it"))];
       case "exited": return [h.code ? t("exited ({code})", { code: h.code }) : t("exited"), more(h.code ? t("It exited with code {code} before listing its tools", { code: h.code }) : t("It exited before listing its tools"))];
@@ -13549,10 +12743,6 @@ magpie.plugin("library", (ctx) => {
     return ok;
   }
 
-  // the Library's web search servers: true for one Settings also offers as
-  // a search API (provider.SearchVendors)
-  const WEB_SEARCHES = { tavily: true, "brave-search": true, exa: true, firecrawl: true, anysearch: false };
-
   // A market server up close: what it is, what it needs, and who gets it.
   function serverSheet(x, checked) {
     const all = mcpAgents();
@@ -13573,31 +12763,8 @@ magpie.plugin("library", (ctx) => {
     ed.append(head);
     if (x.description) ed.append(descIn("mk-about", x));
     if (x.signIn) ed.append(el("p", "mk-hint", t("Each agent asks you to sign in, in the browser, the first time it uses it.")));
-    if (x.name === "magpie-browser") {
-      ed.append(el("p", "mk-hint", t("Pick the agents that may use your browser: they act in your tabs, signed in as you are.")));
-      ed.append(browserSetup());
-    } else if (x.name === "magpie-web-search") {
-      ed.append(el("p", "mk-hint", t("Pick the agents that may search with it: each search goes where Settings › Models › Web search sends it, and costs what that charges.")));
-    } else if (x.name in WEB_SEARCHES) {
-      // a search server of its own (netube99 on X): the agents call it
-      // with its key, beside magpie's web search, which it neither uses nor
-      // switches on; one Settings has as a search API is offered there too
-      const v = WEB_SEARCHES[x.name];
-      const hint = el("p", "mk-hint", t("Agents call it themselves, beside magpie's web search, which doesn't use it.")
-        + (v ? " " + t("As a search API in Settings › Models › Web search, {name} searches for every model, with no server to add.", { name: x.title || x.name }) : ""));
-      const go = el("button", "link", t("Set up in Settings"));
-      go.type = "button";
-      go.onclick = async (e) => { if (await closeLibModal()) openSettingsAt(e, "models", "#searchList .row"); };
-      hint.append(" ", go);
-      ed.append(hint);
-    } else if (x.name === "magpie-sessions") {
-      ed.append(el("p", "mk-hint", t("Pick the agents that may search and read what was said in your other sessions.")));
-    } else if (x.name === "magpie-settings") {
+    if (x.name === "magpie-settings") {
       ed.append(el("p", "mk-hint", t("Pick the agents that may read how magpie is set up and change an agent's model or a model setting.")));
-    } else if (x.name === "magpie-mailbox") {
-      ed.append(el("p", "mk-hint", t("Pick the agents that may write to each other in the mailbox's channels.")));
-    } else if (x.name === "magpie-vision") {
-      ed.append(el("p", "mk-hint", t("Pick the agents that may read images with it: each image goes to the Image recognition model set in Settings › Models › Images, and costs what that model charges.")));
     } else if (x.optIn) ed.append(el("p", "mk-hint", t("Pick the agents that may generate images: each image costs what the model set in Settings › Models › Images charges.")));
     // one of magpie's own that can't answer yet says why, and is added all
     // the same: it answers once that is set up, its tools saying how
@@ -13657,108 +12824,6 @@ magpie.plugin("library", (ctx) => {
     modal = { save };
     openLib(ed);
     if (firsts.length) requestAnimationFrame(() => firsts[0].focus());
-  }
-
-  // Magpie Browser's extension: whether it is connected, and setting it up
-  // in the user's own browser, where their sign-ins are
-  function browserSetup() {
-    const box = el("div", "mk-browser");
-    const state = el("div", "mk-browser-state");
-    // a connected extension older than magpie's: its folder has the new
-    // one, but the browser runs the old until it is reloaded
-    const update = el("p", "mk-browser-update");
-    const steps = el("ol", "mk-browser-steps");
-    let away = false;
-    const go = button(t("Set up the extension…"), "action", async () => {
-      go.disabled = true;
-      try {
-        if (away) await download();
-        else {
-          draw(await api("library/browser/setup", {}));
-          steps.hidden = false;
-        }
-      } catch (e) { status(e.message, "err"); }
-      go.disabled = false;
-    });
-    // magpie's folders are out of this browser's reach (another computer,
-    // or magpie in a container): the extension comes as a zip, pointed at
-    // this page's address with a gateway key of its own
-    const download = async () => {
-      const r = await fetch("api/library/browser/extension", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ at: location.origin }),
-      });
-      if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
-      const url = URL.createObjectURL(await r.blob());
-      const a = el("a");
-      a.href = url;
-      a.download = "Magpie Browser Extension.zip";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      steps.hidden = false;
-    };
-    const draw = (b) => {
-      away = !!b.away;
-      state.replaceChildren();
-      const dot = el("span", "mk-browser-dot" + (b.connected ? " on" : ""));
-      state.append(dot, el("span", "", b.connected
-        ? t("Connected to your browser") + (b.extension ? " · " + b.extension : "")
-        : away ? t("Not connected: download the extension and load it in your browser")
-        : b.written ? t("Not connected: load the folder below in your browser, and keep that browser open") : t("Not set up: set up the extension in Chrome, Edge, Arc, Brave or another Chromium browser")));
-      update.hidden = !(b.connected && b.outdated);
-      update.textContent = update.hidden ? "" : away
-        ? t("Magpie Browser {v} is ready: download the extension again, unzip it over the old folder, and reload Magpie Browser on chrome://extensions (edge://extensions in Edge).", { v: b.version })
-        : t("Magpie Browser {v} is ready: reload Magpie Browser on chrome://extensions (edge://extensions in Edge).", { v: b.version });
-      go.textContent = away ? t("Download the extension") : b.written ? t("Show the extension folder") : t("Set up the extension…");
-      if (away) {
-        steps.replaceChildren(
-          el("li", "", t("Unzip the download.")),
-          el("li", "", t("Open chrome://extensions (edge://extensions in Edge) in the browser you use every day.")),
-          el("li", "", t("Turn on Developer mode.")),
-          el("li", "", t("Click Load unpacked and choose the unzipped Magpie Browser Extension folder.")),
-        );
-        folder.hidden = true;
-        if (b.connected) steps.hidden = true;
-        return;
-      }
-      steps.replaceChildren(
-        el("li", "", t("Open chrome://extensions (edge://extensions in Edge) in the browser you use every day.")),
-        el("li", "", t("Turn on Developer mode.")),
-        el("li", "", b.drag ? t("Drag the folder below onto that page.")
-          : t("Drag the folder from the window that opened onto that page, or click Load unpacked and choose {dir}.", { dir: tilde(b.dir) })),
-      );
-      folder.title = t("Drag onto chrome://extensions");
-      folder.lastChild.textContent = tilde(b.dir);
-      folder.dataset.drag = b.drag ? "1" : "";
-      if (b.connected) steps.hidden = true;
-      else if (b.written) steps.hidden = false;
-      folder.hidden = steps.hidden || !b.drag;
-    };
-    // the folder itself, dragged out of the window as Finder drags it: the
-    // mouse that goes down on it and moves hands it to the system's drag
-    const folder = el("div", "mk-browser-folder");
-    folder.append(svg(GLYPH.folder, 22, 1.2), el("span", "mk-browser-folder-name", "Magpie Browser Extension"), el("span", "mk-browser-folder-path mono"));
-    let from = null;
-    folder.addEventListener("pointerdown", (e) => { if (e.button === 0) { from = [e.clientX, e.clientY]; e.preventDefault(); } });
-    folder.addEventListener("pointermove", (e) => {
-      if (!from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 4) return;
-      from = null;
-      api("library/browser/drag", {}).catch((err) => status(err.message, "err"));
-    });
-    for (const ev of ["pointerup", "pointercancel"]) folder.addEventListener(ev, () => { from = null; });
-    folder.addEventListener("dragstart", (e) => e.preventDefault());
-    steps.hidden = true;
-    folder.hidden = true;
-    update.hidden = true;
-    box.append(state, update, steps, folder, go);
-    const poll = async () => {
-      if (!box.isConnected) return;
-      try { draw(await api("library/browser")); } catch {}
-      setTimeout(poll, 3000);
-    };
-    requestAnimationFrame(poll);
-    return box;
   }
 
   function extLink(href, text) {
@@ -14253,9 +13318,8 @@ magpie.plugin("library", (ctx) => {
   // unsaved text, or a lookup under way.
   // What changed there changes what the market calls added, too: take asks it again.
   async function quietLoad() {
-    if (page.hidden || modal || dirty() || memDirty() || probing) return;
+    if (page.hidden || modal || dirty() || probing) return;
     // what agents saved meanwhile
-    if (tab === "memory" && mem) loadMemory();
     await load(true);
   }
   const shelf = () => JSON.stringify([lib?.servers?.map((x) => x.name), lib?.skills?.map((x) => x.name)]);
@@ -14310,9 +13374,6 @@ magpie.plugin("library", (ctx) => {
   if (askedLibLink) { libParams.delete("libshared"); history.replaceState(history.state, "", "?" + libParams + location.hash); }
   if ((libParams.get("mode") || "window") !== "window") askedLibLink = "";
 
-  // Work › Artifacts, the pages agents made (artifacts.js)
-  ctx.slots.add("page", artifactsPage());
-
   ctx.slots.add("page", {
     key: "library",
     title: "Library",
@@ -14330,7 +13391,7 @@ magpie.plugin("library", (ctx) => {
         if (!confirmationPending && modal && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeLibModal(); }
       }, true);
       // leaving the page with the shared text not saved asks first
-      window.addEventListener("beforeunload", (e) => { if (lib && (dirty() || memDirty())) e.preventDefault(); });
+      window.addEventListener("beforeunload", (e) => { if (lib && (dirty())) e.preventDefault(); });
       page.addEventListener("scroll", () => page.querySelector(".lib-head")?.classList.toggle("stuck", page.scrollTop > 0), { passive: true });
       document.addEventListener("visibilitychange", () => { if (!document.hidden) quietLoad(); });
       window.addEventListener("focus", quietLoad);
@@ -14372,13 +13433,6 @@ magpie.plugin("library", (ctx) => {
       if (MCP_PERIODS.some(([k]) => k === period)) mcpPeriod = period;
       if (!page.hidden && lib) openMCPCalls();
     },
-    // the Memory tab, from a request Magpie Memory made (ownAsk, the
-    // Usage page's script): Learn from conversations is set there
-    memory: async () => {
-      askedTab = "memory";
-      if (tab !== "memory") openTab("memory");
-      await loading;
-    },
     // a new variable for one agent, from its row's menu on the Agents page
     // (agentEnvActs): the editor over the Environment variables tab, that
     // agent alone picked
@@ -14396,7 +13450,7 @@ magpie.plugin("library", (ctx) => {
     close: () => { if (modal) closeLibModal(true); else closeModal(); },
     // whether its open dialog has changes to lose, as its own Cancel asks
     modalDirty: () => !!(modal?.dirty?.() ?? modalFormDirty()),
-    dirty: () => !!lib && (dirty() || memDirty()),
+    dirty: () => !!lib && (dirty()),
     discard: () => discard(true),
   });
 });

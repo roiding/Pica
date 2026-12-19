@@ -13,7 +13,7 @@ import (
 // draws itself in: only from this machine, only readable by the site.
 func TestOmarchyThemeForTheSite(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "colors.toml"), []byte("mode = \"light\"\naccent = \"#1e66f5\"\nbackground = \"#eff1f5\"\nforeground = \"#4c4f69\"\n"), 0o644); err != nil {
 		t.Fatal(err)

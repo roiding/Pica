@@ -52,7 +52,7 @@ func connectedNativeCodexForRelay(t *testing.T) (*Agent, func() string) {
 	// The reported path: the Agents switch joins Codex's own ChatGPT
 	// model, then the native gpt-6.1-sol is picked, before Disconnect.
 	home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, "model = \"gpt-6.1-sol\"\n")
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	cx := codex(home)
 	if _, err := cx.ConnectHow(); err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestCodexRelayLeavesNewerRecoveryRecord(t *testing.T) {
 
 func TestCodexRelayNeedsAnEndpointMagpieRemoved(t *testing.T) {
 	home, _ := codexHome(t, "", "model = \"gpt-6.1-sol\"\n")
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	p := fakeRelayQuitProcesses(t)
 	if err := RelayOpenCodex(); err != nil || p.listed != 0 || len(p.relays) != 0 {
 		t.Fatalf("Codex never connected got a relay: %v, %+v", err, p.relays)
@@ -227,12 +227,12 @@ func TestCodexRelayKeepsRecoveryForItsOwnGateway(t *testing.T) {
 	}
 	before := stashLoad()[codexRelayKey]
 	for _, addr := range []string{"192.0.2.7:3499", "127.0.0.1:3498"} {
-		t.Setenv("MAGPIE_ADDR", addr)
+		t.Setenv("PICA_ADDR", addr)
 		if err := RelayOpenCodex(); err != nil || p.listed != 0 || len(p.relays) != 0 || stashLoad()[codexRelayKey] != before {
 			t.Fatalf("another gateway changed recovery: %v, %+v", err, p.relays)
 		}
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	if err := RelayOpenCodex(); err != nil || len(p.relays) != 1 {
 		t.Fatalf("own gateway lost its recovery: %v, %+v", err, p.relays)
 	}
@@ -242,7 +242,7 @@ func TestCodexRelayDoesNotTakeRemoteOrDistroEndpoints(t *testing.T) {
 	for _, remote := range []bool{false, true} {
 		t.Run(map[bool]string{false: "distro", true: "remote"}[remote], func(t *testing.T) {
 			home, _ := codexHome(t, "", "")
-			t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+			t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 			at := here(home)
 			base := gateway.URL() + gateway.CodexPath
 			if remote {
@@ -274,7 +274,7 @@ func TestCodexRelayUnreadRecoveryKeepsEndpoint(t *testing.T) {
 
 func TestCodexRelayUnreadStashIsNotAnEmptyRecovery(t *testing.T) {
 	stashHome(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	p := fakeRelayQuitProcesses(t)
 	if err := os.MkdirAll(filepath.Dir(stashPath()), 0o700); err != nil {
 		t.Fatal(err)
@@ -297,7 +297,7 @@ func TestCodexRelayUnreadStashIsNotAnEmptyRecovery(t *testing.T) {
 // EndFailover is called directly at quit, outside Unwire's atomic wrapper.
 func TestCodexFailoverKeepsEndpointWhenRelayCannotBeRemembered(t *testing.T) {
 	home, read := codexHome(t, "", "model = \"gpt-6.1-sol\"\n")
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3499")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3499")
 	cx := codex(home)
 	if err := edit.SetTOMLTop(cx.Path, edit.KV{Path: "openai_base_url", Value: gateway.URL() + gateway.CodexPath}); err != nil {
 		t.Fatal(err)

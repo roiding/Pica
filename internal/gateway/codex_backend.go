@@ -365,9 +365,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost && rest == "/responses" {
 		withGatewaySession(w, r)
-		var recorded, hooked func()
-		w, recorded = recordConversation(w, r, provider.Responses, body)
-		defer recorded()
+		var hooked func()
 		// and the tool loop it may be stuck in spends that sign-in's
 		// allowance as it would a magpie model's
 		var stopped bool
@@ -1179,6 +1177,8 @@ func (s *Server) codexUpstream(w http.ResponseWriter, r *http.Request, rest stri
 // codexUpstreamOn is codexUpstream signed by the account on instead of
 // Codex's own sign-in, when on isn't nil (compactOn).
 func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest string, body []byte, on *provider.Provider) {
+	codexSub, codexParent := codexPluginSubagent(cmp.Or(callerOf(r).agent, agentOf(r)), r.Header, body)
+	r = r.WithContext(withCodexPluginSubagent(r.Context(), codexSub, codexParent))
 	// a gateway key's turn on Codex's own sign-in waits for its key's slot
 	// here, outside serve (key_slots.go); its agent gone, nothing is sent
 	if _, err := keySlot(r.Context()); err != nil {
@@ -2632,20 +2632,11 @@ func callKind(h http.Header) string {
 	if v == "" && dshCompacts(h) {
 		v = KindCompact // DSH's compaction of its context
 	}
-	if v == "" && h.Get("User-Agent") == SearchAgent {
-		v = "web_search"
-	}
-	if v == "" && h.Get("User-Agent") == VisionAgent {
-		v = "vision"
-	}
 	if v == "" && h.Get("User-Agent") == RouterAgent {
 		v = "routing" // a group's classifier, asked before the turn (#1839)
 	}
 	if v == "" && h.Get("User-Agent") == AdvisorAgent {
 		v = usage.KindAdvisor // Claude Code's advisor, run by magpie (advise)
-	}
-	if v == "" && h.Get("User-Agent") == ReviewAgent {
-		v = usage.KindGroupReview
 	}
 	if v == "" && h.Get("User-Agent") == TranslateAgent {
 		v = usage.KindTranslate // the listings' translation (internal/gui)

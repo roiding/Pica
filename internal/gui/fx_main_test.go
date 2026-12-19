@@ -26,13 +26,6 @@ func TestMain(m *testing.M) {
 		fakeOlderGateway(addr)
 		return
 	}
-	// started by TestWebBackendKeepsMemory as a headless magpie web
-	if os.Getenv(webMemoryEnv) != "" {
-		if os.Getenv(testenv.Marker) == "" {
-			os.Exit(2)
-		}
-		os.Exit(webMemoryChild())
-	}
 	// started by TestStateWriteGrowsNoBufferItsSize before TestMain's setup
 	if os.Getenv(stateWriteAllocEnv) != "" {
 		os.Exit(stateWriteAllocChild())

@@ -16,7 +16,7 @@ import (
 
 // #2593: with Clash's TUN fake-ip (Clash Verge Rev on Windows, TomXPRIME),
 // Surge's enhanced mode (h4rk8s) or Loon on, the system resolver answers
-// every name in 198.18.0.0/15, and every web_fetch, caller's image and
+// every name in 198.18.0.0/15, and every page fetch, caller's image and
 // vendor's image was refused as "a private address". These tests stand a
 // fake resolver in for the fake-IP one, a local server for the TUN or the
 // proxy; nothing reaches the network.
@@ -121,7 +121,7 @@ func guardedGet(u string) error {
 // Through a proxy on this computer (Clash's 127.0.0.1:7890, Surge's
 // 6152), a name the fake-IP resolver answered is handed to the proxy by
 // its name: a real proxy can't route the 198.18 address (h4rk8s: CONNECT
-// by the name went through, by the fake address didn't). web_fetch reads
+// by the name went through, by the fake address didn't). fetchPage reads
 // the page; https:// is a CONNECT by name.
 func TestFakeIPNameGoesToALocalProxyByName(t *testing.T) {
 	fresh(t)
@@ -132,10 +132,9 @@ func TestFakeIPNameGoesToALocalProxyByName(t *testing.T) {
 		"loon.test":   {"198.18.1.57", "fd27:712::c612:139"}, // Loon's AAAA for its own A
 		"inside.test": {"198.18.0.9", "192.168.1.10"},
 	})
-	h := lanGuard(New().Handler())
-	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
-	if isErr || !strings.Contains(got, "fetched by name") {
-		t.Fatalf("web_fetch of a fake-IP name through a local proxy: %v %q", isErr, got)
+	_, got, _, err := fetchPage(context.Background(), fetchURL(t, "http://example.com/"))
+	if err != nil || !strings.Contains(got, "fetched by name") {
+		t.Fatalf("fetchPage of a fake-IP name through a local proxy: %v %q", err, got)
 	}
 	if a := asked(); len(a) != 1 || a[0] != "http://example.com:80/ Host=example.com:80" {
 		t.Fatalf("the proxy was asked %q, want the name", a)
@@ -186,10 +185,9 @@ func TestFakeIPNameDialledThroughTheTUN(t *testing.T) {
 	t.Cleanup(page.Close)
 	dialled := tun(t, page)
 	answers(t, map[string][]string{"example.com": {"198.18.0.7"}, "real.test": {"93.184.216.34", "fd27:712::5db8:d822"}})
-	h := lanGuard(New().Handler())
-	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
-	if isErr || !strings.Contains(got, "through the tun example.com") {
-		t.Fatalf("web_fetch of a fake-IP name with no proxy: %v %q", isErr, got)
+	_, got, _, err := fetchPage(context.Background(), fetchURL(t, "http://example.com/"))
+	if err != nil || !strings.Contains(got, "through the tun example.com") {
+		t.Fatalf("fetchPage of a fake-IP name with no proxy: %v %q", err, got)
 	}
 	if d := dialled(); len(d) != 1 || d[0] != "198.18.0.7:80" {
 		t.Fatalf("dialled %q, want the pinned fake address", d)
@@ -205,7 +203,7 @@ func TestFakeIPNameDialledThroughTheTUN(t *testing.T) {
 
 // Clash Verge Rev turns on IPv6 with mihomo's fake-ip-range6 by default
 // (fdfe:dcba:9876::1/64, or 2001:2::/64 it fills in), so the resolver
-// answers a fake AAAA beside the fake A, and every web_fetch was refused
+// answers a fake AAAA beside the fake A, and every fetchPage was refused
 // as a private address (jiezhengj on Discord, mihomo 1.19.33's TUN). The
 // AAAA is never dialled: the fake A is pinned, through the TUN, and a
 // proxy on this computer is given the name.
@@ -222,10 +220,9 @@ func TestFakeIPWithItsIPv6Answer(t *testing.T) {
 		"example.com": {"fdfe:dcba:9876::7", "198.18.0.7"},
 		"filled.test": {"198.18.0.8", "2001:2::8"},
 	})
-	h := lanGuard(New().Handler())
-	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
-	if isErr || !strings.Contains(got, "through the tun example.com") {
-		t.Fatalf("web_fetch of a name with a fake A and AAAA, no proxy: %v %q", isErr, got)
+	_, got, _, err := fetchPage(context.Background(), fetchURL(t, "http://example.com/"))
+	if err != nil || !strings.Contains(got, "through the tun example.com") {
+		t.Fatalf("fetchPage of a name with a fake A and AAAA, no proxy: %v %q", err, got)
 	}
 	if err := guardedGet("http://filled.test/"); err != nil {
 		t.Fatalf("2001:2::/64 beside the fake A: %v", err)
@@ -235,9 +232,9 @@ func TestFakeIPWithItsIPv6Answer(t *testing.T) {
 	}
 	proxy, asked := fakeProxy(t, "<html><body><p>fetched by name</p></body></html>")
 	useProxy(t, proxy.URL)
-	got, isErr = fetchText_(t, h, fetchCall("http://example.com/", ""))
-	if isErr || !strings.Contains(got, "fetched by name") {
-		t.Fatalf("web_fetch through a local proxy: %v %q", isErr, got)
+	_, got, _, err = fetchPage(context.Background(), fetchURL(t, "http://example.com/"))
+	if err != nil || !strings.Contains(got, "fetched by name") {
+		t.Fatalf("fetchPage through a local proxy: %v %q", err, got)
 	}
 	if a := asked(); len(a) != 1 || a[0] != "http://example.com:80/ Host=example.com:80" {
 		t.Fatalf("the proxy was asked %q, want the name", a)

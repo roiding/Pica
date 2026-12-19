@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -193,44 +192,6 @@ func TestNoKeys(t *testing.T) {
 	}
 }
 
-func TestOTelBackupHeaders(t *testing.T) {
-	home(t)
-	config := settings.OTel{Enabled: true, Metrics: true, Endpoint: "https://collector.example.com", Headers: map[string]string{"Authorization": "Basic test-secret", "X-Custom": "custom-secret"}}
-	if err := settings.Save(settings.Settings{OTel: config}); err != nil {
-		t.Fatal(err)
-	}
-	for _, keys := range []bool{false, true} {
-		b, err := Collect(keys, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := Seal(b, "pw")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := Open(data, "pw")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Settings == nil {
-			t.Fatal("settings missing from backup")
-		}
-		o := got.Settings.OTel
-		if o.Enabled != config.Enabled || o.Metrics != config.Metrics || o.Endpoint != config.Endpoint {
-			t.Fatalf("non-secret OTLP preferences changed: %+v", o)
-		}
-		if !keys && len(o.Headers) != 0 {
-			t.Fatalf("OTLP headers in keyless backup: %+v", o.Headers)
-		}
-		if keys && (len(o.Headers) != 2 || o.Headers["Authorization"] != config.Headers["Authorization"] || o.Headers["X-Custom"] != config.Headers["X-Custom"]) {
-			t.Fatal("full backup lost OTLP headers")
-		}
-	}
-	if got := settings.Load().OTel.Headers; got["Authorization"] != config.Headers["Authorization"] || got["X-Custom"] != config.Headers["X-Custom"] {
-		t.Fatal("keyless backup changed saved credentials")
-	}
-}
-
 // The GitHub token the library asks GitHub with is a key: a backup without
 // keys leaves it out, and restoring one keeps the token this machine has.
 func TestGitHubTokenBackup(t *testing.T) {
@@ -360,44 +321,6 @@ func mustOpen(t *testing.T, data []byte) []byte {
 	}
 	j, _ := json.Marshal(b)
 	return j
-}
-
-func TestOTelRestoreHeaders(t *testing.T) {
-	for _, tc := range []struct {
-		name, endpoint string
-		keys           bool
-		want           map[string]string
-	}{
-		{"keyless-same-endpoint", "https://collector.example.com/otel", false, map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}},
-		{"keyless-trailing-slash", "https://collector.example.com/otel/", false, map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}},
-		{"keyless-different-host", "https://other.example.com/otel", false, nil},
-		{"keyless-different-path", "https://collector.example.com/other", false, nil},
-		{"full-same-endpoint", "https://collector.example.com/otel", true, map[string]string{"Authorization": "Basic incoming"}},
-		{"full-different-endpoint", "https://other.example.com/otel", true, map[string]string{"Authorization": "Basic incoming"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home(t)
-			local := settings.OTel{Enabled: true, Endpoint: "https://collector.example.com/otel", Headers: map[string]string{"Authorization": "Basic local", "X-Custom": "local-secret"}}
-			if err := settings.Save(settings.Settings{OTel: local}); err != nil {
-				t.Fatal(err)
-			}
-			incoming := settings.Settings{OTel: settings.OTel{Enabled: true, Metrics: true, Endpoint: tc.endpoint}}
-			if tc.keys {
-				incoming.OTel.Headers = map[string]string{"Authorization": "Basic incoming"}
-			}
-			r, err := Restore(Bundle{Version: 1, Keys: tc.keys, Settings: &incoming}, Parts{Settings: true})
-			if err != nil || !r.Settings {
-				t.Fatalf("restore: %+v, %v", r, err)
-			}
-			got := settings.Load().OTel
-			if !reflect.DeepEqual(got.Headers, tc.want) {
-				t.Fatalf("restored headers: %+v, want %+v", got.Headers, tc.want)
-			}
-			if !got.Enabled || !got.Metrics || got.Endpoint != strings.TrimRight(tc.endpoint, "/") {
-				t.Fatalf("restored OTLP settings: %+v", got)
-			}
-		})
-	}
 }
 
 // The library goes too: its sets, servers and skills' files; without keys

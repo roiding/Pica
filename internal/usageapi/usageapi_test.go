@@ -22,6 +22,10 @@ func TestMain(m *testing.M) { testenv.Main(m) }
 // the filter, each row, the split-by legends, and the summary's models
 // and accounts.
 func TestProvidersNotSetUpAreNamed(t *testing.T) {
+	home := t.TempDir()
+	testenv.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	for _, p := range provider.All() {
 		if p.ID == "claude" || p.ID == "deepseek" {
 			t.Fatalf("the test home has %s set up", p.ID)

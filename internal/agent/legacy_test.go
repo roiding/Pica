@@ -11,6 +11,103 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
+// A client another gateway owns keeps every byte, in every dialect. The
+// old dial migration is the one that would rewrite its endpoint, model,
+// provider entry, catalog file and token, so it is the first to check.
+func TestRenameLegacyLeavesForeignDialClient(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	if err := provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k", Models: []string{"deepseek-flash"}}); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		".config/opencode/opencode.jsonc": `{
+  // keep me
+  "provider": {
+    "dial": {"npm": "@ai-sdk/openai-compatible", "name": "dial", "options": {"apiKey": "dial", "baseURL": "http://foreign-gateway:4425/v1"}, "models": {}}
+  },
+  "model": "dial/deepseek/deepseek-flash"
+}
+`,
+		".codex/config.toml":      "model_reasoning_effort = \"high\"\nmodel = \"deepseek/deepseek-flash\"\nmodel_provider = \"dial\"\nmodel_catalog_json = '" + filepath.Join(home, ".codex", "dial-models.json") + "'\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n\n[model_providers.dial]\nname = \"dial\"\nbase_url = \"http://foreign-gateway:4425/v1\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"dial\"\n",
+		".codex/dial-models.json": "{}",
+		".pi/agent/settings.json": `{"defaultProvider": "dial", "defaultModel": "deepseek/deepseek-flash", "theme": "dark"}`,
+		".pi/agent/models.json":   `{"providers": {"dial": {"api": "openai-completions", "apiKey": "dial", "baseUrl": "http://foreign-gateway:4425/v1", "models": []}}}`,
+		".claude/settings.json":   `{"env": {"ANTHROPIC_BASE_URL": "http://foreign-gateway:4425", "ANTHROPIC_AUTH_TOKEN": "dial", "ANTHROPIC_MODEL": "deepseek/deepseek-flash"}, "theme": "dark"}`,
+	}
+	for rel, body := range files {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string][]byte{}
+	for rel := range files {
+		before[rel], _ = os.ReadFile(filepath.Join(home, rel))
+	}
+	stashBefore, _ := os.ReadFile(filepath.Join(filepath.Dir(provider.Path()), "stash.json"))
+
+	RenameLegacy()
+
+	for rel, want := range before {
+		got, _ := os.ReadFile(filepath.Join(home, rel))
+		if string(got) != string(want) {
+			t.Errorf("%s changed:\n%s\nwant\n%s", rel, got, want)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(filepath.Dir(provider.Path()), "stash.json")); string(got) != string(stashBefore) {
+		t.Errorf("stash changed:\n%s\nwant\n%s", got, stashBefore)
+	}
+}
+
+// A client another gateway owns keeps every byte when start-up folds the
+// old cursor and antigravity effort ids into a model id.
+func TestMoveEffortsLeavesForeignClient(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	if err := provider.Save(provider.Provider{ID: "curs", Name: "Curs", Chat: "https://curs.example/v1", Key: "k", Models: []string{"grok-4.7"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SetModelEfforts("curs/grok-4.7", []string{"low"}); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"defaultProvider": "magpie", "defaultModel": "curs/grok-4.7-low", "theme": "dark"}`
+	settings := filepath.Join(home, ".pi", "agent", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(want), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	models := filepath.Join(home, ".pi", "agent", "models.json")
+	other := `{"providers": {"magpie": {"api": "openai-completions", "apiKey": "magpie", "baseUrl": "http://foreign-gateway:4425/v1", "models": []}}}`
+	if err := os.WriteFile(models, []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	setUpInMagpie("pi")
+	base := func(id string) (string, string, bool) {
+		return strings.TrimSuffix(id, "-low"), "low", true
+	}
+	moveEfforts("curs", base)
+	if got, _ := os.ReadFile(settings); string(got) != want {
+		t.Errorf("Pi changed:\n%s\nwant\n%s", got, want)
+	}
+	if got, _ := os.ReadFile(models); string(got) != other {
+		t.Errorf("Pi's model list changed:\n%s\nwant\n%s", got, other)
+	}
+}
+
 func TestRenameLegacy(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -32,17 +129,17 @@ func TestRenameLegacy(t *testing.T) {
 	write(".config/opencode/opencode.jsonc", `{
   // keep me
   "provider": {
-    "dial": {"npm": "@ai-sdk/openai-compatible", "name": "dial", "options": {"apiKey": "dial", "baseURL": "http://127.0.0.1:3425/v1"}, "models": {}},
+    "dial": {"npm": "@ai-sdk/openai-compatible", "name": "dial", "options": {"apiKey": "dial", "baseURL": "http://127.0.0.1:4425/v1"}, "models": {}},
     "mine": {"name": "mine"}
   },
   "model": "dial/deepseek/deepseek-flash",
   "theme": "dark"
 }
 `)
-	write(".codex/config.toml", "model_reasoning_effort = \"high\"\nmodel = \"deepseek/deepseek-flash\"\nmodel_provider = \"dial\"\nmodel_catalog_json = '"+filepath.Join(home, ".codex", "dial-models.json")+"'\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n\n[model_providers.dial]\nname = \"dial\"\nbase_url = \"http://127.0.0.1:3425/v1\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"dial\"\n")
+	write(".codex/config.toml", "model_reasoning_effort = \"high\"\nmodel = \"deepseek/deepseek-flash\"\nmodel_provider = \"dial\"\nmodel_catalog_json = '"+filepath.Join(home, ".codex", "dial-models.json")+"'\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n\n[model_providers.dial]\nname = \"dial\"\nbase_url = \"http://127.0.0.1:4425/v1\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"dial\"\n")
 	write(".codex/dial-models.json", "{}")
 	write(".pi/agent/settings.json", `{"defaultProvider": "dial", "defaultModel": "deepseek/deepseek-flash", "theme": "dark"}`)
-	write(".pi/agent/models.json", `{"providers": {"dial": {"api": "openai-completions", "apiKey": "dial", "baseUrl": "http://127.0.0.1:3425/v1", "models": []}}}`)
+	write(".pi/agent/models.json", `{"providers": {"dial": {"api": "openai-completions", "apiKey": "dial", "baseUrl": "http://127.0.0.1:4425/v1", "models": []}}}`)
 	write(".claude/settings.json", `{"env": {"ANTHROPIC_BASE_URL": "`+gateway.URL()+`", "ANTHROPIC_AUTH_TOKEN": "dial", "ANTHROPIC_MODEL": "deepseek/deepseek-flash"}, "theme": "dark"}`)
 
 	RenameLegacy()

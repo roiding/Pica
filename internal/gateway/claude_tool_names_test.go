@@ -27,7 +27,7 @@ func TestClaudeToolNamesComeBackAsDeclared(t *testing.T) {
 		t.Skip("a shell script stands in for Claude Code")
 	}
 	long := "tools.example.com/" + strings.Repeat("very_long_segment.", 5) + "end"
-	declared := []string{"spawn.agent", "fs/read", "has space", long, "a.b", "a_b", "mcp__tools__browser__click", "mcp__magpie__magpie-browser__browser_click"}
+	declared := []string{"spawn.agent", "fs/read", "has space", long, "a.b", "a_b", "mcp__tools__browser__click", "mcp__magpie__magpie-image__generate_image"}
 
 	dir := t.TempDir()
 	offered := filepath.Join(dir, "offered")
@@ -167,7 +167,7 @@ func TestClaudeBridgeKeepsMagpieMCPNames(t *testing.T) {
 	declared := []string{
 		"mcp__tools__browser__click",
 		"mcp__tools__vision__analyze_image",
-		"mcp__magpie__magpie-browser__browser_click",
+		"mcp__magpie__magpie-image__generate_image",
 		"mcp__linear__get_issue",
 		"Read",
 	}

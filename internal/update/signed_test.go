@@ -36,7 +36,7 @@ func signedRelease(t *testing.T, v string, files map[string]string) *Release {
 }
 
 func TestSignedReleaseAccepted(t *testing.T) {
-	rel := signedRelease(t, "0.1.4000", map[string]string{"magpie-linux-amd64": "bin", "magpie-darwin-arm64.zip": "zip"})
+	rel := signedRelease(t, "0.1.4000", map[string]string{"pica-linux-amd64": "bin", "pica-darwin-arm64.zip": "zip"})
 	if err := rel.verify(); err != nil {
 		t.Fatal(err)
 	}

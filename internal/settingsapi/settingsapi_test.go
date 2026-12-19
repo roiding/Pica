@@ -35,7 +35,7 @@ func sample(t reflect.Type, key string, was reflect.Value) reflect.Value {
 	case reflect.String:
 		s := "x"
 		switch key {
-		case "vision", "imageGen", "speechToText", "textToSpeech", "searcher", "searcherThen":
+		case "imageGen", "speechToText", "textToSpeech":
 			s = "off" // a model is checked against the catalog
 		case "videoGen":
 			s = "studio/clip-1" // a video model, videoModel's
@@ -116,9 +116,6 @@ func TestKeysAreWhatTheSaveWrites(t *testing.T) {
 			written = append(written, key)
 		}
 	}
-	// settings.Save keeps the file's own: the page can send it, and it
-	// is never written by this save (SetSessionReads writes it)
-	written = slices.DeleteFunc(written, func(k string) bool { return k == "sessionReads" })
 	got, want := slices.Sorted(slices.Values(written)), slices.Sorted(slices.Values(Keys))
 	if !slices.Equal(got, want) {
 		t.Errorf("the save writes keys Keys doesn't name, or Keys names keys it doesn't write:\n only saved: %v\n only in Keys: %v",
@@ -238,8 +235,6 @@ func TestRefusedValueWritesNothing(t *testing.T) {
 		"theme":          `"neon"`,
 		"lang":           `"xx"`,
 		"trayUsageEvery": `4`,
-		"vision":         `"nobody/nothing"`,
-		"searcher":       `"nobody/nothing"`,
 		"usageAlert":     `101`,
 		"updateChannel":  `"nightly"`,
 		"updateSource":   `"cloudflare"`,
@@ -505,29 +500,6 @@ func TestRedactModelDeviceIsNotASettingsSave(t *testing.T) {
 		if in.RedactModelDevice != "Vulkan1" {
 			t.Errorf("%s changed the device: %q", body, in.RedactModelDevice)
 		}
-	}
-}
-
-// How long and how much recorded gateway conversations are kept
-// (wangdepan on X): a save that doesn't send them (another row of
-// Settings, the tray panel, a page from before them) keeps what the user
-// set, and one that sends them sets them, for ever (-1) too.
-func TestGatewayKeepKeptUnlessSent(t *testing.T) {
-	cur := settings.Defaults()
-	cur.GatewayKeepDays, cur.GatewayKeepMB = -1, 4096
-	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.GatewayKeepDays != -1 || in.GatewayKeepMB != 4096 {
-		t.Errorf("a save that didn't send them made them %d days, %d MiB", in.GatewayKeepDays, in.GatewayKeepMB)
-	}
-	in, err = Merge([]byte(`{"theme":"dark","gatewayKeepDays":30,"gatewayKeepMB":-1}`), cur, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.GatewayKeepDays != 30 || in.GatewayKeepMB != -1 {
-		t.Errorf("sent 30 days and no limit, got %d days, %d MiB", in.GatewayKeepDays, in.GatewayKeepMB)
 	}
 }
 

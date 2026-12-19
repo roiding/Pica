@@ -70,7 +70,7 @@ func TestLibraryAgentSelectionSavedWithoutLocalWrites(t *testing.T) {
 			if got := agents(after); len(got) != 0 {
 				t.Fatalf("assignment not cleared: %v", got)
 			}
-			if strings.Contains(out, "already has it") || !strings.Contains(out, "saved") {
+			if !strings.Contains(out, "written into opencode") {
 				t.Fatalf("saved assignment reported as unchanged: %q", out)
 			}
 		})

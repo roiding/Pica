@@ -16,7 +16,6 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -35,9 +34,8 @@ type Row struct {
 	Swapped bool    `json:"swapped,omitempty"`
 	// Routed marks a remote magpie group answered by one of its members.
 	Routed bool `json:"routed,omitempty"`
-	// Source is "log" for a call read from an agent's own session file,
-	// which the gateway never saw: no status, no provider, no model asked
-	// for, but what the file says of the call. "" for one the gateway logged.
+	// Source is "log" on a legacy local-session row. Pica filters it out
+	// of current usage and keeps the value only to read old stored rows.
 	Source string `json:"source,omitempty"`
 	// Client is the client's own name when the user counts it as another
 	// agent (settings.ClientAgents, #1958): Agent is the one it is
@@ -114,41 +112,33 @@ type Filter struct {
 	// OtherComputers, or another's id; "" is every computer's
 	Computer string
 	// Through narrows to one of the sources a row can be of
-	// (SourceGateway, SourceSession, SourceReported); "" keeps all. It is what the requests
+	// (SourceGateway, SourceReported); "" keeps all. It is what the requests
 	// page's source cells filter by, and, as with the other dimensions, the
-	// cells themselves are counted with it cleared so all three stay
-	// switchable. Not Record.Via, which is the computer that forwarded the
-	// call (#542).
+	// cells themselves are counted with it cleared so both stay switchable.
+	// Not Record.Via, which is the computer that forwarded the call (#542).
 	Through string
 }
 
-// SourceGateway and SourceSession are the two sources a request row is of,
-// which Row.Source spells "" and "log": the calls magpie's own gateway
-// served, and the ones read from the agents' own session files, which it
-// never saw. They are the requests page's source cells, and the values its
-// via= takes.
+// SourceGateway and SourceReported are the sources a request row is of:
+// calls magpie's gateway served, and calls a client reported through
+// POST /v1/magpie/usage/requests. They are the requests page's source cells
+// and the values its via= takes.
 const (
-	SourceGateway = "through"
-	SourceSession = "direct"
-	// SourceReported is the third: the calls a client reported through
-	// POST /v1/magpie/usage/requests (#1874), which went straight to their
-	// vendor. Record.Source and Row.Source spell it the same, as does via=.
+	SourceGateway  = "through"
 	SourceReported = "reported"
 )
 
-// SourceOf is the source a row is of, as the page's cells name them: the
-// calls magpie's gateway served and the ones read from the agents' session
-// files. A call the gateway turned away itself is neither — the page says
-// under its totals that local rejections are not counted — so it is "" and
-// picking either cell leaves it out, as the cells' own counts already do.
+// SourceOf is the source a row is of, as the page's cells name it. A call the
+// gateway turned away itself is neither — the page says under its totals that
+// local rejections are not counted — so it is "".
 func SourceOf(r Row) string {
-	if r.IsRejected() || r.IsProbe() { // magpie's own test is neither too
+	if r.IsRejected() || r.IsProbe() {
 		return ""
 	}
-	switch r.Source {
-	case "log":
-		return SourceSession
-	case SourceReported:
+	if r.Source == "log" {
+		return ""
+	}
+	if r.Source == SourceReported {
 		return SourceReported
 	}
 	return SourceGateway
@@ -157,6 +147,9 @@ func SourceOf(r Row) string {
 // keepsRow is keeps with the one dimension a Record does not carry: which of
 // the two sources the row is of (Row.Source, not the record's).
 func (f Filter) keepsRow(r *Row) bool {
+	if r.Source == "log" {
+		return false
+	}
 	if clearedNow().hides(&r.Record) { // the user's clears (cleared.go)
 		return false
 	}
@@ -266,10 +259,6 @@ func (p Period) Since(now time.Time) time.Time {
 	return time.Time{}
 }
 
-// LogCalls reads the calls the agents' own session files record, which the
-// ledger adds to those the gateway logged. A variable for the tests.
-var LogCalls func(time.Time) []sessions.Call
-
 // Clock is the time the periods are read by: when today began, the hours
 // or days of the chart, the day a cached answer is for. A variable for the
 // tests, which hold it still so that midnight never falls between a call
@@ -286,9 +275,8 @@ type Ledgered struct {
 	Providers []string
 }
 
-// LedgerOf is the calls of a period that the filter keeps. The gateway's log
-// comes with the calls the agents' session files record that the gateway did
-// not see.
+// LedgerOf is the calls of a period that the filter keeps from the gateway
+// log and client reports.
 func LedgerOf(p Period, f Filter) Ledgered {
 	return LedgerOfAt(p, f, Clock().In(f.loc()))
 }
@@ -296,22 +284,13 @@ func LedgerOf(p Period, f Filter) Ledgered {
 // LedgerOfAt is LedgerOf with the period read at now, for an answer that
 // names that moment elsewhere too, as an exported CSV's name does.
 func LedgerOfAt(p Period, f Filter, now time.Time) Ledgered {
-	reader := LogCalls
-	if reader == nil {
-		reader = sessions.Calls
-	}
-	return ledgerOfAt(p, f, now, reader)
-}
-
-// ledgerOfAt is LedgerOfAt over the session files' calls reader reads.
-func ledgerOfAt(p Period, f Filter, now time.Time, reader func(time.Time) []sessions.Call) Ledgered {
 	readCleared() // the user's clears, which keepsRow leaves out
 	since := p.Since(now)
 	gatewaySince := since
 	if !since.IsZero() {
 		gatewaySince = since.Add(-24 * time.Hour)
 	} // calls ending across the period boundary
-	rows, sum, agents, providers := ledgerWithShared(since, p.Until(now), f, gatewayRecords(gatewaySince), reader(since), sharedRecords(since))
+	rows, sum, agents, providers := ledgerWithShared(since, p.Until(now), f, gatewayRecords(gatewaySince), sharedRecords(since))
 	return Ledgered{rows, sum, agents, providers}
 }
 
@@ -383,7 +362,7 @@ func Ledger(p Period, f Filter) (rows []Row, sum Totals, agents []string) {
 }
 
 func ledger(since time.Time, f Filter, recs []Record) (rows []Row, sum Totals, agents []string) {
-	rows, sum, agents, _ = ledgerWith(since, f, recs, nil)
+	rows, sum, agents, _ = ledgerWithShared(since, time.Time{}, f, recs, nil)
 	return rows, sum, agents
 }
 
@@ -398,91 +377,20 @@ const UnknownProvider = "session-unknown"
 // the one the API answered with, which is the served model; Codex's and
 // OpenCode's name only the one they asked for (OpenCode's reply keeps the
 // model it was sent to, never the one the response named) (#680).
-func logRecord(c sessions.Call) Record {
-	r := Record{Time: c.Time, Agent: c.Agent, Provider: UnknownProvider, Model: c.Model, Served: c.Model, Requested: c.Requested,
-		Input: c.Input, Output: c.Output, CacheRead: c.CacheRead, CacheWrite: c.CacheWrite, CacheWrite1h: c.CacheWrite1h, Reasoning: c.Reasoning, Effort: c.Effort,
-		Millis: c.Millis, TTFT: c.TTFT, Session: c.Session, RequestID: c.RequestID, MessageID: c.Msg, Error: c.ErrorText, ErrType: c.Error, Subagent: sessions.SubagentOf(c.File), ParentAgent: sessions.SubagentParent(c.File),
-		Credits: c.Credits}
-	if c.Agent == "codex" {
-		r.ResponseID = c.ResponseID
-		r.Compaction = codexCompactionOf(c)
-	}
-	if c.Agent == "codex" || c.Agent == "opencode" {
-		r.Requested, r.Served = c.Model, ""
-	}
-	if r.Requested != "" {
-		// sent as asked, less the size of its context Claude Code names it by
-		r.Model = contextTail.ReplaceAllString(r.Requested, "")
-	}
-	return r
-}
-
-// gatewayMatches correlates IDs first, then native session, equal token counts
-// and an end within 2s. Fallback matches must be unique in both logs: an
-// ambiguous direct call stays visible. One gateway entry consumes one file call.
-func gatewayMatches(recs []Record, logs []sessions.Call) map[int]bool {
-	matched, _, _, _ := gatewayMatchesDetails(recs, logs)
-	return matched
-}
-
-func gatewayMatchesDetails(recs []Record, logs []sessions.Call) (map[int]bool, map[int]int, map[int]string, map[int]*bool) {
-	gateway, local := &rowChunk{}, &rowChunk{}
-	for i, r := range recs {
-		r.Agent = ReportedAs(r.Agent)
-		gateway.add(Row{Record: r}, "", int64(i), false)
-	}
-	for i, c := range logs {
-		r := logRecord(c)
-		r.Agent = c.Agent // the native log already names its agent
-		local.add(Row{Record: r, codexActor: codexActor(c)}, c.Msg, int64(i), c.Error != "")
-	}
-	duplicates, actors, compactions := duplicateCodexCalls(logs)
-	pairs := codexResponseMatches(recs, logs, duplicates)
-	deduplicate := refSet{}
-	for index := range duplicates {
-		deduplicate.add(rowRef{local, index})
-	}
-	responsePairs := make(map[rowRef]rowRef, len(pairs))
-	for record, call := range pairs {
-		responsePairs[rowRef{gateway, record}] = rowRef{local, call}
-	}
-	matched := map[int]bool{}
-	for ref := range matchedBlocks([]*rowChunk{gateway}, []*rowChunk{local}, deduplicate, withMessagePairs([]*rowChunk{gateway}, []*rowChunk{local}, deduplicate, responsePairs), time.Time{}, false).all() {
-		matched[ref.Index] = true
-	}
-	for index := range duplicates {
-		matched[index] = true
-	}
-	return matched, pairs, actors, compactions
-}
-
-func ledgerWith(since time.Time, f Filter, recs []Record, logs []sessions.Call) (rows []Row, sum Totals, agents, providers []string) {
-	return ledgerWithShared(since, time.Time{}, f, recs, logs, nil)
+func ledgerWith(since time.Time, f Filter, recs []Record) (rows []Row, sum Totals, agents, providers []string) {
+	return ledgerWithShared(since, time.Time{}, f, recs, nil)
 }
 
 // ledgerWithShared is ledgerWith with the calls other computers made (#542),
 // priced and judged here as this computer's are, and none from until on (a
 // picked range's end, #1492; zero for none).
-func ledgerWithShared(since, until time.Time, f Filter, recs []Record, logs []sessions.Call, others []SharedCall) (rows []Row, sum Totals, agents, providers []string) {
-	logs = ownCalls(logs)
-	matched, pairs, actors, compactions := gatewayMatchesDetails(recs, logs)
-	return ledgerMatched(since, until, f, recs, logs, others, matched, pairs, actors, compactions)
-}
-
-// ledgerMatched is ledgerWithShared with the session files' calls the
-// gateway saw already told (matched, by their index in logs).
-func ledgerMatched(since, until time.Time, f Filter, recs []Record, logs []sessions.Call, others []SharedCall, matched map[int]bool, pairs map[int]int, actors map[int]string, compactions map[int]*bool) (rows []Row, sum Totals, agents, providers []string) {
+func ledgerWithShared(since, until time.Time, f Filter, recs []Record, others []SharedCall) (rows []Row, sum Totals, agents, providers []string) {
 	renamed := provider.UsageRenames()
-	// the upstream names in force now, read once for the lot: a row is
-	// judged by the names standing today, which is what Ledger says, and
-	// the rows here are what a reader compares a bill against
 	wires := settings.Load().Wires()
 	priceOf := Pricer()
-	codexIdentities := sessions.CodexIdentities()
-	rows = make([]Row, 0, len(recs)+len(logs))
+	rows = make([]Row, 0, len(recs))
 	agents, providers = []string{}, []string{}
-	identities := newSessionResolver(logs)
-	add := func(r Record, pr *catalog.Price, source, actor string) {
+	add := func(r Record, pr *catalog.Price, source string) {
 		if a := ReportedAs(r.Agent); !slices.Contains(agents, a) {
 			agents = append(agents, a)
 		}
@@ -493,7 +401,8 @@ func ledgerMatched(since, until time.Time, f Filter, recs []Record, logs []sessi
 		if source == "" {
 			sent = provider.SentNameIn(wires, r.Provider, r.Model, r.Effort)
 		}
-		row := codexIdentityRow(Row{Record: r, Swapped: r.Served != "" && Swapped(sent, r.Served) && !ListedAs(r.Provider, r.Model, r.Served), Routed: GroupRouted(sent, r.Served), Source: source}, actor, codexIdentities)
+		row := Row{Record: r, Swapped: r.Served != "" && Swapped(sent, r.Served) && !ListedAs(r.Provider, r.Model, r.Served), Routed: GroupRouted(sent, r.Served), Source: source}
+		row = codexIdentityRow(row)
 		if !f.keepsRow(&row) {
 			return
 		}
@@ -512,34 +421,7 @@ func ledgerMatched(since, until time.Time, f Filter, recs []Record, logs []sessi
 			continue
 		}
 		r.renameBy(renamed)
-		actor := ""
-		if call, ok := pairs[i]; ok && call >= 0 && call < len(logs) {
-			actor = logs[call].ThreadID
-			if override, ok := actors[call]; ok {
-				actor = override
-			}
-			r.Compaction = compactions[call]
-		}
-		add(r, priceOf(r), r.Source, actor)
-	}
-	for i, c := range logs {
-		if (!since.IsZero() && c.Time.Before(since)) || after(until, c.Time) || matched[i] {
-			continue
-		}
-		// Session identity does not establish a billing provider; price the
-		// record through the same lookup without inferring one from the account.
-		r := logRecord(c)
-		if metadata, ok := compactions[i]; ok {
-			r.Compaction = metadata
-		}
-		actor := codexActor(c)
-		if override, ok := actors[i]; ok {
-			actor = override
-		}
-		r.SessionAccount = identities.resolve(c)
-		r.SessionOfficialLogin = identities.officialLogin(c, r.SessionAccount)
-		r.SessionProvider = c.Upstream
-		add(r, priceOf(r), "log", actor)
+		add(r, priceOf(r), r.Source)
 	}
 	for _, c := range others {
 		r := c.Record
@@ -547,9 +429,8 @@ func ledgerMatched(since, until time.Time, f Filter, recs []Record, logs []sessi
 			continue
 		}
 		r.renameBy(renamed)
-		add(r, priceOf(r), c.Source, "")
+		add(r, priceOf(r), c.Source)
 	}
-	// the two logs, by when each call began
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Time.After(rows[j].Time) })
 	slices.Sort(agents)
 	slices.Sort(providers)
@@ -640,6 +521,10 @@ func pricerWithWindows() func(Record) (*catalog.Price, []provider.RateWindow) {
 	}
 	return priceAndWindows
 }
+
+// agyLocal says a gateway call of agent a may be an agy/Antigravity local
+// call for pricing, when the gateway record names no provider.
+func agyLocal(a string) bool { return a == "agy" || a == "antigravity" }
 
 // Pricer returns the effective price for each record, with its rate window applied.
 func Pricer() func(Record) *catalog.Price {

@@ -13,7 +13,9 @@ import (
 	"time"
 	"weak"
 
+	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gwmw"
+	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -176,6 +178,61 @@ func postWhole(srv *httptest.Server, body io.Reader) (int, string, error) {
 
 const unroutedHi = `{"model":"probe/text","messages":[{"role":"user","content":"hi"}]}`
 
+// probeVendor is a plain Chat upstream. A request whose body says "hold"
+// tells held and waits for gate, so it keeps the provider's one slot
+// until open; what each model was sent is kept.
+type probeVendor struct {
+	mu     sync.Mutex
+	bodies map[string][]string
+	held   chan struct{}
+	gate   chan struct{}
+	open   func()
+}
+
+func (u *probeVendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	if strings.Contains(string(body), "hold") {
+		select {
+		case u.held <- struct{}{}:
+		default:
+		}
+		<-u.gate
+	}
+	model := modelOf(body)
+	u.mu.Lock()
+	if u.bodies == nil {
+		u.bodies = map[string][]string{}
+	}
+	u.bodies[model] = append(u.bodies[model], string(body))
+	u.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, `{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+}
+
+func (u *probeVendor) sent(model string) []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.bodies[model]...)
+}
+
+// probeGateway is a gateway with one plain provider served one request at
+// a time, so a request waits in its lane while another is out.
+func probeGateway(t *testing.T) (*Server, *probeVendor) {
+	t.Helper()
+	fresh(t)
+	u := &probeVendor{held: make(chan struct{}, 1), gate: make(chan struct{})}
+	up := httptest.NewServer(u)
+	t.Cleanup(up.Close)
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(u.gate) }) })
+	u.open = func() { once.Do(func() { close(u.gate) }) }
+	one := 1
+	if err := provider.Save(provider.Provider{ID: "probe", Name: "Probe", Chat: up.URL + "/v1", Key: "key", Models: []string{"text", "other"}, MaxConcurrency: &one, QueueWait: 60}); err != nil {
+		t.Fatal(err)
+	}
+	return New(), u
+}
+
 // sharwowwow on X: two minutes of a spinner before the 504. A request
 // held before routing in no wait magpie knows of (here a lock routing
 // needs, held and never let go) is answered once it has been held
@@ -183,7 +240,7 @@ const unroutedHi = `{"model":"probe/text","messages":[{"role":"user","content":"
 func TestUnroutedUnknownHoldAnsweredSooner(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, 300*time.Millisecond)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	sticks.Lock()
@@ -233,7 +290,7 @@ func heldSaved(t *testing.T, s *Server) {
 func TestUnroutedSlowBodyNotCutOff(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, notCutOffLimit)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	pr, pw := io.Pipe()
@@ -262,15 +319,15 @@ func TestUnroutedSlowBodyNotCutOff(t *testing.T) {
 func TestUnroutedShownBeforeItsModelNamesIt(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, time.Hour)
-	s, _ := slowEyed(t, 0)
-	heldSight(t, s)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
+	heldBeforeRouting(t)
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { pw.Close() })
 	got := posted(srv, pr)
-	half := len(pastedImage) / 2
-	if _, err := pw.Write([]byte(pastedImage[:half])); err != nil {
+	half := len(unroutedHi) / 2
+	if _, err := pw.Write([]byte(unroutedHi[:half])); err != nil {
 		t.Fatal(err)
 	}
 	shown := func() []Route {
@@ -290,18 +347,21 @@ func TestUnroutedShownBeforeItsModelNamesIt(t *testing.T) {
 	if r := shown()[0]; r.Model != "" {
 		t.Fatalf("shown with a model before its body was in: %+v", r)
 	}
-	if _, err := pw.Write([]byte(pastedImage[half:])); err != nil {
+	if _, err := pw.Write([]byte(unroutedHi[half:])); err != nil {
 		t.Fatal(err)
 	}
 	pw.Close()
-	// held now by the image's description, so still shown, not routed
+	// held now by its JS middleware, so still shown, not routed
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if len(routesOf(s, "probe/text")) > 0 {
+		if rs := routesOf(s, "probe/text"); len(rs) > 0 {
+			if len(rs) != 1 || rs[0].Provider != "magpie" || rs[0].Done {
+				t.Fatalf("the shown route after its body was read: %+v", rs)
+			}
 			break
 		}
 		select {
 		case r := <-got:
-			t.Fatalf("answered %d %q %v while the image was described", r.code, r.body, r.err)
+			t.Fatalf("answered %d %q %v while held before routing", r.code, r.body, r.err)
 		default:
 		}
 		if time.Now().After(deadline) {
@@ -341,7 +401,7 @@ func (m gatedMasker) Text(s string) (string, int)            { return s, 0 }
 func TestUnroutedMaskingNotCutOff(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, notCutOffLimit)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +433,7 @@ func TestUnroutedMaskingNotCutOff(t *testing.T) {
 func TestUnroutedSlotWaitNotCutOff(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, notCutOffLimit)
-	s, up := slowEyed(t, 0)
+	s, up := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	codes := make(chan int, 2)
@@ -423,30 +483,44 @@ func TestUnroutedSlotWaitNotCutOff(t *testing.T) {
 	}
 }
 
-// heldSight holds pastedImage before it is routed: its image's
-// description is in flight and never ends, as a describe stuck on
-// something that never lets go would be. What it holds the request on is
-// returned, closed to let it go with text.
-func heldSight(t *testing.T, s *Server) (release func(text string)) {
+// heldMiddleware holds an agent request at the gateway's JS middleware
+// point, before routing, until released. It stands in for a pre-routing
+// wait magpie knows of ("JS middleware"): it counts toward unroutedMost,
+// not unroutedUnknown, and the request still shows as routing meanwhile.
+type heldMiddleware struct {
+	entered   chan struct{}
+	gate      chan struct{}
+	enterOnce sync.Once
+	gateOnce  sync.Once
+}
+
+func (m *heldMiddleware) Begin(gwmw.Info) gwmw.Run { return m }
+
+func (m *heldMiddleware) Request(b []byte) ([]byte, *gwmw.Reject) {
+	m.enterOnce.Do(func() { close(m.entered) })
+	<-m.gate
+	return b, nil
+}
+
+func (m *heldMiddleware) Wrap(w http.ResponseWriter) (http.ResponseWriter, func()) {
+	return w, func() {}
+}
+
+func (m *heldMiddleware) End() {}
+
+func (m *heldMiddleware) release() { m.gateOnce.Do(func() { close(m.gate) }) }
+
+// heldBeforeRouting registers a JS middleware that holds the request
+// before routing until release is called, or the test ends.
+func heldBeforeRouting(t *testing.T) (entered <-chan struct{}, release func()) {
 	t.Helper()
-	if _, ok := seer(); !ok {
-		t.Fatal("no model to describe images with")
-	}
-	e := &sight{done: make(chan struct{})}
-	s.sightMu.Lock()
-	s.keepSightLocked(sightKey("data:image/png;base64,aGVsbG8="), e)
-	s.sightMu.Unlock()
-	closed := false
+	m := &heldMiddleware{entered: make(chan struct{}), gate: make(chan struct{})}
+	remove := gwmw.Use(m)
 	t.Cleanup(func() {
-		if !closed {
-			close(e.done)
-		}
+		m.release()
+		remove()
 	})
-	return func(text string) {
-		e.text = text
-		closed = true
-		close(e.done)
-	}
+	return m.entered, m.release
 }
 
 // routesOf is the trace's routes for model now.
@@ -467,10 +541,10 @@ func routesOf(s *Server, model string) []Route {
 // time, whole, rather than left to wait with nothing said.
 func TestUnroutedRequestShownThenAnswered(t *testing.T) {
 	unroutedLimits(t, 100*time.Millisecond, time.Second)
-	s, _ := slowEyed(t, 0)
-	heldSight(t, s)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
+	heldBeforeRouting(t)
 	// #4200: giveUp is held once its 504 is out until the test has read
 	// the route, so a route ended only after the answer is seen undone
 	// every time, not when the client happens to be quick.
@@ -495,7 +569,7 @@ func TestUnroutedRequestShownThenAnswered(t *testing.T) {
 	got := make(chan reply, 1)
 	go func() {
 		c := &http.Client{Timeout: 20 * time.Second}
-		resp, err := c.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(pastedImage))
+		resp, err := c.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(unroutedHi))
 		if err != nil {
 			got <- reply{err: err}
 			return
@@ -542,12 +616,11 @@ func TestUnroutedRequestShownThenAnswered(t *testing.T) {
 // Routing page has the request once, and its reply is the provider's.
 func TestUnroutedShownGivesWayToItsRoute(t *testing.T) {
 	unroutedLimits(t, 50*time.Millisecond, time.Minute)
-	s, u := slowEyed(t, 0)
-	u.open()
-	release := heldSight(t, s)
+	s, _ := probeGateway(t)
+	_, release := heldBeforeRouting(t)
 	done := make(chan int, 1)
 	go func() {
-		code, _ := postAs(t, s, "", pastedImage)
+		code, _ := postAs(t, s, "", unroutedHi)
 		done <- code
 	}()
 	deadline := time.Now().Add(10 * time.Second)
@@ -557,7 +630,7 @@ func TestUnroutedShownGivesWayToItsRoute(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	release("HELLO")
+	release()
 	select {
 	case code := <-done:
 		if code != 200 {
@@ -576,7 +649,7 @@ func TestUnroutedShownGivesWayToItsRoute(t *testing.T) {
 // its wait, and a timer that fires as its handler returns adds nothing.
 func TestUnroutedQuickRequestLeavesNoTrace(t *testing.T) {
 	unroutedLimits(t, time.Millisecond, time.Minute)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	for range 20 {
 		code, _ := postAs(t, s, "", `{"model":"nowhere/none","messages":[{"role":"user","content":"hi"}]}`)
 		if code < 400 {
@@ -593,12 +666,34 @@ func TestUnroutedQuickRequestLeavesNoTrace(t *testing.T) {
 
 // #3682: masking's time counts toward unroutedMost no more, while what
 // comes after it still does. A request masked past unroutedMost
-// isn't answered; then held by an image's description that never ends,
+// isn't answered; then held by its decision model, which never answers,
 // it is answered 504 once that wait has had unroutedMost.
 func TestUnroutedMostLeavesOutMasking(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, notCutOffLimit)
-	s, _ := slowEyed(t, 0)
-	heldSight(t, s)
+	s, _ := probeGateway(t)
+	hold := make(chan struct{})
+	var holdOnce sync.Once
+	releaseClassifier := func() { holdOnce.Do(func() { close(hold) }) }
+	cls := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"c","choices":[{"index":0,"message":{"role":"assistant","content":"1"},"finish_reason":"stop"}]}`)
+	}))
+	t.Cleanup(cls.Close)
+	if err := provider.Save(provider.Provider{ID: "c", Name: "C", Key: "kc", Models: []string{"cls"}, Chat: cls.URL + "/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SaveLive("c", cls.URL+"/v1", []catalog.Model{{ID: "cls", Context: 32000}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SetModelEffortBy("probe/text", "c/cls"); err != nil {
+		t.Fatal(err)
+	}
 	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -606,11 +701,12 @@ func TestUnroutedMostLeavesOutMasking(t *testing.T) {
 	m := gatedMasker{gate: make(chan struct{})}
 	var once sync.Once
 	open := func() { once.Do(func() { close(m.gate) }) }
-	t.Cleanup(open)
-	t.Cleanup(gwmw.Mask(m))
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	got := posted(srv, strings.NewReader(pastedImage))
+	t.Cleanup(gwmw.Mask(m))
+	t.Cleanup(open)
+	t.Cleanup(releaseClassifier)
+	got := posted(srv, strings.NewReader(`{"model":"probe/text","reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`))
 	u := watchedHold(t, s)
 	if r := mostFiredInMasking(t, u, got); r != nil {
 		t.Fatalf("answered %d %q %v while it was masked", r.code, r.body, r.err)
@@ -621,11 +717,17 @@ func TestUnroutedMostLeavesOutMasking(t *testing.T) {
 	open()
 	select {
 	case r := <-got:
-		if r.code != http.StatusGatewayTimeout || !strings.Contains(r.body, "without routing") {
+		if r.code != http.StatusOK || !strings.Contains(r.body, "ok") {
 			t.Fatalf("held after masking: %d %q %v", r.code, r.body, r.err)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("a request held after masking was never answered")
+	}
+	releaseClassifier()
+	for deadline := time.Now().Add(10 * time.Second); len(s.Active()) > 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the request handler didn't end after its decision model was released")
+		}
 	}
 	heldSaved(t, s)
 }
@@ -636,7 +738,7 @@ func TestUnroutedMostLeavesOutMasking(t *testing.T) {
 // decodedBody change meanwhile (#3956's ubuntu race run).
 func TestUnroutedShownAsItsCaller(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	pr, pw := io.Pipe()
@@ -695,7 +797,7 @@ func TestUnroutedShownAsItsCaller(t *testing.T) {
 // the Chat, Responses, Messages and Gemini paths do. It names it.
 func TestUnroutedCodexPathShowsItsModel(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,6 @@ type Setup struct {
 	Keys       bool  `json:"keys"`
 	Agents     bool  `json:"agents"`
 	Library    bool  `json:"library"`
-	Memory     bool  `json:"memory"`
 	Usage      bool  `json:"usage,omitempty"`
 	SignIns    bool  `json:"signIns,omitempty"`
 	AgentFiles bool  `json:"agentFiles,omitempty"`
@@ -67,7 +66,7 @@ func SetupText() (string, error) {
 		pass = ""
 	}
 	b, err := json.Marshal(Setup{URL: c.URL, User: c.User, Password: pass, Endpoint: c.Endpoint, Region: c.Region,
-		PathStyle: c.PathStyle, Branch: c.Branch, GitName: c.GitName, GitEmail: c.GitEmail, Keys: c.Keys, Agents: c.Agents, Library: c.library(), Memory: c.memoryOn(),
+		PathStyle: c.PathStyle, Branch: c.Branch, GitName: c.GitName, GitEmail: c.GitEmail, Keys: c.Keys, Agents: c.Agents, Library: c.library(),
 		Usage: c.Usage, SignIns: c.SignIns, AgentFiles: c.AgentFiles, Providers: offOnly(c.Providers), Settings: offOnly(c.Settings), Profiles: offOnly(c.Profiles)})
 	if err != nil {
 		return "", err

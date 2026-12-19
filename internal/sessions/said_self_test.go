@@ -1,52 +1,9 @@
 package sessions
 
 import (
-	"context"
 	"reflect"
 	"testing"
-	"time"
 )
-
-// mtul0729 (plugins#1878): an agent searching from inside a session got
-// that session back, and read what it had just been told as an earlier
-// session's. The session the search runs from is left out, named in
-// LeftOut, and doesn't count toward the limit.
-func TestSearchLeavesOutItsCaller(t *testing.T) {
-	dir := t.TempDir()
-	now := time.Now()
-	list := []saidSession{
-		saidFile(t, dir, "claude", "c1", now.Add(-time.Hour), claudeAsked, claudeTool, claudeSaid),
-		saidFile(t, dir, "codex", "x1", now,
-			`{"type":"session_meta","payload":{"id":"x1"}}`,
-			cxSaid("user", "Why does the rainbow build fail?")),
-	}
-	x := saidTestIndex(t, func() []saidSession { return list })
-	ctx := context.Background()
-
-	// the newest says it too, and is the caller: limit 1 is the other one
-	f, err := x.searchSince(ctx, NeedleOf("rainbow"), "", time.Time{}, 1, Caller{"codex", "x1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := saidAgents(f); !reflect.DeepEqual(got, []string{"claude:c1"}) || f.Cut {
-		t.Fatalf("from codex:x1, rainbow found in %v (cut %v)", got, f.Cut)
-	}
-	if !reflect.DeepEqual(f.LeftOut, []string{"codex:x1"}) {
-		t.Fatalf("left out %v", f.LeftOut)
-	}
-
-	// only that agent's session of that exact id
-	for _, c := range []Caller{{"claude", "x1"}, {"codex", "x"}, {"codex", "x1 "}, {"codex", ""}} {
-		f, _ := x.searchSince(ctx, NeedleOf("rainbow"), "", time.Time{}, 10, c)
-		if got := saidAgents(f); !reflect.DeepEqual(got, []string{"codex:x1", "claude:c1"}) || f.LeftOut != nil {
-			t.Fatalf("from %+v: %v, left out %v", c, got, f.LeftOut)
-		}
-	}
-	// a caller that doesn't say it isn't named
-	if f, _ := x.searchSince(ctx, NeedleOf("salt"), "", time.Time{}, 10, Caller{"codex", "x1"}); f.LeftOut != nil || len(f.Hits) != 1 {
-		t.Fatalf("salt from codex:x1: %v, left out %v", saidAgents(f), f.LeftOut)
-	}
-}
 
 // Each agent's variable names its session as Session.ID has it, and only
 // that agent's.

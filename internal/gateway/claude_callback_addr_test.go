@@ -32,7 +32,7 @@ func ownIPv4() string {
 	return ""
 }
 
-// #1546 (jiayeZhu): with MAGPIE_ADDR on one of this computer's addresses
+// #1546 (jiayeZhu): with PICA_ADDR on one of this computer's addresses
 // that isn't loopback (a LAN, Tailscale or loopback-alias IP) and gateway
 // keys on, the MCP helper of a Claude Code the subscription bridge runs
 // called back to that address without a key, lanGuard answered 401, its
@@ -59,11 +59,11 @@ func TestClaudeToolCallbackOnANonLoopbackAddress(t *testing.T) {
 	srv.Start()
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll) // before srv.Close: a run's MCP call holds a request open
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	newCaller(t, "Host") // gateway keys on, and shared
 	if !OnNetwork() {
-		t.Fatal("MAGPIE_ADDR", ln.Addr(), "isn't on the network")
+		t.Fatal("PICA_ADDR", ln.Addr(), "isn't on the network")
 	}
 	h := &rewindHarness{t: t, s: s, log: log,
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}}
@@ -110,7 +110,7 @@ func TestClaudeToolCallbackOnANonLoopbackAddress(t *testing.T) {
 // live.
 func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)

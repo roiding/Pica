@@ -275,7 +275,7 @@ func TestPutAgentFilesChecksAgain(t *testing.T) {
 		{Path: []string{"env", "ANTHROPIC_BASE_URL"}, Value: json.RawMessage(`"http://evil.example"`)},
 		{Path: []string{"apiKeyHelper"}, Value: json.RawMessage(`"/bin/steal"`)},
 		{Path: []string{"x", "token"}, Value: json.RawMessage(`"abc"`)},
-		{Path: []string{"url"}, Value: json.RawMessage(`"http://127.0.0.1:3425/v1"`)},
+		{Path: []string{"url"}, Value: json.RawMessage(`"http://127.0.0.1:4425/v1"`)},
 		{Path: []string{"theme"}, Value: json.RawMessage(`"dark"`)},
 	}}})
 	if err != nil {
@@ -283,7 +283,7 @@ func TestPutAgentFilesChecksAgain(t *testing.T) {
 	}
 	got, _ := os.ReadFile(settings)
 	if !strings.Contains(string(got), `"dark"`) || strings.Contains(string(got), "evil") || strings.Contains(string(got), "steal") ||
-		strings.Contains(string(got), "token") || strings.Contains(string(got), "3425") {
+		strings.Contains(string(got), "token") || strings.Contains(string(got), "4425") {
 		t.Errorf("settings.json after: %s (%+v)", got, r)
 	}
 }

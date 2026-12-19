@@ -10,7 +10,6 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/update"
 )
@@ -141,9 +140,6 @@ func TestCORSKeyThroughTheServer(t *testing.T) {
 	s := settings.Load()
 	s.CORSOrigins = []string{"http://localhost:3000"}
 	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	srv := lanGuard(New().Handler())
@@ -408,7 +404,7 @@ func TestOpaqueOriginNeedsAKey(t *testing.T) {
 // Wails' webviews serve themselves and no browser asks the DNS for them.
 func TestLocalhostSubdomainNeedsAKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	var hits atomic.Int64
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

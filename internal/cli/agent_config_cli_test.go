@@ -37,12 +37,12 @@ func TestAgentConfigCommand(t *testing.T) {
 	before := configHomeFiles(t)
 
 	for _, args := range [][]string{{"agent", "config", "--help"}, {"agent", "--help"}, {"agents", "config", "-h"}} {
-		if !helpAsked(args) || !strings.Contains(helpFor(args), "magpie agent config <agent> --gateway <url>") {
+		if !helpAsked(args) || !strings.Contains(helpFor(args), "agent config <agent> --gateway <url>") {
 			t.Errorf("magpie %v prints:\n%s", args, helpFor(args))
 		}
 	}
-	if !strings.Contains(usage, "magpie agent config <agent>") {
-		t.Error("magpie --help doesn't list agent config")
+	if !strings.Contains(usage, "pica agent config <agent>") {
+		t.Error("pica --help doesn't list agent config")
 	}
 
 	var out bytes.Buffer

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"unsafe"
 
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/redact"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -17,8 +18,8 @@ import (
 // 40 calls.
 const callBodyLimit = 256 << 10
 
-// wholeBodyLimit asks a spool for every byte it is given, for a body the OTLP
-// export wants uncut (#538).
+// wholeBodyLimit asks a spool for every byte it is given, for a body an
+// observer wants uncut (#538).
 const wholeBodyLimit = -1
 
 // capturedBody is a reply's first callBodyLimit bytes. They are written
@@ -216,7 +217,7 @@ func (s *spool) add(p []byte) {
 		if pattern == "" {
 			pattern = "magpie-archive-*"
 		}
-		f, err := os.CreateTemp("", pattern)
+		f, err := appdir.CreateTemp(pattern)
 		if err != nil {
 			s.failed = true
 			return
@@ -265,7 +266,7 @@ func (w *captureResponseWriter) Flush() {
 }
 
 // withBodies hands a call's captured request and reply to its usage
-// record while an observer wants them (the OTLP export's bodies, #538) —
+// record while an observer wants them (#538) —
 // their secrets scrubbed as the request archive's are, on top of the
 // placeholders Mask secrets puts in — and leaves the record without them
 // otherwise. A call captured whole (usage.WholeBodies) carries them in

@@ -69,7 +69,7 @@ func TestSourceGitHubNeverAsksTheSite(t *testing.T) {
 	if feed.Load() != 0 || w.apiHits.Load() == 0 {
 		t.Fatalf("feed asked %d, GitHub API %d", feed.Load(), w.apiHits.Load())
 	}
-	staged, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "magpie"))
+	staged, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "pica"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestSourceGitHubDownloadsAFeedFileFromGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	sourceFor(t, settings.UpdateSourceGitHub)
-	if _, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "magpie")); err != nil {
+	if _, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "pica")); err != nil {
 		t.Fatal(err)
 	}
 	if file.Load() != 0 || w.dlHits.Load() != 1 {
@@ -107,7 +107,7 @@ func TestSourceSiteAndAutomaticUseTheSite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "magpie")); err != nil {
+			if _, err := stageBinaryFor(context.Background(), rel.Assets[w.asset], filepath.Join(t.TempDir(), "pica")); err != nil {
 				t.Fatal(err)
 			}
 			if feed.Load() != 1 || file.Load() != 1 || w.apiHits.Load() != 0 || w.dlHits.Load() != 0 {

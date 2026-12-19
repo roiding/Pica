@@ -22,7 +22,7 @@ import (
 // lets in on loopback without one, nor a read-only key or a held one.
 func TestCodexResetNeedsAFullKey(t *testing.T) {
 	codexSignedIn(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	b := newResetBackend(t, "acct-1")
 	keys, secrets := newCaller(t, "Full", "Read only", "Held")
 	if _, err := access.Update("access-key", access.Change{Key: keys[1].ID, ReadOnly: true}); err != nil {
@@ -114,7 +114,7 @@ func TestCodexResetNeedsAFullKey(t *testing.T) {
 // says so in words the card can show.
 func TestRemoteCodexResetThroughTheGateway(t *testing.T) {
 	codexSignedIn(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetRemoteCardsForTest()
 	t.Cleanup(provider.ForgetRemoteCardsForTest)
 	b := newResetBackend(t, "acct-1")

@@ -25,7 +25,7 @@ import (
 func TestUnroutedTrickledBodyAnswered408(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	unroutedLimits(t, 20*time.Millisecond, 500*time.Millisecond)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 
@@ -164,7 +164,7 @@ func TestUnroutedBodyRoomWaitNot408(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 
@@ -198,7 +198,7 @@ func TestUnroutedChunkedBodyReadWholeHeld504(t *testing.T) {
 			t.Setenv("XDG_CACHE_HOME", t.TempDir())
 			unroutedLimits(t, 20*time.Millisecond, 300*time.Millisecond)
 			unknownLimit(t, time.Hour)
-			s, up := slowEyed(t, 0)
+			s, up := probeGateway(t)
 			srv := httptest.NewServer(s.Handler())
 			t.Cleanup(srv.Close)
 			sticks.Lock()

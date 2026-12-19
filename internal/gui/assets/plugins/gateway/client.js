@@ -630,10 +630,10 @@ function renderConnect() {
   // it starts: it says the address other machines use (#1551)
   const first = g.publicURL && urls.includes(g.publicURL) ? g.publicURL : g.url;
   connectURL = urls.includes(connectWant) ? connectWant : first;
-  // a gateway MAGPIE_ADDR puts on the network (a Docker image's, whose
+  // a gateway PICA_ADDR puts on the network (a Docker image's, whose
   // host is another machine to it) is shown with a gateway key everywhere
   const remote = connectURL !== g.url || !!g.onNetwork;
-  const keys = g.lan ? (gatewayKeys || []).filter((k) => !k.off) : [];
+  const keys = g.lan ? (gatewayKeys || []).filter((k) => !k.off && !k.browser) : [];
   if (!keys.some((k) => k.id === connectKeyID)) {
     connectKeyID = "";
     connectSecret = null;
