@@ -68,6 +68,7 @@ func TestCodexHeadersReachKeyedRelay(t *testing.T) {
 	} {
 		f := &fake{t: t, ctype: c.ctype, reply: c.reply}
 		setup(t, c.proto, f)
+		servesSearches(t, "fake")
 		send := func(h http.Header) {
 			t.Helper()
 			rec := httptest.NewRecorder()

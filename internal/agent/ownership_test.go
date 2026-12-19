@@ -49,6 +49,18 @@ func sandboxOwnership(t *testing.T) string {
 	return t.TempDir()
 }
 
+func saveTestOwnership(t *testing.T, a *Agent, entry agentOwnership) {
+	t.Helper()
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m[a.ID] = entry
+	if err := ownershipSave(m); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Magpie owns a client already wired to its endpoint. Pica only tells the
 // user to switch by hand and writes nothing.
 func TestConnectRefusesMagpieOwnedAgent(t *testing.T) {
@@ -551,7 +563,11 @@ func TestOwnershipAcceptsItsOwnCraftEndpoint(t *testing.T) {
 	if ownsGatewayEndpoint("http://127.0.0.1:4410/agent/craft-agents/v1") {
 		t.Error("another gateway's Craft address read as this Pica's")
 	}
-	if ownsGatewayEndpoint("http://127.0.0.1:4425/agent/openbot/v1") {
+	openbot := "http://127.0.0.1:4425/agent/openbot/v1"
+	if !ownsGatewayEndpoint(openbot) {
+		t.Error("this gateway's OpenBot address read as foreign")
+	}
+	if craftAtGateway(openbot) {
 		t.Error("another agent's path read as Craft's")
 	}
 }
@@ -959,6 +975,595 @@ func TestOwnershipFindsNestedProviderObjects(t *testing.T) {
 	}
 }
 
+// A settings.json the client created after Pica connected is not in the
+// ownership record's before snapshot. If it appears in the Disconnect
+// snapshot, restore must not treat it as a file Pica made: it may be the
+// user's or another writer's, so leave its bytes where they are.
+func TestDisconnectRestoreLeavesAFileOwnershipDoesNotKnow(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	settings := filepath.Join(filepath.Dir(path), "settings.json")
+	original := []byte(`{"model":"old-model"}`)
+	now := []byte(`{"theme":"dark","user":"kept"}`)
+	if err := a.markOwned(map[string][]byte{
+		path: original,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, now, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.restoreBeforePicaFrom(map[string][]byte{settings: now}); err != nil {
+		t.Fatalf("restore refused an unknown snapshot file: %v", err)
+	}
+	if got, err := os.ReadFile(settings); err != nil || !bytes.Equal(got, now) {
+		t.Fatalf("restore changed an unknown file: %q %v, want %q", got, err, now)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("restore of the known file: %q %v, want %q", got, err, original)
+	}
+}
+
+// Disconnect takes the snapshot before the adapter runs. If the adapter
+// removes the config and a later snapshot is empty, the first snapshot must
+// still be there: it is the only copy of what Disconnect began with.
+func TestBeginOwnershipDisconnectKeepsFirstSnapshot(t *testing.T) {
+	original := []byte(`{"model":"old-model"}`)
+	wired := []byte(`{"model":"magpie/relay/m1"}`)
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner: "pica",
+		Path:  ownershipAgentPath(a),
+		Files: map[string][]byte{path: original},
+		Wired: map[string][]byte{path: wired},
+	})
+
+	first, err := a.beginOwnershipDisconnect(map[string][]byte{path: wired})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := first[path]; !bytes.Equal(got, wired) {
+		t.Fatalf("first Disconnect snapshot is %q, want %q", got, wired)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	second, err := a.beginOwnershipDisconnect(map[string][]byte{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := second[path]; !bytes.Equal(got, first[path]) {
+		t.Fatalf("second Disconnect snapshot lost the first: %q, want %q", got, first[path])
+	}
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted := m[a.ID]
+	if !persisted.Disconnecting {
+		t.Fatal("the first Disconnect did not mark the ownership record as disconnecting")
+	}
+	if got := persisted.DisconnectBefore[path]; !bytes.Equal(got, first[path]) {
+		t.Fatalf("first snapshot was not persisted: disconnectBefore %q, want %q", got, first[path])
+	}
+	first[path][0] = '['
+	m, err = ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m[a.ID].DisconnectBefore[path]; !bytes.Equal(got, persisted.DisconnectBefore[path]) {
+		t.Fatalf("a caller's edit changed the persisted first snapshot: %q", got)
+	}
+}
+
+func TestDisconnectRetryCompletesAfterRestoringForeignEndpoint(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	before := []byte(`{"model":"old-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4410/v1","apiKey":"magpie"}}}`)
+	wired := []byte(`{"model":"magpie/relay/m1","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1","apiKey":"magpie"}}}`)
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setCalls := 0
+	unwireCalls := 0
+	a.Fields = []Field{{
+		Key:   "model",
+		Label: "Model",
+		Get:   func() string { return magpieID },
+		Set: func(value string) error {
+			if value == "" {
+				setCalls++
+				if setCalls == 1 {
+					return errors.New("injected field failure")
+				}
+			}
+			return nil
+		},
+	}}
+	a.Unwire = func() error {
+		unwireCalls++
+		return os.WriteFile(path, before, 0o600)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:          "pica",
+		PreviousOwner:  "foreign",
+		Path:           ownershipAgentPath(a),
+		Files:          map[string][]byte{path: before},
+		Wired:          map[string][]byte{path: wired},
+		EndpointBefore: "http://127.0.0.1:4410",
+		EndpointWired:  "http://127.0.0.1:4425",
+	})
+
+	if err := a.Disconnect(); err == nil {
+		t.Fatal("first Disconnect succeeded despite the injected field failure")
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("first Disconnect did not restore the foreign endpoint before failing: %q %v", got, err)
+	}
+	if _, err := a.ConnectHow(); err == nil || !strings.Contains(err.Error(), "unfinished disconnect") {
+		t.Fatalf("Connect error = %v, want pending-Disconnect refusal", err)
+	}
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m[a.ID].Disconnecting || !bytes.Equal(m[a.ID].DisconnectBefore[path], wired) {
+		t.Fatal("Connect discarded the pending Disconnect recovery point")
+	}
+	if err := a.Disconnect(); err != nil {
+		t.Fatalf("retry Disconnect: %v", err)
+	}
+	if unwireCalls != 1 {
+		t.Fatalf("retry reran Unwire %d times, want once", unwireCalls)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Contains(got, []byte("127.0.0.1:4410")) {
+		t.Fatalf("retry did not preserve the original foreign endpoint: %s %v", got, err)
+	}
+	m, err = ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m[a.ID].Disconnecting || m[a.ID].Owner != "foreign" {
+		t.Fatalf("retry left an incomplete ownership record: %+v", m[a.ID])
+	}
+}
+
+func TestDisconnectRetryKeepsOwnershipAfterUnwireRemovesSymlink(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	target := filepath.Join(dir, "agent-target.json")
+	before := []byte(`{"model":"old-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4410/v1"}}}`)
+	wired := []byte(`{"model":"magpie/relay/m1","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	if err := os.WriteFile(target, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	a.Path = path
+	setCalls := 0
+	unwireCalls := 0
+	a.Fields = []Field{{
+		Key:   "model",
+		Label: "Model",
+		Get:   func() string { return magpieID },
+		Set: func(value string) error {
+			if value == "" {
+				setCalls++
+				if setCalls == 1 {
+					return errors.New("injected field failure")
+				}
+			}
+			return nil
+		},
+	}}
+	a.Unwire = func() error {
+		unwireCalls++
+		return os.Remove(path)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:          "pica",
+		PreviousOwner:  "foreign",
+		Path:           ownershipAgentPath(a),
+		Files:          map[string][]byte{path: before},
+		Wired:          map[string][]byte{path: wired},
+		EndpointBefore: "http://127.0.0.1:4410",
+		EndpointWired:  "http://127.0.0.1:4425",
+	})
+
+	if err := a.Disconnect(); err == nil {
+		t.Fatal("first Disconnect succeeded despite the injected field failure")
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("Unwire left the symlink: %v", err)
+	}
+	snapshot, pending, unwired, err := a.pendingOwnershipDisconnect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pending || !unwired || !bytes.Equal(snapshot[path], wired) {
+		t.Fatalf("pending recovery after Unwire: pending=%v unwired=%v snapshot=%q", pending, unwired, snapshot[path])
+	}
+	if err := a.Disconnect(); err != nil {
+		t.Fatalf("retry Disconnect: %v", err)
+	}
+	if unwireCalls != 1 {
+		t.Fatalf("retry reran Unwire %d times, want once", unwireCalls)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(got, []byte("127.0.0.1:4410")) {
+		t.Fatalf("retry lost the original endpoint after removing the symlink: %s %v", got, err)
+	}
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m[a.ID].Disconnecting || m[a.ID].Owner != "foreign" {
+		t.Fatalf("retry left an incomplete ownership record: %+v", m[a.ID])
+	}
+}
+
+// The adapter may delete the config. Changes the user made after Pica's
+// wiring are still in the pre-Disconnect snapshot and must be put back with
+// the original model, not discarded with the file.
+func TestDisconnectDeletedFileKeepsTheUsersJSONFields(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	original := []byte(`{
+  "defaultProvider": "custom",
+  "defaultModel": "old-model",
+  "provider": {"magpie": {"baseUrl": "http://127.0.0.1:3425/v1", "apiKey": "magpie"}},
+  "theme": "dark"
+}`)
+	wired := []byte(`{
+  "defaultProvider": "magpie",
+  "defaultModel": "magpie/relay/m1",
+  "provider": {"magpie": {"baseUrl": "http://127.0.0.1:4425/v1", "apiKey": "magpie"}},
+  "theme": "dark"
+}`)
+	previous := []byte(`{
+  "defaultProvider": "magpie",
+  "defaultModel": "magpie/relay/m1",
+  "provider": {"magpie": {"baseUrl": "http://127.0.0.1:4425/v1", "apiKey": "magpie"}},
+  "theme": "dark",
+  "userTheme": "blue"
+}`)
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner: "pica",
+		Path:  ownershipAgentPath(a),
+		Files: map[string][]byte{path: original},
+		Wired: map[string][]byte{path: wired},
+	})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.restoreBeforePicaFrom(map[string][]byte{path: previous}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		DefaultModel string `json:"defaultModel"`
+		UserTheme    string `json:"userTheme"`
+		Provider     map[string]struct {
+			BaseURL string `json:"baseUrl"`
+		} `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(readFile(path)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DefaultModel != "old-model" || got.UserTheme != "blue" {
+		t.Fatalf("restored model/theme = %q/%q, want old-model/blue: %s", got.DefaultModel, got.UserTheme, readFile(path))
+	}
+	if got.Provider["magpie"].BaseURL != "http://127.0.0.1:3425/v1" {
+		t.Fatalf("Pica's endpoint was restored instead of the original: %s", readFile(path))
+	}
+}
+
+// A file absent before Pica was Pica's only while it still holds exactly the
+// wiring Pica wrote. An empty object or a user edit is not that wiring, and
+// restore must refuse rather than remove or rewrite it.
+func TestRestoreRefusesToRemoveAChangedPicaMadeFile(t *testing.T) {
+	wired := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	for _, c := range []struct {
+		name    string
+		now     []byte
+		refused bool
+	}{
+		{name: "empty object", now: []byte(`{}`), refused: true},
+		{name: "user edit", now: []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}},"user":true}`), refused: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+			a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+			path := filepath.Join(filepath.Dir(a.Path), "settings.json")
+			if err := os.WriteFile(path, c.now, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			saveTestOwnership(t, a, agentOwnership{
+				Owner:  "pica",
+				Path:   ownershipAgentPath(a),
+				Files:  map[string][]byte{a.Path: []byte(`{}`)},
+				Wired:  map[string][]byte{path: wired},
+				Absent: map[string]bool{path: true},
+			})
+			err := a.restoreBeforePicaFrom(nil)
+			if c.refused != (err != nil) {
+				t.Fatalf("restore error = %v, want refused %v", err, c.refused)
+			}
+			if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, c.now) {
+				t.Fatalf("restore changed the file: %q %v, want %q", got, err, c.now)
+			}
+		})
+	}
+}
+
+func TestRestoreDistinguishesEmptyFilesFromMissingFiles(t *testing.T) {
+	for _, c := range []struct {
+		ext   string
+		wired []byte
+		want  []byte
+	}{
+		{ext: ".toml", wired: []byte("model = \"magpie/relay/m1\"\n"), want: []byte{}},
+		{ext: ".yaml", wired: []byte("model: magpie/relay/m1\n"), want: []byte{}},
+		{ext: ".json", wired: []byte(`{"model":"magpie/relay/m1"}`)},
+	} {
+		t.Run(c.ext, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config"+c.ext)
+			if err := os.WriteFile(path, c.wired, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+			a.Path = path
+			saveTestOwnership(t, a, agentOwnership{
+				Owner: "pica",
+				Path:  ownershipAgentPath(a),
+				Files: map[string][]byte{path: []byte{}},
+				Wired: map[string][]byte{path: c.wired},
+			})
+
+			err := a.restoreBeforePica()
+			if c.want == nil {
+				if err == nil {
+					t.Fatal("restore treated an empty JSON file as a missing one")
+				}
+			} else if err != nil {
+				t.Fatalf("restore refused an existing empty file: %v", err)
+			}
+			got, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatalf("restore removed an existing empty file: %v", readErr)
+			}
+			if c.want == nil {
+				if !bytes.Equal(got, c.wired) {
+					t.Fatalf("refused restore changed the file: %q", got)
+				}
+			} else if !bytes.Equal(got, c.want) {
+				t.Fatalf("restore did not return the file to its original empty contents: %q", got)
+			}
+		})
+	}
+}
+
+func TestNormalizeOwnershipMigratesLegacyNilFiles(t *testing.T) {
+	entry := normalizeOwnership(agentOwnership{
+		Files: map[string][]byte{
+			"/absent.json":  nil,
+			"/present.json": []byte(`{"present":true}`),
+		},
+		Wired: map[string][]byte{
+			"/wired-absent.json":  nil,
+			"/wired-present.json": []byte(`{"wired":true}`),
+		},
+	})
+	if !entry.Absent["/absent.json"] || !entry.WiredAbsent["/wired-absent.json"] {
+		t.Fatalf("legacy nils were not migrated: absent %v, wiredAbsent %v", entry.Absent, entry.WiredAbsent)
+	}
+	if _, ok := entry.Files["/absent.json"]; ok {
+		t.Fatal("the legacy Files nil remained after migration")
+	}
+	if _, ok := entry.Wired["/wired-absent.json"]; ok {
+		t.Fatal("the legacy Wired nil remained after migration")
+	}
+	if !bytes.Equal(entry.Files["/present.json"], []byte(`{"present":true}`)) {
+		t.Fatal("migration changed a present Files value")
+	}
+	if !bytes.Equal(entry.Wired["/wired-present.json"], []byte(`{"wired":true}`)) {
+		t.Fatal("migration changed a present Wired value")
+	}
+}
+
+func TestOwnershipMigratesLegacyResolvedPath(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config-target.yaml")
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(target, []byte("model: magpie/relay/m1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	a.Path = link
+	saveTestOwnership(t, a, agentOwnership{
+		Owner: "pica",
+		Path:  resolved,
+		Files: map[string][]byte{link: []byte("model: own\n")},
+		Wired: map[string][]byte{link: []byte("model: magpie/relay/m1\n")},
+	})
+	entry, err := ownershipEntry(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Path != ownershipAgentPath(a) {
+		t.Fatalf("legacy path was not migrated: %q, want %q", entry.Path, ownershipAgentPath(a))
+	}
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m[a.ID].Path != ownershipAgentPath(a) {
+		t.Fatalf("saved path = %q, want %q", m[a.ID].Path, ownershipAgentPath(a))
+	}
+}
+
+func TestOwnershipRefusesABrokenLegacyPath(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	dir := t.TempDir()
+	target := filepath.Join(dir, "gone.yaml")
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	a.Path = link
+	saveTestOwnership(t, a, agentOwnership{
+		Owner: "pica",
+		Path:  target,
+		Files: map[string][]byte{link: []byte("model: own\n")},
+		Wired: map[string][]byte{link: []byte("model: magpie/relay/m1\n")},
+	})
+	if _, err := ownershipEntry(a); err == nil || !strings.Contains(err.Error(), "verify ownership record path") {
+		t.Fatalf("a broken legacy path was silently ignored: %v", err)
+	}
+	if _, err := a.pendingOwnershipDisconnect(); err == nil || !strings.Contains(err.Error(), "verify ownership record path") {
+		t.Fatalf("pending Disconnect ignored a broken legacy path: %v", err)
+	}
+}
+
+func TestPendingDisconnectRefusesSync(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	wired := []byte(`{"model":"magpie/relay/m1","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	if err := os.WriteFile(path, wired, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:            "pica",
+		Path:             ownershipAgentPath(a),
+		Files:            map[string][]byte{path: []byte(`{"model":"old-model"}`)},
+		Wired:            map[string][]byte{path: wired},
+		Disconnecting:    true,
+		DisconnectBefore: map[string][]byte{path: wired},
+	})
+	syncCalls := 0
+	a.Sync = func() error {
+		syncCalls++
+		return nil
+	}
+	if err := a.syncAsOwner(); err == nil || !strings.Contains(err.Error(), "unfinished disconnect") {
+		t.Fatalf("sync during a pending Disconnect: %v", err)
+	}
+	if syncCalls != 0 {
+		t.Fatalf("pending Disconnect allowed %d sync write(s)", syncCalls)
+	}
+	if err := a.refreshOwned(map[string][]byte{path: wired}, map[string][]byte{path: wired}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m[a.ID].Disconnecting || !bytes.Equal(m[a.ID].DisconnectBefore[path], wired) {
+		t.Fatalf("refresh changed a pending Disconnect record: %+v", m[a.ID])
+	}
+}
+
+func TestDisconnectRetryRunsUnwireWhenConfigIsAlreadyUnwired(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	a := ownershipProbe(t, t.TempDir(), "http://127.0.0.1:4425")
+	path := a.Path
+	before := []byte(`{"model":"old-model","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4410/v1"}}}`)
+	wired := []byte(`{"model":"magpie/relay/m1","provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
+	if err := os.WriteFile(path, before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unwireCalls := 0
+	a.Fields = nil
+	a.Unwire = func() error {
+		unwireCalls++
+		return errors.New("injected unlink failure after the config was written")
+	}
+	saveTestOwnership(t, a, agentOwnership{
+		Owner:             "pica",
+		Path:              ownershipAgentPath(a),
+		Files:             map[string][]byte{path: before},
+		Wired:             map[string][]byte{path: wired},
+		Disconnecting:     true,
+		DisconnectUnwired: false,
+		DisconnectBefore:  map[string][]byte{path: wired},
+	})
+	if err := a.Disconnect(); err == nil {
+		t.Fatal("Disconnect succeeded despite the injected Unwire failure")
+	}
+	if unwireCalls != 1 {
+		t.Fatalf("Unwire ran %d times before failing, want once", unwireCalls)
+	}
+	a.Unwire = func() error {
+		unwireCalls++
+		return nil
+	}
+	if err := a.Disconnect(); err != nil {
+		t.Fatalf("retry Disconnect: %v", err)
+	}
+	if unwireCalls != 2 {
+		t.Fatalf("retry did not rerun an unfinished Unwire: %d calls", unwireCalls)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("retry restored %q, want %q: %v", got, before, err)
+	}
+}
+
+func TestGatewayOwnPathBoundaries(t *testing.T) {
+	const base = "http://127.0.0.1:4425"
+	for _, path := range []string{
+		"/agent/probe",
+		"/agent/probe/v1",
+		"/agent/agent-1/v1",
+		"/v1/agent/probe",
+	} {
+		if !gatewayOwnPath(base+path, base) {
+			t.Errorf("gatewayOwnPath(%q) = false, want true", base+path)
+		}
+	}
+	for _, path := range []string{
+		"",
+		"/agent/",
+		"/agent/probe/",
+		"/agent/probe/v2",
+		"/agent/probe/extra",
+		"/agent/probe/v1/extra",
+		"/agent/probe%20x",
+		"/agent/probe?x=1",
+		"/magpie/agent/probe",
+		"/v1/agent/",
+		"/v1/agent/probe/extra",
+	} {
+		if gatewayOwnPath(base+path, base) {
+			t.Errorf("gatewayOwnPath(%q) = true, want false", base+path)
+		}
+	}
+	if gatewayOwnPath("http://127.0.0.1:4426/agent/probe", base) {
+		t.Error("another gateway's agent path was accepted")
+	}
+}
+
 func TestOwnershipIgnoresUnrelatedSavedURLs(t *testing.T) {
 	saved := map[string][]byte{"client.json": []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}},"homepage":"https://foreign.example"}`)}
 	if endpointOwnedBy("https://foreign.example", saved) {
@@ -1106,7 +1711,7 @@ func TestMergeOwnedTOMLKeepsConcurrentUserChanges(t *testing.T) {
 	before := []byte("model = \"own\"\n\n[model_providers.magpie]\nname = \"magpie\"\nbase_url = \"http://127.0.0.1:3425/v1\"\n")
 	wired := []byte("model_provider = \"magpie\"\nmodel = \"magpie/fast\"\n\n[model_providers.magpie]\nname = \"丁然\"\nbase_url = \"http://127.0.0.1:4425/v1\"\nwire_api = \"responses\"\n")
 	now := []byte("user_theme = \"dark\"\nmodel_provider = \"magpie\"\nmodel = \"magpie/fast\"\n\n[model_providers.magpie]\nname = \"丁然\"\nbase_url = \"http://127.0.0.1:4425/v1\"\nwire_api = \"responses\"\n")
-	restored, ok := mergeOwnedTOML(now, wired, before)
+	restored, ok := mergeOwnedTOML(now, wired, before, true)
 	if !ok {
 		t.Fatal("TOML merge refused")
 	}
@@ -1126,7 +1731,7 @@ func TestMergeOwnedTOMLKeepsUserTable(t *testing.T) {
 	before := []byte("model = \"own\"\n\n[settings]\nkeep = true\n")
 	wired := []byte("model = \"magpie/fast\"\n\n[settings]\nkeep = true\n")
 	now := []byte("model = \"magpie/fast\"\n\n[settings]\nkeep = true\nuser = \"kept\"\n")
-	restored, ok := mergeOwnedTOML(now, wired, before)
+	restored, ok := mergeOwnedTOML(now, wired, before, true)
 	if !ok {
 		t.Fatal("TOML merge refused")
 	}
@@ -1143,7 +1748,7 @@ func TestMergeOwnedCodexTOMLKeepsThreadProviderFields(t *testing.T) {
 	before := []byte("model = \"gpt-5.5\"\n")
 	wired := []byte("model = \"magpie/fast\"\nmodel_provider = \"magpie\"\n\n[model_providers.magpie]\nbase_url = \"http://127.0.0.1:4425/v1\"\nhttp_headers = { \"x-openai-actor-authorization\" = \"magpie\" }\n")
 	got := []byte("model = \"gpt-5.5\"\nmodel_reasoning_effort = \"high\"\n\n[model_providers.magpie]\nhttp_headers = { \"x-openai-actor-authorization\" = \"magpie\" }\n")
-	restored, ok := mergeOwnedCodexTOML(got, wired, before)
+	restored, ok := mergeOwnedCodexTOML(got, wired, before, true)
 	if !ok {
 		t.Fatal("Codex TOML merge refused")
 	}
@@ -1173,7 +1778,7 @@ func TestMergeOwnedJSONCRestoresBesideUserEdits(t *testing.T) {
   "provider": {"magpie": {"baseUrl": "http://127.0.0.1:4425/v1"}},
   "userKey": true,
 }`)
-	restored, ok := mergeOwnedJSON(now, wired, before)
+	restored, ok := mergeOwnedJSON(now, wired, before, true)
 	if !ok {
 		t.Fatal("JSONC merge refused a user-edited file")
 	}
@@ -1210,7 +1815,7 @@ func TestMergeOwnedJSONCPartialMergeKeepsUserKey(t *testing.T) {
   "provider": {"magpie": {"baseUrl": "http://127.0.0.1:4425/v1"}},
   "userKey": true,
 }`)
-	restored, ok := mergeOwnedJSON(now, wired, before)
+	restored, ok := mergeOwnedJSON(now, wired, before, true)
 	if !ok {
 		t.Fatal("JSONC merge refused")
 	}
@@ -1225,7 +1830,7 @@ func TestMergeOwnedJSONCPartialMergeKeepsUserKey(t *testing.T) {
 func TestMergeOwnedJSONCTrailingContentIsRefused(t *testing.T) {
 	wired := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}}`)
 	now := []byte(`{"provider":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1"}}} {}`)
-	if _, ok := mergeOwnedJSON(now, wired, wired); ok {
+	if _, ok := mergeOwnedJSON(now, wired, wired, true); ok {
 		t.Fatal("JSONC merge accepted trailing content as one document")
 	}
 }
@@ -1234,7 +1839,7 @@ func TestMergeOwnedYAMLKeepsUserKeysAndRestoresPica(t *testing.T) {
 	before := []byte("model: own-model\nprovider:\n  magpie:\n    base_url: http://127.0.0.1:3425/v1\n")
 	wired := []byte("model: magpie/relay/m1\nprovider:\n  magpie:\n    base_url: http://127.0.0.1:4425/v1\n")
 	now := []byte("model: magpie/relay/m1\nprovider:\n  magpie:\n    base_url: http://127.0.0.1:4425/v1\nuser:\n  theme: dark\n")
-	restored, ok := mergeOwnedYAML(now, wired, before)
+	restored, ok := mergeOwnedYAML(now, wired, before, true)
 	if !ok {
 		t.Fatal("YAML merge refused")
 	}
@@ -1266,7 +1871,7 @@ func TestMergeOwnedYAMLRefusesEditedSequence(t *testing.T) {
 	before := []byte("models: [own]\n")
 	wired := []byte("models: [magpie/relay/m1]\n")
 	now := []byte("models: [magpie/relay/m1, user-model]\n")
-	if _, ok := mergeOwnedYAML(now, wired, before); ok {
+	if _, ok := mergeOwnedYAML(now, wired, before, true); ok {
 		t.Fatal("YAML merge rewrote a user-edited sequence")
 	}
 }
@@ -1274,7 +1879,7 @@ func TestMergeOwnedYAMLRefusesEditedSequence(t *testing.T) {
 func TestMergeOwnedYAMLRestoresWholeSequence(t *testing.T) {
 	before := []byte("models: [own]\n")
 	wired := []byte("models: [magpie/relay/m1]\n")
-	restored, ok := mergeOwnedYAML(wired, wired, before)
+	restored, ok := mergeOwnedYAML(wired, wired, before, true)
 	if !ok {
 		t.Fatal("YAML merge refused its own unchanged sequence")
 	}

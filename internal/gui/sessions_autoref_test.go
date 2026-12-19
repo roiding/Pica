@@ -2,7 +2,6 @@ package gui
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,12 +24,11 @@ func TestSessionsAPIFoundGroupNames(t *testing.T) {
 		}
 	}
 	at := time.Now().Add(-time.Minute)
-	for i, model := range []string{"group/auto-deepseek-flash", "auto/deepseek-flash"} {
-		id := fmt.Sprintf("gateway-auto-%d", i+1)
+	for _, model := range []string{"group/auto-deepseek-flash", "auto/deepseek-flash"} {
 		usage.Append(usage.Record{
 			Time:     at,
 			Agent:    "pi",
-			Session:  id,
+			Session:  "gateway-auto",
 			Provider: "relay",
 			Model:    model,
 			Input:    15,

@@ -164,6 +164,7 @@ func TestSpawnAgentNamesEveryModelForAnAppServerHost(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Responses: up.URL + "/v1", Models: models}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 	post := func(t *testing.T, body []byte, h map[string]string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

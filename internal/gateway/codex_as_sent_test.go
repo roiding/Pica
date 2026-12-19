@@ -29,6 +29,7 @@ func TestCodexAsSent(t *testing.T) {
 		`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
 		`data: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":5,"output_tokens":2}}}`)}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	ask := func() {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -111,6 +112,7 @@ func TestCodexAsSentWebSearch(t *testing.T) {
 		`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
 		`data: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":5,"output_tokens":2}}}`)}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	ask := func() {
 		t.Helper()
 		rec := httptest.NewRecorder()

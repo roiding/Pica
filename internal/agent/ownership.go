@@ -35,13 +35,18 @@ import (
 const ownershipFile = "agent-ownership.json"
 
 type agentOwnership struct {
-	Owner          string            `json:"owner"`
-	PreviousOwner  string            `json:"previousOwner,omitempty"`
-	Path           string            `json:"path,omitempty"`
-	Files          map[string][]byte `json:"files,omitempty"`
-	Wired          map[string][]byte `json:"wired,omitempty"`
-	EndpointBefore string            `json:"endpointBefore,omitempty"`
-	EndpointWired  string            `json:"endpointWired,omitempty"`
+	Owner             string            `json:"owner"`
+	PreviousOwner     string            `json:"previousOwner,omitempty"`
+	Path              string            `json:"path,omitempty"`
+	Files             map[string][]byte `json:"files,omitempty"`
+	Wired             map[string][]byte `json:"wired,omitempty"`
+	Absent            map[string]bool   `json:"absent,omitempty"`
+	WiredAbsent       map[string]bool   `json:"wiredAbsent,omitempty"`
+	Disconnecting     bool              `json:"disconnecting,omitempty"`
+	DisconnectUnwired bool              `json:"disconnectUnwired,omitempty"`
+	DisconnectBefore  map[string][]byte `json:"disconnectBefore,omitempty"`
+	EndpointBefore    string            `json:"endpointBefore,omitempty"`
+	EndpointWired     string            `json:"endpointWired,omitempty"`
 	// Ready says the user switched a foreign-owned client by hand.
 	Ready bool `json:"ready,omitempty"`
 }
@@ -54,23 +59,73 @@ func ownershipAgentPath(a *Agent) string {
 	if err != nil {
 		return filepath.Clean(a.Path)
 	}
-	path = filepath.Clean(path)
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return filepath.Clean(resolved)
+	return filepath.Clean(path)
+}
+
+// sameOwnershipFile says old and logical name one file. A record written by
+// an older Pica may still hold the path made by EvalSymlinks, where a later
+// read stores the path the agent names. Resolve the logical path now: only
+// a successful resolution equal to old proves the two are the same file. A
+// broken link is refused: the record cannot be shown to belong to it.
+func sameOwnershipFile(old, logical string) (bool, error) {
+	if old == logical {
+		return true, nil
 	}
-	return path
+	if old == "" || logical == "" {
+		return false, nil
+	}
+	resolved, err := filepath.EvalSymlinks(logical)
+	if err != nil {
+		if info, lstatErr := os.Lstat(logical); lstatErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return false, fmt.Errorf("verify ownership record path %s through link %s: %w", old, logical, err)
+		}
+		return false, nil
+	}
+	return filepath.Clean(resolved) == filepath.Clean(old), nil
+}
+
+// ownershipEntryAt is ownershipEntry for a known logical path. An entry
+// whose path is an old resolved one is rewritten to the logical path after
+// the change that read it, under the record's locks.
+func ownershipEntryAt(a *Agent, path string) (agentOwnership, bool, error) {
+	if !ownershipHeld(a) {
+		return agentOwnership{}, false, nil
+	}
+	var entry agentOwnership
+	found := false
+	err := ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
+		current, ok := m[a.ID]
+		if !ok {
+			return false, nil
+		}
+		same, err := sameOwnershipFile(current.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry, found = current, true
+		if current.Path == path {
+			return false, nil
+		}
+		current.Path = path
+		m[a.ID] = current
+		entry = current
+		return true, nil
+	})
+	if err != nil {
+		return agentOwnership{}, false, err
+	}
+	return entry, found, nil
 }
 
 func ownershipEntry(a *Agent) (agentOwnership, error) {
-	if a == nil || a.ID == "" || isGenKey(a.ID) {
-		return agentOwnership{}, nil
-	}
-	m, err := ownershipLoad()
+	entry, ok, err := ownershipEntryAt(a, ownershipAgentPath(a))
 	if err != nil {
 		return agentOwnership{}, err
 	}
-	entry := m[a.ID]
-	if entry.Path == "" || entry.Path != ownershipAgentPath(a) {
+	if !ok {
 		return agentOwnership{}, nil
 	}
 	return entry, nil
@@ -124,7 +179,48 @@ func ownershipLoad() (map[string]agentOwnership, error) {
 	if out == nil {
 		return nil, fmt.Errorf("parse ownership record %s: top level is not an object", p)
 	}
+	for id, entry := range out {
+		out[id] = normalizeOwnership(entry)
+	}
 	return out, nil
+}
+
+// normalizeOwnership reads a record written before absent files had their
+// own fields: there, a nil value meant the file did not exist.
+func normalizeOwnership(entry agentOwnership) agentOwnership {
+	var absent []string
+	for path, contents := range entry.Files {
+		if contents == nil {
+			absent = append(absent, path)
+		}
+	}
+	for path := range entry.Absent {
+		delete(entry.Files, path)
+	}
+	for _, path := range absent {
+		if entry.Absent == nil {
+			entry.Absent = map[string]bool{}
+		}
+		entry.Absent[path] = true
+		delete(entry.Files, path)
+	}
+	var wiredAbsent []string
+	for path, contents := range entry.Wired {
+		if contents == nil {
+			wiredAbsent = append(wiredAbsent, path)
+		}
+	}
+	for path := range entry.WiredAbsent {
+		delete(entry.Wired, path)
+	}
+	for _, path := range wiredAbsent {
+		if entry.WiredAbsent == nil {
+			entry.WiredAbsent = map[string]bool{}
+		}
+		entry.WiredAbsent[path] = true
+		delete(entry.Wired, path)
+	}
+	return entry
 }
 
 func ownershipSave(m map[string]agentOwnership) error {
@@ -224,7 +320,7 @@ func (a *Agent) configFiles() ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s for ownership: %w", p, err)
 		}
-		if !json.Valid(edit.TrimBOM(b)) {
+		if !validOwnershipJSON(b) {
 			return nil, fmt.Errorf("read %s for ownership: it doesn't parse as JSON", p)
 		}
 		paths = append(paths, p)
@@ -238,6 +334,115 @@ func (a *Agent) configSnapshot() (map[string][]byte, error) {
 		return nil, err
 	}
 	return snapshotFiles(paths)
+}
+
+func (a *Agent) pendingOwnershipDisconnect() (map[string][]byte, bool, bool, error) {
+	if !ownershipHeld(a) {
+		return nil, false, false, nil
+	}
+	entry, err := ownershipEntry(a)
+	if err != nil {
+		return nil, false, false, err
+	}
+	if entry.Owner != "pica" || !entry.Disconnecting {
+		return nil, false, false, nil
+	}
+	return cloneSnapshot(entry.DisconnectBefore), true, entry.DisconnectUnwired, nil
+}
+
+// ownershipStageAt reads the Pica-owned entry for a known path under the
+// record's lock. The caller gets the same stable path it began with, and
+// the pending Disconnect stage as it is now.
+func (a *Agent) ownershipStageAt(path string) (agentOwnership, bool, error) {
+	if !ownershipHeld(a) {
+		return agentOwnership{}, false, nil
+	}
+	var entry agentOwnership
+	pending := false
+	err := ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
+		current, ok := m[a.ID]
+		if !ok {
+			return false, nil
+		}
+		same, err := sameOwnershipFile(current.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry, pending = current, current.Owner == "pica" && current.Disconnecting
+		if current.Path == path {
+			return false, nil
+		}
+		current.Path = path
+		m[a.ID] = current
+		entry = current
+		return true, nil
+	})
+	if err != nil {
+		return agentOwnership{}, false, err
+	}
+	return entry, pending, nil
+}
+
+func (a *Agent) beginOwnershipDisconnect(before map[string][]byte) (map[string][]byte, error) {
+	before = cloneSnapshot(before)
+	if !ownershipHeld(a) {
+		return before, nil
+	}
+	path := ownershipAgentPath(a)
+	saved := before
+	err := ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
+		entry, ok := m[a.ID]
+		if !ok || entry.Owner != "pica" {
+			return false, nil
+		}
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry.Path = path
+		if entry.Disconnecting {
+			saved = cloneSnapshot(entry.DisconnectBefore)
+			m[a.ID] = entry
+			return false, nil
+		}
+		entry = cloneOwnership(entry)
+		entry.Disconnecting = true
+		entry.DisconnectUnwired = false
+		entry.DisconnectBefore = cloneSnapshot(before)
+		m[a.ID] = entry
+		return true, nil
+	})
+	return saved, err
+}
+
+func (a *Agent) markOwnershipDisconnectUnwired() error {
+	if !ownershipHeld(a) {
+		return nil
+	}
+	path := ownershipAgentPath(a)
+	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
+		entry, ok := m[a.ID]
+		if !ok || entry.Owner != "pica" || !entry.Disconnecting || entry.DisconnectUnwired {
+			return false, nil
+		}
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry.Path = path
+		entry.DisconnectUnwired = true
+		m[a.ID] = entry
+		return true, nil
+	})
 }
 
 func ownershipSnapshot(paths []string) (files, wired map[string][]byte, err error) {
@@ -257,11 +462,55 @@ func ownershipSnapshot(paths []string) (files, wired map[string][]byte, err erro
 }
 
 func cloneSnapshot(files map[string][]byte) map[string][]byte {
+	if files == nil {
+		return nil
+	}
 	cloned := make(map[string][]byte, len(files))
 	for path, contents := range files {
-		cloned[path] = append([]byte(nil), contents...)
+		if contents == nil {
+			cloned[path] = nil
+			continue
+		}
+		cloned[path] = make([]byte, len(contents))
+		copy(cloned[path], contents)
 	}
 	return cloned
+}
+
+func cloneOwnership(entry agentOwnership) agentOwnership {
+	if entry.Files != nil {
+		entry.Files = cloneSnapshot(entry.Files)
+	}
+	if entry.Wired != nil {
+		entry.Wired = cloneSnapshot(entry.Wired)
+	}
+	if entry.DisconnectBefore != nil {
+		entry.DisconnectBefore = cloneSnapshot(entry.DisconnectBefore)
+	}
+	entry.Absent = cloneBoolMap(entry.Absent)
+	entry.WiredAbsent = cloneBoolMap(entry.WiredAbsent)
+	return entry
+}
+
+func cloneBoolMap(values map[string]bool) map[string]bool {
+	if values == nil {
+		return nil
+	}
+	cloned := make(map[string]bool, len(values))
+	for path, value := range values {
+		cloned[path] = value
+	}
+	return cloned
+}
+
+func validOwnershipJSON(raw []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(jsonc.ToJSON(edit.TrimBOM(raw))))
+	var value any
+	if decoder.Decode(&value) != nil {
+		return false
+	}
+	var extra any
+	return errors.Is(decoder.Decode(&extra), io.EOF)
 }
 
 // markOwned records a successful Pica connect. before is the snapshot
@@ -273,7 +522,16 @@ func (a *Agent) markOwned(before map[string][]byte) error {
 	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
 		entry, held := m[a.ID]
-		if held && entry.Path == path && entry.Owner == "pica" {
+		if held {
+			same, err := sameOwnershipFile(entry.Path, path)
+			if err != nil {
+				return false, err
+			}
+			if !same {
+				held = false
+			}
+		}
+		if held && entry.Owner == "pica" {
 			after, err := a.configSnapshot()
 			if err != nil {
 				return false, err
@@ -287,7 +545,7 @@ func (a *Agent) markOwned(before map[string][]byte) error {
 		// it reads after the user switched it by hand.
 		var endpointBefore string
 		previousOwner := ""
-		if held && entry.Path == path && entry.Owner == "foreign" {
+		if held && entry.Owner == "foreign" {
 			before = cloneSnapshot(entry.Files)
 			endpointBefore = entry.EndpointBefore
 			previousOwner = entry.Owner
@@ -302,16 +560,17 @@ func (a *Agent) markOwned(before map[string][]byte) error {
 		if err != nil {
 			return false, err
 		}
+		absent := map[string]bool{}
 		for path := range after {
 			if _, ok := before[path]; !ok {
-				before[path] = nil
+				absent[path] = true
 			}
 		}
 		endpointWired := ""
 		if a.ForeignEndpoint != nil {
 			endpointWired = a.ForeignEndpoint()
 		}
-		m[a.ID] = agentOwnership{Owner: "pica", PreviousOwner: previousOwner, Path: path, Files: before, Wired: after, EndpointBefore: endpointBefore, EndpointWired: endpointWired, Ready: true}
+		m[a.ID] = agentOwnership{Owner: "pica", PreviousOwner: previousOwner, Path: path, Files: before, Wired: after, Absent: absent, EndpointBefore: endpointBefore, EndpointWired: endpointWired, Ready: true}
 		return true, nil
 	})
 }
@@ -325,13 +584,21 @@ func (a *Agent) beginOwnership(before map[string][]byte) (func(bool) error, erro
 	var existed bool
 	err := ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
 		previous, existed = m[a.ID]
-		if existed && previous.Path == path && previous.Owner == "pica" {
+		same := false
+		if existed {
+			var err error
+			same, err = sameOwnershipFile(previous.Path, path)
+			if err != nil {
+				return false, err
+			}
+		}
+		if same && previous.Owner == "pica" {
 			return false, nil
 		}
 		files := cloneSnapshot(before)
 		wired := cloneSnapshot(before)
 		entry := agentOwnership{Owner: "pica", Path: path, Files: files, Wired: wired}
-		if existed && previous.Path == path && previous.Owner == "foreign" {
+		if same && previous.Owner == "foreign" {
 			entry.PreviousOwner = "foreign"
 			entry.Files = cloneSnapshot(previous.Files)
 			for file, contents := range before {
@@ -370,21 +637,35 @@ func (a *Agent) beginOwnership(before map[string][]byte) (func(bool) error, erro
 // keeping changes the user made before or after Pica's write apart from
 // what Pica itself set.
 func (a *Agent) refreshOwned(before, after map[string][]byte) error {
+	return a.refreshOwnedAt(ownershipAgentPath(a), before, after)
+}
+
+func (a *Agent) refreshOwnedAt(path string, before, after map[string][]byte) error {
 	if !ownershipHeld(a) {
 		return nil
 	}
-	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
 		entry, held := m[a.ID]
-		if !held || entry.Path != path || entry.Owner != "pica" {
+		if !held || entry.Owner != "pica" {
 			return false, nil
 		}
-		m[a.ID] = refreshOwnedEntry(entry, before, after)
-		if a.ForeignEndpoint != nil {
-			entry := m[a.ID]
-			entry.EndpointWired = a.ForeignEndpoint()
-			m[a.ID] = entry
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
 		}
+		if !same || entry.Disconnecting {
+			return false, nil
+		}
+		entry.Path = path
+		previous := cloneOwnership(entry)
+		updated := refreshOwnedEntry(entry, before, after)
+		if a.ForeignEndpoint != nil {
+			updated.EndpointWired = a.ForeignEndpoint()
+		}
+		if reflect.DeepEqual(previous, updated) {
+			return false, nil
+		}
+		m[a.ID] = updated
 		return true, nil
 	})
 }
@@ -392,6 +673,7 @@ func (a *Agent) refreshOwned(before, after map[string][]byte) error {
 // refreshOwnedEntry applies the changes Pica made between before and after
 // to the last wired snapshot, without folding unrelated user edits into it.
 func refreshOwnedEntry(entry agentOwnership, before, after map[string][]byte) agentOwnership {
+	entry = normalizeOwnership(entry)
 	if entry.Files == nil {
 		entry.Files = map[string][]byte{}
 	}
@@ -400,6 +682,9 @@ func refreshOwnedEntry(entry agentOwnership, before, after map[string][]byte) ag
 	}
 	paths := map[string]bool{}
 	for p := range entry.Wired {
+		paths[p] = true
+	}
+	for p := range entry.WiredAbsent {
 		paths[p] = true
 	}
 	for p := range before {
@@ -413,16 +698,25 @@ func refreshOwnedEntry(entry agentOwnership, before, after map[string][]byte) ag
 		pre, hadPre := before[p]
 		post, hadPost := after[p]
 		if !hadPost {
+			// A file present before this write and absent after it was
+			// removed by Pica. One already absent before the write was
+			// removed by the user, even if an older wiring still names it.
 			if hadPre {
-				entry.Wired[p] = nil
-				if _, ok := entry.Files[p]; !ok {
-					entry.Files[p] = nil
+				delete(entry.Wired, p)
+				if entry.WiredAbsent == nil {
+					entry.WiredAbsent = map[string]bool{}
 				}
+				entry.WiredAbsent[p] = true
 			}
 			continue
 		}
+		delete(entry.WiredAbsent, p)
 		if _, ok := entry.Files[p]; !ok {
-			entry.Files[p] = nil
+			// A file Pica made after its first connect was absent then.
+			if entry.Absent == nil {
+				entry.Absent = map[string]bool{}
+			}
+			entry.Absent[p] = true
 		}
 		switch {
 		case !hadPre:
@@ -628,15 +922,26 @@ func tomlQuotedPath(escaped string) string {
 // MarkReady records that the user switched a foreign-owned client by
 // hand. It writes only Pica's ownership record, never the client's config.
 func (a *Agent) MarkReady() error {
+	return a.setForeignReady(ownershipAgentPath(a))
+}
+
+func (a *Agent) setForeignReady(path string) error {
 	if !ownershipHeld(a) {
 		return nil
 	}
-	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
 		entry, held := m[a.ID]
-		if !held || entry.Path != path || entry.Owner != "foreign" {
+		if !held || entry.Owner != "foreign" {
 			return false, nil
 		}
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry.Path = path
 		entry.Ready = true
 		m[a.ID] = entry
 		return true, nil
@@ -650,7 +955,15 @@ func (a *Agent) unmarkOwned() error {
 	}
 	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
-		if entry, ok := m[a.ID]; !ok || entry.Path != path {
+		entry, ok := m[a.ID]
+		if !ok {
+			return false, nil
+		}
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
 			return false, nil
 		}
 		delete(m, a.ID)
@@ -659,17 +972,48 @@ func (a *Agent) unmarkOwned() error {
 }
 
 func (a *Agent) restoreBeforePica() error {
+	return a.restoreBeforePicaFrom(nil)
+}
+
+// restoreBeforePicaFrom puts back what Pica changed. previous is the
+// config as it read just before Disconnect started: a file there and gone
+// now was removed by the adapter's own Disconnect, not by the user before
+// it. nil leaves a file that was there before Pica and is gone now alone,
+// as an unknown user deletion.
+func (a *Agent) restoreBeforePicaFrom(previous map[string][]byte) error {
 	if !ownershipHeld(a) {
 		return nil
 	}
-	entry, err := ownershipEntry(a)
+	path := ownershipAgentPath(a)
+	entry, _, err := a.ownershipStageAt(path)
 	if err != nil {
 		return err
 	}
 	if entry.Owner != "pica" {
 		return nil
 	}
-	for path, was := range entry.Files {
+	entry = normalizeOwnership(entry)
+	if previous == nil && entry.Disconnecting {
+		previous = cloneSnapshot(entry.DisconnectBefore)
+	}
+	paths := map[string]bool{}
+	for path := range entry.Files {
+		paths[path] = true
+	}
+	for path := range entry.Absent {
+		paths[path] = true
+	}
+	for path := range entry.Wired {
+		paths[path] = true
+	}
+	for path := range entry.WiredAbsent {
+		paths[path] = true
+	}
+	for path := range paths {
+		was, wasExists := entry.Files[path]
+		if entry.Absent[path] {
+			was, wasExists = nil, false
+		}
 		now, err := steady.ReadFile(path)
 		if os.IsNotExist(err) {
 			now, err = nil, nil
@@ -677,39 +1021,77 @@ func (a *Agent) restoreBeforePica() error {
 		if err != nil {
 			return err
 		}
-		wired, known := entry.Wired[path]
-		if !known {
+		wired, wiredExists := entry.Wired[path]
+		if entry.WiredAbsent[path] {
+			wired, wiredExists = nil, false
+		}
+		knownWired := wiredExists || entry.WiredAbsent[path]
+		if !knownWired {
 			continue
 		}
-		var restored []byte
-		var ok bool
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".json", ".jsonc":
-			restored, ok = mergeOwnedJSON(now, wired, was)
-		case ".toml":
-			if a.ID == "codex" {
-				restored, ok = mergeOwnedCodexTOML(now, wired, was)
-			} else {
-				restored, ok = mergeOwnedTOML(now, wired, was)
+		// A file Pica made after its first connect goes only while what is
+		// left is Pica's own values. A user key Pica cannot remove safely
+		// keeps the whole file, and is reported.
+		if !wasExists {
+			if now == nil || !wiredExists {
+				continue
 			}
-		case ".yaml", ".yml":
-			restored, ok = mergeOwnedYAML(now, wired, was)
-		default:
-			if bytes.Equal(now, wired) {
-				restored, ok = was, true
+			if !bytes.Equal(now, wired) {
+				return fmt.Errorf("restore %s: the file was absent before Pica connected and no longer matches Pica's wiring; left it as it is", path)
 			}
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			continue
 		}
+		// Pica itself removed the file before Disconnect: the original
+		// belongs back, even though Disconnect began with the file absent.
+		if entry.WiredAbsent[path] {
+			if now != nil {
+				continue
+			}
+			if err := edit.WriteAtomic(path, was); err != nil {
+				return err
+			}
+			continue
+		}
+		// Pica's wiring still names the file, and it is gone now: the
+		// adapter's Disconnect removed it after Disconnect began with it
+		// present. A file Disconnect began without was the user's removal.
+		if !wiredExists {
+			continue
+		}
+		// A file that was there before Pica and is gone after Disconnect
+		// was deleted by the adapter only when Disconnect began with it
+		// present. Disconnect began without it means the user had already
+		// removed it, and that stays their change.
+		if now == nil {
+			wasAtDisconnect, present := previous[path]
+			if !present {
+				continue
+			}
+			restored, ok := restoreOwnedFile(wasAtDisconnect, wired, was, present, path, a.ID)
+			if !ok {
+				if err := edit.WriteAtomic(path, wasAtDisconnect); err != nil {
+					return err
+				}
+				return fmt.Errorf("restore %s: the adapter removed a file with changes Pica cannot merge; the pre-disconnect file was restored", path)
+			}
+			if restored == nil {
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			} else if err := edit.WriteAtomic(path, restored); err != nil {
+				return err
+			}
+			continue
+		}
+		restored, ok := restoreOwnedFile(now, wired, was, wasExists, path, a.ID)
 		if !ok {
 			return fmt.Errorf("restore %s: the file has changes Pica cannot merge with its ownership snapshot; left it as it is", path)
 		}
 		if bytes.Equal(restored, now) {
 			continue
-		}
-		// The file was absent before Pica connected (was == nil) and now
-		// differs from Pica's wiring: the user made it theirs. Removing it
-		// would discard that edit.
-		if was == nil && !bytes.Equal(now, wired) {
-			return fmt.Errorf("restore %s: the file was absent before Pica connected and has since been edited; left it as it is", path)
 		}
 		if restored == nil {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -722,6 +1104,25 @@ func (a *Agent) restoreBeforePica() error {
 	return nil
 }
 
+func restoreOwnedFile(now, wired, before []byte, beforeExists bool, path, agentID string) ([]byte, bool) {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json", ".jsonc":
+		return mergeOwnedJSON(now, wired, before, beforeExists)
+	case ".toml":
+		if agentID == "codex" {
+			return mergeOwnedCodexTOML(now, wired, before, beforeExists)
+		}
+		return mergeOwnedTOML(now, wired, before, beforeExists)
+	case ".yaml", ".yml":
+		return mergeOwnedYAML(now, wired, before, beforeExists)
+	default:
+		if bytes.Equal(now, wired) {
+			return before, true
+		}
+		return nil, false
+	}
+}
+
 func (a *Agent) finishOwnershipAfterDisconnect() error {
 	if !ownershipHeld(a) {
 		return nil
@@ -729,13 +1130,25 @@ func (a *Agent) finishOwnershipAfterDisconnect() error {
 	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
 		entry, ok := m[a.ID]
-		if !ok || entry.Path != path || entry.Owner != "pica" {
+		if !ok || entry.Owner != "pica" {
 			return false, nil
 		}
+		same, err := sameOwnershipFile(entry.Path, path)
+		if err != nil {
+			return false, err
+		}
+		if !same {
+			return false, nil
+		}
+		entry.Path = path
+		entry.Disconnecting = false
+		entry.DisconnectUnwired = false
+		entry.DisconnectBefore = nil
 		if entry.PreviousOwner == "foreign" {
 			entry.Owner = "foreign"
 			entry.PreviousOwner = ""
 			entry.Wired = entry.Files
+			entry.WiredAbsent = entry.Absent
 			entry.Ready = false
 			m[a.ID] = entry
 			return true, nil
@@ -754,6 +1167,8 @@ func (a *Agent) finishOwnershipAfterDisconnect() error {
 				entry.PreviousOwner = ""
 				entry.Files = files
 				entry.Wired = files
+				entry.Absent = nil
+				entry.WiredAbsent = nil
 				entry.Ready = false
 				if a.ForeignEndpoint != nil {
 					entry.EndpointBefore = a.ForeignEndpoint()
@@ -762,6 +1177,7 @@ func (a *Agent) finishOwnershipAfterDisconnect() error {
 				return true, nil
 			}
 			entry.Wired = files
+			entry.WiredAbsent = nil
 			if a.ForeignEndpoint != nil {
 				entry.EndpointWired = a.ForeignEndpoint()
 			}
@@ -944,12 +1360,12 @@ func unquoteTOMLKey(key string) string {
 // user changed afterwards stays; a table of the user's is not turned into
 // Pica's table by a value Pica left in a child. The edit runs through the
 // same key-path writer the agents use, so comments and formatting stay.
-func mergeOwnedTOML(now, wired, before []byte) ([]byte, bool) {
-	return mergeOwnedTOMLWithRetained(now, wired, before, nil)
+func mergeOwnedTOML(now, wired, before []byte, beforeExists bool) ([]byte, bool) {
+	return mergeOwnedTOMLWithRetained(now, wired, before, beforeExists, nil)
 }
 
-func mergeOwnedCodexTOML(now, wired, before []byte) ([]byte, bool) {
-	return mergeOwnedTOMLWithRetained(now, wired, before, retainedCodexProviderFields(wired))
+func mergeOwnedCodexTOML(now, wired, before []byte, beforeExists bool) ([]byte, bool) {
+	return mergeOwnedTOMLWithRetained(now, wired, before, beforeExists, retainedCodexProviderFields(wired))
 }
 
 func retainedCodexProviderFields(wired []byte) map[string]bool {
@@ -966,14 +1382,14 @@ func retainedCodexProviderFields(wired []byte) map[string]bool {
 	return retained
 }
 
-func mergeOwnedTOMLWithRetained(now, wired, before []byte, retainedKeys map[string]bool) ([]byte, bool) {
+func mergeOwnedTOMLWithRetained(now, wired, before []byte, beforeExists bool, retainedKeys map[string]bool) ([]byte, bool) {
 	current, currentOK := ownedTOMLValues(now)
 	after, afterOK := ownedTOMLValues(wired)
 	if !currentOK || !afterOK {
 		return nil, false
 	}
 	original := map[string]string{}
-	if len(before) > 0 {
+	if beforeExists {
 		var ok bool
 		original, ok = ownedTOMLValues(before)
 		if !ok {
@@ -1013,7 +1429,7 @@ func mergeOwnedTOMLWithRetained(now, wired, before []byte, retainedKeys map[stri
 	if len(puts) == 0 {
 		return now, true
 	}
-	if len(before) == 0 {
+	if !beforeExists {
 		return nil, true
 	}
 	path, err := os.CreateTemp("", "pica-owned-toml-*.toml")
@@ -1036,12 +1452,12 @@ func mergeOwnedTOMLWithRetained(now, wired, before []byte, retainedKeys map[stri
 	if err != nil {
 		return nil, false
 	}
-	return out, true
+	return cloneBytes(out), true
 }
 
 // mergeOwnedJSON restores what Pica changed, including keys Disconnect has
 // already taken out, and leaves changes the user made after the connect.
-func mergeOwnedJSON(now, wired, before []byte) ([]byte, bool) {
+func mergeOwnedJSON(now, wired, before []byte, beforeExists bool) ([]byte, bool) {
 	decode := func(raw []byte) (any, bool) {
 		if raw == nil {
 			return nil, false
@@ -1052,11 +1468,22 @@ func mergeOwnedJSON(now, wired, before []byte) ([]byte, bool) {
 		if d.Decode(&value) != nil {
 			return nil, false
 		}
+		var extra any
+		if err := d.Decode(&extra); !errors.Is(err, io.EOF) {
+			return nil, false
+		}
 		return value, true
 	}
 	current, currentOK := decode(now)
 	after, afterOK := decode(wired)
-	original, originalOK := decode(before)
+	var original any
+	originalOK := false
+	if beforeExists {
+		original, originalOK = decode(before)
+		if !originalOK {
+			return nil, false
+		}
+	}
 	if !currentOK || !afterOK {
 		return nil, false
 	}
@@ -1120,12 +1547,9 @@ func mergeForeignSwitch(before, switched []byte, path string) []byte {
 // so key order, comments and styles stay. Sequences are restored only as a
 // whole: merging a list by index would attach Pica's values to items the
 // user added at the front.
-func mergeOwnedYAML(now, wired, before []byte) ([]byte, bool) {
+func mergeOwnedYAML(now, wired, before []byte, beforeExists bool) ([]byte, bool) {
 	root, err := parseOwnedYAMLDocument(now)
 	if err != nil {
-		return nil, false
-	}
-	if root == nil {
 		return nil, false
 	}
 	wiredRoot, err := parseOwnedYAMLDocument(wired)
@@ -1133,21 +1557,36 @@ func mergeOwnedYAML(now, wired, before []byte) ([]byte, bool) {
 		return nil, false
 	}
 	var beforeRoot *yaml.Node
-	if len(bytes.TrimSpace(edit.TrimBOM(before))) > 0 {
+	if beforeExists {
 		beforeRoot, err = parseOwnedYAMLDocument(before)
-		if err != nil || beforeRoot == nil {
+		if err != nil {
 			return nil, false
 		}
+	}
+	if root == nil {
+		if beforeExists && beforeRoot == nil {
+			return now, true
+		}
+		return nil, false
 	}
 	if sameOwnedYAML(wiredRoot, beforeRoot) {
 		return now, true
 	}
-	if beforeRoot == nil {
+	if !beforeExists {
 		// No original document to merge into. Removing the file is safe
 		// only while it is still exactly what Pica wrote; anything else is
 		// the user's later file and must stay.
 		if sameOwnedYAML(root, wiredRoot) {
 			return nil, true
+		}
+		return nil, false
+	}
+	if beforeRoot == nil {
+		// The file existed but was empty. Once Disconnect removes Pica's
+		// wiring, its original bytes are the file to put back. A document
+		// that is no longer exactly Pica's wiring is the user's.
+		if sameOwnedYAML(root, wiredRoot) {
+			return cloneBytes(before), true
 		}
 		return nil, false
 	}
@@ -1161,7 +1600,7 @@ func mergeOwnedYAML(now, wired, before []byte) ([]byte, bool) {
 	if sameOwnedYAML(root, beforeRoot) {
 		// The whole document is the original one again. Returning the
 		// original bytes keeps its comments and formatting exactly.
-		return append([]byte(nil), before...), true
+		return cloneBytes(before), true
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -1176,6 +1615,12 @@ func mergeOwnedYAML(now, wired, before []byte) ([]byte, bool) {
 		return nil, false
 	}
 	return buf.Bytes(), true
+}
+
+func cloneBytes(raw []byte) []byte {
+	copyOfRaw := make([]byte, len(raw))
+	copy(copyOfRaw, raw)
+	return copyOfRaw
 }
 
 func parseOwnedYAMLDocument(raw []byte) (*yaml.Node, error) {
@@ -1489,12 +1934,23 @@ func (e *ForeignOwnedError) Error() string {
 // endpoint is. Reusing sameGateway keeps localhost/127.0.0.1 equivalence
 // and avoids a second address parser.
 func foreignOwnerChecked(a *Agent) error {
+	return foreignOwnerCheckedWithPendingDisconnect(a, false)
+}
+
+func foreignOwnerCheckedForDisconnect(a *Agent) error {
+	return foreignOwnerCheckedWithPendingDisconnect(a, true)
+}
+
+func foreignOwnerCheckedWithPendingDisconnect(a *Agent, allowPendingDisconnect bool) error {
 	if a == nil || a.Path == "" {
 		return nil
 	}
 	entry, err := ownershipEntry(a)
 	if err != nil {
 		return fmt.Errorf("read ownership for %s: %w", a.Name, err)
+	}
+	if entry.Owner == "pica" && entry.Disconnecting && !allowPendingDisconnect {
+		return fmt.Errorf("%s has an unfinished disconnect; retry Disconnect before changing it", a.Name)
 	}
 	paths, err := a.configFiles()
 	if err != nil {
@@ -1525,14 +1981,19 @@ func foreignOwnerChecked(a *Agent) error {
 	}
 	endpoints = append(endpoints, envEndpoints...)
 	for _, endpoint := range endpoints {
-		if ownsGatewayEndpoint(endpoint) || entry.Owner == "pica" && endpointOwnedBy(endpoint, entry.Wired) {
+		if endpointOwnedByPica(endpoint, entry) {
+			// Owner/Wired is positive evidence that this address is the
+			// Pica wiring, ahead of a foreign guess from a path or port.
+			continue
+		}
+		if ownsGatewayEndpoint(endpoint) {
 			continue
 		}
 		if entry.Owner == "" && a.manualProviderUnused() {
 			continue
 		}
 		if parsed, err := url.Parse(endpoint); err == nil && parsed.Scheme != "" && parsed.Host != "" {
-			if entry.Owner == "foreign" && entry.Ready && endpointOwnedBy(endpoint, entry.Files) {
+			if entry.Owner == "foreign" && entry.Ready && (endpointOwnedBy(endpoint, entry.Files) || endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
 				continue
 			}
 			if err := rememberForeign(a); err != nil {
@@ -1543,7 +2004,7 @@ func foreignOwnerChecked(a *Agent) error {
 	}
 	if a.ForeignEndpoint != nil {
 		endpoint := strings.TrimSpace(a.ForeignEndpoint())
-		if endpoint != "" && !ownsGatewayEndpoint(endpoint) && !(entry.Owner == "pica" && endpointMatchesSaved(endpoint, entry.EndpointWired)) && !(entry.Owner == "foreign" && entry.Ready && endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
+		if endpoint != "" && !endpointOwnedByPica(endpoint, entry) && !ownsGatewayEndpoint(endpoint) && !(entry.Owner == "foreign" && entry.Ready && endpointMatchesSaved(endpoint, entry.EndpointBefore)) {
 			if parsed, err := url.Parse(endpoint); err == nil && parsed.Scheme != "" && parsed.Host != "" {
 				if err := rememberForeign(a); err != nil {
 					return fmt.Errorf("remember the gateway owning %s: %w", a.Name, err)
@@ -1553,6 +2014,56 @@ func foreignOwnerChecked(a *Agent) error {
 		}
 	}
 	return nil
+}
+
+// endpointOwnedByPica says endpoint is what this Pica wired into the
+// client: this gateway's own address, or the endpoint/wiring saved in the
+// ownership record. The record's File snapshot is intentionally not used:
+// it predates Pica and may name another gateway, even while a hand switch
+// is only half done.
+func endpointOwnedByPica(endpoint string, entry agentOwnership) bool {
+	if entry.Owner == "pica" {
+		if entry.Disconnecting && (endpointOwnedBy(endpoint, entry.DisconnectBefore) || endpointOwnedBy(endpoint, entry.Files)) {
+			return true
+		}
+		if endpointMatchesSaved(endpoint, entry.EndpointWired) || endpointOwnedBy(endpoint, entry.Wired) {
+			return true
+		}
+	}
+	return endpointIsProxiedPica(endpoint, entry)
+}
+
+// endpointIsProxiedPica says endpoint is a proxy in front of this gateway:
+// it carries the saved wiring's path, and the address before it answered
+// as this Pica's own. This is the #1985 case where the user kept the
+// proxy and Pica's key: a proxy alone is not proof, so the probe must
+// have answered yes, and an unasked or foreign address stays refused.
+func endpointIsProxiedPica(endpoint string, entry agentOwnership) bool {
+	savedBases := []string{gateway.URL(), gateway.PublicURL()}
+	if entry.Owner == "pica" {
+		savedBases = append(savedBases, entry.EndpointWired)
+	}
+	probed := map[string]bool{}
+	for _, saved := range savedBases {
+		if saved == "" {
+			continue
+		}
+		for _, suffix := range []string{"", "/v1", gateway.CodexPath} {
+			base, ok := proxyBase(endpoint, strings.TrimRight(saved, "/")+suffix)
+			if !ok {
+				continue
+			}
+			yes, checked := probed[base]
+			if !checked {
+				yes = magpieProbe(base)
+				probed[base] = yes
+			}
+			if yes {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // configMayNameMagpie is the cheap look at a config before it is parsed:
@@ -1847,9 +2358,13 @@ func (a *Agent) syncAsOwner() error {
 	if a.Sync == nil || a.Disconnected() {
 		return nil
 	}
-	entry, err := ownershipEntry(a)
+	path := ownershipAgentPath(a)
+	entry, pending, err := a.ownershipStageAt(path)
 	if err != nil {
 		return err
+	}
+	if pending {
+		return fmt.Errorf("%s has an unfinished disconnect; retry Disconnect before syncing it", a.Name)
 	}
 	if entry.Owner != "pica" {
 		return synced(a.Sync)
@@ -1864,7 +2379,7 @@ func (a *Agent) syncAsOwner() error {
 		if snapshotErr != nil {
 			return snapshotErr
 		}
-		err = a.refreshOwned(before, after)
+		err = a.refreshOwnedAt(path, before, after)
 	}
 	return err
 }
@@ -1904,8 +2419,19 @@ func hasForeignGatewayEndpoint(files map[string][]byte) bool {
 }
 
 func endpointMatchesSaved(endpoint, saved string) bool {
-	saved = strings.TrimRight(strings.TrimSpace(saved), "/")
-	return saved != "" && (sameGateway(endpoint, saved) || chainsToGateway(endpoint, saved) || chainsToGateway(endpoint, saved+"/v1"))
+	endpoint = gateway.WithoutLocalKey(strings.TrimRight(strings.TrimSpace(endpoint), "/"))
+	saved = gateway.WithoutLocalKey(strings.TrimRight(strings.TrimSpace(saved), "/"))
+	if saved == "" || endpoint == "" {
+		return false
+	}
+	for _, got := range gatewayAddressVariants(endpoint) {
+		for _, want := range gatewayAddressVariants(saved) {
+			if sameGateway(got, want) || chainsToGateway(got, want) || chainsToGateway(got, want+"/v1") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func ownsGatewayEndpoint(endpoint string) bool {
@@ -1913,17 +2439,83 @@ func ownsGatewayEndpoint(endpoint string) bool {
 		return true
 	}
 	// a generation's own address (gen.go), which its files name
-	if r := genActive.Load(); r != nil && sameGateway(endpoint, r.base) {
+	if r := genActive.Load(); r != nil && endpointMatchesGateway(endpoint, r.base) {
 		return true
 	}
 	own := append([]string{gateway.URL(), gateway.PublicURL()}, gateway.LANURLs()...)
 	for _, base := range own {
-		base = strings.TrimRight(base, "/")
-		if sameGateway(endpoint, base) || sameGateway(endpoint, base+"/v1") || chainsToGateway(endpoint, base) || chainsToGateway(endpoint, base+"/v1") {
+		if endpointMatchesGateway(endpoint, base) {
 			return true
 		}
 	}
 	return false
+}
+
+// gatewayAddressVariants are the paths Pica gives this gateway's address:
+// itself, its /v1, Codex's backend path, and the agent path both
+// <base>/agent/<id>[/v1] (gateway.AgentURL) and its /v1-first spelling
+// reach. Agent ids are one safe path segment; a path before base, such as
+// a reverse proxy's /magpie, is not one of these.
+func gatewayAddressVariants(base string) []string {
+	base = gateway.WithoutLocalKey(strings.TrimRight(strings.TrimSpace(base), "/"))
+	if base == "" {
+		return nil
+	}
+	return []string{base, base + "/v1", base + gateway.CodexPath}
+}
+
+// endpointMatchesGateway says endpoint is base, one of its /v1 or agent
+// paths, or a local proxy that carries that address in its path. A path
+// naming an agent is accepted only on a gateway address Pica owns; the
+// foreign check must not take another gateway's /agent path for this one.
+func endpointMatchesGateway(endpoint, base string) bool {
+	endpoint = gateway.WithoutLocalKey(strings.TrimRight(strings.TrimSpace(endpoint), "/"))
+	base = gateway.WithoutLocalKey(strings.TrimRight(strings.TrimSpace(base), "/"))
+	if endpoint == "" || base == "" {
+		return false
+	}
+	for _, want := range gatewayAddressVariants(base) {
+		if sameGateway(endpoint, want) || chainsToGateway(endpoint, want) || chainsToGateway(endpoint, want+"/v1") {
+			return true
+		}
+	}
+	if gatewayOwnPath(endpoint, base) {
+		return true
+	}
+	return false
+}
+
+// gatewayOwnPath says endpoint is one of base's own agent paths, with the
+// local key aside: /agent/<id>, /agent/<id>/v1 or /v1/agent/<id>. The id is
+// one non-empty path segment; any other suffix, a second segment, or an
+// empty id is a different address, not this gateway's.
+func gatewayOwnPath(endpoint, base string) bool {
+	if !strings.HasPrefix(endpoint, base+"/") {
+		return false
+	}
+	rest := strings.TrimPrefix(endpoint, base)
+	if id, ok := strings.CutPrefix(rest, gateway.AgentPath); ok {
+		if id, tail, cut := strings.Cut(id, "/"); cut {
+			return tail == "v1" && safeAgentPathID(id)
+		}
+		return safeAgentPathID(id)
+	}
+	id, ok := strings.CutPrefix(rest, "/v1"+gateway.AgentPath)
+	return ok && safeAgentPathID(id)
+}
+
+// safeAgentPathID is a single gateway agent id: the characters the
+// gateway's own names use, never a second path segment.
+func safeAgentPathID(id string) bool {
+	if id == "" || strings.Contains(id, "/") {
+		return false
+	}
+	for _, r := range id {
+		if r != '-' && r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // craftAtGateway says endpoint is this gateway's Craft Agents address,
@@ -1979,8 +2571,14 @@ func rememberForeign(a *Agent) error {
 	}
 	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
-		if entry, held := m[a.ID]; held && entry.Path == path {
-			return false, nil
+		if entry, held := m[a.ID]; held {
+			same, err := sameOwnershipFile(entry.Path, path)
+			if err != nil {
+				return false, err
+			}
+			if same {
+				return false, nil
+			}
 		}
 		files, err := snapshotFiles(paths)
 		if err != nil {

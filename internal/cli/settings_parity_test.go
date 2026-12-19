@@ -139,9 +139,6 @@ func TestSettingsCLISetsWhatTheWindowSaves(t *testing.T) {
 		if _, own := ownRoute[k]; own || slices.Contains(gui, k) {
 			continue
 		}
-		if _, backend := backendOnly[k]; backend {
-			continue
-		}
 		t.Errorf("`magpie settings` sets %q, which no page sends", k)
 	}
 }
@@ -155,16 +152,6 @@ var ownRoute = map[string]struct{ call, field string }{
 	"groupSink":       {`api("groups/defaults"`, "sink"},
 	"groupFirstToken": {`api("groups/defaults"`, "firstToken"},
 	"groupPatience":   {`api("groups/defaults"`, "patience"},
-}
-
-// backendOnly are the settings `magpie settings` keeps for a part of the
-// app whose own page was removed: nothing sends them any more, but the
-// backend reads them. The terminal a resumed session opens in is this
-// computer's (settings.SessionTerminal), which internal/gui/sessions.go
-// hands agentTerminal when it opens one; Sessions' Settings row, which
-// sent it, went with the Sessions page, so it is kept and set only here.
-var backendOnly = map[string]string{
-	"sessionTerminal": "the terminal the Agents page opens a session in (internal/gui/sessions.go)",
 }
 
 // pagesSource is every page script the window serves, the built-in

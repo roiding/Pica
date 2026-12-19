@@ -19,6 +19,7 @@ func mistralUp(t *testing.T, f *fake, key string) {
 		Preset: "mistral", Chat: up.URL + "/v1", Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 }
 
 // Mistral serves the Responses API (uk.jent on Discord: magpie turned a

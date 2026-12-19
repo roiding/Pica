@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -30,14 +31,20 @@ func fakeMagpieAt(t *testing.T, answers map[string]bool) func() []string {
 	t.Helper()
 	var mu sync.Mutex
 	var asked []string
-	was := magpieAt
+	was, wasProbe := magpieAt, magpieProbe
+	magpieProbe = func(base string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, base)
+		return answers[base]
+	}
 	magpieAt = func(base string) (bool, bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		asked = append(asked, base)
 		return answers[base], true
 	}
-	t.Cleanup(func() { magpieAt = was })
+	t.Cleanup(func() { magpieAt, magpieProbe = was, wasProbe })
 	return func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), asked...) }
 }
 
@@ -285,6 +292,7 @@ func TestMagpieProbe(t *testing.T) {
 func TestCodexBehindReverseProxy(t *testing.T) {
 	home, _ := codexAt(t, corpProxy)
 	cx := codex(home)
+	fakeMagpieAt(t, map[string]bool{corpProxy: true})
 	cfg := filepath.Join(home, ".codex", "config.toml")
 	if g := codexKeptGateway(cfg); g != corpProxy {
 		t.Fatalf("kept %q", g)
@@ -325,6 +333,31 @@ func TestCodexBehindReverseProxy(t *testing.T) {
 	t.Cleanup(func() { lastSeen = seen })
 	if d := codex(home).Drift(); d != nil {
 		t.Fatalf("the gateway saw it: %+v", d)
+	}
+}
+
+func TestReverseProxyOwnershipNeedsFreshProof(t *testing.T) {
+	wasProbe, wasAge := magpieProbe, reachAge
+	var probed []string
+	magpieProbe = func(base string) bool {
+		probed = append(probed, base)
+		return false
+	}
+	reachAge = time.Second
+	reachForget()
+	reach.Lock()
+	reach.m = map[string]reachAnswer{
+		"magpie " + corpProxy: {at: time.Now().Add(-2 * time.Second), ok: true},
+	}
+	reach.Unlock()
+	t.Cleanup(func() { magpieProbe, reachAge = wasProbe, wasAge; reachForget() })
+
+	entry := agentOwnership{Owner: "pica", EndpointWired: gateway.URL()}
+	if endpointIsProxiedPica(corpProxy+gateway.CodexPath, entry) {
+		t.Fatal("a stale positive probe proved current ownership")
+	}
+	if len(probed) == 0 {
+		t.Fatal("ownership accepted the cached result without a fresh probe")
 	}
 }
 
@@ -559,6 +592,32 @@ func claudeOwnEndpointNeverAsked(t *testing.T, proxy, ownKey string) {
 	}
 }
 
+func TestCodexUnprovenReverseProxyIsForeign(t *testing.T) {
+	home, _ := codexAt(t, corpProxy)
+	cx := codex(home)
+	var probed []string
+	was := magpieProbe
+	magpieProbe = func(base string) bool {
+		probed = append(probed, base)
+		return false
+	}
+	t.Cleanup(func() { magpieProbe = was })
+	before, err := os.ReadFile(cx.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cx.Apply("model", "fake/m2"); !foreignOwned(err) {
+		t.Fatalf("Apply error = %v, want an unproven proxy to be refused", err)
+	}
+	got, err := os.ReadFile(cx.Path)
+	if err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("refusing the proxy changed Codex config: %q %v", got, err)
+	}
+	if len(probed) == 0 {
+		t.Fatal("the proxy was accepted without a positive-identity probe")
+	}
+}
+
 // The same for Claude Code in a WSL distro, whose stash keys are its own.
 func TestWSLClaudeOwnEndpointNeverAsked(t *testing.T) {
 	const own = "https://relay.example/anthropic"
@@ -610,6 +669,43 @@ func TestWSLClaudeOwnEndpointNeverAsked(t *testing.T) {
 func TestClaudeFirstWriteAsksTheProxy(t *testing.T) {
 	t.Run("nginx", func(t *testing.T) { claudeFirstWriteAsksTheProxy(t, corpProxy) })
 	t.Run("local", func(t *testing.T) { claudeFirstWriteAsksTheProxy(t, localProxy) })
+}
+
+func TestClaudeRefusesAnUnprovenProxy(t *testing.T) {
+	home, path := claudeSettings(t, `{}`)
+	saveDeepseek(t)
+	cl := claude(home)
+	if err := cl.Apply("model", "deepseek/pro"); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.SetJSON(path, edit.KV{Path: "env.ANTHROPIC_BASE_URL", Value: corpProxy}); err != nil {
+		t.Fatal(err)
+	}
+	var probed []string
+	wasProbe, wasAt, age := magpieProbe, magpieAt, reachAge
+	magpieProbe = func(base string) bool {
+		probed = append(probed, base)
+		return false
+	}
+	magpieAt = func(base string) (bool, bool) {
+		reach.Lock()
+		defer reach.Unlock()
+		a := reach.m["magpie "+base]
+		return a.ok, !a.at.IsZero()
+	}
+	reachAge = time.Hour
+	reachForget()
+	t.Cleanup(func() { magpieProbe, magpieAt, reachAge = wasProbe, wasAt, age; reachForget() })
+	before := readFile(path)
+	if err := cl.Apply("model", "deepseek/another"); !foreignOwned(err) {
+		t.Fatalf("Apply error = %v, want an unproven proxy to be refused", err)
+	}
+	if got := readFile(path); got != before {
+		t.Fatalf("refusing an unproven proxy changed Claude config:\n%s\nwant\n%s", got, before)
+	}
+	if len(probed) != 1 || probed[0] != corpProxy {
+		t.Fatalf("probed %v, want only %s", probed, corpProxy)
+	}
 }
 
 func claudeFirstWriteAsksTheProxy(t *testing.T, proxy string) {

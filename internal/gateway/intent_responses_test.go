@@ -89,6 +89,7 @@ func intentGroup(t *testing.T, level string) *intentUpstream {
 	fresh(t)
 	u := &intentUpstream{level: level}
 	serveOn(t, "v", "kv", []string{"flash", "pro", "coder"}, u)
+	servesSearches(t, "v")
 	if err := provider.SaveGroup(provider.Group{ID: "intent", Name: "Intent", Members: []string{"v/flash", "v/pro", "v/coder"},
 		Classifier: "v/flash", Effort: provider.EffortAuto, Rules: []provider.Rule{
 			{Use: "v/coder", Intent: "coding"},

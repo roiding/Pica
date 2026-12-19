@@ -47,12 +47,19 @@ func servesSearches(t *testing.T, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, proto := range p.Speaks() {
-		searchesOn(t, proto, p.Base(proto))
+	if !p.IsPlugin() {
+		for _, proto := range p.Speaks() {
+			searchesOn(t, proto, p.Base(proto))
+		}
 	}
 	p.Searches = true
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
+	}
+	if p.IsPlugin() {
+		if q, err := provider.Find(id); err != nil || !q.Searches {
+			t.Fatalf("%s: the plugin's provider wasn't marked as searching: %+v, %v", id, q, err)
+		}
 	}
 }
 

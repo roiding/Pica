@@ -271,7 +271,7 @@ func TestReadmeDateKeepsNPMAndLocalSources(t *testing.T) {
 	t.Cleanup(server.Close)
 	api, registry := githubAPI, npmRegistry
 	githubAPI, npmRegistry = server.URL, server.URL
-	fakeRegistryHome(t, server.URL)
+	fakeRegistry(t)
 	t.Cleanup(func() { githubAPI, npmRegistry = api, registry })
 	p, err := Readme(context.Background(), "example-plugin")
 	if err != nil || p.Readme != "# npm README" || p.Updated.Format(time.RFC3339) != stamp {

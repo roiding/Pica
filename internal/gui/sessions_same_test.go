@@ -51,6 +51,7 @@ func TestSessionsSentOnceWhileTheSame(t *testing.T) {
 		}
 	}
 
+	usage.Append(usage.Record{Time: time.Now().Add(-time.Minute), Agent: "opencode", Session: "gw-1", Provider: "fake", Model: "m", Input: 10, Output: 2, Status: 200})
 	tags := map[string]string{}
 	bodies := map[string]string{}
 	for _, path := range []string{"/api/sessions", "/api/sessions/stats?days=0"} {

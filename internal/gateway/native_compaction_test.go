@@ -53,6 +53,7 @@ func nativeAsk(t *testing.T, model, body string) (int, string) {
 func TestNativeCompactionPassesTheTrigger(t *testing.T) {
 	f := &fake{t: t, reply: nativeSealedReply("gAAAAB-sealed-by-relay")}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Error("a relay's compaction reached OpenAI")
 		w.WriteHeader(400)
@@ -243,6 +244,9 @@ func TestNativeCompactionFallbackSealStaysWithItsWriter(t *testing.T) {
 		}
 	}
 	nativeOn(t, "fa") // fb and other are not
+	servesSearches(t, "fa")
+	servesSearches(t, "fb")
+	servesSearches(t, "other")
 
 	code, body := nativeAsk(t, "fa/m1", compactTurn)
 	if code != 200 || !strings.Contains(body, "gAAAAB-sealed-by-fb") || !strings.Contains(string(fb.got), "compaction_trigger") {

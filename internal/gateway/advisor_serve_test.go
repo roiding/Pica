@@ -23,12 +23,14 @@ import (
 // group test's adv-long), which answer with advice, or fail with fail when
 // that is set.
 type advisedUpstream struct {
-	mu        sync.Mutex
-	exec      []string // the executor's requests
-	advisor   []string // the advisor model's
-	fail      int      // the advisor model's status, 0 = answers
-	empty     bool     // the advisor model answers 200 with no text
-	truncated bool     // the advisor model spends its budget on thinking
+	mu                   sync.Mutex
+	exec                 []string // the executor's requests
+	advisor              []string // the advisor model's
+	fail                 int      // the advisor model's status, 0 = answers
+	empty                bool     // the advisor model answers 200 with no text
+	truncated            bool     // the advisor model spends its budget on thinking
+	execTool             string   // the executor calls this tool instead of the advisor
+	execToolAfterAdvisor string   // the executor calls this after receiving advice
 }
 
 func (u *advisedUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +71,13 @@ func (u *advisedUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case len(msgs) > 0 && msgs[len(msgs)-1].Get("role").String() == "tool":
-		io.WriteString(w, chatSSE("Done.", "", ""))
+		if u.execToolAfterAdvisor != "" {
+			io.WriteString(w, chatSSE("One more thing.", u.execToolAfterAdvisor, `{"path":"a"}`))
+		} else {
+			io.WriteString(w, chatSSE("Done.", "", ""))
+		}
+	case offered && u.execTool != "":
+		io.WriteString(w, chatSSE("Let me run.", u.execTool, `{"path":"a"}`))
 	case offered:
 		io.WriteString(w, chatSSE("Let me ask.", advisorTool, "{}"))
 	default:
@@ -216,6 +224,44 @@ func TestAdvisorServedForAVendorModel(t *testing.T) {
 		if !strings.Contains(exec[1], "Check the tests first.") {
 			t.Fatalf("stream=%t: the advice never reached the model: %s", stream, exec[1])
 		}
+	}
+}
+
+// The model's own tool calls still reach the client on either side of an
+// advisor call; only magpie's side calls are kept out of the stream.
+func TestAdvisorKeepsOrdinaryToolCalls(t *testing.T) {
+	for _, scenario := range []struct {
+		name  string
+		after bool
+		want  string
+		advis int
+	}{
+		{name: "before advisor", want: "text,tool_use"},
+		{name: "after advisor", after: true, want: "text,server_tool_use,advisor_tool_result,text,tool_use", advis: 1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			for _, stream := range []bool{true, false} {
+				u := advisedSetup(t)
+				if scenario.after {
+					u.execToolAfterAdvisor = "Read"
+				} else {
+					u.execTool = "Read"
+				}
+				blocks := sendAdvised(t, New(), advisorTurn("v/glm-5.1", "adv/adv-pro"), stream)
+				if got := blockTypes(blocks); got != scenario.want {
+					t.Fatalf("stream=%t: blocks %s: %v", stream, got, blocks)
+				}
+				if blocks[len(blocks)-1]["name"] != "Read" {
+					t.Fatalf("stream=%t: ordinary call %v", stream, blocks[len(blocks)-1])
+				}
+				u.mu.Lock()
+				adv := len(u.advisor)
+				u.mu.Unlock()
+				if adv != scenario.advis {
+					t.Fatalf("stream=%t: %d advisor requests, want %d", stream, adv, scenario.advis)
+				}
+			}
+		})
 	}
 }
 

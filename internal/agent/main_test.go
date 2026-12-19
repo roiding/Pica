@@ -106,6 +106,7 @@ func TestMain(m *testing.M) {
 	// nor an address of the agent's own asked whether magpie answers
 	// there (a reverse proxy, #1985): known, and not magpie, as for a
 	// relay; the proxy-kept tests answer it
+	magpieProbe = func(string) bool { return false }
 	magpieAt = func(string) (bool, bool) { return false, true }
 	// nor the network: a plugin's https icon (Yi Agent's) was fetched
 	// through the real icon proxy on a goroutine of its own, and its

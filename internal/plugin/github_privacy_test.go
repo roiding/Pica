@@ -35,7 +35,7 @@ func TestTaggedPrivacyModelsAlone(t *testing.T) {
 	t.Cleanup(srv.Close)
 	api, raw, reg := githubAPI, githubRaw, npmRegistry
 	githubAPI, githubRaw, npmRegistry = srv.URL, srv.URL+"/raw", srv.URL+"/npm"
-	fakeRegistryHome(t, srv.URL+"/npm")
+	fakeRegistry(t)
 	t.Cleanup(func() { githubAPI, githubRaw, npmRegistry = api, raw, reg })
 
 	read := func(repo string) (Tagged, bool, bool, error) {

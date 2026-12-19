@@ -84,6 +84,8 @@ func TestImageToolLeftOutWhereRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			servesSearches(t, "strict")
+			servesSearches(t, "backend")
 			s := New()
 
 			rec := ask(s, "strict/m1")

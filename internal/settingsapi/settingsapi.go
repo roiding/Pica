@@ -31,7 +31,7 @@ var Keys = []string{
 	"theme", "contrast", "accent", "colorblind", "reduceMotion", "noBird", "noSavings", "lang", "uiFont", "codeFont", "fallbackFont",
 	// the tray, the Dock and this computer
 	"tray", "dock", "dockWindow", "dockNever", "lightweight", "gpuRendering", "keepAwake", "keepAwakeDisplay",
-	"noWSLAgents", "sessionTerminal", "signInLinkOnly", "quitNoAsk", "restoreOnQuit", "name",
+	"noWSLAgents", "signInLinkOnly", "quitNoAsk", "restoreOnQuit", "name",
 	// the menu bar's allowance cards
 	"trayUsages", "trayUsage", "trayUsageEvery", "trayNoLogos", "trayAnthropicMark", "trayNoBird", "trayNoNumber", "trayPace", "trayNoCost", "trayWindows",
 	// usage and alerts
@@ -437,6 +437,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.LocalKey = cur.LocalKey                   // set on its own (local-key)
 	in.HTTPS = cur.HTTPS                         // set on its own (https)
 	in.FetchPrivate = cur.FetchPrivate           // in settings.json only
+	in.SessionTerminal = cur.SessionTerminal     // this computer's own, used by the Agents page's terminal
 	in.RouterNote = cur.RouterNote               // set on its own (the Library's servers/hub-note)
 	in.RouterAllTools = cur.RouterAllTools       // set on its own (the Library's servers/hub-tools)
 	in.RouterNoCode = cur.RouterNoCode           // set on its own (the Library's servers/hub-code)

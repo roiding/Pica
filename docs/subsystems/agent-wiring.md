@@ -48,6 +48,15 @@ sequence was edited, or a file that did not exist before Pica and has since
 been edited by the user -- disconnect refuses to delete or rewrite it and
 returns the reason instead.
 
+Before a file-backed Disconnect changes the client, it saves that attempt's
+config snapshot and a pending marker in the ownership record. If the adapter
+finishes its unlink phase and a later step fails, retrying Disconnect reuses
+the first snapshot and skips the completed phase rather than mistaking a
+removed file for a user deletion or rerunning an adapter side effect. Connect
+refuses to replace that recovery point until Disconnect completes. An unsafe
+merge restores the pre-attempt file when possible, reports the conflict, and
+keeps the recovery record for a later retry after the conflict is resolved.
+
 `magpie <agent>` shows the current settings. `magpie <agent> disconnect` puts
 a connected agent back on its previous settings and leaves an already
 disconnected agent alone. The older `magpie <agent> default` still disconnects

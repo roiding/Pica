@@ -189,6 +189,8 @@ func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			servesSearches(t, "relay")
+			servesSearches(t, "other")
 			gateway := New()
 			for _, model := range []string{"relay/gpt-6.1", "relay/gpt-6.1", "relay/gpt-6.2", "other/gpt-6.1", "relay/gpt-6.1"} {
 				recorder := httptest.NewRecorder()
@@ -277,6 +279,7 @@ func TestTranslatedResponsesCallIDRefusalBoundaries(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-6.1"}, Responses: server.URL + "/v1", PassErrors: scenario.passErrors}); err != nil {
 				t.Fatal(err)
 			}
+			servesSearches(t, "relay")
 			body := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"web_search"}],"input":[
 				{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
 				{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{}"},

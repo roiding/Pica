@@ -1083,22 +1083,42 @@ func connectWas(v string, opts []Option) string {
 // remembered setting is forgotten.
 func (a *Agent) Disconnect() (err error) {
 	defer func() { a.rewired(err) }()
-	if err := foreignOwnerChecked(a); err != nil {
-		return err
-	}
+	var ownershipBefore map[string][]byte
+	pending := false
+	unwired := false
 	if a.Native == nil {
-		before, snapshotErr := a.configSnapshot()
+		var snapshotErr error
+		ownershipBefore, pending, unwired, snapshotErr = a.pendingOwnershipDisconnect()
 		if snapshotErr != nil {
 			return snapshotErr
 		}
+	}
+	if err := foreignOwnerCheckedForDisconnect(a); err != nil {
+		return err
+	}
+	if a.Native == nil {
+		if !pending {
+			if a.Wired() {
+				// An agent whose Disconnect would take off nothing magpie
+				// connected along with it is refused before any snapshot is
+				// marked pending or any client file is written.
+				if err := follows(a); err != nil {
+					return err
+				}
+			}
+			var snapshotErr error
+			ownershipBefore, snapshotErr = a.configSnapshot()
+			if snapshotErr != nil {
+				return snapshotErr
+			}
+			ownershipBefore, snapshotErr = a.beginOwnershipDisconnect(ownershipBefore)
+			if snapshotErr != nil {
+				return snapshotErr
+			}
+		}
 		defer func() {
 			if err == nil {
-				after, snapshotErr := a.configSnapshot()
-				if snapshotErr != nil {
-					err = snapshotErr
-				} else if refreshErr := a.refreshOwned(before, after); refreshErr != nil {
-					err = refreshErr
-				} else if restoreErr := a.restoreBeforePica(); restoreErr != nil {
+				if restoreErr := a.restoreBeforePicaFrom(ownershipBefore); restoreErr != nil {
 					err = restoreErr
 				} else if finishErr := a.finishOwnershipAfterDisconnect(); finishErr != nil {
 					err = finishErr
@@ -1116,18 +1136,13 @@ func (a *Agent) Disconnect() (err error) {
 		}
 		return a.finishOwnershipAfterDisconnect()
 	}
-	if !a.Wired() {
+	if !a.Wired() && (!pending || unwired) {
 		// nothing of magpie's in its config, but what magpie remembers
 		// setting would still show it changed outside magpie, among those
 		// connected: that goes, as at the end of a Disconnect (Alex on
 		// Discord: Disconnect said done and Nowledge Mem stayed there)
 		a.forgetSetUp()
 		return nil
-	}
-	// on magpie through agents it runs that the user connected
-	// themselves: theirs to disconnect, said before anything is written
-	if err := follows(a); err != nil {
-		return err
 	}
 	// the user's say, kept till they connect it again: nothing magpie does
 	// by itself (a start's Sync, Codex's account failover) puts magpie back
@@ -1138,8 +1153,13 @@ func (a *Agent) Disconnect() (err error) {
 	// and over one Orca runs on
 	orcaUserLeft(a.ID)
 	before, rec := a.Values(), appliedOf(a.ID)
-	if a.Unwire != nil {
+	if !unwired && a.Unwire != nil {
 		if err := a.Unwire(); err != nil {
+			return err
+		}
+	}
+	if !unwired {
+		if err := a.markOwnershipDisconnectUnwired(); err != nil {
 			return err
 		}
 	}

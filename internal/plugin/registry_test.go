@@ -36,18 +36,23 @@ func registryHome(t *testing.T) (home string, shell map[string]string) {
 	return home, shell
 }
 
-// fakeRegistryHome points Registry at u, as a test's fake registry. Setting
-// npmRegistry alone isn't enough: Registry takes the user's own npm settings
-// before npm's own, which a real machine can name even in a sandboxed HOME.
-func fakeRegistryHome(t *testing.T, u string) {
+// fakeRegistry keeps the registry in use npm's own, so a test's fake npm,
+// the address in npmRegistry, is asked as npm is (npmBase's official): the
+// download counts, the files jsDelivr lists, and the npm beside the
+// mirror. Setting npmRegistry alone isn't enough, as Registry takes the
+// user's own npm settings before npm's own, and the runner exports
+// NPM_CONFIG_REGISTRY. HOME and the settings are left as the test's own
+// sandbox has them: a test that writes plugins/, the cache or
+// settings.json keeps them where it put them, and one that turns the
+// 「国内镜像」 switch on keeps it on.
+func fakeRegistry(t *testing.T) {
 	t.Helper()
-	registryHome(t)
-	wasMirror := npmMirrorOf
-	npmMirrorOf = func(string) string { return "" }
-	t.Cleanup(func() { npmMirrorOf = wasMirror })
-	if _, err := SetRegistry(u); err != nil {
-		t.Fatal(err)
+	for _, k := range registryVars {
+		t.Setenv(k, "")
 	}
+	was := loginEnv
+	loginEnv = func(string) string { return "" }
+	t.Cleanup(func() { loginEnv = was })
 }
 
 func writeFile(t *testing.T, path, body string) {

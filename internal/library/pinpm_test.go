@@ -21,7 +21,15 @@ func piGlobalRootsHere(t *testing.T) {
 	held := piGlobalRoots
 	piGlobalRoots = realPiGlobalRoots
 	t.Cleanup(func() { piGlobalRoots = held })
-	for _, k := range []string{"NPM_CONFIG_PREFIX", "npm_config_prefix"} {
+	// npm reads its prefix from these, in npm's order, before the
+	// sandbox's ~/.npmrc: a runner that points userconfig at /dev/null
+	// hides the file a test writes there, and one that names a prefix
+	// puts every Node's package under that prefix instead.
+	for _, k := range []string{
+		"npm_config_prefix", "NPM_CONFIG_PREFIX",
+		"npm_config_userconfig", "NPM_CONFIG_USERCONFIG",
+		"npm_config_globalconfig", "NPM_CONFIG_GLOBALCONFIG",
+	} {
 		t.Setenv(k, "")
 	}
 }

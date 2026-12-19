@@ -92,6 +92,7 @@ func (s *Server) advisorRounds(ctx context.Context, q *Request, fetchName string
 	for n := 1; ; n++ {
 		var col collector
 		var stop string
+		hideTool := false
 		for ev := range in {
 			if ev.Kind == KAlive || ev.Kind == KServerBlock {
 				continue
@@ -99,13 +100,26 @@ func (s *Server) advisorRounds(ctx context.Context, q *Request, fetchName string
 			col.add(ev)
 			switch ev.Kind {
 			case KStart:
+				hideTool = false
 			case KUsage:
 			case KStop:
+				hideTool = false
 				stop = ev.Stop
 				continue
 			case KError:
 				send(ev)
 				return
+			case KToolStart:
+				hideTool = ours(ev.Name)
+				if hideTool {
+					continue
+				}
+			case KToolArgs:
+				if hideTool {
+					continue
+				}
+			default:
+				hideTool = false
 			}
 			if !send(ev) {
 				return

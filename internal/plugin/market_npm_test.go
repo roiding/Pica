@@ -23,7 +23,7 @@ func fakeNPM(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	fakeRegistryHome(t, srv.URL)
+	fakeRegistry(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	reg, dl, atOnce, each, all := npmRegistry, npmDownloads, npmAtOnce, npmEach, npmAll
 	npmRegistry, npmDownloads = srv.URL, srv.URL

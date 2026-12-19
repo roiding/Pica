@@ -24,7 +24,7 @@ func TestNamespacedCallKeepsArgsWhenSearchTakesOver(t *testing.T) {
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
-		if !strings.Contains(string(b), `"collaboration__spawn_agent"`) {
+		if !strings.Contains(string(b), `"type":"namespace"`) || !strings.Contains(string(b), `"name":"collaboration"`) || !strings.Contains(string(b), `"name":"spawn_agent"`) {
 			http.Error(w, `{"error":{"message":"no spawn_agent: `+strings.ReplaceAll(string(b), `"`, `'`)+`"}}`, 400)
 			return
 		}

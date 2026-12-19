@@ -75,6 +75,7 @@ func TestSpawnAgentNamesEveryModel(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Responses: up.URL + "/v1", Models: models}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 	var upstream []byte
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		upstream, _ = io.ReadAll(r.Body)
@@ -197,6 +198,7 @@ func TestSpawnAgentNamesEveryModelAfterToolSearch(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Responses: up.URL + "/v1", Models: models}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 	var upstream []byte
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		upstream, _ = io.ReadAll(r.Body)

@@ -151,6 +151,7 @@ func lunaIntentGroup(t *testing.T) (*intentUpstream, *lunaDecides) {
 	if err := provider.Save(provider.Provider{ID: "openai", Name: "OpenAI", Key: "sk-openai", Chat: "http://api.openai.com/v1", Proxy: ou.URL, Models: []string{"gpt-6-luna"}}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "openai")
 	g, _, _ := provider.FindGroup("group/intent")
 	g.Members = append([]string{"openai/gpt-6-luna"}, g.Members...)
 	g.Classifier = "openai/gpt-6-luna"
@@ -342,6 +343,7 @@ func TestCodexTurnsClassifiedBySignedInLuna(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "logins.json"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
+			servesSearches(t, provider.ChatGPTAPIID)
 			g, _, _ := provider.FindGroup("group/intent")
 			g.Members = append([]string{"chatgpt-api/gpt-6-luna"}, g.Members...)
 			g.Classifier = "chatgpt-api/gpt-6-luna"

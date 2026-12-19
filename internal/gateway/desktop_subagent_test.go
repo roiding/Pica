@@ -66,6 +66,7 @@ func desktopSubagentSetup(t *testing.T) *desktopSubagentUpstream {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Anthropic: up.URL, Models: []string{"m1", "m2", "m3"}}); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 	return u
 }
 
@@ -502,6 +503,7 @@ func TestDesktopWebSearchRoute(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Anthropic: up.URL, Models: []string{"m1", "m2", "m3"}}); err != nil {
 				t.Fatal(err)
 			}
+			servesSearches(t, "fake")
 			desktopSubagentSet(t, "fake/m3")
 			if err := SetDesktopTier("haiku", "fake/m2"); err != nil {
 				t.Fatal(err)

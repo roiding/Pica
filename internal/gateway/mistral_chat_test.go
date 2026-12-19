@@ -53,6 +53,7 @@ func mistralChatServer(t *testing.T, f *fake, preset string) *Server {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
+	servesSearches(t, "fake")
 	return New()
 }
 
