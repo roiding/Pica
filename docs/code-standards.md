@@ -25,14 +25,8 @@ describe and review a change to a subsystem is in the
 
 ## Tests
 
-Tests describe Pica's current behavior, regardless of where they originated.
-An inherited regression test can serve as Pica's test when that behavior is
-unchanged; do not maintain a parallel copy just to give it a Pica name. Update
-tests when Pica deliberately changes a contract, and remove tests that only
-cover removed features. Keep an inherited test only when it protects behavior
-present in Pica's source or an explicitly retained Pica compatibility or
-coexistence contract. An unimplemented proposal or the test's Magpie origin is
-not a reason to keep it.
+Pica's test-selection and remote-runner policy is maintained in
+[`testing.md`](testing.md). Apply it alongside the test quality rules below.
 
 | Rule | What a reviewer looks at |
 | --- | --- |

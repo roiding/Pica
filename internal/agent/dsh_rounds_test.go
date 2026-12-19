@@ -102,9 +102,9 @@ func TestDshRoundStopsAtAnotherGateway(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k", Models: []string{"pro", "flash", "max"}}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := os.ReadFile(web)
+	webBefore, _ := os.ReadFile(web)
 	r.once()
-	if after, _ := os.ReadFile(web); string(after) != string(before) {
+	if after, _ := os.ReadFile(web); string(after) != string(webBefore) {
 		t.Fatalf("a round wrote into a dsh another gateway owns:\n%s", after)
 	}
 	if r.done {

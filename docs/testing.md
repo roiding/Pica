@@ -3,29 +3,38 @@
 The local Mac is for editing and review only. **Do not run tests, builds, or
 browser suites locally.** Instabox is already an isolated sandbox, so tests
 run there directly. The OCI host is the user's own machine, so tests there run
-inside Docker. GitHub Actions remains disabled; tests follow commits pushed to
-the public repository and fetched at an exact SHA.
+inside Docker. The repository-level GitHub Actions setting remains disabled;
+workflow files stay in the repo but are not the validation path. Tests follow
+reviewed commits pushed to the public repository and fetched at an exact SHA.
 
 ## Pica test contract
 
-`UPSTREAM.md` and the current Pica behavior are the acceptance criteria, not
-Magpie's historical feature set. Keep inherited tests when they still protect
-behavior Pica retains; update or remove assertions for features Pica removes
-or changes. New behavior and changed contracts need Pica tests at the relevant
-API, data, or UI boundary. Do not preserve an upstream expectation just to
-keep its test green, and do not treat a passing inherited test as proof that a
-Pica-specific change is covered. Keep an inherited test only when Pica's
-source implements the behavior or `UPSTREAM.md` explicitly retains that
-compatibility contract. An unchecked proposal or the test's Magpie origin is
-not enough reason to keep it; do not duplicate an unchanged test under a Pica
-name.
+`UPSTREAM.md` and the behavior reachable in Pica's release build are the
+acceptance criteria, not Magpie's historical feature set. An unchecked `[ ]`
+entry does not make its proposal implemented: this excludes tests for the
+proposed behavior alone, not separately reachable behavior. A checked `[x]`
+removal excludes tests for the removed
+behavior; a checked item can justify a compatibility test only when it
+explicitly says that compatibility is retained. A symbol or test helper left
+in the tree without a reachable product path is not itself a product contract.
+
+Keep an inherited test when it covers behavior reachable in Pica's release
+build, or an explicitly retained compatibility/coexistence contract. Update
+its assertions when Pica changes that behavior; remove tests that only cover a
+removed or unreachable feature. Add Pica tests at the relevant API, data, or
+UI boundary for new or changed behavior. Do not preserve an upstream
+expectation just to keep it green, treat a passing inherited test as proof
+that a Pica-specific change is covered, or duplicate an unchanged test under
+a Pica name. Magpie-origin tests are useful when they still test Pica; their
+origin alone is neither a reason to keep nor remove them.
 
 ## Remote runners
 
 The runner code and tested source are both tied to the same commit. Invoke a
 runner only from a clean checkout whose `HEAD` equals the requested SHA. The
 runner refuses a dirty or mismatched checkout; OCI results also record the
-runner SHA, source repository URL, and Docker image ID.
+runner SHA, source repository URL, and, once both image inspections pass, the
+Docker image ID.
 
 The complete usage and safety contract are in
 [`build/test/README.md`](../build/test/README.md). The main pieces are:
@@ -33,7 +42,8 @@ The complete usage and safety contract are in
 - [`build/test/run-host.sh`](../build/test/run-host.sh) — direct Instabox
   runner. It clones the public GitHub HTTPS repository at an exact
   40-character commit SHA, verifies the box marker, uses a fresh HOME, and
-  keeps caches/logs on `/data`.
+  keeps state, caches, and logs under `PICA_STATE_DIR` (default
+  `/data/pica-test`).
 - [`build/test/run.sh`](../build/test/run.sh) — OCI host launcher; builds the
   Docker image, applies resource and isolation limits, and preserves logs and
   exit codes.
@@ -123,14 +133,16 @@ machine and uses `run-host.sh` directly.
   GitHub tokens.
 - The container runs as non-root uid `10001` with all capabilities dropped and
   `no-new-privileges`; its `HOME`, `TMPDIR`, and cloned checkout are fresh for
-  each run. The cache is a dedicated Docker volume
-  (`pica-test-cache` by default).
+  each run. The cache is a dedicated Docker volume (`pica-test-cache` by
+  default), unless `PICA_CACHE_DIR` selects a host bind mount.
 - Default limits are 4 CPUs, 6 GB memory with swap disabled, 2048 PIDs, and a
   1 GB `/dev/shm`; each is overridable through `PICA_*` variables.
-- The combined log, per-step logs, `result.txt`, and `exit-code` are retained
-  under `${PICA_LOG_DIR:-/var/tmp/pica-test/runs}/<run-id>/`. `run.sh` exits
-  with the container's exit code.
-- A host lock keeps one full suite running at a time.
+- The combined `output.log`, per-step logs, `result.txt`, and `exit-code` are
+  retained under `$PICA_LOG_DIR/<run-id>` (defaulting to
+  `$PICA_STATE_DIR/runs`, where OCI's `PICA_STATE_DIR` defaults to
+  `/var/tmp/pica-test`). `run.sh` exits with the container's exit code.
+- A host lock keeps one full suite running at a time for each shared
+  `PICA_STATE_DIR`.
 - The runner is invoked manually; it does not use or trigger a workflow or
   Makefile target. It never changes Actions settings, commits, pushes, or
   creates branches. Product workflow-file changes are separate from this
@@ -141,10 +153,9 @@ machine and uses `run-host.sh` directly.
 The image pins Go `1.27.5` with `GOTOOLCHAIN=local`; the current `go.mod`
 declares `go 1.26.8`, so the pinned toolchain satisfies it. Node `24.24.0`
 (Node 24 LTS) and Bun `1.4.2` (matching CI's `bun-version: 1.4.2`) supply the
-browser and plugin runtimes. Playwright is locked at `1.62.1` by
-`build/test/package.json` and `build/test/package-lock.json`, matching the GUI
-suite's documented tested version, with Chromium and WebKit baked into the
-image.
+browser and plugin runtimes. Playwright `1.62.1` is locked by
+`build/test/package.json` and `build/test/package-lock.json`, with Chromium
+and WebKit baked into the image.
 
 Go checks use `-tags nogui`, so the desktop GUI (GTK/Wails) is not linked or
 tested in this container. The browser regressions are headless Playwright

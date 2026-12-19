@@ -2,8 +2,8 @@
 # Prepares a fresh Amp orb (Debian) to build and test magpie: the Go version
 # go.mod names, the GTK 3 / WebKitGTK 4.1 headers the GUI links through cgo
 # on Linux (Makefile, .github/workflows/test.yml), a warm module and build
-# cache, and Playwright's Chromium and WebKit for `make test-ui`
-# (internal/gui/tests/README.md). Idempotent: a stale snapshot skips what it
+# cache, and Playwright's Chromium and WebKit for the exact-SHA remote UI
+# runner (build/test/README.md). Idempotent: a stale snapshot skips what it
 # already has.
 set -euo pipefail
 cd "$(dirname "$0")/.."

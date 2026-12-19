@@ -231,7 +231,7 @@ if (( rc != 0 )); then
     finish "$rc"
 fi
 
-image_id=$(docker image inspect --format '{{.Id}}' "$image") || finish 2
+inspected_image_id=$(docker image inspect --format '{{.Id}}' "$image") || finish 2
 image_runner_sha=$(docker image inspect \
     --format '{{ index .Config.Labels "org.pica.runner-sha" }}' "$image") \
     || finish 2
@@ -240,6 +240,7 @@ if [[ "$image_runner_sha" != "$runner_sha" ]]; then
         "$image_runner_sha" "$runner_sha" | tee -a "$run_dir/output.log" >&2
     finish 2
 fi
+image_id=$inspected_image_id
 printf 'pica-test: image_id=%s runner_sha=%s\n' "$image_id" "$image_runner_sha" \
     | tee -a "$run_dir/output.log"
 

@@ -118,7 +118,7 @@ clone a working tree or synchronize arbitrary files.
   the remote bundle, first keeping the local setup for Undo.
 - [`backup.go`](../../internal/gui/backup.go), the Settings form in
   [`app.js`](../../internal/gui/assets/app.js) and
-  [`webdav_cli.go`](../../webdav_cli.go) reach the same sync operations.
+  [`webdav_cli.go`](../../internal/cli/webdav_cli.go) reach the same sync operations.
 - Every server (WebDAV, S3, Azure, Google Drive and its sign-in's token
   exchange, GitHub) is reached through `syncClient`, whose
   [`stallTransport`](../../internal/davsync/stall.go) applies Sync and

@@ -1,4 +1,22 @@
-# Dropdown browser regression
+# GUI regression tests
+
+Run tests only through Pica's exact-SHA remote runners; the local Mac is for
+editing and review, not testing. After committing and pushing the reviewed
+tree, run tests from the OCI host checkout or the Instabox shell using the
+runners described in
+[`build/test/README.md`](../../../build/test/README.md). For example:
+
+```sh
+SHA=$(git rev-parse HEAD)
+build/test/run.sh ui "$SHA" internal/gui/tests/nav-timeout.test.cjs
+build/test/run.sh go-test "$SHA" ./internal/gui
+build/test/run-host.sh ui "$SHA" internal/gui/tests/nav-timeout.test.cjs
+```
+
+The per-test commands below describe focused coverage; the Makefile's local
+test targets are disabled.
+
+## Dropdown browser regression
 
 `library-bring-in-pinned.test.cjs` checks that Bring in stays at the foot
 of the agents menu, in sight, however many agents it lists (try2relax_top on
@@ -249,13 +267,15 @@ and the sidebar show with no font and with a Bold and an ExtraLight choice,
 and holds every stylesheet's weights and families to the chosen fonts.
 
 ```sh
-node --test internal/gui/tests/fonts.test.cjs internal/gui/tests/font-cascade.test.cjs internal/gui/tests/font-weight-follows.test.cjs internal/gui/tests/win-fonts.test.cjs
-go test -v ./internal/fonts
-go test -tags nogui ./internal/settings ./internal/gui -run '^TestFont'
+build/test/run.sh ui "$SHA" internal/gui/tests/fonts.test.cjs internal/gui/tests/font-cascade.test.cjs internal/gui/tests/font-weight-follows.test.cjs internal/gui/tests/win-fonts.test.cjs
+build/test/run.sh go-test "$SHA" ./internal/fonts
+build/test/run.sh go-test "$SHA" ./internal/settings ./internal/gui
 ```
 
 The native test reads the operating system's actual installed font metadata.
-Run `go test -v ./internal/fonts` without `nogui` on each desktop platform.
+The Linux remote runner uses `nogui` and does not cover these desktop-only
+native tests; a future platform-specific check needs an isolated macOS or
+Windows runner, not the local workstation.
 Browser fixtures never read or write user settings, install fonts or contact
 a live gateway.
 
@@ -362,7 +382,7 @@ The settings theme picker is also switched and reloaded in Chromium and
 WebKit. No separate colours are defined for gateway keys.
 
 ```sh
-node --test --test-concurrency=1 internal/gui/tests/gateway-caller-keys.test.cjs internal/gui/tests/gateway-connect-keys.test.cjs internal/gui/tests/gateway-key-limit.test.cjs internal/gui/tests/gateway-key-models.test.cjs internal/gui/tests/api-key-usage.test.cjs internal/gui/tests/api-key-theme.test.cjs
+PICA_UI_CONCURRENCY=1 build/test/run.sh ui "$SHA" internal/gui/tests/gateway-caller-keys.test.cjs internal/gui/tests/gateway-connect-keys.test.cjs internal/gui/tests/gateway-key-limit.test.cjs internal/gui/tests/gateway-key-models.test.cjs internal/gui/tests/api-key-usage.test.cjs internal/gui/tests/api-key-theme.test.cjs
 ```
 
 ## Other Browser Regressions
@@ -391,7 +411,7 @@ changed, so URLs set apart stay as saved when the address is typed, or made
 no address, and then put back, and an address that isn't one said and
 focused with nothing sent. English, Simplified and Traditional Chinese,
 Japanese and German, at 900px and 440px. Run with
-`node --test internal/gui/tests/local-address.test.cjs`.
+`build/test/run.sh ui "$SHA" internal/gui/tests/local-address.test.cjs`.
 
 `purpose-filter.test.cjs` checks Usage and Routing purpose filters (#742) in
 English and Chinese on Chromium and WebKit. It covers title aliases, literal
@@ -405,7 +425,7 @@ to the purpose button when All purposes closes the menu, and retaining the
 union through history, session grouping and matching route navigation, in
 English, Simplified/Traditional Chinese, Japanese and German at narrow widths. It uses
 isolated API fixtures. Run with
-`node --test internal/gui/tests/purpose-filter.test.cjs` and the Playwright
+`build/test/run.sh ui "$SHA" internal/gui/tests/purpose-filter.test.cjs` and the Playwright
 environment described below.
 
 `routing-purpose-state.test.cjs` covers #771's follow-ups: selected-purpose
@@ -416,7 +436,7 @@ preserving a picked request, an empty historical selection, and both ways
 to clear the compact purpose control. Unfiltered
 live counters retain gateway lifetime totals; scoped counters describe the
 completed requests kept in the selected list. Run with
-`node --test internal/gui/tests/routing-purpose-state.test.cjs`.
+`build/test/run.sh ui "$SHA" internal/gui/tests/routing-purpose-state.test.cjs`.
 
 Request-kind aliases and English labels live in `internal/usage/purpose.go`.
 After changing them, run `go generate ./internal/usage` to update
@@ -429,7 +449,7 @@ short-window allowance wording and rules with no eligible candidate, in
 English and Chinese on Chromium and WebKit:
 
 ```sh
-node --test internal/gui/tests/routing-sealed-task.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-sealed-task.test.cjs
 ```
 
 `routing-sessions.test.cjs` checks the Routing request list in Chromium and
@@ -445,7 +465,7 @@ missing IDs and old unpriced requests remain visible, folded sessions stay
 folded through live updates, costs follow the currency choice, and the original
 time-ordered list, history selection and routing story still work. It also
 checks the request list at 1440 and 560 pixels. Run with
-`node --test internal/gui/tests/routing-sessions.test.cjs` and the same
+`build/test/run.sh ui "$SHA" internal/gui/tests/routing-sessions.test.cjs` and the same
 Playwright environment described below. APIs are isolated fixtures.
 
 `menu-scroll.test.cjs` loads the real HTML, CSS and JavaScript with isolated API
@@ -523,7 +543,7 @@ and a refusal is said in the page's language. Chromium and WebKit, in
 English, Chinese, Traditional Chinese, Japanese and German; the API is faked.
 
 ```sh
-node --test internal/gui/tests/codex-scope.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/codex-scope.test.cjs
 ```
 
 `agent-disconnect-preview.test.cjs` checks the disconnect confirmation's
@@ -536,7 +556,7 @@ changes user config.
 Set `ARTIFACT_DIR` to retain screenshots.
 
 ```sh
-node --test internal/gui/tests/agent-disconnect-preview.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/agent-disconnect-preview.test.cjs
 ```
 
 `agent-unreachable.test.cjs` checks an agent whose config is right but whose
@@ -547,7 +567,7 @@ sets nothing, and when WSL reaches Windows at another address now the pill is
 at 440px, in English, Chinese, Japanese and German on Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/agent-unreachable.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/agent-unreachable.test.cjs
 ```
 
 `agent-layout.test.cjs` keeps the main window's agent names readable at 520,
@@ -683,7 +703,7 @@ No click scrolls. English and Chinese, Chromium and WebKit, with the API
 faked:
 
 ```sh
-node --test --test-concurrency=1 internal/gui/tests/plugin-git.test.cjs
+PICA_UI_CONCURRENCY=1 build/test/run.sh ui "$SHA" internal/gui/tests/plugin-git.test.cjs
 ```
 
 `panel-fold.test.cjs` expands and collapses on the Agents page with the list
@@ -776,7 +796,7 @@ that Default keeps Claude Code's requested effort. Desktop routing stories
 with no kind explain the moved or kept model and the configured effort,
 including an effort-only pick with no model replacement. Chromium and WebKit, English,
 Chinese, Traditional Chinese, Japanese and German; all APIs are faked.
-Run with `node --test internal/gui/tests/desktop-subagent-model.test.cjs`.
+Run with `build/test/run.sh ui "$SHA" internal/gui/tests/desktop-subagent-model.test.cjs`.
 
 `agy-subagent-model.test.cjs` checks Antigravity CLI's subagent model as the
 opened row's Subagents line (Pi's and Kimi Code's line, model alone, never a
@@ -795,7 +815,7 @@ beside the model in the request list, by request and by session, in the story
 a stray id, the lead and a route kept before the id have no tag, and the
 Purpose filter keeps the tagged turns under Unmarked. Nothing is cut out of
 its row. Chromium and WebKit, five languages, 1100 and 420 wide; all APIs are
-faked. Run with `node --test internal/gui/tests/claude-subagent-tag.test.cjs`.
+faked. Run with `build/test/run.sh ui "$SHA" internal/gui/tests/claude-subagent-tag.test.cjs`.
 
 `tier-effort.test.cjs` draws Claude Code's per-tier effort (#536) in Chromium
 and WebKit, English and Chinese: no tier's effort is a field of its own; the
@@ -813,7 +833,7 @@ fixed in Claude Code's environment, so /effort can't change it, and nothing
 new shows on the page; another level picked in the slider takes the line out
 at once and in the row drawn again, and max picked puts it back. Chromium
 and WebKit, five languages, 1100 and 560 wide, no sideways scroll; the API
-is faked. Run with `node --test internal/gui/tests/claude-effort-max.test.cjs`.
+is faked. Run with `build/test/run.sh ui "$SHA" internal/gui/tests/claude-effort-max.test.cjs`.
 
 `claude-subagent-effort-row.test.cjs` draws Claude Code's subagent effort in
 Chromium and WebKit, English and Chinese, at 1100px and 560px: it is at the
@@ -1136,7 +1156,7 @@ closes the details, the tray's list opening again on the chips, and their ×
 closes them after it (#489). In Chromium and WebKit, English and Chinese:
 
 ```sh
-node --test --test-concurrency=1 internal/gui/tests/profile-details.test.cjs internal/gui/tests/panel-profiles.test.cjs internal/gui/tests/profile-confirm.test.cjs
+PICA_UI_CONCURRENCY=1 build/test/run.sh ui "$SHA" internal/gui/tests/profile-details.test.cjs internal/gui/tests/panel-profiles.test.cjs internal/gui/tests/profile-confirm.test.cjs
 ```
 
 `profile-name-kept.test.cjs` types half a name in "＋ Save current"'s
@@ -1149,7 +1169,7 @@ still closes the field, and a save closes it. In the panel and the
 window, all five languages at 360px and 440px, Chromium and WebKit:
 
 ```sh
-node --test internal/gui/tests/profile-name-kept.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/profile-name-kept.test.cjs
 ```
 
 `panel-routing.test.cjs` opens the tray panel's Routing tab: the gateway's
@@ -1271,7 +1291,7 @@ panel and main window. It expands and remembers folded target accounts,
 disables panel-header dragging,
 and cancels navigation after five seconds or a purposeful user scroll.
 It runs in English and Chinese on Chromium and WebKit, with a mocked API. Run with
-`node --test internal/gui/tests/tray-cell-click.test.cjs`.
+`build/test/run.sh ui "$SHA" internal/gui/tests/tray-cell-click.test.cjs`.
 
 `panel-arrange.test.cjs` opens the tray panel's Allowances tab at 440px with a
 subscription hidden in the settings: it has no card and the foot says one is
@@ -1291,7 +1311,7 @@ the released panel, queued ExecJS selects the account once Wails is ready,
 the next click closes it, and another release can be reopened and focused.
 It requires a macOS graphical session and does not start the magpie backend
 or create a status item. Run with
-`go test ./internal/gui -run '^TestTrayCellClickReleasedPanel$' -count=1`.
+`build/test/run.sh go-test "$SHA" ./internal/gui`.
 
 `text-size.test.cjs` checks the Settings page's Text size row (100, 110,
 125 and 150%): a pick posts to /api/settings/text-size without scrolling
@@ -1355,7 +1375,7 @@ the side. Chromium and WebKit, English and Chinese; ARTIFACT_DIR gets a
 screenshot of each size:
 
 ```sh
-node --test --test-concurrency=1 internal/gui/tests/settings-sections.test.cjs internal/gui/tests/settings-groups.test.cjs
+PICA_UI_CONCURRENCY=1 build/test/run.sh ui "$SHA" internal/gui/tests/settings-sections.test.cjs internal/gui/tests/settings-groups.test.cjs
 ```
 
 `segs-press-redraw.test.cjs` presses a Settings option, redraws the page
@@ -1387,7 +1407,7 @@ wide; the rest in Chromium and WebKit, English, Chinese, Japanese and
 German, 900 and 440px wide:
 
 ```sh
-node --test internal/gui/tests/segs-press-redraw.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/segs-press-redraw.test.cjs
 ```
 
 `segs-glide.test.cjs` records every thumb on Settings → General frame by
@@ -1403,7 +1423,7 @@ WebKit, en, zh, zh-TW, ja and de, 900 and 440px wide (`THROTTLE=4` slows
 Chromium's CPU):
 
 ```sh
-node --test internal/gui/tests/segs-glide.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/segs-glide.test.cjs
 ```
 
 `update-check.test.cjs` checks the version row: the button stays, dimmed,
@@ -2678,32 +2698,22 @@ card's look buttons and the import sheet's app tabs are read the same way.
 Light, dark and system dark, English and Chinese, Chromium and WebKit; the
 API is faked, `MAGPIE_ASSETS` selects older assets to see it fail.
 
-With Node.js and Playwright available, `make test-ui` manually runs the whole suite:
-every `internal/gui/tests/*.test.cjs`, discovered automatically. Files are
-independent and run a few at a time (`UI_TEST_CONCURRENCY`, default 2); set
-`UI_TEST_CONCURRENCY=1` to run one at a time when diagnosing a flaky file.
-A test that runs past `UI_TEST_TIMEOUT` (default 30 minutes; a test's own
-`timeout` wins) fails, and its file's process exits with its browsers, so a
-hung file can't hold a machine's suite lock (#8534).
-
-```sh
-make test-ui
-```
-
-If Playwright is installed outside the repository, set `NODE_PATH` to the
-directory containing its package. The suite uses Playwright's Chromium and
-WebKit binaries (`playwright install chromium webkit`). No frontend dependency
-is needed by the app itself. Tested with Playwright 1.62.1.
+The remote `ui` runner runs every `internal/gui/tests/*.test.cjs` in Chromium
+and WebKit. It batches files, runs them serially by default, and applies a
+30-minute test timeout so a hung file cannot hold the suite lock (#8534).
+Run it from a clean remote checkout whose `HEAD` is the exact SHA; the runner
+installs its pinned Playwright package and browsers outside the tested tree.
+See [`build/test/README.md`](../../../build/test/README.md).
 
 For the callback test, `PLAYWRIGHT_CHANNEL=chrome` uses an installed Chrome
 instead of Playwright's Chromium.
 
 Set `BROWSER=chromium` or `BROWSER=webkit` for one engine. Set `ARTIFACT_DIR` to
 an external directory to retain screenshots and Playwright traces, including
-failed assertions. These browser checks run through `make test-ui`, separately
-from `make test` (which is Go only) and from the UI preview workflow (which
-only records screenshots).
-The Test workflow does not run this suite.
+failed assertions. These browser checks run through the remote `ui` runner,
+separately from the remote `go-test` mode and from the UI preview workflow
+(which only records screenshots). The retained Test workflow does not include
+this suite.
 
 `quota-refresh-plan-balance.test.cjs` refreshes an Ollama Cloud key whose
 plan and credits are two cards of one account (one key, and two named keys),
@@ -2742,7 +2752,7 @@ draws every row again (#4468). It runs in Chromium and WebKit with an
 isolated API fixture:
 
 ```sh
-node --test internal/gui/tests/account-arrange.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/account-arrange.test.cjs
 ```
 
 `key-rename-once.test.cjs` renames a provider's key in its editor and counts
@@ -2763,7 +2773,7 @@ reads in the new orders. It runs in Chromium and WebKit, in English and
 Chinese:
 
 ```sh
-node --test internal/gui/tests/routing-account-order.test.cjs internal/gui/tests/update-auto.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-account-order.test.cjs internal/gui/tests/update-auto.test.cjs
 ```
 
 `seg-contrast.test.cjs` checks the header's view switch and the text buttons
@@ -2776,7 +2786,7 @@ track by more than it did (1.2:1 light, 1.5:1 dark). It runs in Chromium and
 WebKit, in English and Chinese:
 
 ```sh
-node --test internal/gui/tests/seg-contrast.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/seg-contrast.test.cjs
 ```
 
 `agent-grip.test.cjs` checks an agent row's grip: with the pointer away no
@@ -2791,7 +2801,7 @@ in the window and the tray panel, in Chromium and WebKit, in English and
 Chinese:
 
 ```sh
-node --test internal/gui/tests/agent-grip.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/agent-grip.test.cjs
 
 `account-models.test.cjs` keeps an account of a subscription, and a key of a
 provider, for some of the provider's models only (#474): an account with a
@@ -2802,14 +2812,14 @@ the account (or the key's id) and the models picked, All models posts none,
 and the badge then says what it has. A click moves no row and scrolls
 nothing; a subscription with one account has no badge; no border stripes,
 every string has its Chinese. It runs in Chromium and WebKit, in English and
-node --test internal/gui/tests/account-models.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/account-models.test.cjs
 
 `favorite-star.test.cjs` checks a model's favourite star in the model
 picker (#482): not a favourite, an outline star on hover; a favourite, a
 filled star shown always, with its title and aria-pressed to match. In the
 window and the tray panel, light and dark, English and Chinese, Chromium and
 WebKit:
-node --test internal/gui/tests/favorite-star.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/favorite-star.test.cjs
 
 `claude-picker-fold.test.cjs` checks Claude Code's model picker (#496): the
 models magpie serves on the very account Claude Code is signed in to fold
@@ -2821,7 +2831,7 @@ every row it finds, so an id typed in full is picked with Enter; an alias
 and its dated id are one row, the dated one's while it is the value set or
 starred where the alias isn't. Chromium and WebKit, English and Chinese,
 the API faked:
-node --test internal/gui/tests/claude-picker-fold.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/claude-picker-fold.test.cjs
 
 `list-sort.test.cjs` checks the installed lists' order, the reader's pick
 (#481): the Library's MCP servers and the installed plugins by name A→Z (the
@@ -2830,7 +2840,7 @@ Library's skills by source, as before, or as one flat list by name A→Z or
 Z→A; each list keeps its own pick through a reload, and a pick leaves its
 control where it was on the screen. It runs in Chromium and WebKit, in
 English and Chinese:
-node --test internal/gui/tests/list-sort.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/list-sort.test.cjs
 
 `quota-name-translated.test.cjs` holds the rule that a window's name is
 what magpie translates while its display is shown as it came (#1001): a
@@ -2844,7 +2854,7 @@ and WebKit — a translated name is a sentence, and `.quota-labels > span`
 is nowrap with no ellipsis, so one wider than its `.quota` is cut off
 mid-word in silence. 440 is the narrowest the card is seen at and 560 the
 window minimum; 1000 alone could never catch a name that is too wide:
-node --test internal/gui/tests/quota-name-translated.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/quota-name-translated.test.cjs
 
 `quota-pools.test.cjs` checks Antigravity's allowance a row a pool of
 models, each with its 5-hour and its weekly window (a user on Discord: the
@@ -2857,7 +2867,7 @@ each label whole) and the provider's account rows (a pool's name, then its
 pools' again, and back, without moving the page. Claude Code's windows are
 as they were. No left-border accent; English and Chinese, Chromium and
 WebKit, with `/api/plugins` faked:
-node --test internal/gui/tests/quota-pools.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/quota-pools.test.cjs
 
 `plugin-progressive.test.cjs` checks the Plugins page is drawn in parts
 (#488) while `/api/plugins/market` never answers: Installed from
@@ -2866,7 +2876,7 @@ from `/api/plugins/listings` with their buttons waiting on npm, and once
 `/api/plugins/npm` answers (held until then) the downloads, the version,
 Install and the installed plugin's "v… out". It runs in Chromium and
 WebKit, in English and Chinese:
-node --test internal/gui/tests/plugin-progressive.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/plugin-progressive.test.cjs
 
 `plugin-readme-math.test.cjs` opens a plugin whose README has TeX math
 (magpie-speed-lab's own lines, KaCli on Discord) and checks it is drawn
@@ -2879,7 +2889,7 @@ display formula wider than a 420px window scrolls inside its own line and
 never the page. All five languages at 980px and 420px, Chromium and
 WebKit; the API is faked, `MAGPIE_ASSETS` selects older assets to see it
 fail, and `ARTIFACT_DIR` keeps screenshots:
-node --test internal/gui/tests/plugin-readme-math.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/plugin-readme-math.test.cjs
 
 `lightweight.test.cjs` checks Settings → General's Lightweight mode row
 (#580): off for a user who never chose, On and Off saved as `lightweight`
@@ -2887,7 +2897,7 @@ true and false without the page moving, another setting's save keeping the
 choice or leaving it unchosen (no `lightweight` posted), no left-border
 accent, and no such row on a browser's page (`web`). English and Chinese,
 Chromium and WebKit, with `/api/settings` faked:
-node --test internal/gui/tests/lightweight.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/lightweight.test.cjs
 ```
 
 ## Mobile Web
@@ -2906,17 +2916,18 @@ at 390×600, where the real settings rows leave room to scroll. The API is faked
 no user configuration is read or changed.
 
 At desktop widths 900/1280, screenshots are compared with the same pages from
-`origin/main`. Dimensions must match; a pixel counts as different only when
-any RGBA channel differs by more than 48, and more than 300 such pixels fails.
-This tolerates Chromium's small antialiasing differences while still detecting
-layout changes. Fetch that branch before running; set `BASE_REF` to another
-local Git ref (`HEAD` for a self-comparison) to select a particular baseline.
-PNG decoding uses the copy bundled with Playwright, without another dependency.
+the tested commit's first parent by default. Dimensions must match; a pixel
+counts as different only when any RGBA channel differs by more than 48, and
+more than 300 such pixels fails. This tolerates Chromium's small antialiasing
+differences while still detecting layout changes. Set `PICA_UI_BASE_SHA` to
+an exact 40-character SHA to choose another baseline; the runner never fetches
+or follows a moving `main` branch. PNG decoding uses the copy bundled with
+Playwright, without another dependency.
 The empty allowance fixture completes after usage totals render, so both pages
 compare the same completed API state rather than a loading-order difference.
 
 ```sh
-node --test internal/gui/tests/mobile-web.test.cjs internal/gui/tests/old-webkit.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/mobile-web.test.cjs internal/gui/tests/old-webkit.test.cjs
 ```
 
 `phone-no-sideways.test.cjs` (#4943) opens every top-level view, Usage's four
@@ -2930,7 +2941,7 @@ At 375px in all five languages and at 390 and 430 in English, Chromium and
 WebKit. `MAGPIE_ASSETS` points it at older assets to see it fail.
 
 ```sh
-node --test internal/gui/tests/phone-no-sideways.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/phone-no-sideways.test.cjs
 ```
 
 ## Routing request metrics
@@ -2955,7 +2966,7 @@ It runs in English and Chinese on Chromium and WebKit. Set `ARTIFACT_DIR`
 to keep screenshots. APIs are isolated fixtures.
 
 ```sh
-node --test internal/gui/tests/routing-request-metrics.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-request-metrics.test.cjs
 ```
 
 `routing-columns.test.cjs` checks that side-by-side requests get more room
@@ -2964,7 +2975,7 @@ aligned list bottoms, account model labels, and no horizontal overflow at
 940, 1100, 1440 and 1920 pixels, then the full-width stack at 700 pixels.
 
 ```sh
-node --test internal/gui/tests/routing-columns.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-columns.test.cjs
 ```
 
 `routing-scroll-end.test.cjs` wheels the Routing page to its end while the
@@ -2976,7 +2987,7 @@ Context tab, with a session open, across its timed reads. Both run in
 English and Chinese, on Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/routing-scroll-end.test.cjs internal/gui/tests/context-scroll-end.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-scroll-end.test.cjs internal/gui/tests/context-scroll-end.test.cjs
 ```
 
 `routing-scroll-while-flying.test.cjs` wheels the Routing request list down
@@ -2989,7 +3000,7 @@ and WebKit, at 986 and 560 pixels, in English, Chinese, Traditional
 Chinese, Japanese and German; `MAGPIE_ASSETS` points it at other assets.
 
 ```sh
-node --test internal/gui/tests/routing-scroll-while-flying.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-scroll-while-flying.test.cjs
 ```
 
 ## Automatic Codex title grouping
@@ -2999,7 +3010,7 @@ conflict revocation, costs and folds, plus name refresh on large history days.
 It uses isolated API fixtures in English and Chinese on Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/routing-sessions.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-sessions.test.cjs
 ```
 
 ## Names on an agent's settings
@@ -3015,7 +3026,7 @@ It uses Settings → Agents at 1240×900 and the panel at 440×720. The API is
 faked; no user configuration is read or changed.
 
 ```sh
-node --test internal/gui/tests/agent-field-names.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/agent-field-names.test.cjs
 ```
 
 `import-row.test.cjs` checks the row of an app magpie is added to by a link
@@ -3031,7 +3042,7 @@ stays a query. English, Chromium and WebKit. The API is faked. Without the `#`
 encoding in `api()` the posted path is `/api/agents/connect/omp`.
 
 ```sh
-node --test internal/gui/tests/omp-profile-connect.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/omp-profile-connect.test.cjs
 ```
 
 `privacy-hides-accounts.test.cjs` checks that Privacy's Mask personal data
@@ -3054,7 +3065,7 @@ button. Every string has zh, ja and de. English and Chinese, Chromium and
 WebKit; the API is faked, no shell profile is read or written.
 
 ```sh
-node --test internal/gui/tests/cli-path.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/cli-path.test.cjs
 ```
 
 `update-mirror.test.cjs` checks Settings › About › Download source (#893):
@@ -3068,7 +3079,7 @@ border, no click scrolls. English and Chinese, Chromium and WebKit; the API
 is faked.
 
 ```sh
-node --test internal/gui/tests/update-mirror.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/update-mirror.test.cjs
 ```
 
 `update-network.test.cjs` checks the Version row after a download the
@@ -3080,7 +3091,7 @@ Every language, Chromium and WebKit, at 1100 and 390 wide, no sideways
 scroll; the API is faked.
 
 ```sh
-node --test internal/gui/tests/update-network.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/update-network.test.cjs
 ```
 
 `lane-limit.test.cjs` checks each key's and account's own limit on requests
@@ -3095,7 +3106,7 @@ on one line, saved with it and refused out of range. No left border; every
 string has zh, ja and de. English and Chinese, Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/lane-limit.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/lane-limit.test.cjs
 ```
 
 `ledger-protocol.test.cjs` checks the protocol each request was sent
@@ -3107,7 +3118,7 @@ gave one. A click opens the details and moves nothing; no left border;
 every string has zh, ja and de. English and Chinese, Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/ledger-protocol.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/ledger-protocol.test.cjs
 ```
 
 `ledger-badge-narrow.test.cjs` checks the badges under Usage › Requests'
@@ -3120,7 +3131,7 @@ WebKit, and Firefox with `BROWSER=firefox`. `MAGPIE_ASSETS` points it at
 older assets; `ARTIFACT_DIR` keeps a screenshot of each.
 
 ```sh
-node --test internal/gui/tests/ledger-badge-narrow.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/ledger-badge-narrow.test.cjs
 ```
 
 `library-rtk-nohook.test.cjs` checks that an agent RTK has no hook for
@@ -3130,7 +3141,7 @@ tag gives its own reason and rtk-ai/rtk#2136, never dsh's #3847. English
 and Chinese, Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/library-rtk-nohook.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/library-rtk-nohook.test.cjs
 ```
 
 ## Local Provider Discovery
@@ -3147,7 +3158,7 @@ ignored entries, a scan containing only an ID collision or a disabled Alma
 provider (no hint, but both remain selectable in manual import), an empty scan,
 a failed scan, and a narrow window. The main flow runs in English and
 Chinese; all credentials and API responses are fixtures. Run with
-`node --test internal/gui/tests/provider-discovery.test.cjs` and the Playwright
+`build/test/run.sh ui "$SHA" internal/gui/tests/provider-discovery.test.cjs` and the Playwright
 environment described in this file. `TestLocalProviderDiscovery` exercises the real
 readers and summary endpoint in an isolated home, including duplicate and
 unimportable entries, unreadable sources, stable fingerprints despite ID
@@ -3183,8 +3194,8 @@ zh, zh-TW, ja and de. English and Chinese, Chromium and WebKit.
 `TestProviderSaveKeepsVolcengineSecret` checks the server side.
 
 ```sh
-node --test internal/gui/tests/volc-access-key.test.cjs
-go test -tags nogui ./internal/gui -run TestProviderSaveKeepsVolcengineSecret
+build/test/run.sh ui "$SHA" internal/gui/tests/volc-access-key.test.cjs
+build/test/run.sh go-test "$SHA" ./internal/gui
 ```
 
 ## Tencent Cloud SecretId and SecretKey
@@ -3202,8 +3213,8 @@ and de. English and Chinese, Chromium and WebKit.
 `TestProviderListTellsTencentAccessKey` checks what the listing tells.
 
 ```sh
-node --test internal/gui/tests/tencent-access-key.test.cjs
-go test -tags nogui ./internal/gui -run TestProviderListTellsTencentAccessKey
+build/test/run.sh ui "$SHA" internal/gui/tests/tencent-access-key.test.cjs
+build/test/run.sh go-test "$SHA" ./internal/gui
 ```
 
 ## Alibaba Cloud Token Plan AccessKey grants
@@ -3222,8 +3233,8 @@ key or the whole list, with the policy in its tooltip. Volcengine's editor has n
 five languages, Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/alibaba-ram-grants.test.cjs
-go test ./internal/provider -run 'TestAliGatewayRAMNotAuthorised|TestAliMintNoPermission'
+build/test/run.sh ui "$SHA" internal/gui/tests/alibaba-ram-grants.test.cjs
+build/test/run.sh go-test "$SHA" ./internal/provider
 ```
 
 `plugin-kernel.test.cjs` holds the window's plugin kernel (`kernel.js`) to
@@ -3238,7 +3249,7 @@ and 50 once Plugins › Built-in sets it. Chromium and WebKit, every language,
 1100 and 420 points.
 
 ```sh
-node --test internal/gui/tests/plugin-kernel.test.cjs internal/gui/tests/builtins.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/plugin-kernel.test.cjs internal/gui/tests/builtins.test.cjs
 ```
 
 `quota-curve.test.cjs` also checks per-account historical cycle selection in
@@ -3317,7 +3328,7 @@ longer (claude-switch-only, #4470). It names each file and page that
 hasn't.
 
 ```sh
-node --test internal/gui/tests/nav-timeout.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/nav-timeout.test.cjs
 ```
 
 ## Logos that show on both grounds
@@ -3393,7 +3404,7 @@ Chromium and WebKit; the API is faked. `MAGPIE_SLOW_ASSETS` points it at an
 older assets folder, where the wheel leaves the page at 0.
 
 ```sh
-node --test internal/gui/tests/view-slow-frames.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/view-slow-frames.test.cjs
 ```
 
 ## Labels keep their glyphs whole
@@ -3415,7 +3426,7 @@ the run, `MAGPIE_ASSETS` points the style sheet test at older assets, and
 `INK_LOG=1` prints every measurement. The API is faked.
 
 ```sh
-node --test internal/gui/tests/label-ink.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/label-ink.test.cjs
 ```
 
 `control-ink-middle.test.cjs` covers his next words on X, 「有些控件裏仍然
@@ -3432,7 +3443,7 @@ language, the window and a phone's browser, Chromium and WebKit.
 older assets to see it fail, and `LANGS` and `BROWSER` narrow the run.
 
 ```sh
-node --test internal/gui/tests/control-ink-middle.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/control-ink-middle.test.cjs
 ```
 
 ## A field typed in stays put
@@ -3448,7 +3459,7 @@ size (655x771) and a phone's browser, Chromium and WebKit.
 `MAGPIE_GUI_ASSETS` selects older assets to see it fail.
 
 ```sh
-node --test internal/gui/tests/modal-field-holds.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/modal-field-holds.test.cjs
 ```
 
 ## Controls laid out whole
@@ -3477,7 +3488,7 @@ one is also another account's name. Alias-only cards and cards without
 accounts are covered. Every language, Chromium and WebKit.
 
 ```sh
-node --test internal/gui/tests/panel-balance-user.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/panel-balance-user.test.cjs
 ```
 
 `routing-balances.test.cjs` covers #7466: live Routing accounts and keys
@@ -3492,7 +3503,7 @@ today's balances. Chromium and WebKit, five languages, plus 420px identity
 boundaries, with every API served by the local fixture.
 
 ```sh
-node --test internal/gui/tests/routing-balances.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-balances.test.cjs
 ```
 
 `routing-fwd-client.test.cjs` draws requests an ingress passed on (a
@@ -3502,7 +3513,7 @@ panel and the Usage page's request, in all five languages at 1100px and
 420px on Chromium and WebKit. The APIs are fixtures.
 
 ```sh
-node --test internal/gui/tests/routing-fwd-client.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-fwd-client.test.cjs
 ```
 
 `routing-card-rows.test.cjs` draws chen's routing group on the stage
@@ -3516,7 +3527,7 @@ on Chromium and WebKit; the API is faked, `MAGPIE_ASSETS` selects older
 assets to see it fail, and `ARTIFACT_DIR` keeps screenshots.
 
 ```sh
-node --test internal/gui/tests/routing-card-rows.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-card-rows.test.cjs
 ```
 
 `main-go-keeps.test.cjs` checks that the window, already up, asked for a
@@ -3530,7 +3541,7 @@ languages at 980px and 420px on Chromium and WebKit; `MAGPIE_ASSETS`
 selects older assets to see it fail, `BROWSER` and `LANGS` narrow a run.
 
 ```sh
-node --test internal/gui/tests/main-go-keeps.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/main-go-keeps.test.cjs
 ```
 
 `remote-rows-in-body.test.cjs` opens a Remote magpie's editor from the

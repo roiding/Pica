@@ -88,23 +88,9 @@ install:
 		ext=""; [ "$$(go env GOOS)" = windows ] && ext=.exe; \
 		go build -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o "$$bin/pica$$ext" .
 
-test:
-	go vet -tags "$(TAGS)" ./... && go test -tags "$(TAGS)" ./...
-
-# The browser regressions under internal/gui/tests: the real pages in
-# Playwright's Chromium and WebKit; see internal/gui/tests/README.md.
-UI_TESTS = $(wildcard internal/gui/tests/*.test.cjs)
-# Files are independent and run in parallel; 1 diagnoses a flaky one.
-UI_TEST_CONCURRENCY ?= 2
-# A test that never ends fails after this, and its file's process exits
-# with it, browsers and all: one hung file once held a machine's suite
-# lock for 8h (#8534). The longest test seen in a whole suite under load
-# took ~10 minutes; a test's own timeout option still wins.
-UI_TEST_TIMEOUT ?= 1800000
-
-test-ui:
-	@test -n "$(UI_TESTS)" || { echo "no GUI tests found under internal/gui/tests" >&2; exit 1; }
-	node --test --test-concurrency=$(UI_TEST_CONCURRENCY) --test-timeout=$(UI_TEST_TIMEOUT) --test-force-exit $(UI_TESTS)
+test test-ui:
+	@echo "Local test targets are disabled. Run the exact-SHA remote runners in docs/testing.md." >&2
+	@exit 2
 
 # macOS bundle: menu bar app with no Dock icon (LSUIElement).
 app: assets-pack

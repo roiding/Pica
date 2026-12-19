@@ -44,7 +44,7 @@ func TestSessionsAPIProjectsGatewayRowsOnly(t *testing.T) {
 	sessions.Reset()
 	usage.ForgetGatewaySessions()
 	t.Cleanup(sessions.Reset)
-	t.Cleanup(usage.ForgetGatewaySessions)
+	t.Cleanup(func() { usage.ForgetGatewaySessions() })
 	if _, err := sessions.DeleteGateway("opencode", "g3", "", now.Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}

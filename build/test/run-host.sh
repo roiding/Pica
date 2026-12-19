@@ -4,6 +4,10 @@ umask 022
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
+for name in "${!GIT_@}"; do
+    unset "$name"
+done
+
 die() {
     printf 'pica-test-host: %s\n' "$*" >&2
     exit 2
@@ -90,6 +94,12 @@ run_dir="$log_root/$run_id"
 work_dir="$state_dir/work/$run_id"
 home_dir="$state_dir/home/$run_id"
 cache_dir=${PICA_CACHE_DIR:-$state_dir/cache}
+if [[ -n "${PICA_CACHE_DIR:-}" ]]; then
+    [[ "$PICA_CACHE_DIR" == /* ]] || die "PICA_CACHE_DIR must be an absolute path"
+    [[ "$PICA_CACHE_DIR" != *,* ]] || die "PICA_CACHE_DIR must not contain commas"
+    mkdir -p -- "$PICA_CACHE_DIR" || die "PICA_CACHE_DIR must be creatable"
+    cache_dir=$(cd -- "$PICA_CACHE_DIR" && pwd -P)
+fi
 tools_dir="$state_dir/tools"
 browser_dir=${PICA_PLAYWRIGHT_BROWSERS_DIR:-$state_dir/browsers}
 tmp_dir="$state_dir/tmp/r$$"
@@ -125,7 +135,7 @@ export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
 unset GH_TOKEN GITHUB_TOKEN GITLAB_TOKEN SSH_AUTH_SOCK HTTP_PROXY HTTPS_PROXY ALL_PROXY \
     http_proxy https_proxy all_proxy 2>/dev/null || true
-for name in ${!NPM_CONFIG_@} ${!npm_config_@}; do
+for name in "${!NPM_CONFIG_@}" "${!npm_config_@}"; do
     unset "$name"
 done
 export NPM_CONFIG_USERCONFIG=/dev/null

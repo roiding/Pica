@@ -2,6 +2,7 @@ package backup
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
