@@ -1286,9 +1286,9 @@ func restoreOwnedYAMLNode(current, wired, before *yaml.Node) (changed, ok bool) 
 	}
 	switch current.Kind {
 	case yaml.MappingNode:
-		beforeMap := yamlMapping(before)
-		wiredMap := yamlMapping(wired)
-		currentMap := yamlMapping(current)
+		beforeMap := ownedYAMLMap(before)
+		wiredMap := ownedYAMLMap(wired)
+		currentMap := ownedYAMLMap(current)
 		if len(wiredMap) == 0 {
 			return false, true
 		}
@@ -1341,7 +1341,7 @@ func restoreOwnedYAMLNode(current, wired, before *yaml.Node) (changed, ok bool) 
 	return false, false
 }
 
-func yamlMapping(n *yaml.Node) map[string]*yaml.Node {
+func ownedYAMLMap(n *yaml.Node) map[string]*yaml.Node {
 	if n == nil || n.Kind != yaml.MappingNode {
 		return nil
 	}
