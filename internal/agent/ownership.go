@@ -396,6 +396,13 @@ func ownershipSaveLocked(p string, m map[string]agentOwnership) error {
 	if err != nil {
 		return fmt.Errorf("encode ownership record: %w", err)
 	}
+	if current, err := steady.ReadFile(p); err == nil {
+		if bytes.Equal(current, b) {
+			return nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read ownership record before saving: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return fmt.Errorf("create ownership directory: %w", err)
 	}
