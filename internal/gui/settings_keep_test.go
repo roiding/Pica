@@ -20,7 +20,6 @@ func TestSettingsSaveKeepsCorruptFile(t *testing.T) {
 	for _, tc := range []struct{ path, body string }{
 		{"/api/settings", `{"theme":"light"}`},
 		{"/api/settings/quota-left", `{"on":true}`},
-		{"/api/settings/panel-art", `{"hidden":true}`},
 		{"/api/settings/savings", `{"on":false}`},
 		{"/api/settings/claude-code-download", `{"on":false}`},
 		{"/api/plugin-pages/fold", `{"folded":true}`},
@@ -170,6 +169,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		LANKey:                  "sk-lan",
 		LANKeyID:                "lan-key-id",
 		Port:                    3591,
+		SessionTerminal:         "system",
 		CORSOrigins:             []string{"http://localhost:3000"},
 		AllowIPs:                []string{"203.0.113.7"},
 		FetchPrivate:            []string{"nas.lan"},
@@ -179,7 +179,6 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		RequestArchive:          true,
 		RequestArchiveMaxMB:     64,
 		RequestArchiveMB:        2048,
-		GatewayConversations:    true,
 		QuotaLeft:               true,
 		NoSavings:               true,
 		UsageOrder:              []string{"kimi", "codex"},
@@ -241,13 +240,8 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		DesktopLongest:          true,
 		DesktopIsolated:         true,
 		GuideHidden:             true,
-		PanelArtHidden:          true,
 		GatewayMode:             "off",
 		QuotaReads:              "asked",
-		SearchAll:               true,
-		SearchFetch:             true,
-		SearchCount:             9,
-		PageReader:              "crawl-search:crawl",
 		NoAccountDiscovery:      true,
 		AgentTelemetryOff:       true,
 		RedactModel:             true,
@@ -271,35 +265,31 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.PanelShortcut = "Ctrl+Alt+K"
 	was.Proxies = []settings.NamedProxy{{ID: "p1", Name: "Office", URL: "http://proxy.example:8080"}} // their own routes, /api/proxies/*
 	was.ProxyNames = map[string]string{"p1": "Office"}
-	was.ContextCap = 200000                           // its own route, POST /api/settings/context-cap
-	was.ContextCapAll = true                          // its own route, POST /api/settings/context-cap-mode
-	was.BareModelIDsOnly = true                       // its own route, POST /api/settings/bare-ids
-	was.SearcherThen = []string{"fake/m1", "fake/m2"} // set in its own row
-	was.Fallback = []string{"fake/m2", "group/g"}     // Settings › Models › Routing's Fallback models, sent by that row alone
-	was.RouterNote = "Los Angeles"                    // the Library's servers/hub-note
-	was.RouterAllTools = true                         // the Library's servers/hub-tools
-	was.RouterNoCode = true                           // the Library's servers/hub-code
-	was.MCPTelemetry = true                           // the Library's servers/no-track
-	was.BusyLoad = 150                                // the Routing page's busy-load
-	was.MTLS = true                                   // Network and sharing's settings/mtls
-	was.Wallpaper = 1700000000000                     // Settings > General's Background image, appearance/wallpaper
-	was.WallpaperShow = 28                            // and how much of it shows, the same route
-	was.Contrast = settings.ContrastMore              // Settings > General's Increase contrast, sent by its own row alone
-	was.HTTPS = true                                  // Network and sharing's settings/https
-	was.OnTop = true                                  // the title bar's pin, window/ontop
-	was.ImageResolution = "4K"                        // Settings > Images' Resolution row, sent by that row alone
-	was.Translate = "p/m"                             // Settings > Models' Advanced › Translation, sent by that row alone
-	was.GroupDraft = "p/d"                            // Settings > Models' Advanced › Group drafting and Smart create's "Drafted by", sent by those alone
-	was.RedactModelDir = "/Volumes/models"            // Privacy's Advanced › models folder, moved by its own route
-	was.RedactModelDevice = "1"                       // Privacy's Advanced › the GPU the model runs on, set by its own route
-	was.Name = "Tokyo box"                            // Network and sharing's Advanced › Name, sent by its own row alone
-	was.Tunnels = true                                // Network and sharing's Advanced › Answer tunnels on this computer, settings/tunnels
-	was.LocalKey = true                               // Network and sharing's Advanced › Require a key on this computer, settings/localkey
-	was.TimeZone = "Asia/Tokyo"                       // Settings > Usage's Advanced › Time zone, sent by its own row alone
-	was.QuotaEvery = 15                               // Settings > Usage's Advanced › Background refresh, settings/quota-every
-	// Privacy's Advanced › how long and how much recorded gateway
-	// conversations are kept, each sent by its own row alone (wangdepan on X)
-	was.GatewayKeepDays, was.GatewayKeepMB = 45, 2048
+	was.ContextCap = 200000                       // its own route, POST /api/settings/context-cap
+	was.ContextCapAll = true                      // its own route, POST /api/settings/context-cap-mode
+	was.BareModelIDsOnly = true                   // its own route, POST /api/settings/bare-ids
+	was.Fallback = []string{"fake/m2", "group/g"} // Settings › Models › Routing's Fallback models, sent by that row alone
+	was.RouterNote = "Los Angeles"                // the Library's servers/hub-note
+	was.RouterAllTools = true                     // the Library's servers/hub-tools
+	was.RouterNoCode = true                       // the Library's servers/hub-code
+	was.MCPTelemetry = true                       // the Library's servers/no-track
+	was.BusyLoad = 150                            // the Routing page's busy-load
+	was.MTLS = true                               // Network and sharing's settings/mtls
+	was.Wallpaper = 1700000000000                 // Settings > General's Background image, appearance/wallpaper
+	was.WallpaperShow = 28                        // and how much of it shows, the same route
+	was.Contrast = settings.ContrastMore          // Settings > General's Increase contrast, sent by its own row alone
+	was.HTTPS = true                              // Network and sharing's settings/https
+	was.OnTop = true                              // the title bar's pin, window/ontop
+	was.ImageResolution = "4K"                    // Settings > Images' Resolution row, sent by that row alone
+	was.Translate = "p/m"                         // Settings > Models' Advanced › Translation, sent by that row alone
+	was.GroupDraft = "p/d"                        // Settings > Models' Advanced › Group drafting and Smart create's "Drafted by", sent by those alone
+	was.RedactModelDir = "/Volumes/models"        // Privacy's Advanced › models folder, moved by its own route
+	was.RedactModelDevice = "1"                   // Privacy's Advanced › the GPU the model runs on, set by its own route
+	was.Name = "Tokyo box"                        // Network and sharing's Advanced › Name, sent by its own row alone
+	was.Tunnels = true                            // Network and sharing's Advanced › Answer tunnels on this computer, settings/tunnels
+	was.LocalKey = true                           // Network and sharing's Advanced › Require a key on this computer, settings/localkey
+	was.TimeZone = "Asia/Tokyo"                   // Settings > Usage's Advanced › Time zone, sent by its own row alone
+	was.QuotaEvery = 15                           // Settings > Usage's Advanced › Background refresh, settings/quota-every
 	gpuOn := true
 	was.GPURendering = &gpuOn // Settings > General's Advanced › GPU rendering, sent by that row alone
 	// Settings > Usage's Bark row has its own route (settings/bark)
@@ -328,15 +318,6 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	// the Claude subscription's Advanced › Download Claude Code automatically, settings/claude-code-download
 	was.ClaudeCodeNoDownload = true
 	if err := settings.Save(was); err != nil {
-		t.Fatal(err)
-	}
-	if err := settings.SetGatewayConversations(true); err != nil {
-		t.Fatal(err)
-	}
-	// only SetSessionReads writes the agents whose sessions are read
-	if err := settings.SetSessionReads(func(*settings.SessionReads) *settings.SessionReads {
-		return &settings.SessionReads{Asked: true, Agents: map[string]bool{"claude": true, "codex": false}}
-	}); err != nil {
 		t.Fatal(err)
 	}
 	was = settings.Load()
@@ -392,45 +373,5 @@ func TestUpdateSkip(t *testing.T) {
 	post("/api/settings/update-skip", `{"version":""}`)
 	if s := settings.Load(); s.UpdateSkip != "" || !s.NoUpdatePill {
 		t.Fatalf("cleared: skip %q pill off %v", s.UpdateSkip, s.NoUpdatePill)
-	}
-}
-
-// The tray panel's newest artifacts hidden from the section's menu stay
-// hidden through a save of the Settings page, which never sends it, and
-// Settings › General's Show brings them back (Phoen1xCode on Discord).
-// The answer is the settings, so the page that asked draws from it.
-func TestPanelArtHidden(t *testing.T) {
-	h := t.TempDir()
-	t.Setenv("HOME", h)
-	t.Setenv("USERPROFILE", h)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
-	post := func(path, body string) string {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		Handler(nil, nil).ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
-		}
-		return rec.Body.String()
-	}
-	if settings.Load().PanelArtHidden {
-		t.Fatal("hidden before anyone hid it")
-	}
-	if body := post("/api/settings/panel-art", `{"hidden":true}`); !strings.Contains(body, `"panelArtHidden":true`) {
-		t.Fatalf("the answer doesn't say it is hidden: %s", body)
-	}
-	if !settings.Load().PanelArtHidden {
-		t.Fatal("not kept hidden")
-	}
-	post("/api/settings", `{"theme":"dark"}`)
-	if s := settings.Load(); !s.PanelArtHidden || s.Theme != "dark" {
-		t.Fatalf("after a save of the Settings page: hidden %v theme %q", s.PanelArtHidden, s.Theme)
-	}
-	if body := post("/api/settings/panel-art", `{"hidden":false}`); strings.Contains(body, `"panelArtHidden"`) {
-		t.Fatalf("still said hidden: %s", body)
-	}
-	if s := settings.Load(); s.PanelArtHidden || s.Theme != "dark" {
-		t.Fatalf("shown again: hidden %v theme %q", s.PanelArtHidden, s.Theme)
 	}
 }

@@ -22,14 +22,14 @@ func TestGatewayTakenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	other := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"name":"magpie"}`))
 	})}
 	go other.Serve(ln)
 	defer other.Close()
 	// the watch and the gateway it takes up end with the test, before its
-	// HOME and MAGPIE_ADDR are put back
+	// HOME and PICA_ADDR are put back
 	ctx, stop := context.WithCancel(context.Background())
 	watched := make(chan struct{})
 	t.Cleanup(func() {
@@ -75,7 +75,7 @@ func TestGatewayNotServedBesideASlowOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	slow := make(chan struct{})
 	other := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-slow

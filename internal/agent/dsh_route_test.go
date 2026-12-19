@@ -361,6 +361,51 @@ func TestKeepDshWiredWritesTheRouteAgain(t *testing.T) {
 	}
 }
 
+// A dsh another gateway owns is not magpie's to maintain, even when its
+// patch list still has magpie's route and a round would repair it. The
+// ownership check reads the agent's config at Path; a patch list alone
+// cannot tell who put the route there.
+func TestDshRoundLeavesAForeignOwnedDshAlone(t *testing.T) {
+	home, dir, web := dshRouteHome(t)
+	dshKeyFixture(dir)
+	stale := "# Your patch layer for this dsh profile.\n" +
+		dshRouteFixture("deepseek/pro") +
+		"- id: agent-default-model\n  config:\n    provider: magpie\n    model: deepseek/flash\n"
+	if err := os.WriteFile(web, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := dsh(home)
+	if d := a.Check(); d == "" {
+		t.Fatal("the stale route is not named; the test proves nothing")
+	}
+	if owner := foreignOwner(a); owner != nil {
+		t.Fatalf("the dsh is already foreign-owned: %v", owner)
+	}
+
+	ownership := filepath.Join(home, ".config", "pica")
+	if err := os.MkdirAll(ownership, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	was := ownershipDir
+	ownershipDir = func() string { return ownership }
+	t.Cleanup(func() { ownershipDir = was })
+	foreignPatch := strings.Replace(stale, gatewayV1(), "http://127.0.0.1:3425/v1", 1)
+	if foreignPatch == stale {
+		t.Fatal("the route did not name the gateway; the test proves nothing")
+	}
+	if err := os.WriteFile(a.Path, []byte(foreignPatch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if owner := foreignOwner(a); owner == nil {
+		t.Fatal("the dsh no longer reads as another gateway's")
+	}
+
+	dshWiredOnce()
+	if got := readFile(web); got != foreignPatch {
+		t.Fatalf("a round rewrote a foreign-owned dsh's route:\n%s", got)
+	}
+}
+
 // A patch list without magpie's route is the user's: writing the route again
 // does not put it back.
 func TestDshRouteAgainLeavesAListWithoutMagpieAlone(t *testing.T) {

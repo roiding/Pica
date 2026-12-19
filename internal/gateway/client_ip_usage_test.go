@@ -22,7 +22,7 @@ import (
 // them out.
 func TestUsageRowsKeepTheClientsAddress(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

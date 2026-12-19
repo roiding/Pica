@@ -116,7 +116,7 @@ func TestNextAIConnect(t *testing.T) {
 		t.Fatal("a sync with nothing new wrote config.json")
 	}
 	// the gateway moves: the address and the key follow it
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:43999")
+	t.Setenv("PICA_ADDR", "127.0.0.1:43999")
 	gw2 := gateway.URL()
 	if gw2 == gw {
 		t.Fatal("the gateway didn't move")

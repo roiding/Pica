@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,6 +10,51 @@ import (
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
 )
+
+// A provider or group renamed in Pica does not move a client another
+// gateway owns, even when its config spells that gateway magpie and its
+// model looks like one of Pica's: the bytes stay as they were.
+func TestRenameRefsLeavesForeignClient(t *testing.T) {
+	home := syncHome(t)
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	if err := provider.Save(provider.Provider{ID: "from", Name: "From", Chat: "http://127.0.0.1:1/v1", Key: "k", Models: []string{"m"}}); err != nil {
+		t.Fatal(err)
+	}
+	codexCat := filepath.Join(home, ".codex", "magpie-models.json")
+	codexCfg := filepath.Join(home, ".codex", "config.toml")
+	writeFile(t, codexCfg, "model = \"from/m\"\nmodel_provider = \"magpie\"\nmodel_catalog_json = \""+codexCat+"\"\n\n[model_providers.magpie]\nname = \"magpie\"\nbase_url = \"http://foreign-gateway:4425/v1\"\nwire_api = \"responses\"\n")
+	writeFile(t, codexCat, `{"models":[]}`)
+	piSettings := filepath.Join(home, ".pi", "agent", "settings.json")
+	piModels := filepath.Join(home, ".pi", "agent", "models.json")
+	writeFile(t, piSettings, `{"defaultProvider":"magpie","defaultModel":"from/m","enabledModels":["magpie/from/m"]}`)
+	writeFile(t, piModels, `{"providers":{"magpie":{"name":"magpie","baseUrl":"http://foreign-gateway:4425/v1","models":[]}}}`)
+	oc := filepath.Join(home, ".config", "opencode", "opencode.json")
+	writeFile(t, oc, `{"model":"magpie/from/m","provider":{"magpie":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://foreign-gateway:4425/v1","apiKey":"magpie"},"models":{}}}}`)
+	setUpInMagpie("pi", "opencode")
+	claudeCfg := filepath.Join(home, ".claude", "settings.json")
+	writeFile(t, claudeCfg, `{"env":{"ANTHROPIC_BASE_URL":"http://foreign-gateway:4425","ANTHROPIC_AUTH_TOKEN":"magpie","ANTHROPIC_MODEL":"from/m"},"theme":"dark"}`)
+	files := []string{codexCfg, codexCat, piSettings, piModels, oc, claudeCfg}
+	before := map[string][]byte{}
+	for _, p := range files {
+		before[p], _ = os.ReadFile(p)
+	}
+
+	if _, err := RenameProvider("from", "to"); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SaveGroup(provider.Group{ID: "from", Name: "From", Members: []string{"relay/glm-4.6"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RenameGroup("from", "to"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range files {
+		got, _ := os.ReadFile(p)
+		if string(got) != string(before[p]) {
+			t.Errorf("%s changed:\n%s\nwant\n%s", p, got, before[p])
+		}
+	}
+}
 
 // A routing group given another id takes the agents on it along, as a
 // provider's rename does: Codex, Claude Code (its model and tiers),

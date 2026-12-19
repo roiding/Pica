@@ -42,7 +42,7 @@ type codexModelInfo struct {
 // gets nothing, and /v1/models stays OpenAI's list.
 func TestCodexCatalogForAGatewayKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	plan := &fake{t: t, ctype: "application/json", reply: `{}`}
 	spare := &fake{t: t, ctype: "application/json", reply: `{}`}
 	twoProviders(t, plan, spare)

@@ -20,7 +20,6 @@ import (
 
 func TestKnownTextOnlyModelRejectsImagesBeforeUpstream(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	var sent int
 	var model string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -507,7 +506,6 @@ func TestGeminiNonImageFileTranslation(t *testing.T) {
 // it is changed (KimYx0207 on X).
 func TestTextOnlyRefusalSaysWhyAndWhere(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("an image for a text-only model reached upstream: %s", r.URL)
 	}))

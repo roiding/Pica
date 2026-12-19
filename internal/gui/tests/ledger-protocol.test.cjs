@@ -4,9 +4,9 @@
 // Usage page's Requests list tags each row with it, "Chat → Anthropic"
 // for one translated from the agent's own, Gemini for one on Gemini's
 // streamGenerateContent (Gemini CLI's, Vertex AI's), and a request's
-// details name it beside the upstream's own stop reason. A row read from
-// a session file, which has no path, has no tag. Back from a request's page
-// is the list where it was, no left-border accent. English and Chinese; the API is faked.
+// details name it beside the upstream's own stop reason. Back from a
+// request's page is the list where it was, no left-border accent. English
+// and Chinese; the API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -30,7 +30,6 @@ const ROWS = [
     { provider: "google", providerName: "Google Gemini", req: "google/gemini-2.5-pro", model: "gemini-2.5-pro", served: "gemini-2.5-pro" }),
   row(4, "/v1/chat/completions → /publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse", "STOP",
     { provider: "google-vertex", providerName: "Google Vertex AI", req: "google-vertex/gemini-3.8-flash", model: "gemini-3.8-flash", served: "gemini-3.8-flash" }),
-  row(5, "", "", { source: "log", status: 0, provider: "", providerName: "" }),
 ];
 
 function serve(lang) {
@@ -49,10 +48,9 @@ function serve(lang) {
     if (url.pathname === "/api/providers") return json({ providers: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/usage/requests") return json({ period: url.searchParams.get("period"), rows: ROWS, offset: 0, total: ROWS.length, calls: ROWS.length, errors: 0, input: 1200, output: 160, cache_read: 0, cache_write: 0, reasoning: 0, cost: 0, unpriced: ROWS.length, agents: [{ id: "opencode", name: "OpenCode", icon: "opencode" }] });
-    if (url.pathname === "/api/usage/requests/content") return json({ found: false, why: "read" });
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 4, errors: 0, input: 1200, output: 160, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 4, cost: 0, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
@@ -91,7 +89,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // the list: every request the gateway logged says its protocol
       const tags = await rows.evaluateAll((rs) => rs.map((r) => r.querySelector(".src.proto")?.textContent || ""));
-      assert.deepEqual(tags, ["Chat → Anthropic", "Anthropic", "Responses", "Gemini", "Chat → Gemini", ""]);
+      assert.deepEqual(tags, ["Chat → Anthropic", "Anthropic", "Responses", "Gemini", "Chat → Gemini"]);
       const look = await page.locator(".led .src.proto").evaluateAll((es) => es.map((e) => {
         const cell = e.closest("td").getBoundingClientRect(), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
         return { inCell: b.left >= cell.left - 0.5 && b.right <= cell.right + 0.5 && b.width > 0, full: e.clientWidth >= e.scrollWidth, border: cs.borderLeftWidth, top: cs.borderTopWidth, title: e.title };
@@ -120,7 +118,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(await dd(2, [want[lang].proto, want[lang].stop]), ["Responses", ""]);
       assert.deepEqual(await dd(3, [want[lang].proto, want[lang].stop]), ["Gemini", "STOP"]);
       assert.deepEqual(await dd(4, [want[lang].proto, want[lang].stop]), ["Chat → Gemini", "STOP"]);
-      assert.deepEqual(await dd(5, [want[lang].proto, want[lang].stop]), ["", ""]);
       if (process.env.ARTIFACT_DIR) await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, `${engine}-${lang}-protocol-list.png`) });
       for (const l of ["zh", "ja", "de"]) {
         const missing = await page.evaluate((l) => ["Protocol", "Upstream stop reason",

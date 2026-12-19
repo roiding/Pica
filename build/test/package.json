@@ -1,0 +1,8 @@
+{
+  "name": "pica-container-test",
+  "private": true,
+  "description": "Pinned Playwright dependency for Pica's isolated Linux test image",
+  "dependencies": {
+    "playwright": "1.62.1"
+  }
+}

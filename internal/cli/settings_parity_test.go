@@ -136,9 +136,13 @@ func TestSettingsCLISetsWhatTheWindowSaves(t *testing.T) {
 		}
 	}
 	for _, k := range settingsapi.Keys {
-		if _, own := ownRoute[k]; !own && !slices.Contains(gui, k) {
-			t.Errorf("`magpie settings` sets %q, which no page sends", k)
+		if _, own := ownRoute[k]; own || slices.Contains(gui, k) {
+			continue
 		}
+		if _, backend := backendOnly[k]; backend {
+			continue
+		}
+		t.Errorf("`magpie settings` sets %q, which no page sends", k)
 	}
 }
 
@@ -151,6 +155,16 @@ var ownRoute = map[string]struct{ call, field string }{
 	"groupSink":       {`api("groups/defaults"`, "sink"},
 	"groupFirstToken": {`api("groups/defaults"`, "firstToken"},
 	"groupPatience":   {`api("groups/defaults"`, "patience"},
+}
+
+// backendOnly are the settings `magpie settings` keeps for a part of the
+// app whose own page was removed: nothing sends them any more, but the
+// backend reads them. The terminal a resumed session opens in is this
+// computer's (settings.SessionTerminal), which internal/gui/sessions.go
+// hands agentTerminal when it opens one; Sessions' Settings row, which
+// sent it, went with the Sessions page, so it is kept and set only here.
+var backendOnly = map[string]string{
+	"sessionTerminal": "the terminal the Agents page opens a session in (internal/gui/sessions.go)",
 }
 
 // pagesSource is every page script the window serves, the built-in
@@ -172,8 +186,8 @@ func pagesSource(t *testing.T) string {
 	return all.String()
 }
 
-// What a route without a command is waiting for. Later stages of #4745
-// take routes out of notYet into cliForRoute.
+// What a route without a command is for. Later stages of #4745 take routes
+// out of notYet into cliForRoute; GUI-only routes say why they stay there.
 const (
 	// W: the window's own, with nothing to do in a terminal: its size,
 	// icons and fonts, opening a folder, what's new, arranging a list by
@@ -188,7 +202,7 @@ const (
 	// L: the library past `magpie library`, stage 3
 	L = "stage 3: the library"
 	// U: usage, sessions, masking records and traces past `magpie
-	// usage`, `quota` and `sessions`, stage 3
+	// usage` and `quota`, stage 3
 	U = "stage 3: usage, sessions and traces"
 	// A: connecting agents and the rest, stage 3
 	A = "stage 3: agents and the rest"
@@ -203,16 +217,8 @@ var cliForRoute = map[string]string{
 	"GET /api/ram":                         "magpie heap",
 	"POST /api/settings":                   "magpie settings set",
 	"POST /api/settings/account-discovery": "magpie accounts discovery",
-	"POST /api/settings/search-api":        "magpie search",
-	"POST /api/settings/search-key":        "magpie search",
-	"POST /api/settings/search-count":      "magpie search count",
 	"POST /api/settings/update-mirror":     "magpie update mirror",
 	"POST /api/sync":                       "magpie sync",
-	"GET /api/artifacts":                   "magpie artifacts",
-	"POST /api/artifacts/delete":           "magpie artifacts delete",
-	"POST /api/artifacts/share":            "magpie artifacts share",
-	"POST /api/artifacts/unshare":          "magpie artifacts unshare",
-	"POST /api/artifacts/owner-link":       "magpie artifacts open-shared",
 	"GET /api/davsync":                     "magpie webdav",
 	"POST /api/backup/export":              "magpie backup",
 	"POST /api/backup/import":              "magpie restore",
@@ -243,18 +249,12 @@ var cliForRoute = map[string]string{
 	"GET /api/library/native":              "magpie library native",
 	"POST /api/library/{what}/{action}":    "magpie library",
 	"POST /api/library/skills/diff":        "magpie library skill diff",
-	"POST /api/memory/digest":              "magpie library instructions memory",
 	"GET /api/plugins":                     "magpie plugin",
 	"POST /api/plugins/{op}":               "magpie plugin",
 	"GET /api/login/usage":                 "magpie quota",
 	"GET /api/providers":                   "magpie providers",
 	"POST /api/provider/{action}":          "magpie provider",
 	"POST /api/providers/delete":           "magpie provider rm",
-	"GET /api/sessions/reads":              "magpie sessions read",
-	"POST /api/sessions/reads":             "magpie sessions read",
-	"GET /api/sessions":                    "magpie sessions",
-	"GET /api/sessions/said":               "magpie sessions search",
-	"GET /api/sessions/transcript":         "magpie sessions show",
 	"POST /api/uninstall":                  "magpie uninstall",
 	"GET /api/usage":                       "magpie usage",
 	"GET /api/usage/quotas":                "magpie quota",
@@ -282,6 +282,7 @@ var cliForRoute = map[string]string{
 }
 
 var notYet = map[string]string{
+	"GET /api/sessions":                          "Usage session summaries are GUI-only; Pica has no sessions command.",
 	"POST /api/agent-fast":                       "magpie <agent> fast: an agent id is no top-level command",
 	"POST /api/agent-models/{id}":                A,  // agent_models.go
 	"GET /api/agents-off":                        A,  // agents_off.go
@@ -372,8 +373,6 @@ var notYet = map[string]string{
 	"POST /api/settings/login":                   S2, // api.go
 	"POST /api/settings/minimax-checkin":         S2, // api.go
 	"POST /api/settings/panel-shortcut":          W,  // api.go
-	"POST /api/settings/page-reader":             S2, // api.go
-	"POST /api/settings/panel-art":               W,  // api.go: the tray panel's Artifacts tab, turned off from the tab's menu
 	"POST /api/settings/plain-names":             S2, // api.go
 	"POST /api/settings/plugin-checkin":          S2, // api.go
 	"POST /api/settings/relay-checkin":           S2, // api.go
@@ -393,10 +392,6 @@ var notYet = map[string]string{
 	"POST /api/settings/open-window":             S2, // api.go: whether a plain open of magpie shows its window, General's Advanced
 	"POST /api/settings/group-tokens":            S2, // api.go: every routing group's Tokens row, hidden by its right-click Hide this line
 	"POST /api/settings/savings":                 S2, // api.go: what the routing groups saved, its small cards alone, turned off by their ×, and the Routing groups page's panel alone, by its Hide
-	"POST /api/settings/search-all":              S2, // api.go
-	"POST /api/settings/search-fetch":            S2, // api.go
-	"POST /api/settings/search-keys":             S2, // api.go
-	"POST /api/settings/search-quota":            S2, // api.go
 	"POST /api/settings/text-size":               W,  // api.go
 	"POST /api/settings/trae-checkin":            S2, // api.go
 	"POST /api/settings/update-skip":             S2, // api.go
@@ -425,10 +420,6 @@ var notYet = map[string]string{
 	"GET /api/catalog/models":                    P,  // catalog_models.go: the model editor's Same as picker
 	"GET /api/openrouter/endpoints":              P,  // openrouter_upstream.go: the model editor's Upstream menu
 	"POST /api/plugins/like":                     P,  // plugins_counts.go
-	"GET /api/library/browser":                   L,  // browser.go
-	"POST /api/library/browser/setup":            L,  // browser.go
-	"POST /api/library/browser/drag":             L,  // browser.go
-	"POST /api/library/browser/extension":        L,  // browser.go
 	"GET /api/caller-keys/models":                P,  // caller_keys.go
 	"GET /api/provider-keys":                     P,  // caller_keys.go: a provider's side of the keys' models; `gateway-key models` writes the same list
 	"POST /api/provider-keys":                    P,  // caller_keys.go
@@ -528,26 +519,6 @@ var notYet = map[string]string{
 	"POST /api/library/plugins/probe":            L,  // library.go
 	"POST /api/library/subagents/probe":          L,  // library.go
 	"POST /api/library/commands/probe":           L,  // library.go
-	"GET /api/memory":                            L,  // memory.go
-	"POST /api/memory":                           L,  // memory.go
-	"GET /api/memory/stats":                      L,  // memory.go
-	"POST /api/memory/remove":                    L,  // memory.go
-	"POST /api/memory/status":                    L,  // memory.go
-	"GET /api/memory/distill":                    L,  // memory_distill.go
-	"POST /api/memory/distill":                   L,  // memory_distill.go
-	"POST /api/memory/distill/run":               L,  // memory_distill.go
-	"POST /api/memory/distill/stop":              L,  // memory_distill.go
-	"POST /api/memory/promote":                   L,  // memory.go
-	"POST /api/memory/skill":                     L,  // memory.go
-	"POST /api/memory/decline":                   L,  // memory.go
-	"GET /api/memory/claudemem":                  L,  // memory_claudemem.go
-	"POST /api/memory/claudemem":                 L,  // memory_claudemem.go
-	"POST /api/memory/dream":                     L,  // memory_distill.go
-	"POST /api/memory/dream/run":                 L,  // memory_distill.go
-	"POST /api/memory/dream/undo":                L,  // memory_distill.go
-	"GET /api/memory/semantic":                   L,  // memory_semantic.go
-	"POST /api/memory/semantic":                  L,  // memory_semantic.go
-	"POST /api/memory/rank":                      L,  // memory_semantic.go
 	"POST /api/library/skills/regroup":           W,  // library.go
 	"GET /api/omarchy/widget":                    W,  // omarchy.go
 	"POST /api/omarchy/widget":                   W,  // omarchy.go
@@ -624,24 +595,12 @@ var notYet = map[string]string{
 	"POST /api/qianfan/{id}/session":             P,  // providers.go
 	"POST /api/qianfan/{id}/signout":             P,  // providers.go
 	"GET /api/speeds":                            U,  // sessions_manage.go: the Sessions row's speed curve
-	"GET /api/sessions/manage":                   U,  // sessions_manage.go
-	"GET /api/sessions/search":                   U,  // sessions_manage.go
-	"POST /api/sessions/codex-provider":          U,  // sessions_manage.go
-	"POST /api/sessions/delete":                  U,  // sessions_manage.go
-	"POST /api/sessions/purge":                   U,  // sessions_manage.go
-	"POST /api/sessions/recording":               U,  // sessions_manage.go
-	"POST /api/sessions/relocate-claude":         U,  // sessions_manage.go
-	"POST /api/sessions/restore":                 U,  // sessions_manage.go
-	"GET /api/sessions/markdown":                 U,  // sessions.go
 	"GET /api/sessions/one":                      U,  // sessions.go
 	"GET /api/sessions/overview":                 U,  // sessions.go
 	"GET /api/sessions/progress":                 U,  // sessions.go
 	"GET /api/sessions/stats":                    U,  // sessions.go
 	"POST /api/agents/open":                      W,  // sessions.go
 	"POST /api/agents/reveal":                    W,  // sessions.go
-	"POST /api/sessions/carry":                   U,  // sessions.go
-	"POST /api/sessions/export":                  U,  // sessions.go
-	"POST /api/sessions/terminal":                W,  // sessions.go
 	"GET /api/model-loads":                       U,  // speeds.go
 	"GET /api/model-speeds":                      U,  // speeds.go
 	"GET /api/gateway/held/{name}":               U,  // trace.go
@@ -662,7 +621,6 @@ var notYet = map[string]string{
 	"GET /api/usage/mcp":                         U,  // usage.go: the Library MCP page's calls by server
 	"GET /api/usage/quotas/history/holds":        U,  // usage.go
 	"GET /api/usage/requests":                    U,  // usage.go
-	"GET /api/usage/requests/content":            U,  // usage.go
 	"GET /api/usage/traffic":                     U,  // usage.go: the live rate
 	"POST /api/usage/checkin-account":            U,  // usage.go: one account now; `magpie accounts checkin` does every account
 	"POST /api/usage/clear":                      U,  // usage.go
@@ -724,7 +682,7 @@ func TestEveryRouteHasACommandOrIsNamed(t *testing.T) {
 		case has && later:
 			t.Errorf("%s has a command (%s) and is in notYet: take it out of notYet", r, cmd)
 		case !has && !later:
-			t.Errorf("%s has no command: name the one that does what it does in cliForRoute, or say why there's none yet in notYet", r)
+			t.Errorf("%s has no command: name the one that does what it does in cliForRoute, or say why it is GUI-only in notYet", r)
 		}
 	}
 	for r, cmd := range cliForRoute {

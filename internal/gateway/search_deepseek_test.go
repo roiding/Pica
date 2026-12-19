@@ -16,7 +16,6 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // DeepSeek's real Anthropic SSE shape when deepseek_web_search + deepseek_read_url
@@ -44,7 +43,7 @@ var deepSeekWebToolsStream = sse(
 
 const deepSeekWebToolsWhole = `{"id":"msg_ds2","type":"message","role":"assistant","model":"deepseek-flash","content":[` +
 	`{"type":"server_tool_use","id":"srvtoolu_ds_00_open","name":"deepseek_web_search","input":{"action":"open_page","url":"https://example.com/page"},"kind":"deep_search"},` +
-	`{"type":"server_tool_use","id":"srvtoolu_ds_01_find","name":"deepseek_web_search","input":{"action":"find_in_page","url":"","pattern":"SearchFetch"},"kind":"deep_search"},` +
+	`{"type":"server_tool_use","id":"srvtoolu_ds_01_find","name":"deepseek_web_search","input":{"action":"find_in_page","url":"","pattern":"needle"},"kind":"deep_search"},` +
 	`{"type":"server_tool_use","id":"srvtoolu_ds_02_search","name":"deepseek_web_search","input":{"action":"search","queries":["gamma query"]},"kind":"deep_search"},` +
 	`{"type":"web_search_tool_result","tool_use_id":"srvtoolu_ds_02_search","content":[{"type":"web_search_result","title":"Gamma","url":"https://example.com/gamma","encrypted_content":"SEALED"}]},` +
 	`{"type":"server_tool_use","id":"srvtoolu_rl_00","name":"deepseek_read_url","input":{"action":"read_link","url":"https://example.com/link"},"kind":"read_link"},` +
@@ -67,15 +66,6 @@ func newDeepSeekTestServer(t *testing.T, f *fake, ps ...provider.Provider) *Serv
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
 	}}}
 	return s
-}
-
-func setSearchFetch(t *testing.T, on bool) {
-	t.Helper()
-	st := settings.Load()
-	st.SearchFetch = on
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func setDeepSeekNativeFetch(t *testing.T, id string, on bool) {
@@ -149,7 +139,6 @@ func TestDeepSeekWebToolsPassthroughSwap(t *testing.T) {
 		Models:      []string{"deepseek-flash", "deepseek-v4.1-flash-1017"},
 		NativeFetch: true,
 	})
-	setSearchFetch(t, false)
 
 	const wsTool = `{"type":"web_search_20250305","name":"web_search","max_uses":5}`
 	const msgs = `"messages":[{"role":"user","content":"read https://example.com/page"}]`
@@ -242,9 +231,8 @@ func TestDeepSeekWebToolsPassthroughGuardsByteForByte(t *testing.T) {
 		return slices.Clone(f.got)
 	}
 
-	// Switch off (even with global SearchFetch on): even an otherwise fully eligible request must stay untouched.
+	// Switch off: even an otherwise fully eligible request must stay untouched.
 	t.Run("nativeFetch off", func(t *testing.T) {
-		setSearchFetch(t, true)
 		setDeepSeekNativeFetch(t, "ds", false)
 		body := `{"model":"ds/deepseek-flash","max_tokens":4096,"stream":true,` + thinkOn + `,"output_config":{"effort":"max"},"tools":[` + wsTool + `],` + msgs + `}`
 		got := send(context.Background(), body)
@@ -342,11 +330,6 @@ func TestDeepSeekWebToolsPassthroughGuardsByteForByte(t *testing.T) {
 			body: `{"model":"ds/deepseek-flash","max_tokens":4096,"stream":true,` + thinkOn + `,"tool_choice":{"type":"tool","name":"web_search"},"tools":[` + wsTool + `],` + msgs + `}`,
 		},
 		{
-			name: "magpie searcher sub-request",
-			ctx:  context.WithValue(context.Background(), searchingKey{}, true),
-			body: `{"model":"ds/deepseek-flash","max_tokens":4096,"stream":true,` + thinkOn + `,"tools":[` + wsTool + `],` + msgs + `}`,
-		},
-		{
 			name: "another server tool alongside web_search",
 			body: `{"model":"ds/deepseek-flash","max_tokens":4096,"stream":true,` + thinkOn + `,"tools":[` + wsTool + `,` + otherServerTool + `],` + msgs + `}`,
 		},
@@ -362,7 +345,6 @@ func TestDeepSeekWebToolsPassthroughGuardsByteForByte(t *testing.T) {
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			setSearchFetch(t, false)
 			setDeepSeekNativeFetch(t, "ds", false)
 			setDeepSeekNativeFetch(t, "relay", false)
 			baseline := send(ctx, c.body)
@@ -395,7 +377,6 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 	const respFetch = `{"type":"function","name":"fetch_url","description":"Fetch","parameters":{"type":"object","properties":{"url":{"type":"string"}}}}`
 
 	t.Run("chat thinking on without client tools converts and logs search", func(t *testing.T) {
-		setSearchFetch(t, false)
 		setDeepSeekNativeFetch(t, "ds", true)
 		before := len(searchRowsNow(t))
 		f.got = nil
@@ -413,8 +394,7 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("chat thinking on with client tool uses web_search_20250305 + web_fetch (no native swap)", func(t *testing.T) {
-		setSearchFetch(t, false)
+	t.Run("chat thinking on with client tool uses web_search_20250305 without web_fetch (no native swap)", func(t *testing.T) {
 		setDeepSeekNativeFetch(t, "ds", true)
 		f.got = nil
 		body := `{"model":"ds/deepseek-flash","stream":true,"reasoning_effort":"high","web_search_options":{},"tools":[` + chatFn + `],"messages":[{"role":"user","content":"search something"}]}`
@@ -422,13 +402,12 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 			t.Fatalf("status=%d reply=%s", code, reply)
 		}
 		toolsRaw := gjson.GetBytes(f.got, "tools").Raw
-		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || !strings.Contains(toolsRaw, `"name":"web_fetch"`) {
-			t.Fatalf("expected web_search_20250305 + web_fetch, got: %s", toolsRaw)
+		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || strings.Contains(toolsRaw, `"name":"web_fetch"`) {
+			t.Fatalf("expected web_search_20250305 without web_fetch, got: %s", toolsRaw)
 		}
 	})
 
-	t.Run("chat thinking off without client tools uses web_search_20250305 + web_fetch (no native swap)", func(t *testing.T) {
-		setSearchFetch(t, false)
+	t.Run("chat thinking off without client tools uses web_search_20250305 without web_fetch (no native swap)", func(t *testing.T) {
 		setDeepSeekNativeFetch(t, "ds", true)
 		f.got = nil
 		code, reply := postTo(t, s, "/v1/chat/completions",
@@ -437,8 +416,8 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 			t.Fatalf("status=%d reply=%s", code, reply)
 		}
 		toolsRaw := gjson.GetBytes(f.got, "tools").Raw
-		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || !strings.Contains(toolsRaw, `"name":"web_fetch"`) {
-			t.Fatalf("expected web_search_20250305 + web_fetch, got: %s", toolsRaw)
+		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || strings.Contains(toolsRaw, `"name":"web_fetch"`) {
+			t.Fatalf("expected web_search_20250305 without web_fetch, got: %s", toolsRaw)
 		}
 	})
 
@@ -461,7 +440,6 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 	})
 
 	t.Run("responses thinking on without client tools converts and emits web_search_call", func(t *testing.T) {
-		setSearchFetch(t, false)
 		setDeepSeekNativeFetch(t, "ds", true)
 		f.got = nil
 		code, reply := postTo(t, s, "/v1/responses",
@@ -478,8 +456,7 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("responses thinking off without client tools uses web_search_20250305 + web_fetch", func(t *testing.T) {
-		setSearchFetch(t, false)
+	t.Run("responses thinking off without client tools uses web_search_20250305 without web_fetch", func(t *testing.T) {
 		setDeepSeekNativeFetch(t, "ds", true)
 		f.got = nil
 		code, reply := postTo(t, s, "/v1/responses",
@@ -488,13 +465,12 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 			t.Fatalf("status=%d reply=%s", code, reply)
 		}
 		toolsRaw := gjson.GetBytes(f.got, "tools").Raw
-		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || !strings.Contains(toolsRaw, `"name":"web_fetch"`) {
-			t.Fatalf("expected web_search_20250305 + web_fetch, got: %s", toolsRaw)
+		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || strings.Contains(toolsRaw, `"name":"web_fetch"`) {
+			t.Fatalf("expected web_search_20250305 without web_fetch, got: %s", toolsRaw)
 		}
 	})
 
-	t.Run("responses with client tool uses web_search_20250305 + web_fetch", func(t *testing.T) {
-		setSearchFetch(t, false)
+	t.Run("responses with client tool uses web_search_20250305 without web_fetch", func(t *testing.T) {
 		setDeepSeekNativeFetch(t, "ds", true)
 		f.got = nil
 		body := `{"model":"ds/deepseek-flash","stream":true,"reasoning":{"effort":"high"},"tools":[{"type":"web_search"},` + respFn + `],"input":"search"}`
@@ -502,8 +478,8 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 			t.Fatalf("status=%d reply=%s", code, reply)
 		}
 		toolsRaw := gjson.GetBytes(f.got, "tools").Raw
-		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || !strings.Contains(toolsRaw, `"name":"web_fetch"`) {
-			t.Fatalf("expected web_search_20250305 + web_fetch, got: %s", toolsRaw)
+		if strings.Contains(toolsRaw, "deepseek_web_search") || !strings.Contains(toolsRaw, `"type":"web_search_20250305"`) || strings.Contains(toolsRaw, `"name":"web_fetch"`) {
+			t.Fatalf("expected web_search_20250305 without web_fetch, got: %s", toolsRaw)
 		}
 	})
 
@@ -527,7 +503,6 @@ func TestDeepSeekWebToolsTranslatedPaths(t *testing.T) {
 			},
 		} {
 			t.Run(c.name, func(t *testing.T) {
-				setSearchFetch(t, false)
 				setDeepSeekNativeFetch(t, "ds", false)
 				f.got = nil
 				if code, reply := postTo(t, s, "/v1/responses", c.body); code != 200 {
@@ -676,7 +651,6 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 		s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}}}
-		setSearchFetch(t, false)
 		for _, stream := range []bool{true, false} {
 			before := len(searchRowsNow(t))
 			body := `{"model":"ds/deepseek-flash","max_tokens":100,"stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,"thinking":{"type":"enabled","budget_tokens":4096},"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"search"}]}`
@@ -759,7 +733,6 @@ func TestDeepSeekWebToolsSplice(t *testing.T) {
 	const wsTool = `{"type":"web_search_20250305","name":"web_search","max_uses":5}`
 
 	t.Run("swapped preserves output_config intact", func(t *testing.T) {
-		setSearchFetch(t, false)
 		for _, tc := range []struct {
 			name       string
 			body       string
@@ -803,7 +776,6 @@ func TestDeepSeekWebToolsSplice(t *testing.T) {
 	})
 
 	t.Run("unswapped keeps output_config effort intact", func(t *testing.T) {
-		setSearchFetch(t, false)
 		for _, tc := range []struct {
 			name string
 			body string
@@ -830,7 +802,6 @@ func TestDeepSeekWebToolsSplice(t *testing.T) {
 	})
 
 	t.Run("in-place field splice preserves untouched bytes and top-level key order", func(t *testing.T) {
-		setSearchFetch(t, false)
 		ds := provider.Provider{ID: "ds", Preset: "deepseek", Anthropic: "https://api.deepseek.com/anthropic", NativeFetch: true}
 		const rawSystem = `"Keep <b>exact</b> & whitespace  here"`
 		const rawOC = `{  "effort": "high"  }`
@@ -882,23 +853,20 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 	)
 
 	// Synthetic mixed-block boundary fixture combining Kelivo-replayed DeepSeek
-	// cards (using IDs from out21/V-turn1-native.sse), magpie's own fetch card,
-	// advisor, a normal client tool, and native server blocks in one request.
+	// cards (using IDs from out21/V-turn1-native.sse), advisor, a normal client
+	// tool, and native server blocks in one request.
 	const (
 		dsSearchID  = "srvtoolu_ds_00_764c8200d4c6402f9ada27f59b62f719"
 		dsFetch1ID  = "srvtoolu_ds_02_4bb9fd7955b341f5b31305477bf16a10"
 		dsFetch2ID  = "srvtoolu_ds_01_1a6818792b6a4023b17c9b338ff3f539"
 		advisorID   = "srvtoolu_18a0b1c2d3e4f5a600000009"
-		magpieCard  = "srvtoolu_magpiefetch_18a0b1c2d3e4f5a600000001"
 		historyMsgs = `[` +
 			`{"role":"user","content":"Check DeepSeek web tools docs"},` +
 			`{"role":"assistant","content":[` +
 			`{"type":"thinking","thinking":"Need to check docs","signature":"THINK_SIG_V1"},` +
 			`{"type":"text","text":"According to the docs, tool_choice cannot name deepseek_web_search."},` +
-			`{"type":"tool_use","id":"` + magpieCard + `","name":"web_fetch","input":{"url":"https://go.dev"}},` +
 			`{"type":"tool_use","id":"` + dsSearchID + `","name":"search_web","input":{}}]},` +
 			`{"role":"user","content":[` +
-			`{"type":"tool_result","tool_use_id":"` + magpieCard + `","content":"MAGPIE_FETCH_TEXT"},` +
 			`{"type":"tool_result","tool_use_id":"` + dsSearchID + `","content":"[{\"type\":\"web_search_result\",\"title\":\"Web Tools\"}]"}]},` +
 			`{"role":"assistant","content":[` +
 			`{"type":"server_tool_use","id":"srvtoolu_ds_99_srv","name":"deepseek_web_search","input":{"action":"search","queries":["q"]},"kind":"deep_search"},` +
@@ -959,11 +927,10 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 			t.Fatalf("message count = %d, want 2", n)
 		}
 
-		// Also verify end-to-end through /v1/messages with turn-1 user question prepended:
-		// without client tools it swaps on passthrough; with client tools it keeps
-		// web_search_20250305 (+ adds web_fetch via translate); replayed pairs are
-		// dropped in both cases.
-		setSearchFetch(t, false)
+		// Also verify end-to-end through /v1/messages with turn-1 user question
+		// prepended: without client tools it swaps on passthrough; with client
+		// tools it keeps web_search_20250305 without web_fetch; replayed pairs
+		// are dropped in both cases.
 		setDeepSeekNativeFetch(t, "ds", true)
 		q1 := `{"role":"user","content":"DeepSeek API 文档 Web Tools 页面里 tool_choice 不能指定哪两个工具？"}`
 		wantMsgs := `[` + q1 + `,{"role":"assistant","content":[` + keep + `]},` + newQuestion + `]`
@@ -987,8 +954,8 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 			}
 			if withClient {
 				toolsRaw := gjson.GetBytes(f.got, "tools").Raw
-				if strings.Contains(toolsRaw, "deepseek_web_search") || strings.Contains(toolsRaw, "deepseek_read_url") || !strings.Contains(toolsRaw, "web_search_20250305") || !strings.Contains(toolsRaw, `"name":"web_fetch"`) {
-					t.Fatalf("withClient=true should keep web_search_20250305 and add web_fetch: %s", toolsRaw)
+				if strings.Contains(toolsRaw, "deepseek_web_search") || strings.Contains(toolsRaw, "deepseek_read_url") || !strings.Contains(toolsRaw, "web_search_20250305") || strings.Contains(toolsRaw, `"name":"web_fetch"`) {
+					t.Fatalf("withClient=true should keep web_search_20250305 without web_fetch: %s", toolsRaw)
 				}
 				msgsRaw := gjson.GetBytes(f.got, "messages").Raw
 				for _, dropped := range []string{dsSearchID, dsFetch1ID, dsFetch2ID, `"name":"search_web"`} {
@@ -1016,7 +983,6 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 	})
 
 	t.Run("DeepSeek drops Kelivo replayed srvtoolu_ pairs even with NativeFetch off, keeps thinking/text/client/advisor/server blocks, drops empty messages", func(t *testing.T) {
-		setSearchFetch(t, false)
 		setDeepSeekNativeFetch(t, "ds", false)
 		for _, model := range []string{"ds/deepseek-flash", "ds/deepseek-v4-pro"} {
 			f.got = nil
@@ -1024,20 +990,19 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 			if code, reply := postTo(t, s, "/v1/messages", body); code != 200 {
 				t.Fatalf("model=%s status=%d reply=%s", model, code, reply)
 			}
-			// Replayed DeepSeek cards and magpie cards must be dropped completely, never renamed or leaked.
+			// Replayed DeepSeek srvtoolu_ pairs must be dropped completely, never renamed or leaked.
 			for _, bad := range []string{
 				dsSearchID, "toolu_ds_00_764c8200d4c6402f9ada27f59b62f719",
 				dsFetch1ID, "toolu_ds_02_4bb9fd7955b341f5b31305477bf16a10",
 				dsFetch2ID, "toolu_ds_01_1a6818792b6a4023b17c9b338ff3f539",
 				`"name":"search_web"`, `"name":"web_fetch"`,
 				"DS_FETCH1_RESULT", "DS_FETCH2_RESULT",
-				"magpiefetch", "MAGPIE_FETCH_TEXT",
 			} {
 				if bytes.Contains(f.got, []byte(bad)) {
 					t.Errorf("model=%s leaked dropped card fragment %q: %s", model, bad, f.got)
 				}
 			}
-			// Empty user message (which held only magpieCard + dsSearchID results) must be gone: 4 of 5 messages remain.
+			// Empty user message (which held only the replayed dsSearchID result) must be gone: 4 of 5 messages remain.
 			msgs := gjson.GetBytes(f.got, "messages").Array()
 			if len(msgs) != 4 {
 				t.Fatalf("model=%s message count = %d, want 4 (empty tool_result message dropped): %s", model, len(msgs), f.got)
@@ -1067,8 +1032,7 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 		}
 	})
 
-	t.Run("non-DeepSeek relay leaves non-magpie srvtoolu_ client pairs untouched", func(t *testing.T) {
-		setSearchFetch(t, true)
+	t.Run("non-DeepSeek relay leaves srvtoolu_ client pairs untouched", func(t *testing.T) {
 		f.got = nil
 		body := `{"model":"relay/deepseek-flash","max_tokens":100,"stream":true,"messages":` + historyMsgs + `}`
 		if code, reply := postTo(t, s, "/v1/messages", body); code != 200 {
@@ -1092,7 +1056,7 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 	})
 
 	t.Run("translated Chat history drops srvtoolu_ tool_call pair for DeepSeek while keeping normal client tool", func(t *testing.T) {
-		setSearchFetch(t, false)
+		setDeepSeekNativeFetch(t, "ds", false)
 		f.got = nil
 		body := `{"model":"ds/deepseek-flash","stream":true,"messages":[` +
 			`{"role":"user","content":"hi"},` +
@@ -1142,7 +1106,7 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 		if code, reply := postTo(t, cs, "/v1/messages/count_tokens", body); code != 200 {
 			t.Fatalf("status=%d reply=%s", code, reply)
 		}
-		for _, bad := range []string{dsSearchID, dsFetch1ID, dsFetch2ID, "magpiefetch", "MAGPIE_FETCH_TEXT", "DS_FETCH1_RESULT"} {
+		for _, bad := range []string{dsSearchID, dsFetch1ID, dsFetch2ID, "DS_FETCH1_RESULT"} {
 			if bytes.Contains(gotBody, []byte(bad)) {
 				t.Fatalf("count_tokens leaked %q: %s", bad, gotBody)
 			}
@@ -1205,7 +1169,6 @@ func TestDeepSeekWebToolsAnthropicTranslatedDomainScope(t *testing.T) {
 			Models:    []string{"adv-pro"},
 		},
 	)
-	setSearchFetch(t, false)
 	t.Run("advisor translated turn carries advisor client tool so skips swap", func(t *testing.T) {
 		f.got = nil
 		body := `{"model":"ds/deepseek-flash","max_tokens":16384,"stream":true,"thinking":{"type":"enabled","budget_tokens":8192},"tools":[{"type":"advisor_20260301","name":"advisor","model":"adv/adv-pro"},{"type":"web_search_20250305","name":"web_search","max_uses":5}],"messages":[{"role":"user","content":"search something"}]}`
@@ -1243,7 +1206,6 @@ func TestDeepSeekWebToolsRefusalFallback(t *testing.T) {
 		s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}}}
-		setSearchFetch(t, false)
 		return s
 	}
 

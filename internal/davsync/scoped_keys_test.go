@@ -210,7 +210,6 @@ func TestTakeScopedPartCredentials(t *testing.T) {
 						b := backup.Bundle{Version: backup.BundleVersion, Keys: policy == "full", SettingsKeys: backup.Flag(true),
 							Settings:  &settings.Settings{GitHubToken: value},
 							Providers: []provider.Provider{{ID: "relay", Name: value, Key: value, BalanceToken: value}},
-							Searches:  &[]provider.SearchAPI{{Vendor: "tavily", Key: value}},
 							Library: &library.Bundle{MCP: []*library.Server{{Name: "github", Transport: "stdio", Command: "fixture-mcp",
 								Env: map[string]string{"GITHUB_TOKEN": value}, Headers: map[string]string{"Authorization": value}}}}}
 						if policy == "scoped" || policy == "clear" {
@@ -258,8 +257,8 @@ func TestTakeScopedPartCredentials(t *testing.T) {
 					}
 					if part == "providers" {
 						p := merged.Providers[0]
-						if p.Key != want || p.BalanceToken != want || (*merged.Searches)[0].Key != want || merged.Library != to.Library {
-							t.Error("provider/search credentials were lost, an explicit clear was ignored, or the library changed")
+						if p.Key != want || p.BalanceToken != want || merged.Library != to.Library {
+							t.Error("provider credentials were lost, an explicit clear was ignored, or the library changed")
 						}
 					} else if merged.Library.MCP[0].Env["GITHUB_TOKEN"] != want || merged.Library.MCP[0].Headers["Authorization"] != want || !reflect.DeepEqual(merged.Providers, to.Providers) {
 						t.Error("library credentials were lost, an explicit clear was ignored, or providers changed")

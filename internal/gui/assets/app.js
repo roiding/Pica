@@ -517,8 +517,15 @@ function renderAgents() {
   page.removeAttribute("aria-busy");
   const list = $("#agents");
   list.replaceChildren();
+  list.parentElement.querySelector(".ag-foreign")?.remove();
   homeAgentPrefRows(); // an opened row's, back in the page (ysm119)
   agentsLead(list);
+  if (state.foreignAgents?.length) {
+    const warning = el("div", "warnbox ag-foreign");
+    warning.append(el("b", "", t("Some agents still use another gateway")));
+    for (const a of state.foreignAgents) warning.append(el("div", "", t("{agent} points to {endpoint}; switch it by hand before connecting it to Pica.", { agent: a.agent, endpoint: a.endpoint })));
+    list.before(warning);
+  }
   self.gatewaySkewLine?.(list);
   if (!state.agents.length) {
     const e = el("div", "empty-state");
@@ -4451,10 +4458,10 @@ function fit(extra = 0, glide) {
   if (mode !== "panel") return;
   const body = document.body, v = $("#view-agents"), tab = body.dataset.ptab, f = parseFloat, vs = getComputedStyle(v);
   delete body.dataset.ptab;
-  const n = { agents: extra, art: 0, usage: 0, stats: 0, routing: 0 };
+  const n = { agents: extra, usage: 0, stats: 0, routing: 0 };
   for (const c of v.children) {
     const cs = getComputedStyle(c), px = cs.display == "none" ? 0 : c.offsetHeight + f(cs.marginTop) + f(cs.marginBottom);
-    const o = { agentsLead: "agents", agents: "agents", panelArt: "art", panelQuota: "usage", panelUsage: "stats", panelRouting: "routing" }[c.id];
+    const o = { agentsLead: "agents", agents: "agents", panelQuota: "usage", panelUsage: "stats", panelRouting: "routing" }[c.id];
     for (const t in n) if (!o || o == t) n[t] += px;
   }
   const h = Math.ceil(body.clientHeight - v.offsetHeight + f(vs.paddingTop) + f(vs.paddingBottom) + n[n[tab] === undefined ? "agents" : tab]);
@@ -4512,7 +4519,7 @@ async function load(again) {
         tintPanel();
         tintTitleBar();
         renderAgents();
-        if (mode === "panel") { renderPanelQuota(true); window.panelArt?.(); }
+        if (mode === "panel") renderPanelQuota(true);
       }
     }
     let next = await asked;
@@ -4565,8 +4572,7 @@ async function load(again) {
     if (again && view === "plugins") window.pluginsBack?.();
     // the Providers page made ready behind the one shown (#1519)
     if (mode !== "panel" && !(view === "providers" || providersPage(view))) prefetchProviders();
-    // the panel's Artifacts tab, unless the settings hide it (panelart.js)
-    if (mode === "panel") { renderPanelQuota(true); if (!early) panelQuotasNow(again); panelAccounts(); window.panelArt?.(); }
+    if (mode === "panel") { renderPanelQuota(true); if (!early) panelQuotasNow(again); panelAccounts(); }
     // an open provider editor is someone typing: coming back to the window
     // must not rebuild it under them
     if ((view === "providers" || providersPage(view)) && !(editing || adding)) await loadProviders();
@@ -8709,7 +8715,7 @@ function extraBodyEditor() {
 }
 
 // iconPicker: a custom provider's icon — one of the built-in ones, or a
-// picture of the user's own, which magpie keeps in ~/.config/magpie/icons.
+// picture of the user's own, which pica keeps in ~/.config/pica/icons.
 // A routing group's icon: its providers' icons stacked, the first on top,
 // so which providers a group routes over shows at a glance.
 function stackIcon(icons) {
@@ -10275,7 +10281,7 @@ function drawEditor(p, presetID) {
       keyBox = el("div", "stack");
       keyBox.append(keyWrap, keyNote);
     }
-    ed.append(...field(t("API key"), keyBox, isNew ? t("Kept in ~/.config/magpie/providers.json, readable by you alone. Nothing is read from your shell.") : ""));
+    ed.append(...field(t("API key"), keyBox, isNew ? t("Kept in ~/.config/pica/providers.json, readable by you alone. Nothing is read from your shell.") : ""));
   }
 
   // blank, the preset's (treeman_26897)
@@ -10352,7 +10358,7 @@ function drawEditor(p, presetID) {
   if (custom) {
     const [stk, scb] = tick(t("Searches the web by itself"), !!draft.searches);
     scb.onchange = () => { draft.searches = scb.checked; };
-    const row = field(t("Web search"), stk, t("For a relay in front of Anthropic's or OpenAI's API: Claude Code's WebSearch and Codex's web_search and web.run go to it as sent, not through magpie's search. magpie doesn't automatically search with it for other models, but you can name it as the searcher."));
+    const row = field(t("Web search"), stk, t("Native web search is sent to this relay as the client wrote it. Requests for search on a model or provider that has no native search are refused."));
     showSearch = () => { for (const e of row) e.style.display = searchable() ? "" : "none"; };
     showSearch();
     advIn.append(...row);
@@ -11181,7 +11187,7 @@ function renderImport(im) {
   if (p.keysUrl && !p.key) { const b = el("button", "link", t("Get a key ↗")); b.onclick = () => api("open", { url: p.keysUrl }); side.append(b); }
   const keyWrap = el("div", "pair");
   keyWrap.append(key, side);
-  ed.append(...field(t("API key"), keyWrap, p.key ? t("From the link. Kept in ~/.config/magpie/providers.json, readable by you alone.") : ""));
+  ed.append(...field(t("API key"), keyWrap, p.key ? t("From the link. Kept in ~/.config/pica/providers.json, readable by you alone.") : ""));
 
   ed.append(...field(t("Endpoints"), renderEndpoints(null, p), ""));
   if (p.models?.length) {
@@ -17619,12 +17625,12 @@ function renderPanelUse() {
     loadPanelUse().catch(() => {}).finally(() => setTimeout(() => $("#panelUsage .pu-again")?.classList.remove("spin"), 300));
   };
   bar.append(per, ...(copts.length ? [comp] : []), pick, el("span", "grow"), again, open);
-  const out = [bar, el("p", "usage-note", t("Calls through magpie or not; local rejections excluded from totals."))];
+  const out = [bar, el("p", "usage-note", t("Gateway and plugin-reported requests are listed; local rejections are excluded from totals."))];
   if (!l) {
     out.push(el("span", "skeleton pu-sk"), el("span", "skeleton pu-sk"));
   } else if (!l.total && !l.day) {
     const none = el("div", "pu-none");
-    none.append(el("b", "", t(panelUseProvider || panelUsePeriod !== "today" ? "No requests here" : "No requests today")), t("Every request an agent sends to magpie, and every call the agents' own session files record, is counted here."));
+    none.append(el("b", "", t(panelUseProvider || panelUsePeriod !== "today" ? "No requests here" : "No requests today")), t("Only gateway requests and plugin-reported requests are counted. Local rejections are excluded from totals."));
     out.push(none);
   } else {
     const hitRate = cacheHitOf(l);
@@ -19079,7 +19085,7 @@ const ledSpeed = (x) => x?.rates && x.decode_n !== 1 ? ledHistMedian(x.rates.s) 
 // their own floors, as ledSpeed is
 const ledFloor = (x) => x?.rates && x.floor_n !== 1 ? ledHistMedian(x.rates.f) : x?.floor_ms > 0 ? (1000 * x.floor_out) / x.floor_ms : 0;
 // a group's speed by one rule (Fallmonkey): timed replies "125 tok/s · 1
-// timed reply", session-file floors "≥100 tok/s · 30 replies", both with
+// timed reply", whole-request floors "≥100 tok/s · 30 replies", both with
 // the larger count first; v orders and bars, main/other the two parts
 function ledGroupSpeed(x) {
   const v = ledSpeed(x), f = ledFloor(x), kv = x?.decode_n || 0, kf = x?.floor_n || 0;
@@ -19088,7 +19094,7 @@ function ledGroupSpeed(x) {
   const count = (k, timed) => !k ? "" : t(timed ? (k === 1 ? "{k} timed reply" : "{k} timed replies") : (k === 1 ? "{k} reply" : "{k} replies"), { k: ledNum(k) });
   const vTitle = !v || !kv ? "" : f ? t(kv === 1 ? "Measured on {k} reply, from its first token to its end" : "The median of {k} replies, each measured from its first token to its end", { k: ledNum(kv) })
     : t(kv === 1 ? "Measured on {k} reply, from its first token to its end; the others tell no speed" : "The median of {k} replies, each measured from its first token to its end; the others tell no speed", { k: ledNum(kv) });
-  const fTitle = !f || !kf ? "" : t(kf === 1 ? "At least: {k} reply read from a session file, which doesn't say when its answer began, so time before that is counted too" : "At least: the median of {k} replies read from session files, which don't say when their answers began, so time before that is counted too", { k: ledNum(kf) });
+  const fTitle = !f || !kf ? "" : t(kf === 1 ? "At least: {k} gateway reply, from the request to its last token, the wait for the first one counted too" : "At least: the median of {k} gateway replies, from the request to their last token, the wait for the first one counted too", { k: ledNum(kf) });
   // speed and count kept apart for a narrow card (#1623)
   const measured = v ? { s: v, head: tok(v), count: count(kv, true), title: vTitle } : null;
   const floor = f ? { s: f, head: "≥" + tok(f), count: count(kf, false), title: fTitle } : null;
@@ -19969,7 +19975,6 @@ function setSetTab(tab, remember) {
   }
   setShown = tab;
   // each agent's row is read only where it is shown
-  if (view === "settings" && tab === "privacy" && !setQuery) loadSessionReads();
   if (view === "settings" && tab === "about" && !setQuery) modDraw("loadRam", () => import("./ramuse.js"), () => loadRam());
   $("#setTabs").setAttribute("aria-label", t("Settings"));
   $("#setQ").setAttribute("aria-label", t("Find a setting"));
@@ -20110,7 +20115,6 @@ function renderSettings() {
   $("#wslAgentsRow").hidden = !s.wsl;
   $("#wslAgentsSegs").replaceChildren(segs([["off", t("Off")], ["on", t("On")]], s.noWSLAgents ? "off" : "on",
     (v) => savePrefs({ ...keep, noWSLAgents: v === "off" })));
-  renderSessionTerminal(s, keep);
   // Omarchy's Bar icon row, drawn by baricon.js on Omarchy alone
   if (window.bootPrefs?.omarchy) modDraw("renderBarIcon", () => import("./baricon.js"), () => renderBarIcon());
   // what it does in its tooltip (#2120), and where the Mac lists it
@@ -20168,15 +20172,12 @@ function renderSettings() {
   modDraw("renderSavedProxies", () => import("./proxies.js"), () => renderSavedProxies(s));
   modDraw("renderGitHubToken", () => import("./githubtoken.js"), () => renderGitHubToken(s));
   modDraw("renderImages", () => import("./visionpref.js"), () => renderImages(s, keep));
-  renderSearch(s, keep);
   modDraw("pipeCheckFill", () => import("./pipecheck.js"), () => pipeCheckFill());
   renderReplies(s, keep);
   modDraw("renderDisabledModels", () => import("./disabledmodels.js"), () => renderDisabledModels(s));
   modDraw("translateFill", () => import("./translatemodel.js"), () => translateFill($("#modelsMoreList"), s, keep));
   renderRedact(s, keep);
   modDraw("renderDiscovery", () => import("./accountdiscovery.js"), () => renderDiscovery(s, keep));
-  renderSessionReads(s);
-  renderGatewayKeep(s, keep);
   renderOTel(s, keep);
   renderPort(s);
   renderBareIds(s);
@@ -20382,10 +20383,10 @@ async function renderSync(v) {
   };
   const btn = (label, fn, cls = "text") => { const b = el("button", cls, label); b.onclick = fn; return b; };
   const toggle = (id) => () => { syncOpen = syncOpen === id ? "" : id; renderSync(); };
-  const parts = window.syncParts = (ps) => ps.map((p) => t({ providers: "providers", settings: "settings", profiles: "profiles", agents: "agents' models", library: "library", memory: "memory", usage: "usage", signins: "sign-ins", agentfiles: "agents' settings" }[p])).join(t(", "));
+  const parts = window.syncParts = (ps) => ps.map((p) => t({ providers: "providers", settings: "settings", profiles: "profiles", agents: "agents' models", library: "library", usage: "usage", signins: "sign-ins", agentfiles: "agents' settings" }[p])).join(t(", "));
 
   // off: what it would keep the same, from the view's toggles (none: all on)
-  const goes = ["settings", "profiles", "agents", "library", "memory"].filter((p) => v[p] !== false);
+  const goes = ["settings", "profiles", "agents", "library"].filter((p) => v[p] !== false);
   if (v.usage) goes.push("usage");
   if (v.signIns) goes.push("signins");
   if (v.agentFiles) goes.push("agentfiles");
@@ -20712,7 +20713,7 @@ function renderTrayUsage(s, keep) {
     }
     // magpie's own count of every agent's requests, as the Usage page's
     // Overview has it: tokens over cost (#1984)
-    for (const [v, name] of TRAY_TOTALS) opts.push({ v, name, note: "Calls through magpie or not, as Usage › Requests counts them" });
+    for (const [v, name] of TRAY_TOTALS) opts.push({ v, name, note: "Gateway and plugin-reported requests, as Usage › Requests counts them" });
     // one ticked that isn't there now stays to be unticked
     for (const id of ids) if (!opts.some((o) => o.v === id)) {
       const q = (quotas || []).find((q) => trayCardID(q) === id || q.provider + IN_USE === id);
@@ -21302,7 +21303,7 @@ function waitRow(id, name, sub, ns, cur, unit, pick) {
 // mcpAddress: where one of the gateway's own MCP servers is, at path. A
 // page other machines open (magpie web) shows MAGPIE_PUBLIC_URL's (#1551).
 function mcpAddress(s, path) {
-  return (self.mcpBase?.(s) || (web && s.publicURL) || s.gateway || providers?.gateway?.url || `http://127.0.0.1:${s.port || 3425}`).replace(/\/+$/, "") + path;
+  return (self.mcpBase?.(s) || (web && s.publicURL) || s.gateway || providers?.gateway?.url || `http://127.0.0.1:${s.port || 4425}`).replace(/\/+$/, "") + path;
 }
 
 // sideEffortChip: beside a model magpie asks on its own (Image
@@ -21952,7 +21953,6 @@ function dockChoice(s) {
 // prefsKeep is what the settings page sends of s, all of it each time.
 function prefsKeep(s) {
   return { theme: s.theme, accent: s.accent || "", colorblind: !!s.colorblind, reduceMotion: !!s.reduceMotion, noBird: !!s.noBird, lang: s.lang, tray: s.tray, dock: !!s.dock, dockWindow: !!s.dockWindow, dockNever: !!s.dockNever, lightweight: s.lightweight, keepAwake: !!s.keepAwake, keepAwakeDisplay: !!s.keepAwakeDisplay, noWSLAgents: !!s.noWSLAgents, quitNoAsk: !!s.quitNoAsk, restoreOnQuit: !!s.restoreOnQuit, proxy: s.proxy || "", pluginProxy: s.pluginProxy || "", updateProxy: s.updateProxy || "", updateSource: s.updateSource || "",
-    sessionTerminal: s.sessionTerminal || "",
     uiFont: s.uiFont || null, codeFont: s.codeFont || null, fallbackFont: s.fallbackFont || "",
     otel: s.otel || {},
     trayUsages: s.trayUsages || [],
@@ -21961,7 +21961,7 @@ function prefsKeep(s) {
     codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly,
     replyModel: s.replyModel || "", noLoopGuard: !!s.noLoopGuard, claudeLeanPrompt: !!s.claudeLeanPrompt, claudeNoExtraUsage: !!s.claudeNoExtraUsage, claudeRegionHold: !!s.claudeRegionHold, claudeWaysOut: s.claudeWaysOut || [], claudePrintMode: !!s.claudePrintMode, refusalRetries: s.refusalRetries ?? null, retryAfterCap: s.retryAfterCap ?? null, keepHeldAfter: s.keepHeldAfter ?? null,
     noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
-    trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", searcherEffort: s.searcherEffort || "", imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, searcher: s.searcher || "", searchFirst: s.searchFirst || "", currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
+    trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
     chineseUnits: !!s.chineseUnits, inUncached: !!s.inUncached, cardHide: s.cardHide || [], dayStart: s.dayStart || 0, usageAlert: s.usageAlert || 0, balanceAlert: s.balanceAlert || 0, resetReminder: s.resetReminder || 0,
     turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert };
 }
@@ -22581,7 +22581,7 @@ function renderBuiltins(box, list, done) {
     who.append(el("div", "name", t(f.name)), el("div", "sub", t(f.sub)));
     if (f.inUse > 0) who.append(el("div", "sub feat-why", t(f.use, { n: f.inUse })));
     const line = el("div", "sub feat-go");
-    featWho[f.id]?.(line, f, who); // what it does now (plugins/search)
+    featWho[f.id]?.(line, f, who); // what the built-in does now
     featGo(line, f);
     if (line.childNodes.length) who.append(line);
     const b = libSwitch("use-credits", f.on, t(f.name));
@@ -22932,10 +22932,10 @@ document.fonts?.addEventListener("loadingdone", fitTop);
 // the group gallery is opened from Routing groups' toolbar)
 function tabOf(v) { return magpie.page(v)?.under || v; }
 // the shown page's tab; in the header's row, which has no room for theirs
-// (app.css), Routing's for its groups and Library's for Artifacts
+// (app.css), Routing's for its groups
 function markNav(v) {
   v = tabOf(v);
-  const tab = sideNav() ? v : { groups: "routing", artifacts: "library" }[v] || v;
+  const tab = sideNav() ? v : { groups: "routing" }[v] || v;
   for (const b of $("#nav").querySelectorAll("button[data-view]")) {
     const on = b.dataset.view === tab;
     b.classList.toggle("on", on);

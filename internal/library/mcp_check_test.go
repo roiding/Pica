@@ -19,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // The fake stdio server is this test binary, started again with
@@ -26,6 +28,7 @@ import (
 const fakeMode = "MAGPIE_FAKE_MCP"
 
 func TestFakeMCPServer(t *testing.T) {
+	os.Unsetenv(testenv.Marker)
 	mode := os.Getenv(fakeMode)
 	if mode == "" {
 		t.Skip("run by the checker's tests")
@@ -85,7 +88,7 @@ func TestFakeMCPServer(t *testing.T) {
 		// a child of its own, which the check has to end too
 		self, _ := os.Executable()
 		c := exec.Command(self, "-test.run=^TestFakeMCPServer$")
-		c.Env = append(os.Environ(), fakeMode+"=sleep")
+		c.Env = fakeChildEnv(map[string]string{fakeMode: "sleep"})
 		c.Start()
 		time.Sleep(time.Minute)
 		os.Exit(0)

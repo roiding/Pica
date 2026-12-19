@@ -225,11 +225,11 @@ func TestWSLInstructions(t *testing.T) {
 func TestWSLMagpieImage(t *testing.T) {
 	h := wslSandbox(t)
 	probed := 0
-	answer := "/mnt/d/tools/Magpie/magpie-windows-amd64.exe\ninterop:on\n"
+	answer := "/mnt/d/tools/Pica/pica-windows-amd64.exe\ninterop:on\n"
 	old := wslProbe
 	wslProbe = func(distro, script string) (string, error) {
 		probed++
-		if distro != "Ubuntu-24.04" || !strings.Contains(script, `wslpath -u 'D:\tools\Magpie\magpie-windows-amd64.exe'`) {
+		if distro != "Ubuntu-24.04" || !strings.Contains(script, `wslpath -u 'D:\tools\Pica\pica-windows-amd64.exe'`) {
 			t.Errorf("probe %s: %s", distro, script)
 		}
 		return answer, nil
@@ -242,21 +242,21 @@ func TestWSLMagpieImage(t *testing.T) {
 	reset()
 	t.Cleanup(func() { wslProbe = old; reset() })
 	// the Windows magpie this computer runs, as it would on Windows
-	thisMagpie(t, `D:\tools\Magpie\magpie-windows-amd64.exe`)
+	thisMagpie(t, `D:\tools\Pica\pica-windows-amd64.exe`)
 
-	img := Server{Name: "magpie-image", Transport: "stdio", Command: `D:\tools\Magpie\magpie-windows-amd64.exe`, Args: []string{"mcp", "image"},
-		Env: map[string]string{"MAGPIE_ADDR": "127.0.0.1:4000"}, Agents: []string{wslCodex, wslClaude}}
+	img := Server{Name: "magpie-image", Transport: "stdio", Command: `D:\tools\Pica\pica-windows-amd64.exe`, Args: []string{"mcp", "image"},
+		Env: map[string]string{"PICA_ADDR": "127.0.0.1:4000"}, Agents: []string{wslCodex, wslClaude}}
 	res := ok(t)(SaveServer("", img))
 	if len(res.Problems) != 0 {
 		t.Fatalf("problems: %+v", res.Problems)
 	}
 	s := read(t, filepath.Join(h, ".codex/config.toml"))
-	for _, w := range []string{"[mcp_servers.magpie-image]", `command = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`, `"--wsl"`, `"Ubuntu-24.04"`, `WSLENV = "MAGPIE_ADDR"`} {
+	for _, w := range []string{"[mcp_servers.magpie-image]", `command = "/mnt/d/tools/Pica/pica-windows-amd64.exe"`, `"--wsl"`, `"Ubuntu-24.04"`, `WSLENV = "PICA_ADDR"`} {
 		if !strings.Contains(s, w) {
 			t.Errorf("codex@wsl config.toml has no %s:\n%s", w, s)
 		}
 	}
-	if s := read(t, filepath.Join(h, ".claude.json")); !strings.Contains(s, `"/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`) || !strings.Contains(s, `"--wsl"`) {
+	if s := read(t, filepath.Join(h, ".claude.json")); !strings.Contains(s, `"/mnt/d/tools/Pica/pica-windows-amd64.exe"`) || !strings.Contains(s, `"--wsl"`) {
 		t.Errorf("claude@wsl .claude.json:\n%s", s)
 	}
 	// written as it is: the next sync changes nothing, nor asks the distro again
@@ -280,28 +280,28 @@ func TestWSLMagpieImage(t *testing.T) {
 
 	// drives mounted elsewhere: the server is told where
 	reset()
-	answer = "/win/d/tools/Magpie/magpie-windows-amd64.exe\ninterop:on\n"
+	answer = "/win/d/tools/Pica/pica-windows-amd64.exe\ninterop:on\n"
 	ok(t)(Sync())
-	if s := read(t, filepath.Join(h, ".codex/config.toml")); !strings.Contains(s, `"/win/d/tools/Magpie/magpie-windows-amd64.exe"`) || !strings.Contains(s, `"--mount"`) || !strings.Contains(s, `"/win/"`) {
+	if s := read(t, filepath.Join(h, ".codex/config.toml")); !strings.Contains(s, `"/win/d/tools/Pica/pica-windows-amd64.exe"`) || !strings.Contains(s, `"--mount"`) || !strings.Contains(s, `"/win/"`) {
 		t.Errorf("custom mount:\n%s", s)
 	}
 
 	// interop off: nothing it could start, and why
 	reset()
-	answer = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe\ninterop:off\n"
+	answer = "/mnt/d/tools/Pica/pica-windows-amd64.exe\ninterop:off\n"
 	res, err := Sync()
 	if err != nil || len(res.Problems) == 0 || !strings.Contains(res.Problems[0].Error, "interop") {
 		t.Errorf("interop off: %+v", res.Problems)
 	}
 }
 
-// magpie's other built-in MCP servers (search, artifacts, browser, vision,
-// memory, sessions) run through WSL's interop by their distro binary path
-// too, with the distro passed to Artifacts and Vision so they can read Linux paths.
+// magpie's other built-in MCP servers (search, browser, vision, memory,
+// sessions) run through WSL's interop by their distro binary path too,
+// with an explicit distro.
 func TestWSLMagpieBuiltinServers(t *testing.T) {
 	h := wslSandbox(t)
 	probed := 0
-	answer := "/mnt/d/tools/Magpie/magpie-windows-amd64.exe\ninterop:on\n"
+	answer := "/mnt/d/tools/Pica/pica-windows-amd64.exe\ninterop:on\n"
 	old := wslProbe
 	wslProbe = func(distro, script string) (string, error) {
 		probed++
@@ -314,28 +314,22 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 	}
 	reset()
 	t.Cleanup(func() { wslProbe = old; reset() })
-	thisMagpie(t, `D:\tools\Magpie\magpie-windows-amd64.exe`)
+	thisMagpie(t, `D:\tools\Pica\pica-windows-amd64.exe`)
 
 	for _, tc := range []struct {
 		name string
 		sub  string
 	}{
-		{"magpie-search", "search"},
-		{"magpie-artifacts", "artifacts"},
-		{"magpie-browser", "browser"},
-		{"magpie-vision", "vision"},
-		{"magpie-memory", "memory"},
-		{"magpie-sessions", "sessions"},
+		{"magpie-image", "image"},
 		{"magpie-settings", "settings"},
-		{"magpie-mailbox", "mailbox"},
 		{"magpie-api", "api"},
 	} {
 		srv := Server{
 			Name:      tc.name,
 			Transport: "stdio",
-			Command:   `D:\tools\Magpie\magpie-windows-amd64.exe`,
+			Command:   `D:\tools\Pica\pica-windows-amd64.exe`,
 			Args:      []string{"mcp", tc.sub},
-			Env:       map[string]string{"MAGPIE_GATEWAY": "http://127.0.0.1:4000"},
+			Env:       map[string]string{"PICA_ADDR": "127.0.0.1:4000"},
 			Agents:    []string{wslCodex, wslClaude},
 		}
 		res := ok(t)(SaveServer("", srv))
@@ -349,33 +343,20 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 
 	codex := read(t, filepath.Join(h, ".codex/config.toml"))
 	for _, want := range []string{
-		"[mcp_servers.magpie-search]",
-		"[mcp_servers.magpie-artifacts]",
-		"[mcp_servers.magpie-vision]",
-		`command = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`,
-		`args = ["mcp", "search"]`,
-		`args = ["mcp", "artifacts", "--wsl", "Ubuntu-24.04"`,
-		`args = ["mcp", "vision", "--wsl", "Ubuntu-24.04"`,
-		`WSLENV = "MAGPIE_GATEWAY"`,
+		"[mcp_servers.magpie-image]",
+		`command = "/mnt/d/tools/Pica/pica-windows-amd64.exe"`,
+		`args = ["mcp", "image"]`,
+		`WSLENV = "PICA_ADDR"`,
 	} {
 		if !strings.Contains(codex, want) {
 			t.Errorf("codex@wsl config.toml missing %s:\n%s", want, codex)
 		}
 	}
-	if strings.Count(codex, "--wsl") != 2 {
-		t.Errorf("only Artifacts and Vision need the distro:\n%s", codex)
-	}
 	ok(t)(SetMCPHub(true))
 	codex = read(t, filepath.Join(h, ".codex/config.toml"))
-	for _, sub := range []string{"artifacts", "vision"} {
-		if !strings.Contains(codex, "[mcp_servers.magpie-"+sub+"]") ||
-			!strings.Contains(codex, `args = ["mcp", "`+sub+`", "--wsl", "Ubuntu-24.04"`) {
-			t.Errorf("%s lost its WSL command when the router was enabled:\n%s", sub, codex)
-		}
-	}
 	ok(t)(SetMCPHub(false))
 	claude := read(t, filepath.Join(h, ".claude.json"))
-	if !strings.Contains(claude, `"/mnt/d/tools/Magpie/magpie-windows-amd64.exe"`) || !strings.Contains(claude, `"magpie-artifacts"`) {
+	if !strings.Contains(claude, `"/mnt/d/tools/Pica/pica-windows-amd64.exe"`) || !strings.Contains(claude, `"magpie-image"`) {
 		t.Errorf("claude@wsl .claude.json missing translated built-in servers:\n%s", claude)
 	}
 	if probed != 1 {
@@ -385,8 +366,8 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 		t.Errorf("re-sync changed something or failed: %+v", res)
 	}
 
-	// A non-magpie Windows program with "mcp search" args is still refused.
-	other := Server{Name: "other-search", Transport: "stdio", Command: `C:\tools\other.exe`, Args: []string{"mcp", "search"}, Agents: []string{wslCodex}}
+	// A non-magpie Windows program with "mcp image" args is still refused.
+	other := Server{Name: "other-image", Transport: "stdio", Command: `C:\tools\other.exe`, Args: []string{"mcp", "image"}, Agents: []string{wslCodex}}
 	if res, err := SaveServer("", other); err != nil || len(res.Problems) != 1 || !strings.Contains(res.Problems[0].Error, "Windows program") {
 		t.Errorf("non-magpie Windows binary should be refused: res=%+v err=%v", res, err)
 	}
@@ -396,7 +377,7 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 
 	// Interop off is reported as an interop error for built-in servers too.
 	reset()
-	answer = "/mnt/d/tools/Magpie/magpie-windows-amd64.exe\ninterop:off\n"
+	answer = "/mnt/d/tools/Pica/pica-windows-amd64.exe\ninterop:off\n"
 	if res, err := Sync(); err != nil || len(res.Problems) == 0 || !strings.Contains(res.Problems[0].Error, "interop") {
 		t.Errorf("interop off: res=%+v err=%v", res, err)
 	}

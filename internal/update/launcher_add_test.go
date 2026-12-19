@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// `magpie claude launcher add` puts the magpie command on PATH when it
+// `pica claude launcher add` puts the pica command on PATH when it
 // isn't (as Settings › Command line does), then claude-magpie beside it;
 // remove takes out only the launcher. Everything is in a temporary home.
 func TestAddLauncherBesideTheCommand(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAddLauncherBesideTheCommand(t *testing.T) {
 	t.Setenv("HOME", h)
 	t.Setenv("ZDOTDIR", "")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
-	exe := filepath.Join(h, "Applications", "magpie.app", "Contents", "MacOS", "magpie")
+	exe := filepath.Join(h, "Applications", "Pica.app", "Contents", "MacOS", "pica")
 	bin := filepath.Join(h, ".local", "bin")
 	for _, d := range []string{filepath.Dir(exe), bin} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -43,8 +43,8 @@ func TestAddLauncherBesideTheCommand(t *testing.T) {
 	if p != filepath.Join(bin, "claude-magpie") {
 		t.Fatalf("launcher at %s, want in %s", p, bin)
 	}
-	if l, err := os.Readlink(filepath.Join(bin, "magpie")); err != nil || l != exe {
-		t.Fatalf("the magpie command wasn't put on PATH first: %q, %v", l, err)
+	if l, err := os.Readlink(filepath.Join(bin, "pica")); err != nil || l != exe {
+		t.Fatalf("the pica command wasn't put on PATH first: %q, %v", l, err)
 	}
 	b, _ := os.ReadFile(p)
 	if string(b) != launcherText("darwin", exe, "claude", "run") {
@@ -62,18 +62,18 @@ func TestAddLauncherBesideTheCommand(t *testing.T) {
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
 		t.Fatal("the launcher is still there")
 	}
-	if _, err := os.Lstat(filepath.Join(bin, "magpie")); err != nil {
-		t.Fatal("removing the launcher took the magpie command out")
+	if _, err := os.Lstat(filepath.Join(bin, "pica")); err != nil {
+		t.Fatal("removing the launcher took the pica command out")
 	}
 
-	// Settings › Command line puts claude-magpie beside magpie, with
+	// Settings › Command line puts claude-magpie beside pica, with
 	// nothing more asked
-	os.Remove(filepath.Join(bin, "magpie"))
+	os.Remove(filepath.Join(bin, "pica"))
 	if _, err := AddCLI(""); err != nil {
 		t.Fatal(err)
 	}
 	if Launcher("claude-magpie") != p {
-		t.Fatal("adding the magpie command didn't put claude-magpie beside it")
+		t.Fatal("adding the pica command didn't put claude-magpie beside it")
 	}
 	// one of the user's own by that name stays theirs
 	os.WriteFile(p, []byte("#!/bin/sh\necho mine\n"), 0o755)

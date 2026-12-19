@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/claudetui"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/netproxy"
@@ -56,7 +57,7 @@ func askClaude(ctx context.Context, configDir, model string) error {
 	if claudeTUIOn() {
 		return askClaudeTUI(ctx, binary, configDir, model)
 	}
-	tmp, err := os.MkdirTemp("", bridgeTempPrefix)
+	tmp, err := appdir.MkdirTemp(bridgeTempPrefix)
 	if err != nil {
 		return err
 	}
@@ -200,7 +201,7 @@ func claudeUsage(ctx context.Context, configDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tmp, err := os.MkdirTemp("", bridgeTempPrefix)
+	tmp, err := appdir.MkdirTemp(bridgeTempPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -379,7 +380,7 @@ func oneOffDir() (dir string, done func(), err error) {
 	if dir, err := claudeWorkDir(); err == nil {
 		return dir, func() {}, nil
 	}
-	tmp, err := os.MkdirTemp("", bridgeTempPrefix)
+	tmp, err := appdir.MkdirTemp(bridgeTempPrefix)
 	if err != nil {
 		return "", nil, err
 	}
@@ -397,7 +398,7 @@ func trustWork(binary claudeCLI, configDir, work string) {
 	if configDir == "" {
 		return
 	}
-	if filepath.Clean(work) != filepath.Join(os.TempDir(), claudeWorkName()) {
+	if filepath.Clean(work) != filepath.Join(appdir.Temp(), claudeWorkName()) {
 		return
 	}
 	if err := provider.ClaudeTrustFolder(configDir, claudeTrustKeys(binary, work)...); err != nil {

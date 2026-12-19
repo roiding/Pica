@@ -20,7 +20,7 @@ import (
 // kept=1's shape, still tell it.
 func TestStatuslineAsksNoWholes(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	was := provider.ReckonHolds
 	t.Cleanup(func() { provider.ReckonHolds = was })
 	var reckoned atomic.Int64

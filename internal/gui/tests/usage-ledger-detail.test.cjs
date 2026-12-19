@@ -3,13 +3,10 @@
 // a failure the gateway logged shows its status and the vendor's error type in
 // the row, and what the vendor said when the row is opened, with the request's
 // id and endpoint, and what a call that isn't a turn of the conversation
-// was for (a subagent's, #714); a call read from an agent's session file is marked "session
-// log", says only that it went well ("Succeeded") or the error that ended it,
-// and says in its details that the file records no status. A click on a row
-// opens the request on a page of its own (geesehowardt7 on X) and Requests ‹
-// goes back to the list where it was left, the keyboard does the same, and
-// text selected on the page is not a click. English and Chinese; no backend,
-// the API is faked.
+// was for (a subagent's, #714). A click on a row opens the request on a page
+// of its own (geesehowardt7 on X) and Requests ‹ goes back to the list where
+// it was left, the keyboard does the same, and text selected on the page is
+// not a click. English and Chinese; no backend, the API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -25,10 +22,6 @@ const ROWS = [
   { t: new Date(now - 60e3).toISOString(), agent: "codex", agentName: "Codex", icon: "codex-color", provider: "relay", providerName: "Relay", host: "team", req: "sol", model: "gpt-6-sol", in: 0, out: 0, ms: 610, status: 429, err: "Relay: slow down, please", err_type: "rate_limit_error", rid: "req_011abc", ep: "/v1/responses", session: "019a2b", cost: 0, priced: false },
   // the gateway's: answered, with the id and the protocol it was turned into
   { t: new Date(now - 120e3).toISOString(), agent: "claude", agentName: "Claude Code", icon: "claudecode-color", provider: "relay", providerName: "Relay", host: "team", req: "sonnet", model: "sonnet", served: "sonnet", in: 300, out: 40, ms: 2380, ttft_ms: 700, sent_ms: 40, status: 200, kind: "collab_spawn", rid: "chatcmpl-77", ep: "/v1/messages → /v1/chat/completions", cost: 0.01, priced: true },
-  // a session file's: nothing went wrong
-  { t: new Date(now - 180e3).toISOString(), agent: "claude-desktop", agentName: "Claude Desktop", icon: "claude-color", provider: "claude", providerName: "Claude", req: "claude-opus-5[1m]", model: "claude-opus-5", served: "claude-opus-5", effort: "xhigh", ms: 4200, in: 1000, out: 200, cache_read: 4000, cache_write: 500, status: 0, rid: "req_log", session: "s2", session_account: "claude@example.com", source: "log", cost: 0.02, priced: true },
-  // a session file's: the error that ended the call
-  { t: new Date(now - 240e3).toISOString(), agent: "claude-desktop", agentName: "Claude Desktop", icon: "claude-color", provider: "claude", providerName: "Claude", model: "", in: 0, out: 0, status: 0, err: "You've hit your limit · resets 3am", err_type: "rate_limit", rid: "req_lim", session: "s3", source: "log", cost: 0, priced: false },
   // the gateway's, answered on its second try (#1532): the vendor held the
   // first ~103 s before its 503, which isn't magpie's time
   { t: new Date(now - 300e3).toISOString(), agent: "codex", agentName: "Codex", icon: "codex-color", provider: "opencode-go", providerName: "OpenCode Go", host: "opencode.ai", req: "opencode-go/deepseek-flash", model: "deepseek-flash", served: "deepseek-flash", effort: "max", in: 7064, out: 5373, cache_read: 314624, reasoning: 4946, ms: 160000, ttft_ms: 141000, sent_ms: 104000, own_ms: 180, masking_ms: 150, retried_ms: 103000, tries: 2, status: 200, ep: "/backend-api/codex/responses", session: "01a12671", cost: 0.005, priced: true },
@@ -38,9 +31,9 @@ function page(q) {
   let rows = ROWS;
   if (q.get("failed") === "1") rows = rows.filter((r) => r.status >= 400 || r.err);
   return {
-    period: q.get("period"), rows, offset: 0, total: rows.length, calls: rows.length, errors: 2,
+    period: q.get("period"), rows, offset: 0, total: rows.length, calls: rows.length, errors: 1,
     input: 1300, output: 240, cache_read: 4000, cache_write: 500, reasoning: 0, cost: 0.03, unpriced: 0,
-    agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color" }, { id: "claude-desktop", name: "Claude Desktop", icon: "claude-color" }, { id: "codex", name: "Codex", icon: "codex-color" }],
+    agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color" }, { id: "codex", name: "Codex", icon: "codex-color" }],
   };
 }
 
@@ -53,8 +46,8 @@ function server(lang, refreshed) {
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" }, fx: { rate: 7.2, at: new Date().toISOString() } });
     if (url.pathname === "/api/usage/requests") { refreshed.n++; return json(page(url.searchParams)); }
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/usage") return json({ calls: 4, errors: 2, input: 1300, output: 240, cache_read: 4000, cache_write: 500, reasoning: 0, unpriced: 0, cost: 0.03, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/usage") return json({ calls: 3, errors: 1, input: 1300, output: 240, cache_read: 4000, cache_write: 500, reasoning: 0, unpriced: 0, cost: 0.03, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -66,20 +59,18 @@ function server(lang, refreshed) {
 
 const L = {
   en: {
-    statuses: ["429 · rate_limit_error", "200", "Succeeded", "rate_limit", "200 · 2 tries"], badge: "Local session",
+    statuses: ["429 · rate_limit_error", "200", "200 · 2 tries"],
     split: [["Masking", "150 ms"], ["In magpie", "30 ms"], ["Tries that failed first", "103 s"], ["Connecting and sending", "820 ms"], ["Vendor's first token", "37 s"]],
     summary: ["Time", "Agent", "Source IP", "Requested", "Provider", "Account", "Sent", "Served", "Effort", "Cache hit rate", "Cost"], notRecorded: "Not recorded", back: "Requests",
-    speed: "24 tok/s", tokens: "300 in · 40 out · 0 cache read · 0 cache creation", labels: { fail: ["Status", "Error type", "Upstream said", "Duration", "Request ID", "Endpoint", "Protocol", "Session ID"], ok: ["Status", "Duration", "Tokens", "Speed", "Request ID", "Endpoint", "Protocol", "Called for", "First token", "In magpie", "Vendor's first token"], log: ["Request ID", "Session ID", "Data source"], logFail: ["Status", "Error type", "Error", "Request ID", "Session ID", "Data source"] },
+    speed: "24 tok/s", tokens: "300 in · 40 out · 0 cache read · 0 cache creation", labels: { fail: ["Status", "Error type", "Upstream said", "Duration", "Request ID", "Endpoint", "Protocol", "Session ID"], ok: ["Status", "Duration", "Tokens", "Speed", "Request ID", "Endpoint", "Protocol", "Called for", "First token", "In magpie", "Vendor's first token"] },
     subagent: "Subagent",
-    noStatus: "Read from the agent's session file. The account is shown only when local metadata identifies it; no service provider is inferred.",
   },
   zh: {
-    statuses: ["429 · rate_limit_error", "200", "成功", "rate_limit", "200 · 2 次尝试"], badge: "本地会话",
+    statuses: ["429 · rate_limit_error", "200", "200 · 2 次尝试"],
     split: [["脱敏", "150 毫秒"], ["magpie 内耗时", "30 毫秒"], ["之前失败的尝试", "103 秒"], ["连接并发送请求", "820 毫秒"], ["厂商首字等待", "37 秒"]],
     summary: ["时间", "Agent", "来源 IP", "请求模型", "供应商", "账号", "发送模型", "实际模型", "推理强度", "缓存命中率", "费用"], notRecorded: "未记录", back: "请求",
-    speed: "24 token/秒", tokens: "输入 300 · 输出 40 · 缓存读取 0 · 缓存创建 0", labels: { fail: ["状态", "错误类型", "上游返回", "耗时", "请求 ID", "接口地址", "协议", "会话 ID"], ok: ["状态", "耗时", "Token", "速度", "请求 ID", "接口地址", "协议", "用途", "首字耗时", "magpie 内耗时", "厂商首字等待"], log: ["请求 ID", "会话 ID", "数据来源"], logFail: ["状态", "错误类型", "错误", "请求 ID", "会话 ID", "数据来源"] },
+    speed: "24 token/秒", tokens: "输入 300 · 输出 40 · 缓存读取 0 · 缓存创建 0", labels: { fail: ["状态", "错误类型", "上游返回", "耗时", "请求 ID", "接口地址", "协议", "会话 ID"], ok: ["状态", "耗时", "Token", "速度", "请求 ID", "接口地址", "协议", "用途", "首字耗时", "magpie 内耗时", "厂商首字等待"] },
     subagent: "子代理",
-    noStatus: "读自 Agent 的会话文件；仅在本地元数据能够明确识别时显示账号，不推断供应商。",
   },
 };
 
@@ -103,30 +94,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.locator("#ledWrap .led tbody tr").first().waitFor();
 
         const rows = p.locator(".led tbody tr.led-row");
-        assert.equal(await rows.count(), 5);
+        assert.equal(await rows.count(), 3);
         // how each went, in its row: the gateway's status and the vendor's error
-        // type; a session file's plain "Succeeded" or the error that ended it
+        // type, and how many tries answered it
         const status = await rows.evaluateAll((trs) => trs.map((tr) => tr.querySelector(".st").textContent.trim()));
         assert.deepEqual(status, w.statuses);
-        assert.deepEqual(await rows.evaluateAll((trs) => trs.map((tr) => tr.classList.contains("bad"))), [true, false, false, true, false]);
-        // a session file's time for a call is about (told from its lines' stamps); with none, a dash, not 0 ms
+        assert.deepEqual(await rows.evaluateAll((trs) => trs.map((tr) => tr.classList.contains("bad"))), [true, false, false]);
         const cell = (n) => rows.nth(n).locator("td.duration").textContent();
-        assert.equal(await cell(2), lang === "zh" ? "≈4.2 秒" : "≈4.2 s", "about, from the file's times");
-        assert.equal(await cell(3), "—", "a call with no time is a dash");
         assert.notEqual(await cell(0), "—");
         assert(!(await cell(0)).startsWith("≈"), "the gateway's time is its own");
-        // the models and the effort: a session file names the model the API
-        // answered with (Claude Code's) in Served, has none of the gateway's
-        // "sent", and says the thinking effort; the gateway's row has its own
+        // the models the gateway asked for and sent
         const cells = async (n) => rows.nth(n).locator("td").evaluateAll((tds) => tds.map((td) => td.textContent.trim()));
-        const logged = await cells(2), gateway = await cells(0);
-        assert.deepEqual([logged[2], logged[4], logged[5], logged[6]], ["claude-opus-5[1m]", "claude-opus-5", "claude-opus-5", "xhigh"], "a session file's models and effort");
+        const gateway = await cells(0);
         assert.deepEqual([gateway[2], gateway[4]], ["sol", "gpt-6-sol"], "the gateway's model asked for and sent");
-        // only the session file's rows are marked as such; the gateway's say
-        // the protocol they were sent upstream in (a session file keeps no path)
+        // the gateway's rows say the protocol they were sent upstream in
         const badge = (sel) => rows.evaluateAll((trs, sel) => trs.map((tr) => tr.querySelector(sel)?.textContent || ""), sel);
-        assert.deepEqual(await badge(".src.local"), ["", "", w.badge, "", ""]);
-        assert.deepEqual(await badge(".src.proto"), ["Responses", "Anthropic → Chat", "", "", "Responses"]);
+        assert.deepEqual(await badge(".src.proto"), ["Responses", "Anthropic → Chat", "Responses"]);
         assert.equal(await p.locator(".led tbody tr.led-detail").count(), 0, "no row opens inside the table");
         assert(await p.locator("#ledReqPane").isHidden(), "no request's page to begin with");
 
@@ -181,7 +164,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(v[6], "Responses", "the protocol it was sent upstream in");
         await back();
 
-        // the others: the id and the endpoint it was turned into; a session file's
+        // the others: the id and the endpoint it was turned into
         await open(1);
         assert.deepEqual(await labels(), w.labels.ok);
         // how it went and how long, which the row says only in its last columns (#799)
@@ -194,22 +177,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // the first token split: magpie's own 40 ms, the vendor's 660 ms
         assert.deepEqual((await values()).slice(9, 11).map((v) => v.match(/^\d+/)?.[0]), ["40", "660"]);
         await back();
-        await open(2);
-        assert(!(await p.locator("#ledReqPane dd.bad").count()), "a session file's success has nothing in red");
-        assert.equal(await p.locator("#ledReqPane .led-dl dd").last().textContent(), w.noStatus);
-        assert(!(await head()).some(([k]) => k === w.summary[2]), "a session file's call has no address to show");
-        await back();
-        await open(3);
-        assert.deepEqual(await labels(), w.labels.logFail);
-        assert.equal((await values())[2], "You've hit your limit · resets 3am");
-        await back();
 
         // #1532: of the 104 s before the vendor had the request, magpie's own
         // 180 ms, the try that failed first 103 s, connecting and sending the
         // rest; the 40 ms of a record from before the split was kept stays
         // "In magpie" (above). Of magpie's own, the 150 ms masking it took
         // is told apart (fremontdango on Discord)
-        await open(4);
+        await open(2);
         const all = await pairs();
         const at = all.findIndex(([k]) => k === w.split[0][0]);
         assert.deepEqual(all.slice(at, at + w.split.length), w.split);
@@ -230,7 +204,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.keyboard.press("Escape");
         await rows.first().waitFor();
         assert(await p.locator("#ledReqPane").isHidden(), "Escape went back");
-        assert.equal(await p.evaluate(() => document.activeElement?.dataset?.key), await rows.nth(4).getAttribute("data-key"));
+        assert.equal(await p.evaluate(() => document.activeElement?.dataset?.key), await rows.nth(2).getAttribute("data-key"));
         await rows.nth(1).focus();
         await p.keyboard.press("Enter");
         await p.locator("#ledReqPane .led-dl").waitFor();

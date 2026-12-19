@@ -1,13 +1,10 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// yyhhyyyyyy on X: the Sessions page sat on its indexing show at 99 %,
-// "8 / 8 files", and never drew. The page's open and the window's first
-// refresh each began a first read: /api/sessions and its stats twice, and
-// two watches of the indexing, beside the page's other calls. A browser
-// sends six calls at a time to one address, so the watch's next look
-// waited behind the long reads and the show kept its last figures. Here
-// the first read is held, and asked for once while it is under way. And a
-// first read that failed was never asked again, by the reload or the
-// timer, so the page stayed on its skeleton: here the reload reads it.
+// yyhhyyyyyy on X: Usage › Sessions sat on its loading skeleton and never
+// drew. The tab's open and the window's first refresh each began a first
+// read: /api/sessions and its stats twice, beside the tab's other calls.
+// Here the first read is held, and asked for once while it is under way.
+// A first read that failed was never asked again, by the reload or the
+// timer, so the tab stayed on its skeleton: here the reload reads it.
 // The API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -18,7 +15,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 const today = new Date().toISOString().slice(0, 10);
 const at = today + "T08:00:00Z";
-const session = (agent, id, name) => ({ agent, id, name, title: name + " work", cwd: "/work", start: at, last: at, models: [], input: 10, output: 1, cost: 0, resume: "", path: "/test/" + id });
+const session = (agent, id, name) => ({ agent, id, name, title: name + " work", cwd: "/work", start: at, last: at, models: [], input: 10, output: 1, cost: 0 });
 
 // fake answers the API; seen counts the reads, hold has /api/sessions wait
 // for a held answer, and failing has it answer 500
@@ -30,14 +27,10 @@ function fake(lang, seen, opts) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window={};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/sessions/progress") {
-      seen.progress++;
-      return json({ indexing: true, files: 8, done: 3, bytes: 20 << 20, read: 8 << 20 });
-    }
     if (url.pathname === "/api/sessions") {
       seen.sessions++;
-      if (opts.failing) return route.fulfill({ status: 500, contentType: "text/plain", body: "the session files couldn't be read" });
-      const body = { sessions: [session("claude", "a", "Claude Code"), session("codex", "b", "Codex")], dirs: [] };
+      if (opts.failing) return route.fulfill({ status: 500, contentType: "text/plain", body: "the gateway sessions couldn't be read" });
+      const body = { sessions: [session("claude", "a", "Claude Code"), session("codex", "b", "Codex")] };
       if (opts.hold) return new Promise((resolve) => opts.held.push(() => resolve(json(body))));
       return json(body);
     }
@@ -74,28 +67,23 @@ async function open(t, engine, lang, width, seen, opts) {
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const [lang, width] of [["en", 1100], ["zh", 1100], ["zh-TW", 900], ["ja", 900], ["de", 420]]) {
-    test(`${engine} ${lang} ${width}px: a first read under way is asked for once, and watched once`, async (t) => {
-      const seen = { sessions: 0, stats: 0, progress: 0 }, opts = { hold: true, held: [], failing: false };
+    test(`${engine} ${lang} ${width}px: a first read under way is asked for once`, async (t) => {
+      const seen = { sessions: 0, stats: 0 }, opts = { hold: true, held: [], failing: false };
       const { page, errors } = await open(t, engine, lang, width, seen, opts);
       for (let i = 0; i < 200 && !opts.held.length; i++) await wait(20);
       assert.ok(opts.held.length >= 1, "the page asked for the sessions");
-      // the window's first refresh has come and gone, and the watch has
-      // looked a few times (every 350 ms)
-      await page.locator(".sess-indexing").waitFor();
+      // the window's first refresh has come and gone
+      await page.locator("#sessList .sess-sk").first().waitFor();
       await wait(1500);
       assert.equal(seen.sessions, 1, "the sessions were asked for again while the first read was under way");
       assert.equal(seen.stats, 1, "the stats were asked for again while the first read was under way");
-      // one watch looks about every 350 ms: two looked twice as often
-      const looks = seen.progress;
-      await wait(1400);
-      assert.ok(seen.progress - looks <= 5, `the indexing was watched more than once: ${seen.progress - looks} looks in 1.4 s`);
       for (const answer of opts.held.splice(0)) answer();
       await page.waitForFunction(() => document.querySelectorAll("#sessList .row.sess").length === 2);
       assert.deepEqual(errors, []);
     });
 
     test(`${engine} ${lang} ${width}px: a first read that failed is read again by the reload`, async (t) => {
-      const seen = { sessions: 0, stats: 0, progress: 0 }, opts = { hold: false, held: [], failing: true };
+      const seen = { sessions: 0, stats: 0 }, opts = { hold: false, held: [], failing: true };
       const { page, errors } = await open(t, engine, lang, width, seen, opts);
       for (let i = 0; i < 200 && seen.sessions < 1; i++) await wait(20);
       await wait(800);

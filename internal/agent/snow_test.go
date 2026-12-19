@@ -11,7 +11,6 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // snowDefault is a profile as Snow CLI 0.9.2 writes it for someone on a
@@ -365,19 +364,14 @@ func TestSnowSyncedKeepsTheUsers(t *testing.T) {
 	_, dir := snowHome(t)
 	snowUser(t, dir)
 	snowSees(t)
-	st := settings.Load()
-	st.Vision = "off"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
 	a, _ := Find("snow")
 	ours := filepath.Join(dir, "profiles", "magpie.json")
 	if err := a.Apply("model", "magpie/relay/glm-4.6"); err != nil {
 		t.Fatal(err)
 	}
 	sc := snowCfg(t, ours)
-	// with Vision off, nothing describes GLM-4.6's images: Snow is told
-	// it takes none rather than the user's profile's true for glm-5
+	// GLM-4.6 takes no images in the catalog, so Snow is told it takes none
+	// rather than the user's profile's true for glm-5
 	if sc["maxContextTokens"] != float64(204800) || sc["maxTokens"] != float64(131072) || sc["supportsVision"] != false {
 		t.Fatalf("from the catalog: %v", sc)
 	}
@@ -424,26 +418,6 @@ func TestSnowSyncedKeepsTheUsers(t *testing.T) {
 	}
 	if sc = snowCfg(t, ours); sc["maxContextTokens"] != float64(204800) {
 		t.Fatalf("a window from magpie's last profile: %v", sc["maxContextTokens"])
-	}
-}
-
-// With magpie's Vision on, a model that takes no images has them described
-// at the gateway, so Snow is told it takes them and sends them on.
-func TestSnowVisionThroughMagpie(t *testing.T) {
-	_, dir := snowHome(t)
-	snowUser(t, dir)
-	snowSees(t)
-	st := settings.Load()
-	st.Vision = "relay/glm-4.5v"
-	if err := settings.Save(st); err != nil {
-		t.Fatal(err)
-	}
-	a, _ := Find("snow")
-	if err := a.Apply("model", "magpie/relay/glm-4.6"); err != nil {
-		t.Fatal(err)
-	}
-	if sc := snowCfg(t, filepath.Join(dir, "profiles", "magpie.json")); sc["supportsVision"] != true {
-		t.Fatalf("supportsVision %v with GLM-4.5V to describe images", sc["supportsVision"])
 	}
 }
 

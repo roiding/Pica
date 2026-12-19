@@ -228,7 +228,7 @@ async function drawn(sel) {
   }
   return null;
 }
-const LIB_TABS = [["instructions", "Instructions"], ["memory", "Memory"], ["mcp", "MCP servers", "mcp"], ["skills", "Skills"], ["hooks", "Hooks"],
+const LIB_TABS = [["instructions", "Instructions"],, ["mcp", "MCP servers", "mcp"], ["skills", "Skills"], ["hooks", "Hooks"],
   ["env", "Environment variables", "env"], ["subagents", "Subagents"], ["plugins", "Claude plugins"]];
 const USE_TABS = [["usage", "Overview", "allowances quota"], ["requests", "Requests", "ledger"], ["sessions", "Sessions"], ["context", "Context"]];
 // what a provider's editor sets, and the words a reader may look for it by;
@@ -243,7 +243,7 @@ const PROV_FIELDS = [["Models", "model"], ["Accounts", "keys", (p) => p.account 
 // field, not for a group's name alone
 function places() {
   const out = [];
-  for (const v of ["agents", "sessions", "library", "artifacts", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "plugins"]) {
+  for (const v of ["agents", "library", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "plugins"]) {
     if (!pageOn(v)) continue;
     out.push({ page: v, key: v, name: t(pageName(v)), own: say(pageName(v)) + " " + v, open: () => goTo(v) });
   }

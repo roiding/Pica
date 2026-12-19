@@ -57,7 +57,7 @@ func ProviderLastUsed() (map[string]time.Time, bool) {
 	c := &providerLastCache
 	c.Lock()
 	defer c.Unlock()
-	if LogCalls == nil && c.m != nil && c.version == snapshot.version && c.renames == rk {
+	if c.m != nil && c.version == snapshot.version && c.renames == rk {
 		return maps.Clone(c.m), true
 	}
 	blocks := snapshot.blocks
@@ -75,9 +75,7 @@ func ProviderLastUsed() (map[string]time.Time, bool) {
 	}
 	m := maps.Clone(pre.m)
 	foldLast(blocks[cut:], renames, m)
-	if LogCalls == nil {
-		c.version, c.renames, c.m, c.prefix = snapshot.version, rk, m, pre
-	}
+	c.version, c.renames, c.m, c.prefix = snapshot.version, rk, m, pre
 	return maps.Clone(m), true
 }
 

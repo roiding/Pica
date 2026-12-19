@@ -65,7 +65,11 @@ delegation:
 		}
 		var m any = c
 		for _, k := range strings.Split(blk, ".") {
-			m, _ = m.(map[string]any)[k]
+			obj, ok := m.(map[string]any)
+			if !ok {
+				return nil
+			}
+			m = obj[k]
 		}
 		out, _ := m.(map[string]any)
 		return out

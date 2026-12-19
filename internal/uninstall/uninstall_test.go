@@ -25,9 +25,9 @@ func fakes(t *testing.T, list []*agent.Agent, isWired map[string]bool, failing m
 	wasAgents, wasWired, wasDisconnect := agents, wired, disconnectOne
 	wasFailover, wasLeftovers, wasPort, wasRestart := endFailover, endLeftovers, portRollouts, restartCodexApp
 	wasService, wasAutostart, wasShortcut, wasScheme, wasPII, wasExe := removeService, autostartOff, removeShortcut, removeScheme, endPII, executable
-	wasForget, wasTwin := forgetInstall, leaveTwin
+	wasForget := forgetInstall
 	t.Cleanup(func() {
-		forgetInstall, leaveTwin = wasForget, wasTwin
+		forgetInstall = wasForget
 		agents, wired, disconnectOne = wasAgents, wasWired, wasDisconnect
 		endFailover, endLeftovers, portRollouts, restartCodexApp = wasFailover, wasLeftovers, wasPort, wasRestart
 		removeService, autostartOff, removeShortcut, removeScheme, endPII, executable = wasService, wasAutostart, wasShortcut, wasScheme, wasPII, wasExe
@@ -44,7 +44,6 @@ func fakes(t *testing.T, list []*agent.Agent, isWired map[string]bool, failing m
 	}
 	endFailover = func() (bool, error) { did = append(did, "failover"); return true, nil }
 	endLeftovers = func() (bool, error) { did = append(did, "leftovers"); return false, nil }
-	leaveTwin = func() (bool, error) { did = append(did, "claude magpie"); return false, nil }
 	portRollouts = func(time.Duration) { did = append(did, "rollouts") }
 	restartCodexApp = func(context.Context, time.Duration) (int, bool, error) {
 		did = append(did, "codex app")
@@ -94,9 +93,12 @@ func TestRunOrder(t *testing.T) {
 
 	r := Run(context.Background())
 
-	want := []string{"service", "autostart", "shortcut", "scheme", "pii", "install folder", "failover", "disconnect codex", "disconnect claude", "claude magpie", "leftovers", "rollouts", "codex app"}
+	want := []string{"service", "autostart", "shortcut", "scheme", "pii", "install folder", "failover", "disconnect codex", "disconnect claude", "leftovers", "rollouts", "codex app"}
 	if !slices.Equal(*did, want) {
 		t.Fatalf("did %q, want %q", *did, want)
+	}
+	if slices.Contains(*did, "claude magpie") {
+		t.Fatalf("Pica asked after Magpie's Claude Magpie.app: %q", *did)
 	}
 	if r.Failed() || r.CodexApp {
 		t.Fatalf("report: %+v", r)
@@ -135,7 +137,7 @@ func TestKeepData(t *testing.T) {
 
 	r := KeepData(context.Background())
 
-	want := []string{"service", "autostart", "shortcut", "scheme", "pii", "install folder", "failover", "disconnect codex", "claude magpie", "leftovers", "rollouts", "codex app"}
+	want := []string{"service", "autostart", "shortcut", "scheme", "pii", "install folder", "failover", "disconnect codex", "leftovers", "rollouts", "codex app"}
 	if !slices.Equal(*did, want) {
 		t.Fatalf("did %q, want %q", *did, want)
 	}
@@ -208,36 +210,27 @@ func TestRunTakesCodexLeftovers(t *testing.T) {
 	})
 }
 
-// Claude Magpie.app goes with magpie, Claude Desktop connected or not
-// (Armitage on Discord: it stayed in Spotlight), and is said; one that
-// can't go is said too.
-func TestRunTakesClaudeMagpie(t *testing.T) {
-	t.Run("taken", func(t *testing.T) {
-		did := fakes(t, nil, map[string]bool{}, nil)
-		r := Run(context.Background())
-		if !slices.Contains(*did, "claude magpie") {
-			t.Fatalf("Claude Magpie not asked after: %q", *did)
-		}
-		if slices.ContainsFunc(r.System, func(d Done) bool { return d.What == "Claude Magpie" }) {
-			t.Fatalf("none there, yet said: %+v", r.System)
-		}
-		leaveTwin = func() (bool, error) { return true, nil }
-		r = Run(context.Background())
-		if !slices.Contains(r.Says(), "✓ removed Claude Magpie") {
-			t.Fatalf("says %q", r.Says())
-		}
-	})
-	t.Run("failed", func(t *testing.T) {
-		fakes(t, nil, map[string]bool{}, nil)
-		leaveTwin = func() (bool, error) { return true, errors.New("Claude Magpie is still running") }
-		r := Run(context.Background())
-		if !r.Failed() {
-			t.Fatal("not failed")
-		}
-		if says := strings.Join(r.Says(), "\n"); !strings.Contains(says, "! removed Claude Magpie: Claude Magpie is still running") {
-			t.Fatalf("says:\n%s", says)
-		}
-	})
+// Claude Magpie.app belongs to the old Magpie installation. Pica must
+// leave it alone, even if the old cleanup helper would remove it.
+func TestRunLeavesClaudeMagpie(t *testing.T) {
+	did := fakes(t, nil, map[string]bool{}, nil)
+	leaveTwin = func() (bool, error) {
+		*did = append(*did, "claude magpie")
+		return true, errors.New("Claude Magpie is still running")
+	}
+	r := Run(context.Background())
+	if slices.Contains(*did, "claude magpie") {
+		t.Fatalf("Pica asked after Magpie's Claude Magpie.app: %q", *did)
+	}
+	if r.Failed() {
+		t.Fatalf("report: %+v", r)
+	}
+	if slices.ContainsFunc(r.System, func(d Done) bool { return d.What == "Claude Magpie" }) {
+		t.Fatalf("Claude Magpie reported as removed: %+v", r.System)
+	}
+	if says := strings.Join(r.Says(), "\n"); strings.Contains(says, "Claude Magpie") {
+		t.Fatalf("says:\n%s", says)
+	}
 }
 
 // Skills and servers the user's agents use from the Library stay; the

@@ -37,7 +37,7 @@ func TestHeapHelpAndBadArgsWriteNothing(t *testing.T) {
 	asked := false
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 	before := tree(t, root)
 	for _, args := range [][]string{{"heap", "--help"}, {"heap", "-h"}, {"heap", "help"}, {"heap", "out.pb.gz", "--help"}} {
 		out, err := runOut(t, args...)
@@ -65,7 +65,7 @@ func TestHeapWritesTheRunningGatewaysProfile(t *testing.T) {
 	_, dir := heapDir(t)
 	gw := httptest.NewServer(gateway.New().Handler())
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 
 	out, err := runOut(t, "heap", "mem.pb.gz")
 	if err != nil {
@@ -130,7 +130,7 @@ func TestHeapWithNoGateway(t *testing.T) {
 			c.Close()
 		}
 	}()
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	if _, err := runOut(t, "heap", "x.pb.gz"); err == nil || !strings.Contains(err.Error(), "is magpie running") {
 		t.Fatalf("%v", err)
 	}

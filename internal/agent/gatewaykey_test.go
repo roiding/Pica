@@ -143,7 +143,7 @@ func TestT3CodeKeyBeyondLoopback(t *testing.T) {
 // written and the gateway does take (#1647, ggbdpq).
 func TestAirAndOpenChamberChecksTakeTheKeyForTheGateway(t *testing.T) {
 	home, _ := codexHome(t, "", "")
-	t.Setenv("MAGPIE_ADDR", "172.23.80.1:3425")
+	t.Setenv("PICA_ADDR", "172.23.80.1:4425")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestAirAndOpenChamberChecksTakeTheKeyForTheGateway(t *testing.T) {
 	if !strings.HasPrefix(lan, access.Prefix) {
 		t.Fatalf("LAN key %q", lan)
 	}
-	if gateway.URL() != "http://172.23.80.1:3425" {
+	if gateway.URL() != "http://172.23.80.1:4425" {
 		t.Fatalf("gateway URL %q", gateway.URL())
 	}
 
@@ -195,9 +195,9 @@ func TestAirAndOpenChamberChecksTakeTheKeyForTheGateway(t *testing.T) {
 // and sharing is on: the gateway takes neither from there (#1647's class).
 func TestPinnedGatewayKeyForEveryWriter(t *testing.T) {
 	home, _ := codexHome(t, "", "")
-	t.Setenv("MAGPIE_ADDR", "172.23.80.1:3425")
+	t.Setenv("PICA_ADDR", "172.23.80.1:4425")
 	gw := gateway.URL()
-	if gw != "http://172.23.80.1:3425" {
+	if gw != "http://172.23.80.1:4425" {
 		t.Fatalf("gateway URL %q", gw)
 	}
 	keys := func() map[string]string {
@@ -285,7 +285,7 @@ func aionuiKey(link string) string {
 // loopback token, never the key that spends what this magpie shares.
 func TestClientKeyOnlyForThisComputer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3425")
+	t.Setenv("PICA_ADDR", "192.0.2.1:4425")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -298,18 +298,18 @@ func TestClientKeyOnlyForThisComputer(t *testing.T) {
 	t.Cleanup(func() { localIP = was })
 	localIP = func(ip net.IP) bool { return ip.Equal(net.ParseIP("10.9.8.7")) }
 	for base, want := range map[string]string{
-		"http://127.0.0.1:3425":              gateway.Token,
-		"http://localhost:3425":              gateway.Token,
-		"http://192.0.2.1:3425":              lan, // MAGPIE_ADDR
-		"http://192.0.2.1:3425/":             lan,
-		"http://10.9.8.7:3425":               lan, // a network card's
-		"http://198.51.100.7:3425":           gateway.Token,
-		"http://10.9.8.70:3425":              gateway.Token,
-		"http://friend.example:3425":         gateway.Token,
+		"http://127.0.0.1:4425":              gateway.Token,
+		"http://localhost:4425":              gateway.Token,
+		"http://192.0.2.1:4425":              lan, // PICA_ADDR
+		"http://192.0.2.1:4425/":             lan,
+		"http://10.9.8.7:4425":               lan, // a network card's
+		"http://198.51.100.7:4425":           gateway.Token,
+		"http://10.9.8.70:4425":              gateway.Token,
+		"http://friend.example:4425":         gateway.Token,
 		"https://magpie.example.com":         gateway.Token,
-		"http://[2001:db8::1]:3425":          gateway.Token,
-		"http://192.0.2.1.nip.io:3425":       gateway.Token,
-		"http://user@198.51.100.7:3425/":     gateway.Token,
+		"http://[2001:db8::1]:4425":          gateway.Token,
+		"http://192.0.2.1.nip.io:4425":       gateway.Token,
+		"http://user@198.51.100.7:4425/":     gateway.Token,
 		"http://10.9.8.7:3425@evil.example":  gateway.Token,
 		"http://127.0.0.1:3425@evil.example": gateway.Token,
 		"http://evil.example#@10.9.8.7":      gateway.Token,

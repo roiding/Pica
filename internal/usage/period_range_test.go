@@ -6,9 +6,9 @@ import (
 )
 
 // Days the reader picked (#1492, nianlee-official) are a period of their own:
-// the Usage page, the Requests page, the ledger and Direct count the calls of
-// those days and nothing after the last, under a chart of those days, an hour
-// each for one day and a week each past 60 days.
+// the Usage page, the Requests page and the ledger count the calls of those
+// days and nothing after the last, under a chart of those days, an hour each
+// for one day and a week each past 60 days.
 func TestPickedDaysArePeriod(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 10, 10, 12, 0, 0, 0, time.Local))
@@ -39,9 +39,6 @@ func TestPickedDaysArePeriod(t *testing.T) {
 	}
 	if l := LedgerOf(p, Filter{}); len(l.Rows) != 3 {
 		t.Errorf("LedgerOf(%s): %d rows, want 3", p, len(l.Rows))
-	}
-	if d := Direct(p); d.Period != p || !d.Since.Equal(day(10, 1, 0)) {
-		t.Errorf("Direct(%s): period %q since %v", p, d.Period, d.Since)
 	}
 
 	// one day: its hours

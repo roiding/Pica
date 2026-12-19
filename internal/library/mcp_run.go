@@ -904,7 +904,7 @@ func ServeRun(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	if m.Method == "initialize" {
-		m.Params = namedIfNone(m.Params, gateway.RunClient(r))
+		m.Params = namedIfNone(m.Params, "codex")
 		runInitialize(w, name, spec, m)
 		return
 	}
@@ -913,9 +913,9 @@ func ServeRun(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	// a session magpie didn't see start (Codex kept it across a restart)
-	// has no initialize to tell its server who the client is: the
-	// request does (#6392)
-	s := session(sid, name, spec, namedInit(defaultInit(), gateway.RunClient(r)))
+	// has no initialize to tell its server who the client is; the route is
+	// Codex's alone, so the server is started as Codex (#6392)
+	s := session(sid, name, spec, namedInit(defaultInit(), "codex"))
 	w.Header().Set("Mcp-Session-Id", sid)
 	s.mu.Lock()
 	s.last = time.Now()
@@ -1084,7 +1084,7 @@ func runStream(w http.ResponseWriter, r *http.Request, name, sid string) {
 		http.Error(w, "no session", http.StatusNotFound)
 		return
 	}
-	s := session(sid, name, spec, namedInit(defaultInit(), gateway.RunClient(r)))
+	s := session(sid, name, spec, namedInit(defaultInit(), "codex"))
 	events := make(chan []byte, 64)
 	s.mu.Lock()
 	// below the requests' streams, which are newer

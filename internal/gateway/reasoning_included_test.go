@@ -98,6 +98,7 @@ func TestReasoningIncludedLearnedFromLargeReply(t *testing.T) {
 	var ctx atomic.Value
 	ctx.Store("all_turns")
 	sockUp(t, reasonedUpThinking(&ctx, strings.Repeat("A", 2_300_000)))
+	servesSearches(t, "fake")
 	for i, stream := range []bool{true, true, false, true} {
 		known := reasonedAll("fake/m1")
 		code, h, body := codexTurnOn(t, "thread-big", stream)
@@ -129,6 +130,7 @@ func TestReasoningIncludedLearnedFromReply(t *testing.T) {
 	var ctx atomic.Value
 	ctx.Store("all_turns")
 	sockUp(t, reasonedUp(&ctx))
+	servesSearches(t, "fake")
 	said := func(stream bool) bool {
 		t.Helper()
 		code, h, body := codexTurnOn(t, "thread-1", stream)
@@ -232,6 +234,7 @@ func TestReasoningIncludedOnSocketUpgrade(t *testing.T) {
 	var ctx atomic.Value
 	ctx.Store("all_turns")
 	sockUp(t, reasonedUp(&ctx))
+	servesSearches(t, "fake")
 	_, ts := sockServer(t)
 	h := http.Header{"User-Agent": {"codex_cli_rs/0.177.1"}, "originator": {"codex_cli_rs"},
 		"Openai-Beta": {"responses_websockets=2026-02-06"}, "thread-id": {"thread-s"}, "x-client-request-id": {"thread-s"}}

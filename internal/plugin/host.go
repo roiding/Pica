@@ -651,8 +651,6 @@ type Loaded struct {
 	ServedBy map[string]string `json:"servedBy,omitempty"`
 	// Tools are the tools its tool hook gives (tools.go)
 	Tools []Tool `json:"tools,omitempty"`
-	// Searches are the web search APIs its search hook gives (search.go)
-	Searches []SearchDef `json:"searches,omitempty"`
 	// Files are, for a plugin added by its path, the files of its folder
 	// the host loaded as modules (withFiles in host.js); none is unknown
 	Files []string `json:"files,omitempty"`
@@ -1494,7 +1492,6 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 	noteLoaded(res.Plugins)
 	noteHanded(opts)
 	noteTools(res.Plugins)
-	noteSearches(res.Plugins)
 	for _, p := range res.Plugins {
 		if p.Error != "" {
 			log.Printf("plugin %s didn't load: %s", p.Spec, p.Error)
@@ -2511,19 +2508,15 @@ func netLine(env []string) string {
 	return strings.Join(parts, " ")
 }
 
-// hostAddr is the gateway's address a host is told, as MAGPIE_ADDR: the
-// variable's own value when magpie runs under one, else Settings' port on
-// loopback. A plugin with a service of its own reaches magpie's gateway
-// there: Magiczerowxy/magpie-chat's chat server asks MAGPIE_ADDR, then
-// 3425, so with the port set in Settings (or a portable magpie's) its
-// model list was empty and every message failed, "Unable to connect"
-// (yuesh1_ on X, Magiczerowxy/magpie-chat#1). A gateway listening on
-// every interface (MAGPIE_ADDR=0.0.0.0:…) is reached on loopback, as
-// gateway.URL does.
+// hostAddr is the gateway's address a host is told as MAGPIE_ADDR for
+// plugin compatibility. It reads PICA_ADDR when set, else Settings'
+// address on loopback. Plugins with a service of their own reach Pica's
+// gateway there. A gateway listening on every interface
+// (PICA_ADDR=0.0.0.0:…) is reached on loopback, as gateway.URL does.
 func hostAddr(env []string) string {
 	a := ""
 	for _, e := range env {
-		if k, v, ok := strings.Cut(e, "="); ok && strings.EqualFold(k, "MAGPIE_ADDR") && v != "" {
+		if k, v, ok := strings.Cut(e, "="); ok && strings.EqualFold(k, "PICA_ADDR") && v != "" {
 			a = v
 		}
 	}

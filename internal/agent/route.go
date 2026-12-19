@@ -408,8 +408,6 @@ func buildModels(agent string) []catalog.Model {
 	if agent == "codex" || agent == "t3code" {
 		apart = provider.CodexApart(shown, labels)
 	}
-	// a model magpie describes images to takes them (provider.Described)
-	seen := describedNow()
 	// the agent's own Long conversations, if it has one (ForAgent)
 	st, find := settings.Load().ForAgent(agent), provider.FoundOnce(provider.GroupFinder())
 	priceOf := provider.AgentPricer(st, find)
@@ -431,7 +429,7 @@ func buildModels(agent string) []catalog.Model {
 		// the kinds the model's source listed (a video, say), which an
 		// agent that can send them is told of (zcodeInputs, #5098)
 		inputs, outputs := e.Modalities()
-		m := catalog.Model{ID: e.ID, Name: labels[i], Provider: firstOf(e.Provider.Catalogs()), Efforts: efforts, Images: e.Images || seen, ImageInput: e.ImageInput, InputModalities: inputs, OutputModalities: outputs, Context: e.Context, Output: e.Output, OutputSet: e.OutputSet, AgentsV2: e.AgentsV2, Reasoning: e.Thinks(),
+		m := catalog.Model{ID: e.ID, Name: labels[i], Provider: firstOf(e.Provider.Catalogs()), Efforts: efforts, Images: e.Images, ImageInput: e.ImageInput, InputModalities: inputs, OutputModalities: outputs, Context: e.Context, Output: e.Output, OutputSet: e.OutputSet, AgentsV2: e.AgentsV2, Reasoning: e.Thinks(),
 			AlwaysThinks: e.AlwaysThinks, DynamicTools: e.DynamicTools, DefaultEffort: e.DefaultEffort}
 		if apart != nil {
 			m.Apart = apart[i]
@@ -465,10 +463,6 @@ func buildModels(agent string) []catalog.Model {
 		// what a call costs the user (Pi's cost, #781)
 		if pr, ok := priceOf(e); ok {
 			m.Price = &pr
-		}
-		if seen && !e.Images {
-			yes := true
-			m.ImageInput = &yes
 		}
 		// APIs is the preferred client protocol, preserving the vendor's
 		// own content where possible (entryAPIs)
@@ -576,19 +570,6 @@ func modelAPIs(p *provider.Provider, model string) []string {
 	}
 	return nil
 }
-
-// describedNow is provider.Described, asked once for every agent's list
-// while provider.StampNow stays the same, magpieModelsFor at most, as the
-// lists are kept: each list built asked the gateway's Vision pick again,
-// which ranks every provider's models that see, 553 MB of what a live
-// magpie allocated in 37 minutes for the same answer a dozen times over.
-func describedNow() bool {
-	return builtSeen.shared("", func() []bool {
-		return []bool{provider.Described != nil && provider.Described()}
-	})[0]
-}
-
-var builtSeen stampedLists[bool]
 
 // maxTokens is the output limit an agent is handed for m, kept within the
 // context window it is handed with it: models.dev lists some models' output

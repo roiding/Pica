@@ -36,7 +36,7 @@ func displayKey(t *testing.T) (access.Key, string) {
 // every other route is.
 func TestRouteEventsTold(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	_, display := displayKey(t)
 	keys, secrets := newCaller(t, "Laptop", "Held")
@@ -106,7 +106,7 @@ func TestRouteEventsTold(t *testing.T) {
 	// the read-only key reaches nothing else it didn't before
 	for _, tc := range []struct{ method, path string }{
 		{"POST", "/v1/chat/completions"}, {"POST", "/v1/responses"}, {"POST", "/v1/messages"},
-		{"GET", "/v1/models"}, {"GET", "/v1/magpie/trace"}, {"POST", "/mcp/magpie/web-search"},
+		{"GET", "/v1/models"}, {"GET", "/v1/magpie/trace"}, {"POST", "/mcp/magpie/image"},
 	} {
 		if w := do(tc.method, tc.path, lan, "192.168.1.10:3425", display); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), ReadOnlyCode) {
 			t.Errorf("read-only key: %s %s: %d %.200s", tc.method, tc.path, w.Code, w.Body)

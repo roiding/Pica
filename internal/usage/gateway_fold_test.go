@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // The gateway's sessions of all time, counted on from the full blocks
@@ -50,11 +51,12 @@ func TestGatewaySessionsCountedOnAreCountedAfresh(t *testing.T) {
 	Append(Record{Time: now, Agent: "codex", Session: "new", Provider: "openai", Model: "m3", Input: 5, Status: 200})
 	Append(Record{Time: now.Add(-40 * 24 * time.Hour), Agent: "codex", Session: "s0-0", Provider: "openai", Model: "m3", Input: 5, Status: 200})
 	check("a new session, and an older call")
-	zone := time.Local
-	time.Local = time.FixedZone("far", 13*3600)
-	t.Cleanup(func() { time.Local = zone })
+	config := settings.Load()
+	config.TimeZone = "Pacific/Kiritimati"
+	if err := settings.Save(config); err != nil {
+		t.Fatal(err)
+	}
 	check("another zone")
-	time.Local = zone
 	writeFoldLog(t, now, 2*logBlockRows+7)
 	check("written over")
 }

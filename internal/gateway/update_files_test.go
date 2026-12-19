@@ -20,7 +20,7 @@ import (
 // page, or without the key.
 func TestUpdateFileOnlyOwnAndWithAKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	exe, err := update.Executable()

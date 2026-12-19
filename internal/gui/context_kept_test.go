@@ -5,40 +5,14 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/sessions"
 )
-
-// keptMux is the Context tab's routes, the gateway's trace left out.
-func keptMux(t *testing.T) *http.ServeMux {
-	prev := served.Swap(nil)
-	t.Cleanup(func() { served.Store(prev) })
-	mux := http.NewServeMux()
-	contextRoutesAPI(mux)
-	tuneRoutes(mux)
-	return mux
-}
-
-func getJSON(t *testing.T, mux *http.ServeMux, url string, v any) {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
-	if rec.Code != 200 {
-		t.Fatalf("%s: %d %s", url, rec.Code, rec.Body)
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), v); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // The Context tab asks again at every refresh of the Usage page (5s by
 // default), and each ask read the week's routes from the history again,
@@ -124,90 +98,6 @@ func TestContextReadsADayOnce(t *testing.T) {
 	gj, _ := json.Marshal(again)
 	if string(wj) != string(gj) {
 		t.Fatalf("kept answer differs from the whole one:\n%s\n%s", gj, wj)
-	}
-}
-
-// The tune advice beside it read every Claude Code and Codex file of the
-// range whole at each ask: 300k calls were ~500 MB at once. A file is read
-// again only when it changed, and the calls are the ones sessions.Calls
-// has, a message a resumed session copied counted once.
-func TestTuneReadsAFileOnce(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	cc := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", cc)
-	t.Setenv("CODEX_HOME", t.TempDir())
-	sessions.Reset()
-	t.Cleanup(sessions.Reset)
-	mux := keptMux(t)
-	tuneKept.Lock()
-	tuneKept.files = map[string]tuneFile{}
-	tuneKept.Unlock()
-	tuneForget()
-	t.Cleanup(tuneForget)
-	reads := map[string]int{}
-	tuneRead = func(p string) { reads[filepath.Base(p)]++ }
-	t.Cleanup(func() { tuneRead = nil })
-
-	proj := filepath.Join(cc, "projects", "-work-app")
-	os.MkdirAll(proj, 0o755)
-	t0 := time.Now().Add(-2 * time.Hour)
-	msg := func(sess string, id, i int) string {
-		ts := t0.Add(time.Duration(i) * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
-		return fmt.Sprintf(`{"type":"assistant","uuid":"u-%d","timestamp":"%s","message":{"id":"msg_%d","role":"assistant","model":"claude-opus-5","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":5,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%d,"output_tokens":200}},"requestId":"req_%d","sessionId":"%s","cwd":"/work/app","entrypoint":"cli"}`+"\n",
-			id, ts, id, 20000+i*500, id, sess)
-	}
-	var a, b strings.Builder
-	for i := range 40 {
-		a.WriteString(msg("aaaaaaaa-0000-0000-0000-000000000000", i, i))
-	}
-	// resumed: the first file's last two messages copied, then its own
-	b.WriteString(msg("bbbbbbbb-0000-0000-0000-000000000000", 38, 38))
-	b.WriteString(msg("bbbbbbbb-0000-0000-0000-000000000000", 39, 39))
-	for i := 40; i < 70; i++ {
-		b.WriteString(msg("bbbbbbbb-0000-0000-0000-000000000000", i, i))
-	}
-	pa := filepath.Join(proj, "aaaaaaaa-0000-0000-0000-000000000000.jsonl")
-	pb := filepath.Join(proj, "bbbbbbbb-0000-0000-0000-000000000000.jsonl")
-	os.WriteFile(pa, []byte(a.String()), 0o644)
-	os.Chtimes(pa, t0.Add(40*time.Minute), t0.Add(40*time.Minute))
-	os.WriteFile(pb, []byte(b.String()), 0o644)
-
-	var first, again tuneState
-	getJSON(t, mux, "/api/tune?days=7", &first)
-	if reads[filepath.Base(pa)] != 1 || reads[filepath.Base(pb)] != 1 {
-		t.Fatalf("first read %v", reads)
-	}
-	since := time.Now().AddDate(0, 0, -7)
-	byFile := tuneCallsSince(since)
-	if n := len(byFile["claude"]); n != 70 {
-		t.Fatalf("%d calls, want 70 (the two copied once)", n)
-	}
-	whole := tuneOf(sessions.Calls(since), 7, "")
-	if len(first.Agents) != 1 || first.Agents[0].Calls != whole.Agents[0].Calls {
-		t.Fatalf("calls %+v, sessions.Calls' %+v", first.Agents, whole.Agents)
-	}
-	for range 3 {
-		getJSON(t, mux, "/api/tune?days=7", &again)
-	}
-	if reads[filepath.Base(pa)] != 1 || reads[filepath.Base(pb)] != 1 {
-		t.Fatalf("read again with nothing changed: %v", reads)
-	}
-	f, _ := os.OpenFile(pb, os.O_APPEND|os.O_WRONLY, 0)
-	f.WriteString(msg("bbbbbbbb-0000-0000-0000-000000000000", 70, 70))
-	f.Close()
-	// within ctxAgain the advice given stands, nothing read
-	getJSON(t, mux, "/api/tune?days=7", &again)
-	if reads[filepath.Base(pb)] != 1 || again.Agents[0].Calls != 70 {
-		t.Fatalf("read again within a minute: %v, %d calls", reads, again.Agents[0].Calls)
-	}
-	tuneForget()
-	getJSON(t, mux, "/api/tune?days=7", &again)
-	if reads[filepath.Base(pa)] != 1 || reads[filepath.Base(pb)] != 2 {
-		t.Fatalf("after one grew: %v", reads)
-	}
-	if again.Agents[0].Calls != 71 {
-		t.Fatalf("after one grew: %d calls", again.Agents[0].Calls)
 	}
 }
 

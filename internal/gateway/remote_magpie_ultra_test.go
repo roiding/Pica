@@ -121,9 +121,9 @@ func TestRemoteMagpieOffersUltrafast(t *testing.T) {
 		t.Error("relay/glm-5: Ultrafast where the remote offers no tier")
 	}
 
-	// a turn asked Ultrafast, as Codex sends it, to each
+	// a turn asked Ultrafast, to each
 	for _, m := range []string{"office/relay/gpt-6.2-sol", "office/group/sol"} {
-		ask := strings.Replace(codexFastAsk("ultrafast"), `"model":"m1"`, `"model":"`+m+`"`, 1)
+		ask := `{"model":"` + m + `","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"service_tier":"ultrafast"}`
 		if code, body := post(t, "/v1/responses", ask); code != 200 {
 			t.Fatalf("%s: %d: %s", m, code, body)
 		}

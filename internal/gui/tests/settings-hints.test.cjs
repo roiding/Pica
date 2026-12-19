@@ -3,9 +3,8 @@
 // shown on hover, so the page reads as its names and controls ("很简洁，很有
 // 呼吸感"). In the window, in both engines, at 1100px and 420px, in every
 // language, on Settings › Models:
-// - at rest a row's explanation is out of sight (Image recognition MCP
-//   server's, Image generation's), but still in the page, for a screen
-//   reader and the search;
+// - at rest a row's explanation is out of sight (Image generation's and its
+//   MCP server's), but still in the page, for a screen reader and the search;
 // - the pointer resting on the row shows it whole in a card under or over
 //   the row, not over its name, and no row on the page moves;
 // - the pointer leaving the row takes the card away;
@@ -27,9 +26,8 @@ function settings(lang) {
     theme: "light", lang, tray: "panel", currency: "usd", textSize: 100, proxy: "", proxyNow: "none", proxySource: "none",
     redact: true, redactPersonal: true, redactWords: [], version: "0.1.400", dir: "~/.config/magpie", gateway: "http://127.0.0.1:3425",
     lanURLs: [], searchVendors: [], searchAPIs: [],
-    // the picked model is gone: Image recognition says so, in red
-    vision: "zz/gone", visionMissing: "zz/gone", visionAuto: "codex/gpt-5",
-    visionModels: [{ id: "codex/gpt-5", name: "GPT-5", provider: "codex", providerName: "Codex" }],
+    // the picked speech model is gone: its row says so, in red
+    speechToText: "zz/gone", speechToTextMissing: "zz/gone",
     // the image model picked is unticked in its provider: a warning
     imageGen: "codex/gpt-image-2", imageGenHidden: true, imageGenAuto: "codex/gpt-image-2",
     imageGenModels: [{ id: "codex/gpt-image-2", name: "GPT Image", provider: "codex", providerName: "Codex", icon: "openai", vendorPicks: true }],
@@ -84,7 +82,7 @@ for (const engine of engines) {
         await page.goto("http://magpie.test/?view=settings&tab=models");
         await settingsDrawn(page);
         await openPart(page, "models");
-        const mcp = page.locator("#visionMcpRow");
+        const mcp = page.locator("#imageMcpRow");
         await mcp.waitFor();
         const hint = mcp.locator(":scope > .who > .sub").first();
         const text = (await hint.textContent()).trim();
@@ -94,7 +92,7 @@ for (const engine of engines) {
         assert.equal(await hint.evaluate(inSight), false, "the explanation shows at rest");
         assert.equal(await hint.evaluate((e) => e.isConnected && !e.hidden), true);
         // an error and a warning stay in sight
-        const err = page.locator("#imagesList .vision-missing");
+        const err = page.locator("#speechList .speech-missing");
         await err.waitFor({ state: "attached" });
         assert.equal(await err.evaluate(inSight), true, "the gone model's error is out of sight");
         const warn = page.locator("#imagesList .image-gen-hidden");

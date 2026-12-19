@@ -5294,54 +5294,7 @@ function routingPage(part) {
     // the chat was on another model)
     if (r.kind === "connection_check") return t("{agent} checked that magpie answers, as it does when it starts and from its Test connection. It names this check's model itself, from the names in its model list ({model}), not the model chosen in the conversation, and only reads whether an answer comes back; magpie sends it to the model chosen in {agent}'s model menu, or to its first listed model when none is. Not a turn of the conversation.", { agent, model: r.model });
     if (r.kind === "luna_reserve") return t("{agent} sent this turn on Luna Reserve, which it turns to once the plan's own allowance is used up; it picks the model itself.", { agent });
-    // the searcher asked first failed or found nothing, and this one
-    // searched in its place: say which and why, not just who searched
-    // (Gearclickist on Discord: Grok picked, Codex's model searched)
-    if (r.kind === "web_search" && r.for?.instead) {
-      const f = r.for;
-      const whom = f.mcp ? t("{agent}'s call to magpie's web_search MCP tool", { agent: agentName(f.agent) })
-        : f.model ? t("{agent}'s {model}", { agent: agentName(f.agent), model: f.model })
-        : t("a model that can't search the web by itself");
-      const why = f.notSearched ? t("it answered without searching the web, so its account or plan may not offer web search") : f.nothingFound ? t("its reply named no page it found") : f.why || t("it failed");
-      return f.picked
-        ? t("{failed}, the searcher picked in Settings › Models › Web search, didn't search for {whom}: {why}. So magpie had {searcher}, the next searcher it can use, search in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, searcher: r.model })
-        : t("{failed}, the searcher magpie picked, didn't search for {whom}: {why}. So magpie had {searcher}, the next searcher it can use, search in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, searcher: r.model });
-    }
-    // the reader picked in Settings read a page for web_fetch or the chat
-    // page's read_url (iwinux on Discord), in magpie's own fetch's place
-    if (r.kind === "web_fetch") return r.for?.mcp
-      ? t("{agent} called magpie's web_fetch MCP tool: {reader}, picked under Read pages with in Settings › Models › Web search, read the page for it. Not a turn of the conversation.", { agent: agentName(r.for.agent), reader: r.model })
-      : t("{reader}, picked under Read pages with in Settings › Models › Web search, read a page for magpie. Not a turn of the conversation.", { reader: r.model });
-    // the agent called magpie's web search MCP server itself, for no model
-    if (r.kind === "web_search" && r.for?.mcp) return t("{agent} called magpie's web_search MCP tool: {searcher} searched for it. Not a turn of the conversation.", { agent: agentName(r.for.agent), searcher: r.model });
-    if (r.kind === "web_search") return r.for
-      ? t("magpie ran this web search for {agent}'s {model}, which can't search the web by itself: {searcher} searched, and {model} goes on answering once it has what was found. Not a turn of the conversation.", { agent: agentName(r.for.agent), model: r.for.model, searcher: r.model })
-      : t("magpie ran this web search for a model that can't search the web by itself: {searcher} searched, and that model goes on answering once it has what was found. Not a turn of the conversation.", { searcher: r.model });
-    // why the model was counted as unable to see, and where the user says
-    // otherwise or picks the describer (#1287: a DeepSeek model's images
-    // went to Codex's GPT, and nothing said why or where to change it)
-    // the Image recognition model the user picked is missing: the one
-    // magpie picks described in its place, and the row says so
-    // the model asked first couldn't describe the image, and this one
-    // did in its place: say which and why (kelvinjason11 on X: one
-    // describer failing failed every turn with an image)
-    if (r.kind === "vision" && r.for?.instead) {
-      const f = r.for;
-      const whom = f.mcp ? t("{agent}'s call to magpie's analyze_image MCP tool", { agent: agentName(f.agent) })
-        : f.model ? t("{agent}'s {model}", { agent: agentName(f.agent), model: f.model })
-        : t("a model that can't see images");
-      const why = f.why || t("it failed");
-      return f.picked
-        ? t("{failed}, the Image recognition model picked in Settings › Models, couldn't describe an image for {whom}: {why}. So magpie had {describer}, the next model it can use that sees, describe it in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, describer: r.model })
-        : t("{failed}, the model magpie picked to describe images, couldn't describe an image for {whom}: {why}. So magpie had {describer}, the next model it can use that sees, describe it in its place. Not a turn of the conversation.", { failed: f.instead, whom, why, describer: r.model });
-    }
-    // the agent called magpie's image recognition MCP server itself
-    if (r.kind === "vision" && r.for?.mcp) return t("{agent} called magpie's analyze_image MCP tool: {describer} looked at the image for it. Not a turn of the conversation.", { agent: agentName(r.for.agent), describer: r.model });
-    if (r.kind === "vision" && r.for?.missing) return t("{picked}, the Image recognition model picked in Settings, isn't set up any more, so magpie had {describer}, its automatic choice, describe an image for {agent}'s {model} in its place. Pick another in Settings › Models › Image recognition. Not a turn of the conversation.", { picked: r.for.missing, agent: agentName(r.for.agent), model: r.for.model, describer: r.model });
-    if (r.kind === "vision" && r.for?.unknown) return t("magpie had {describer} describe an image for {agent}'s {model}: nothing magpie knows says {model} can see images, so it is counted as text-only and given the description in the image's place. If it does see them, tick “Accepts images” for it in its provider's models. Settings › Models › Image recognition picks the model that describes. Not a turn of the conversation.", { agent: agentName(r.for.agent), model: r.for.model, describer: r.model });
-    if (r.kind === "vision") return r.for
-      ? t("magpie had {describer} describe an image for {agent}'s {model}, which its provider's list or its own setting says takes text only: {model} is given the description in the image's place. Settings › Models › Image recognition picks the model that describes. Not a turn of the conversation.", { agent: agentName(r.for.agent), model: r.for.model, describer: r.model })
-      : t("magpie had {describer} describe an image for a model that can't see images, which is given the description in the image's place. Not a turn of the conversation.", { describer: r.model });
+    if (r.kind === "web_search") return t("{agent} made a native web search on {model}. Not a turn of the conversation.", { agent, model: r.model });
     // magpie's own (a translation of the listings, a group drafted, a
     // routing group's classifier): it picks the model, not the agent, and
     // the row says where (freefcw on X found no setting for a translation)
@@ -8630,7 +8583,7 @@ function routingPage(part) {
   const namedOf = (g) => (g.members || []).filter((x) => !(g.matched || []).includes(x));
   // savedOf: a group as groups/save takes it, as it is now: what a change
   // made outside the editor spreads its own over
-  const savedOf = (g) => ({ id: g.id, name: g.name, note: g.note || "", members: namedOf(g), match: g.match || [], routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: !!g.sink, noSink: !!g.noSink, firstToken: g.firstToken || 0, patience: g.patience || 0, rules: g.rules || [], effort: g.effort || "", classifier: g.classifier || "", classifierMore: g.classifierMore || [], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, context: g.context || 0, compact: g.compact || 0, output: g.output || 0, levels: g.levels || [], family: g.family || "", fast: g.fast || [], ultra: g.ultra || [], speed: g.speed || "", standard: g.standard || [], off: g.off || [], weights: g.weights || {}, effortMaps: g.effortMaps || {}, accounts: g.accounts || [], unlists: !!g.unlists, listedAs: g.listedAs || "" });
+  const savedOf = (g) => ({ id: g.id, name: g.name, note: g.note || "", members: namedOf(g), match: g.match || [], routing: g.routing || "", pick: g.pick || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: !!g.sink, noSink: !!g.noSink, firstToken: g.firstToken || 0, patience: g.patience || 0, rules: g.rules || [], effort: g.effort || "", classifier: g.classifier || "", classifierMore: g.classifierMore || [], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, context: g.context || 0, compact: g.compact || 0, output: g.output || 0, levels: g.levels || [], family: g.family || "", fast: g.fast || [], ultra: g.ultra || [], speed: g.speed || "", standard: g.standard || [], off: g.off || [], weights: g.weights || {}, effortMaps: g.effortMaps || {}, accounts: g.accounts || [], unlists: !!g.unlists, listedAs: g.listedAs || "" });
   const fixedOf = (id) => subOf(id) ? "" : splitMember(id)[1];
   const fixedWords = (level) => t("{level} reasoning", { level: level.split("+").join(" / ") });
   // a routing group among a group's members: group/<id>
@@ -8648,7 +8601,7 @@ function routingPage(part) {
     return true;
   };
   // editDraftOf: the editor's draft of g as it is now
-  const editDraftOf = (g) => ({ name: g.name, note: g.note || "", listedAs: g.listedAs || "", members: [...g.members], match: [...(g.match || [])], matched: [...(g.matched || [])], fast: [...(g.fast || [])], ultra: [...(g.ultra || [])], speed: g.speed || "", standard: [...(g.standard || [])], off: [...(g.off || [])], weights: { ...(g.weights || {}) }, effortMaps: Object.fromEntries(Object.entries(g.effortMaps || {}).map(([id, m]) => [id, { ...m }])), accounts: [...(g.accounts || [])], keys: [...(g.keys || [])], redact: g.redact || "", routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: sinkModeOf(g), unlists: !!g.unlists, firstToken: g.firstToken || 0, patience: g.patience || 0, context: g.context || 0, compact: g.compact || 0, output: g.output || 0, classifier: g.classifier || "", classifierMore: [...(g.classifierMore || [])], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, effort: g.effort || "", levels: [...(g.levels || [])], rules: (g.rules || []).map((r) => ({ ...r, ...(r.more?.length ? { more: [...r.more] } : {}), intent: r.intent || "", agents: [...(r.agents || [])], folders: [...(r.folders || [])], exceptFolders: [...(r.exceptFolders || [])], where: (r.where || []).map((c) => ({ ...c })), time: r.time ? { ...r.time, days: [...(r.time.days || [])] } : null })) });
+  const editDraftOf = (g) => ({ name: g.name, note: g.note || "", listedAs: g.listedAs || "", members: [...g.members], match: [...(g.match || [])], matched: [...(g.matched || [])], fast: [...(g.fast || [])], ultra: [...(g.ultra || [])], speed: g.speed || "", standard: [...(g.standard || [])], off: [...(g.off || [])], weights: { ...(g.weights || {}) }, effortMaps: Object.fromEntries(Object.entries(g.effortMaps || {}).map(([id, m]) => [id, { ...m }])), accounts: [...(g.accounts || [])], keys: [...(g.keys || [])], redact: g.redact || "", routing: g.routing || "", pick: g.pick || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: sinkModeOf(g), unlists: !!g.unlists, firstToken: g.firstToken || 0, patience: g.patience || 0, context: g.context || 0, compact: g.compact || 0, output: g.output || 0, classifier: g.classifier || "", classifierMore: [...(g.classifierMore || [])], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, effort: g.effort || "", levels: [...(g.levels || [])], rules: (g.rules || []).map((r) => ({ ...r, ...(r.more?.length ? { more: [...r.more] } : {}), intent: r.intent || "", agents: [...(r.agents || [])], folders: [...(r.folders || [])], exceptFolders: [...(r.exceptFolders || [])], where: (r.where || []).map((c) => ({ ...c })), time: r.time ? { ...r.time, days: [...(r.time.days || [])] } : null })) });
   // offIn: the members of a group magpie found whose provider is switched
   // off (XYenon on Discord). magpie keeps them in the group so agents on it
   // aren't moved while one is off (#2671), but the gateway skips them, so a
@@ -9988,7 +9941,7 @@ function routingPage(part) {
   const HIST_FIELDS = [["name", "Name"], ["note", "Note"], ["listedAs", "Listed as"], ["members", "Models", "list"], ["match", "Patterns", "list"], ["rules", "Rules", "list"],
     ["routing", "Routing"], ["affinity", "Stays"], ["noReroute", "Account gone"], ["unlists", "Model lists"], ["sink", "Rate limited"], ["firstToken", "Slow to start"], ["patience", "Every member busy"],
     ["context", "Context window"], ["compact", "Compact at"], ["effort", "Effort"], ["levels", "Levels", "list"], ["classifier", "Classifier"], ["classifierMore", "Classifier", "list"],
-    ["classifyPrompt", "Classifier prompt"], ["classifyImage", "Images"], ["review", "Review"], ["accounts", "Accounts", "list"], ["keys", "Gateway keys", "list"],
+    ["classifyPrompt", "Classifier prompt"], ["classifyImage", "Images"], ["accounts", "Accounts", "list"], ["keys", "Gateway keys", "list"],
     ["redact", "Masking"], ["fast", "Fast", "list"], ["ultra", "Ultra", "list"], ["off", "Turned off", "list"], ["weights", "Weights"], ["effortMaps", "Reasoning maps"],
     ["family", "Family"], ["template", "Template"]];
   // a field of a version as words; "" is not set. A list is a list of
@@ -10379,7 +10332,7 @@ function routingPage(part) {
     const has = (x) => g.members.includes(x), keep = (o) => Object.fromEntries(Object.entries(o || {}).filter(([x]) => has(x)));
     const routing = g.routing || "", classifier = g.classifier || "";
     return { ...savedOf(of), name: g.name || of.name, members: g.members.filter((x) => !(of.matched || []).includes(x)), placed: g.members,
-      routing, pick: routing === "manual" && has(of.pick) ? of.pick : "", review: has(of.review) ? of.review : "", sink: !!of.sink && sinkable(routing),
+      routing, pick: routing === "manual" && has(of.pick) ? of.pick : "", sink: !!of.sink && sinkable(routing),
       rules: g.rules || [], classifier, classifierMore: classifier === (of.classifier || "") ? of.classifierMore || [] : [],
       fast: (of.fast || []).filter(has), ultra: (of.ultra || []).filter(has), standard: (of.standard || []).filter(has), off: (of.off || []).filter(has), weights: keep(g.weights), effortMaps: keep(of.effortMaps) };
   }
@@ -10393,7 +10346,7 @@ function routingPage(part) {
       const b = smartSaved(of, g);
       gSmart = null;
       gSmartFlow = null;
-      gEdit = { id: of.id, was: "", draft: { ...editDraftOf(of), name: b.name, members: [...g.members], routing: b.routing, pick: b.pick, review: b.review, fast: b.fast, ultra: b.ultra, standard: b.standard, off: b.off, weights: b.weights, effortMaps: b.effortMaps, classifier: b.classifier, classifierMore: [...b.classifierMore], rules: editDraftOf({ ...of, rules: b.rules }).rules } };
+      gEdit = { id: of.id, was: "", draft: { ...editDraftOf(of), name: b.name, members: [...g.members], routing: b.routing, pick: b.pick, fast: b.fast, ultra: b.ultra, standard: b.standard, off: b.off, weights: b.weights, effortMaps: b.effortMaps, classifier: b.classifier, classifierMore: [...b.classifierMore], rules: editDraftOf({ ...of, rules: b.rules }).rules } };
       renderGroups();
       gList.querySelector(".rt-gedit input")?.focus({ preventScroll: true });
       return;
@@ -12901,8 +12854,6 @@ function routingPage(part) {
     };
     // the Accounts section below, drawn again as members come and go
     let drawAccounts = () => {};
-    // the Review row under Advanced, drawn again as members come and go
-    let drawReview = () => {};
     // the Context window's hint, drawn again with the members (drawCtx)
     let drawCtx = () => {};
     // what each member answered its own tiny request (#4540), by its model
@@ -12998,7 +12949,6 @@ function routingPage(part) {
     const draw = () => {
       planSoon();
       drawAccounts();
-      drawReview();
       drawCtx();
       list.replaceChildren();
       // a member that is a group of several providers draws a stack of
@@ -13103,7 +13053,6 @@ function routingPage(part) {
             // a level, or among several, sends those
             if (d.effortMaps[from]) { if (!splitMember(to)[1]) d.effortMaps[to] = d.effortMaps[from]; delete d.effortMaps[from]; }
             if (d.pick === from) d.pick = to;
-            if (d.review === from) d.review = to;
             return true;
           };
           // several levels the agent picks among (provider.MemberLevels): a
@@ -13530,7 +13479,7 @@ function routingPage(part) {
     // owner: the form was too much at once). Open when one of them is set,
     // or as it was left while this group is being edited
     const advOf = gEdit;
-    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || d.routing || d.sink === "sink" || d.sink === "" || d.firstToken || d.patience || d.context || d.compact || d.output || d.affinity || d.review || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.levels?.length || d.keys.length || d.redact) });
+    const [adv, advIn] = advFold({ cls: "advanced rt-gadv", editor: true, keep: (open) => { advOf.adv = open; }, open: gEdit.adv ?? !!(listedOf() || d.match.length || d.unlists || d.routing || d.sink === "sink" || d.sink === "" || d.firstToken || d.patience || d.context || d.compact || d.output || d.affinity || d.effort || d.speed || d.classifyPrompt || d.classifyImage || d.levels?.length || d.keys.length || d.redact) });
     // the id agents are given for it in a case of the user's own
     // (煮酒 on Discord: GLM-5.3-Flash for glm-5.3-flash), as a model's
     // Listed as is in its settings; a group magpie found is listed by
@@ -13743,27 +13692,6 @@ function routingPage(part) {
     drawGone();
     aw.append(segs(AFF_OPTS.map(([id, n]) => [id, t(n)]), d.affinity, (v) => { d.affinity = v; aHint.textContent = t(AFF_HINT[v] || AFF_HINT[""]); drawGone(); drawFig(); }), aHint);
     advIn.append(el("label", "", t("Stays")), aw, goneLab, goneW);
-    // the member that reviews the others' final answers before the agent
-    // has them (Group.Review): for a group of weak models, off unless
-    // picked, since a reviewed answer can't stream
-    const reviewBox = el("div", "rt-greview");
-    drawReview = () => {
-      const on = d.members.length > 1 && d.members.includes(d.review) ? d.review : "";
-      const b = el("button", "rt-cond rt-greview-b" + (on ? " on" : ""));
-      b.type = "button";
-      if (on) b.append(memberIcon(on));
-      b.append(el("span", "", on ? memberName(on) : t("Off")));
-      b.setAttribute("aria-label", `${t("Review")}: ${b.textContent}`);
-      b.onclick = (ev) => pickFrom("review", b, ev, [{ value: "", label: t("Off"), note: on ? "" : "✓" }, ...d.members.map((id) => ({ value: id, label: memberName(id), note: on === id ? "✓" : "" }))], (v) => {
-        d.review = d.members.includes(v) ? v : "";
-        drawReview();
-      }, on);
-      const row = el("div", "rt-pickrow");
-      row.append(b, infoTip(t("When another member ends a turn of work, three or more tool calls, with its answer, this model checks the answer before the agent has it, once a turn, and answers again itself if it finds it wrong or unfinished. A turn that runs to thirty steps is also checked once for going in circles, and taken over the same way. Those answers don't stream, so it is for a group of weaker models.")));
-      reviewBox.replaceChildren(row);
-    };
-    drawReview();
-    advIn.append(el("label", "rt-greview", t("Review")), reviewBox);
     // which gateway keys may use it, and masking: set by few, so under
     // Advanced with the rest (the owner, 11-12)
     advIn.append(keysLabel, keysBox, redactLabel, redactBox);
@@ -14795,7 +14723,7 @@ function routingPage(part) {
       if (own && !d.levels.length) return status(t("Pick a level to offer, or leave them to its models"), "warn");
       saveBtn.classList.add("busy");
       // refused, Add can be pressed again (busy, it takes no clicks)
-      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", review: d.members.length > 1 && d.members.includes(d.review) ? d.review : "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: cleanRules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, output: d.output || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
+      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: cleanRules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, output: d.output || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
         .then(() => saveBtn.classList.remove("busy"));
     };
     // what goes wrong is said where it is seen, never a click that does nothing

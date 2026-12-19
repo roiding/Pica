@@ -27,7 +27,7 @@ func pauseSandbox(t *testing.T, ids ...string) (port int, wired map[string]bool,
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	port = freePort(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:"+strconv.Itoa(port))
+	t.Setenv("PICA_ADDR", "127.0.0.1:"+strconv.Itoa(port))
 	was := pausable.Load()
 	pausable.Store(true)
 	agents := map[string]*agent.Agent{}

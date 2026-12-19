@@ -33,7 +33,7 @@ func builtinCmd(rest []string) error {
 			}
 			fmt.Printf("%s %-10s %-12s %s\n", mark, m.ID, how, muted.Render(m.Name))
 		}
-		fmt.Println(muted.Render("in " + tildePath(pluginrt.Path())))
+		fmt.Println(muted.Render("in " + tilde(pluginrt.Path())))
 		return nil
 	}
 	if len(rest) != 2 || (rest[0] != "on" && rest[0] != "off") {

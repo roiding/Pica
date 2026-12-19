@@ -2,43 +2,40 @@ package gui
 
 import (
 	"bytes"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 // TestOverviewSummedOncePerStats: the Sessions page asks for the overview
 // on every poll, and the same stats under the same filters are summed
 // once; new stats, or another filter, are summed again.
 func TestOverviewSummedOncePerStats(t *testing.T) {
-	h := sandboxHome(t)
-	claude := filepath.Join(h, ".claude")
-	t.Setenv("CLAUDE_CONFIG_DIR", claude)
-	proj := filepath.Join(claude, "projects", "-work")
-	if err := os.MkdirAll(proj, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(id string, out int) {
-		at := time.Now().Add(-time.Hour).Format(time.RFC3339)
-		line := fmt.Sprintf(`{"type":"user","message":{"role":"user","content":"hello"},"uuid":"u%s","timestamp":%q,"cwd":"/work","sessionId":%q}`+"\n"+
-			`{"type":"assistant","message":{"model":"claude-sonnet-5","id":"msg_%s","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":10,"output_tokens":%d}},"uuid":"a%s","timestamp":%q,"cwd":"/work","sessionId":%q}`+"\n", id, at, id, id, out, id, at, id)
-		if err := os.WriteFile(filepath.Join(proj, id+".jsonl"), []byte(line), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sandboxHome(t)
 	forget := func() {
 		sessions.Reset()
+		usage.ForgetGatewaySessions()
 		statsMemo.Lock()
 		statsMemo.m = nil
 		statsMemo.Unlock()
 	}
-	write("one", 2)
+	appendCall := func(id string, out int) {
+		usage.Append(usage.Record{
+			Time:     time.Now().Add(-time.Hour),
+			Agent:    "opencode",
+			Session:  id,
+			Provider: "fake",
+			Model:    "m",
+			Input:    10,
+			Output:   out,
+			Status:   200,
+		})
+	}
+	appendCall("one", 2)
 	forget()
 	t.Cleanup(forget)
 
@@ -67,7 +64,7 @@ func TestOverviewSummedOncePerStats(t *testing.T) {
 	}
 	// the stats read again, with a second session: summed again, and
 	// the answer says so
-	write("two", 5)
+	appendCall("two", 5)
 	forget()
 	if next := ask("days=7"); bytes.Equal(first, next) {
 		t.Fatalf("new stats answered with the old overview: %s", next)

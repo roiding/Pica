@@ -88,29 +88,29 @@ function server(lang, posts, over = {}) {
 }
 
 const en = {
-  sub: "magpie answers at https:// too; http:// still works on this computer",
+  sub: "Pica answers at https:// too; http:// still works on this computer",
   here: "This computer",
   trust: "Trust on this computer",
   term: "Run in a terminal",
   mine: "Your certificate",
-  signed: "Signed by magpie’s CA",
-  ca: "magpie’s CA",
+  signed: "Signed by Pica’s CA",
+  ca: "Pica’s CA",
   node: "Claude Code and other Node apps",
-  far: "This page is open from another computer: turn HTTPS on or off from the computer magpie runs on",
+  far: "This page is open from another computer: turn HTTPS on or off from the computer Pica runs on",
   nokey: "A certificate but no private key: choose the key’s file too",
 };
-const zh = { sub: "magpie 也可通过 https:// 访问；本机仍可用 http://", ca: "magpie 的 CA", here: "本机", trust: "在本机信任" };
+const zh = { sub: "Pica 也可通过 https:// 访问；本机仍可用 http://", ca: "Pica 的 CA", here: "本机", trust: "在本机信任" };
 const others = [
   "Already served over https:// by Require a client certificate or --tls-cert",
-  "Trust it once on each computer that calls magpie · SHA-256 {fp}",
+  "Trust it once on each computer that calls Pica · SHA-256 {fp}",
   "A private key but no certificate: choose the certificate’s file too",
   "The private key belongs to none of the certificates",
   "The private key has a passphrase: choose one without",
   "No PEM certificate or key in the files chosen",
-  "This page is open from another computer: trust magpie from the computer it runs on",
+  "This page is open from another computer: trust Pica from the computer it runs on",
   "macOS can’t ask for your password here: run this in Terminal on the Mac: {command}",
   "Run this in a terminal, then try again: {command}",
-  "magpie doesn’t know where this system keeps its trusted certificates",
+  "Pica doesn’t know where this system keeps its trusted certificates",
 ];
 
 async function open(browser, lang, posts, over) {

@@ -22,7 +22,7 @@ import (
 // a restart. The serving gateway follows the saved setting, and the port.
 func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// a port freeAddr freed can be refused for a moment: a child process
 	// being started holds a copy of freeAddr's socket until it execs
 	// (#8062). Another port is taken then, as a user would.
@@ -211,7 +211,7 @@ func TestListensAt(t *testing.T) {
 // check ([::]:P against 0.0.0.0:P) closed and opened it on every call.
 func TestRelistenKeepsASharedSocket(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// the port is the socket's own, not one freeAddr freed, which a child
 	// being started can hold a copy of for a moment (#8062)
 	s := New()
@@ -245,7 +245,7 @@ func TestRelistenKeepsASharedSocket(t *testing.T) {
 // before it waits.
 func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// the port is the shared socket's own, not one freed for it that
 	// another test's listener can take first in a package run
 	s := New()
@@ -308,7 +308,7 @@ func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 // the defaults' 127.0.0.1:3425, where it then stayed.
 func TestFollowLeavesAMidWriteSettingsAlone(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var (
 		s     *Server
 		port  string

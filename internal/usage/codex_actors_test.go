@@ -30,7 +30,7 @@ func TestCodexActorsTakeFourBytesARow(t *testing.T) {
 		t.Fatalf("%d rows of %d threads hold %d bytes of actors, want at most %d", rows, threads, got, most)
 	}
 	clone := c.codexActors.clone()
-	setCodexActor(c, 3, "another")
+	c.codexActors.set(rows, 3, "another")
 	if clone.at(3) != actor(3) || c.codexActors.at(3) != "another" || clone.equal(c.codexActors) {
 		t.Fatalf("a clone saw its original's change: %q, %q", clone.at(3), c.codexActors.at(3))
 	}

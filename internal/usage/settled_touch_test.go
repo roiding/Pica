@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// A settled session file the agent wrote a line to that is no call, or
-// only touched, keeps the settled days: named by the file's mtime, each
-// such touch paired the whole history again on every poll of the
-// Requests page and the heatmap (GrayRabbit, 1-3 s a poll on 300k calls).
-func TestSettledFileTouchedPairsRecentOnly(t *testing.T) {
+// A settled shared day written again with the same calls, or only touched,
+// keeps the settled days: named by its rows, each such touch paired the
+// whole history again on every poll of the Requests page and the heatmap
+// (GrayRabbit, 1-3 s a poll on 300k calls).
+func TestSettledSharedDayTouchedPairsRecentOnly(t *testing.T) {
 	now, settled, paired, restart := pageHistory(t)
 	heats := []int{}
 	heatPairing = func(n int) { heats = append(heats, n) }
@@ -31,13 +31,18 @@ func TestSettledFileTouchedPairsRecentOnly(t *testing.T) {
 		return m
 	}
 	touches := []func(){
-		func() { // a line that is no call
-			f, err := os.OpenFile(settled, os.O_APPEND|os.O_WRONLY, 0)
-			if err != nil {
+		func() { // the same calls written again
+			day, ok := readShared(settled)
+			if !ok {
+				t.Fatal("settled shared day could not be read")
+			}
+			if err := KeepShared(day); err != nil {
 				t.Fatal(err)
 			}
-			f.WriteString(`{"timestamp":"` + now.UTC().Format(time.RFC3339Nano) + `","type":"event_msg","payload":{"type":"agent_message","message":"done"}}` + "\n")
-			f.Close()
+			at := now.Add(-2 * time.Minute)
+			if err := os.Chtimes(settled, at, at); err != nil {
+				t.Fatal(err)
+			}
 		},
 		func() { // the mtime alone
 			at := now.Add(-time.Minute)

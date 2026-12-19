@@ -702,72 +702,10 @@ func msgHash(s string) uint64 {
 	return h.Sum64() | 1
 }
 
-// tuneCallsSince is each agent's calls since, as sessions.Calls has them:
-// a message a resumed Claude Code session copied is the earlier file's.
-// A WSL distro's Claude Code's are under its own id (tuneCallsKey).
+// tuneCallsSince is each agent's reported calls since. The Context advisor
+// no longer scans local Claude Code or Codex session files.
 func tuneCallsSince(since time.Time) map[string][]tune.Call {
-	var srcs []sessions.CallSource
-	for _, s := range sessions.CallSources() {
-		if (s.Agent == "claude" || s.Agent == "codex") && !s.Modified.Before(since) {
-			srcs = append(srcs, s)
-		}
-	}
-	// earlier files own messages copied into a resumed Claude session
-	sort.Slice(srcs, func(i, j int) bool {
-		if !srcs[i].Modified.Equal(srcs[j].Modified) {
-			return srcs[i].Modified.Before(srcs[j].Modified)
-		}
-		return srcs[i].Path < srcs[j].Path
-	})
-	tuneKept.Lock()
-	defer tuneKept.Unlock()
-	on := make(map[string]bool, len(srcs))
-	for _, s := range srcs {
-		on[s.Path] = true
-		key := tuneCallsKey(s.Agent, s.WSL)
-		if f, ok := tuneKept.files[s.Path]; ok && f.size == s.Size && f.mod.Equal(s.Modified) && f.agent == key {
-			continue
-		}
-		if tuneRead != nil {
-			tuneRead(s.Path)
-		}
-		f := tuneFile{size: s.Size, mod: s.Modified, agent: key}
-		cs := sessions.ReadCallSource(s)
-		f.msgs = make([]uint64, len(cs))
-		for i, c := range cs {
-			f.msgs[i] = msgHash(c.Msg)
-			if tc := tune.FromCalls(cs[i : i+1]); len(tc) == 1 {
-				f.calls = append(f.calls, tc[0])
-				f.at = append(f.at, i)
-			}
-		}
-		tuneKept.files[s.Path] = f
-	}
-	for p := range tuneKept.files {
-		if !on[p] {
-			delete(tuneKept.files, p)
-		}
-	}
-	by := map[string][]tune.Call{}
-	seen := map[uint64]bool{}
-	for _, s := range srcs {
-		f := tuneKept.files[s.Path]
-		for i, c := range f.calls {
-			if m := f.msgs[f.at[i]]; m != 0 && seen[m] || c.Time.Before(since) {
-				continue
-			}
-			by[f.agent] = append(by[f.agent], c)
-		}
-		for _, m := range f.msgs {
-			if m != 0 {
-				seen[m] = true
-			}
-		}
-	}
-	for _, cs := range by {
-		slices.SortStableFunc(cs, func(a, b tune.Call) int { return b.Time.Compare(a.Time) })
-	}
-	return by
+	return map[string][]tune.Call{}
 }
 
 // claudeCacheJSON is one of Claude Code's prompt-cache lifetimes: its

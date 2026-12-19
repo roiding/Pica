@@ -75,8 +75,7 @@ magpie.plugin("usage", (ctx) => {
       <input class="sess-filter" id="ledQ" type="search" spellcheck="false" autocomplete="off" placeholder="Search models, providers, sessions" data-tp>
       <button class="text" id="ledExport" type="button" title="Save every request listed, all pages, as a CSV file in Downloads" data-tt><span data-t>Export CSV</span></button>
     </div>
-    <p class="usage-note" id="ledScope" data-t>Calls through magpie or not; local rejections excluded from totals.</p>
-    <div class="reads-later" id="ledReads" role="group" hidden></div>
+    <p class="usage-note" id="ledScope" data-t>Gateway and plugin-reported requests are listed; local rejections are excluded from totals.</p>
     <div class="led-dash" id="ledDash" hidden>
       <div class="led-strip" id="ledKpi"></div>
       <section class="led-up" id="ledUp" hidden></section>
@@ -121,7 +120,7 @@ magpie.plugin("usage", (ctx) => {
       <button class="sess-pick" id="sessModel" type="button" hidden></button>
       <button class="sess-pick" id="sessFolder" type="button" hidden></button>
     </div>
-    <p class="usage-note" id="sessScope" data-t>The agents' own sessions, through magpie or not, and calls through magpie that carry a session ID.</p>
+    <p class="usage-note" id="sessScope" data-t>This view groups Pica gateway requests by session ID; it does not read conversation history.</p>
     <section class="stats" id="sessStats"></section>
     <section class="chart sess-chart" id="sessChart" hidden></section>
     <div class="sess-grid" id="sessGrid" hidden>
@@ -136,7 +135,7 @@ magpie.plugin("usage", (ctx) => {
     <div class="row-head" id="sessListHead" hidden>
       <span class="label" data-t>Latest sessions</span>
       <span class="grow"></span>
-      <button class="text sess-all" id="sessAll" type="button" data-feature="sessions" data-t>All sessions</button>
+      <button class="text sess-all" id="sessAll" type="button" data-t>All sessions</button>
       <input class="sess-filter" id="sessQ" type="search" spellcheck="false" autocomplete="off" placeholder="Search sessions" data-tp>
     </div>
     <div class="list sess-list" id="sessList"></div>

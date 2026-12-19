@@ -69,7 +69,7 @@ func TestGatewayTraceIsLoopbackOnly(t *testing.T) {
 
 // Another magpie's trace is read from this computer alone (#2606): an
 // address on another interface or host is never asked, whatever
-// MAGPIE_ADDR says, and one listening everywhere is read on loopback.
+// PICA_ADDR says, and one listening everywhere is read on loopback.
 func TestOwnerReadOnLoopbackAlone(t *testing.T) {
 	for addr, want := range map[string]string{
 		"127.0.0.1:3561":   "http://127.0.0.1:3561",
@@ -84,12 +84,12 @@ func TestOwnerReadOnLoopbackAlone(t *testing.T) {
 		"example.com:3561": "",
 		"magpie.tail:3561": "",
 	} {
-		t.Setenv("MAGPIE_ADDR", addr)
+		t.Setenv("PICA_ADDR", addr)
 		if got := ownerURL(); got != want {
-			t.Errorf("MAGPIE_ADDR %s: read at %q, want %q", addr, got, want)
+			t.Errorf("PICA_ADDR %s: read at %q, want %q", addr, got, want)
 		}
 	}
-	t.Setenv("MAGPIE_ADDR", "192.0.2.1:3561")
+	t.Setenv("PICA_ADDR", "192.0.2.1:3561")
 	if _, ok := OwnerTrace(t.Context(), 0, 0); ok {
 		t.Error("a trace read from another host")
 	}

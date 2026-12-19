@@ -1,9 +1,9 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // arculongus on Discord: on Settings many rows' lines under their names
-// ended in "…" and couldn't be read: Image generation's ChatGPT note, the
-// Image recognition MCP server, Web search's Searches for other models. A
-// row with a control on its right held its line to one line, cut with an
-// ellipsis (`.row .sub`), while rows that had opted out (`.wraps`) wrapped.
+// ended in "…" and couldn't be read: Image generation's ChatGPT note and
+// the Image generation MCP server's address. A row with a control on its
+// right held its line to one line, cut with an ellipsis (`.row .sub`),
+// while rows that had opted out (`.wraps`) wrapped.
 // Now every setting row's line wraps beside its control. In the window (not
 // browser mode, which wrapped at a phone's width already), in every
 // language, at 1000px and 440px, in both engines, on every part of Settings
@@ -116,7 +116,7 @@ for (const engine of engines) {
       assert.ok(seen > 30, `only ${seen} setting rows were looked at`);
       // the reported rows were among them, and read whole
       await openPart(page, "models");
-      for (const sel of ["#imagesList .image-gen-vendor", "#visionMcpRow .sub", ".searcher-row .who > .sub"]) {
+      for (const sel of ["#imagesList .image-gen-vendor", "#imageMcpRow .sub"]) {
         const s = page.locator(sel).first();
         await s.waitFor({ state: "attached" });
         if (await s.evaluate((e) => getComputedStyle(e).getPropertyValue("--hint").trim() === "1")) {

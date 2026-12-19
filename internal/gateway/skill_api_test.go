@@ -207,7 +207,7 @@ func TestMagpieAPISkillFrontMatterIsYAML(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(front), &m); err != nil {
 		t.Fatalf("the front matter isn't YAML: %v", err)
 	}
-	if m.Name != "magpie-api" || !strings.Contains(m.Description, "Use when orchestrating work across models or agents through magpie: choosing") {
+	if m.Name != "pica-api" || !strings.Contains(m.Description, "Use when orchestrating work across models or agents through Pica: choosing") {
 		t.Fatalf("the front matter reads as %+v", m)
 	}
 }
@@ -225,7 +225,7 @@ func TestMagpieAPISkillMatchesTheHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := string(b)
-	if !strings.HasPrefix(doc, "---\nname: magpie-api\n") {
+	if !strings.HasPrefix(doc, "---\nname: pica-api\n") {
 		t.Fatal("the skill's front matter names it otherwise")
 	}
 	endpoints := skillEndpoints(t, doc)
@@ -236,7 +236,7 @@ func TestMagpieAPISkillMatchesTheHandlers(t *testing.T) {
 	}
 
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	limited := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)

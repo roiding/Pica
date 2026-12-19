@@ -142,26 +142,39 @@ func TestMigrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	Migrate()
-	fi, err := os.Stat(filepath.Join(cfg, "magpie", "providers.json"))
+	fi, err := os.Stat(filepath.Join(cfg, "pica", "providers.json"))
 	if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows has no such bits
 		t.Fatalf("providers.json not copied with its mode: %v %v", fi, err)
 	}
-	if _, err := os.Stat(filepath.Join(cfg, "magpie", "sub", "x")); err != nil {
+	if _, err := os.Stat(filepath.Join(cfg, "pica", "sub", "x")); err != nil {
 		t.Fatal("nested file not copied")
 	}
 	if _, err := os.Stat(old); err != nil {
 		t.Fatal("the old folder must stay")
 	}
-	if _, err := os.Stat(filepath.Join(cache, "magpie")); err == nil {
+	if _, err := os.Stat(filepath.Join(cache, "pica")); err == nil {
 		t.Fatal("no old cache, so no new one")
 	}
 	// a second run must not touch an existing folder
-	if err := os.WriteFile(filepath.Join(cfg, "magpie", "providers.json"), []byte("new"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfg, "pica", "providers.json"), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldCache := filepath.Join(cache, "dial")
+	if err := os.MkdirAll(oldCache, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldCache, "catalog.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	Migrate()
-	if b, _ := os.ReadFile(filepath.Join(cfg, "magpie", "providers.json")); string(b) != "new" {
+	if b, _ := os.ReadFile(filepath.Join(cfg, "pica", "providers.json")); string(b) != "new" {
 		t.Fatal("existing folder overwritten")
+	}
+	if _, err := os.Stat(filepath.Join(cache, "pica", "catalog.json")); err != nil {
+		t.Fatalf("old cache not copied to pica's cache: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "magpie")); err == nil {
+		t.Fatal("magpie's cache folder was written")
 	}
 }
 

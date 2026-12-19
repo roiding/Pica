@@ -202,16 +202,12 @@ func usageTo(out io.Writer, args []string) error {
 		return stats.WriteCSV(out, rows)
 	}
 	loadCostCurrency()
-	// s is the calls through magpie, d the calls the agents made on their
-	// own, read from their session files: the window's Requests tab counts
-	// them too (Kumo31 on Discord). Asked together, both are of one day when
-	// midnight falls while they are read.
-	s, d := stats.Summaries(period)
+	s := stats.Summarize(period)
 	title := map[stats.Period]string{stats.Today: "today", stats.Week: "last 7 days", stats.Month: "last 30 days", stats.All: "all time"}[s.Period]
 	if dur := s.Period.Last(); dur > 0 {
 		title = "last " + humanWindow(dur)
 	}
-	if s.Calls == 0 && d.Calls == 0 {
+	if s.Calls == 0 {
 		fmt.Fprintln(out, muted.Render("no calls "+title+" ·"), "route an agent through magpie and its usage shows up here")
 		fmt.Fprintln(out, faint.Render("  "+stats.Path()))
 		return nil
@@ -220,16 +216,7 @@ func usageTo(out io.Writer, args []string) error {
 	for _, a := range agent.All() {
 		names[a.ID] = a.Name
 	}
-	if s.Calls == 0 {
-		fmt.Fprintln(out, muted.Render("no calls through magpie "+title))
-	} else {
-		printUsage(out, s, title, names)
-	}
-	if d.Calls > 0 {
-		fmt.Fprintln(out)
-		fmt.Fprintln(out, muted.Render("not through magpie · the agents' own requests, read from their session files"))
-		printUsage(out, d, title, names)
-	}
+	printUsage(out, s, title, names)
 	fmt.Fprintln(out, faint.Render("  "+stats.Path()))
 	return nil
 }

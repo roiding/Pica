@@ -63,7 +63,7 @@ const (
 // otherwise get every one by its key expiring.
 func TestIssuedKeyExpiresOnEveryRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	budget.Forget()
 	calls := limitedUpstream(t, 0)
 	newCaller(t, "Laptop")
@@ -114,7 +114,7 @@ func TestIssuedKeyExpiresOnEveryRoute(t *testing.T) {
 // it.
 func TestKeysEndpointWhoMayIssue(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	budget.Forget()
 	limitedUpstream(t, 0)
 	keys, secrets := newCaller(t, "Orchestrator")
@@ -182,7 +182,7 @@ func TestKeysEndpointWhoMayIssue(t *testing.T) {
 // they were issued under may.
 func TestIssuedKeysSpendTheirIssuersLimit(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	budget.Forget()
 	pinLimitClock(t)
 	calls := limitedUpstream(t, 0) // 350 tokens a call

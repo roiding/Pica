@@ -1,11 +1,10 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // The Sessions tab's list is the sessions the range's totals count, not every
-// session whose file was last written in the range: a session's file goes on
-// being written after its last call — a fork's seed, a setting — so its last
-// line can fall inside "7 days" while the call it spent on fell outside. Such
-// a session was listed and not counted, the note under the list saying more
-// sessions than the KPI above it (35 against 41, 163 against 168 on a real
-// history). Stats says which sessions were at work (keys); the list keeps
+// gateway session whose last request fell in the range: a session's last
+// activity can be later than the request the range counts. Such a session
+// was listed and not counted, the note under the list saying more sessions
+// than the KPI above it (35 against 41, 163 against 168 on a real history).
+// Stats says which gateway sessions were at work (keys); the list keeps
 // those and no others, so the two agree. English, Chinese, Japanese and
 // German, Chromium and WebKit.
 const assert = require("node:assert/strict");
@@ -21,18 +20,17 @@ const back = (i) => { const d = new Date(to); d.setDate(d.getDate() - i); return
 const DAYS = 7;
 const from = iso(back(DAYS - 1));
 
-// Two sessions, both with a last line inside the range. Only "a" spent
-// anything in it: "b"'s last call was three weeks ago, and what the range
-// keeps of it is the seed line a fork wrote after it.
+// Two sessions, both with last activity inside the range. Only "a" spent
+// anything in it: "b"'s last counted request was three weeks ago.
 const sessions = [
   { agent: "claude", name: "Claude Code", icon: "claude", id: "a", cwd: "/work/alpha", title: "Worked in the range",
     start: back(2).toISOString(), last: back(2).toISOString(),
     input: 30000, output: 4000, cache_read: 0, cache_write: 0, cost: 1.5, priced: true,
-    models: [{ model: "claude-opus-4", input: 30000, output: 4000, cost: 1.5, priced: true }], resume: "claude --resume a" },
+    models: [{ model: "claude-opus-4", input: 30000, output: 4000, cost: 1.5, priced: true }] },
   { agent: "claude", name: "Claude Code", icon: "claude", id: "b", cwd: "/work/alpha", title: "Touched in the range only",
     start: back(21).toISOString(), last: back(1).toISOString(),
     input: 90000, output: 9000, cache_read: 0, cache_write: 0, cost: 4, priced: true,
-    models: [{ model: "claude-opus-4", input: 90000, output: 9000, cost: 4, priced: true }], resume: "claude --resume b" },
+    models: [{ model: "claude-opus-4", input: 90000, output: 9000, cost: 4, priced: true }] },
 ];
 const days = Array.from({ length: DAYS }, (_, i) => {
   const d = back(DAYS - 1 - i);
@@ -42,8 +40,8 @@ const days = Array.from({ length: DAYS }, (_, i) => {
 const keys = ["claude:a"];
 
 // `withKeys` off serves a stats payload without keys, as an older binary's
-// would: the list falls back to the old guess from each session's last line,
-// and must draw from it rather than drawing nothing.
+// would: the list falls back to the old guess from each session's last
+// activity, and must draw from it rather than drawing nothing.
 function serve(lang, withKeys = true) {
   const state = { agents: [{ id: "claude", name: "Claude Code", path: "/t.json", fields: [] }], profiles: [], settings: { lang, theme: "light" } };
   return async (route) => {
@@ -52,8 +50,7 @@ function serve(lang, withKeys = true) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json(state);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions, dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions });
     if (url.pathname === "/api/sessions/stats") return json({ from, to: iso(to), days, ...(withKeys ? { keys } : {}), agents: { claude: "Claude Code" } });
     if (url.pathname === "/api/sessions/overview") return json({
       count: keys.length, median: 34000, p90: 34000, days: days.map(() => 1),

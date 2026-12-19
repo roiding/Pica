@@ -36,7 +36,7 @@ func TestCodexFailoverBeyondLoopbackNotWritten(t *testing.T) {
 		"seen": time.Now(), "auth": auth("spare@example.com", "acct-2")}})
 	os.MkdirAll(filepath.Dir(provider.Path()), 0o755)
 	os.WriteFile(filepath.Join(filepath.Dir(provider.Path()), "logins.json"), b, 0o600)
-	t.Setenv("MAGPIE_ADDR", "172.23.80.1:3425")
+	t.Setenv("PICA_ADDR", "172.23.80.1:4425")
 	cx := codex(home)
 	if err := cx.Sync(); err != nil {
 		t.Fatal(err)

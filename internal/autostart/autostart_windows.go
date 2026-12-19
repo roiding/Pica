@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-const name = "magpie"
+const name = "pica"
 
 // Where the Run value and Task Manager's switch for it are kept, under
 // HKCU. Vars so the tests keep to keys of their own.
@@ -32,7 +32,7 @@ var openRunKey = registry.OpenKey
 // same reason: read to answer switchedOff, opened for writing to clear it.
 var openApprovedKey = registry.OpenKey
 
-// readRunValue is how the magpie Run value is read off a key that opened. A
+// readRunValue is how the Pica Run value is read off a key that opened. A
 // test has no Run value to hand back, so it stands in for this too.
 var readRunValue = func(k registry.Key) (string, error) {
 	s, _, err := k.GetStringValue(name)
@@ -43,7 +43,7 @@ func enabled() bool {
 	k, err := openRunKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
 		// No Run key at all is off. A Run key that can't be read is not a
-		// no: Windows may still be starting magpie, and Set is what says so
+		// no: Windows may still be starting Pica, and Set is what says so
 		// when it can't reach the key to turn that off.
 		return !errors.Is(err, registry.ErrNotExist)
 	}
@@ -56,7 +56,7 @@ func enabled() bool {
 
 // switchedOff: turned off in Task Manager, which leaves the Run value be. A
 // marker that isn't there, or that can't be read, is not switched off: only a
-// marker that says so is, since the Run value is what starts magpie.
+// marker that says so is, since the Run value is what starts Pica.
 func switchedOff() bool {
 	k, err := openApprovedKey(registry.CURRENT_USER, approvedKey, registry.QUERY_VALUE)
 	if err != nil {
@@ -64,8 +64,8 @@ func switchedOff() bool {
 		// can't be read: Windows writes this key the first time Startup
 		// apps lists an entry, so a machine whose user has never opened it
 		// has no key at all while every Run value it has is on. The Run
-		// value is what starts magpie, so reporting switched off here
-		// would hide a magpie that does start.
+		// value is what starts Pica, so reporting switched off here
+		// would hide a Pica that does start.
 		return false
 	}
 	defer k.Close()
@@ -74,7 +74,7 @@ func switchedOff() bool {
 }
 
 // clearApprovedMarker takes Task Manager's Startup apps marker off the Run
-// value, so Windows starts magpie again at sign-in. A marker that can't be
+// value, so Windows starts Pica again at sign-in. A marker that can't be
 // reached or deleted leaves the Run value switched off, so saying nothing
 // about it would let Set(true) report on while Windows starts nothing.
 func clearApprovedMarker() error {
@@ -126,14 +126,15 @@ func disable() error {
 // a var for the tests.
 var installedApp = update.InstalledApp
 
-// appFor is the app a copy with no GUI at exe names at login: magpie.exe
-// beside it (the app's folder, where a magpie-cli.exe is usually put), else
-// the copy the app installed (%LOCALAPPDATA%\Programs\magpie, or the folder
+// appFor is the app a copy with no GUI at exe names at login: pica.exe
+// beside it (the app's folder, where a pica-cli.exe is usually put), else
+// the copy the app installed (%LOCALAPPDATA%\Programs\Pica, or the folder
 // the user chose). Only a program whose headers say it is the app counts,
-// so a renamed magpie-cli.exe is never taken for it.
+// so a renamed pica-cli.exe is never taken for it. Magpie.exe is never
+// chosen.
 func appFor(exe string) string {
-	for _, p := range []string{filepath.Join(filepath.Dir(exe), "magpie.exe"), installedApp()} {
-		if p == "" || samePath(p, exe) {
+	for _, p := range []string{filepath.Join(filepath.Dir(exe), "pica.exe"), installedApp()} {
+		if p == "" || samePath(p, exe) || strings.EqualFold(filepath.Base(p), "magpie.exe") {
 			continue
 		}
 		if gui, _ := showsTray(p); gui {
@@ -147,10 +148,10 @@ func samePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
-// refresh: the app opening repairs a Run value that opens a magpie with no
-// GUI. `magpie autostart on` run from magpie-cli.exe wrote that one before
-// it named the app (#5308): it starts `magpie-cli.exe tray`, which exits at
-// once, so magpie never opened at sign-in. It opens this app instead, with
+// refresh: the app opening repairs a Run value that opens a Pica with no
+// GUI. `pica autostart on` run from pica-cli.exe wrote that one before
+// it named the app (#5308): it starts `pica-cli.exe tray`, which exits at
+// once, so Pica never opened at sign-in. It opens this app instead, with
 // its arguments; the value's name stays, so Task Manager's switch for it
 // does too, and none is written where there was none. A value opening
 // anything else (this app, another copy of the app, a program that isn't

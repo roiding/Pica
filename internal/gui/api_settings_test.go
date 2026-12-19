@@ -11,26 +11,6 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-func TestSettingsSearchProviderOff(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	h := Handler(nil, nil)
-	for _, body := range []string{`{"searcher":"off"}`, `{"theme":"dark","searcher":"off"}`} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings", strings.NewReader(body)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("saving %s: %d %s", body, rec.Code, rec.Body)
-		}
-		if got := settings.Load().Searcher; got != "off" {
-			t.Fatalf("searcher = %q, want off", got)
-		}
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"searcher":"missing-provider"}`)))
-	if rec.Code != http.StatusBadRequest || settings.Load().Searcher != "off" {
-		t.Fatalf("invalid provider changed the choice: %d %s", rec.Code, rec.Body)
-	}
-}
-
 // The Settings page sends only its own choices. What the settings keep per
 // model — every name, level, price and image answer the user gave of a model
 // on a page of its own — is set elsewhere, so a save from this page has to
@@ -756,97 +736,5 @@ func TestSettingsNoGroupTokens(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings/group-tokens", strings.NewReader(`{}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("{}: %d %s", rec.Code, rec.Body)
-	}
-}
-
-// "Models that search by themselves" (Settings › Models › Web search) is
-// set on its own: the endpoint sets it, and a save of the whole page, which
-// doesn't name it, keeps it.
-func TestSettingsSearchAllSetOnItsOwn(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	h := Handler(nil, nil)
-	post := func(path, body string) {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: %d %s", path, body, rec.Code, rec.Body)
-		}
-	}
-	post("/api/settings/search-all", `{"on":true}`)
-	if !settings.Load().SearchAll {
-		t.Fatal("search-all didn't set it")
-	}
-	post("/api/settings", `{"theme":"dark"}`)
-	if !settings.Load().SearchAll {
-		t.Fatal("a save of the page dropped searchAll")
-	}
-	post("/api/settings/search-all", `{"on":false}`)
-	if settings.Load().SearchAll {
-		t.Fatal("search-all didn't turn it off")
-	}
-}
-
-// Fetch pages in search turns (Settings › Models › Web search, #9030) is
-// set on its own: the endpoint sets it, and a save of the rest of the page
-// keeps it.
-func TestSettingsSearchFetchSetOnItsOwn(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	h := Handler(nil, nil)
-	post := func(path, body string) {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: %d %s", path, body, rec.Code, rec.Body)
-		}
-	}
-	if settings.Load().SearchFetch {
-		t.Fatal("searchFetch should be off by default")
-	}
-	post("/api/settings/search-fetch", `{"on":true}`)
-	if !settings.Load().SearchFetch {
-		t.Fatal("search-fetch didn't set it")
-	}
-	post("/api/settings", `{"theme":"dark"}`)
-	if !settings.Load().SearchFetch {
-		t.Fatal("a save of the page dropped searchFetch")
-	}
-	post("/api/settings/search-fetch", `{"on":false}`)
-	if settings.Load().SearchFetch {
-		t.Fatal("search-fetch didn't turn it off")
-	}
-}
-
-// How many results a search is answered with (Settings › Models › Web
-// search, #5545) is set on its own: the endpoint sets it and says it
-// back, a save of the whole page keeps it, and one out of 1 to 20 is
-// refused with nothing written.
-func TestSettingsSearchCountSetOnItsOwn(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	h := Handler(nil, nil)
-	post := func(path, body string) *httptest.ResponseRecorder {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
-		return rec
-	}
-	rec := post("/api/settings/search-count", `{"n":12}`)
-	if rec.Code != http.StatusOK || settings.Load().SearchCount != 12 {
-		t.Fatalf("search-count didn't set it: %d %s", rec.Code, rec.Body)
-	}
-	if !strings.Contains(rec.Body.String(), `"searchCount":12`) {
-		t.Errorf("the state sent back doesn't say it: %s", rec.Body)
-	}
-	if rec := post("/api/settings", `{"theme":"dark"}`); rec.Code != http.StatusOK || settings.Load().SearchCount != 12 {
-		t.Fatalf("a save of the page dropped searchCount: %d %s", rec.Code, rec.Body)
-	}
-	for _, bad := range []string{`{"n":21}`, `{"n":-1}`} {
-		if rec := post("/api/settings/search-count", bad); rec.Code == http.StatusOK || settings.Load().SearchCount != 12 {
-			t.Errorf("%s: %d, count now %d", bad, rec.Code, settings.Load().SearchCount)
-		}
-	}
-	if rec := post("/api/settings/search-count", `{"n":0}`); rec.Code != http.StatusOK || settings.Load().SearchCount != 0 {
-		t.Fatalf("0 didn't put the default back: %d %s", rec.Code, rec.Body)
 	}
 }

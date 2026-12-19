@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -284,58 +283,5 @@ func BenchmarkDshFramesOn(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		scanFrames(p, last, 0, func([]byte) bool { return true })
-	}
-}
-
-// A packed rollout that hasn't changed (its size and time the same) is not
-// decompressed again by the listing or by the calls read from it, while
-// magpie runs or after it starts again from what it saved.
-func TestUnchangedPackedNotReadAgain(t *testing.T) {
-	_, codex := setup(t)
-	var zs []string
-	for _, p := range rollouts(t, codex) {
-		zs = append(zs, pack(t, p, false))
-	}
-	c := &readCounter{n: map[string]int{}}
-	scanHook = func(p string, _ int64) {
-		if packed(p) {
-			c.saw(p)
-		}
-	}
-	t.Cleanup(func() { scanHook = nil })
-	round := func() (int, int) {
-		ss := List(0)
-		srcs := CallSources()
-		calls := 0
-		for _, s := range srcs {
-			calls += len(ReadCallSource(s))
-		}
-		return len(ss), calls
-	}
-	sessions, calls := round()
-	if n := c.take(); len(n) != len(zs) {
-		t.Fatalf("the first read decompressed %v, want each of %d rollouts", n, len(zs))
-	}
-	if calls == 0 {
-		t.Fatal("no calls read from the packed rollouts")
-	}
-	for i, step := range []func(){func() {}, func() { Saved(); Reset() }, func() {}} {
-		step()
-		s, k := round()
-		if n := c.take(); len(n) != 0 {
-			t.Fatalf("round %d decompressed %v again", i+2, n)
-		}
-		if s != sessions || k != calls {
-			t.Fatalf("round %d: %d sessions and %d calls, want %d and %d", i+2, s, k, sessions, calls)
-		}
-	}
-	// one rollout changed: it alone is read again
-	b, _ := os.ReadFile(zs[0])
-	os.WriteFile(zs[0], b, 0o644)
-	later := time.Now().Add(time.Minute)
-	os.Chtimes(zs[0], later, later)
-	round()
-	if n := c.take(); len(n) != 1 || n[zs[0]] == 0 {
-		t.Fatalf("after one changed, decompressed %v", n)
 	}
 }

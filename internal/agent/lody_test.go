@@ -173,7 +173,7 @@ func TestLodyLinkCarriesNoSecret(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestLodyLinkCarriesNoSecret(t *testing.T) {
 		}
 	}
 	for addr, want := range map[string]bool{"172.23.80.1:3425": false, "192.168.1.2:3425": false, "0.0.0.0:3425": true, "127.0.0.1:4567": true, "[::1]:4567": true} {
-		t.Setenv("MAGPIE_ADDR", addr)
+		t.Setenv("PICA_ADDR", addr)
 		gw := gateway.URL()
 		if got := LodyLink(gw) != ""; got != want {
 			t.Errorf("MAGPIE_ADDR %s (%s): link %v, want %v", addr, gw, got, want)

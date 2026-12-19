@@ -7,7 +7,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 const today = new Date().toISOString().slice(0, 10);
 const old = "2026-01-01T12:00:00Z";
-const session = { agent: "opencode", id: "old-chat", name: "OpenCode", title: "Historical conversation", cwd: "/work", start: old, last: old, models: [], input: 0, output: 0, cost: 0, resume: "", path: "/test/opencode.db#old-chat" };
+const session = { agent: "opencode", id: "old-chat", name: "OpenCode", title: "Historical conversation", cwd: "/work", start: old, last: old, models: [], input: 0, output: 0, cost: 0 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const [lang, all, width] of [["en", "All", 900], ["zh", "全部", 900], ["zh-TW", "全部", 900], ["ja", "すべて", 900], ["de", "Alle", 420]]) {
@@ -23,7 +23,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs={lang:"${lang}",theme:"light",web:true};` });
         if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window={};" });
         if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
-        if (url.pathname === "/api/sessions") return json({ sessions: [session, { ...session, agent: "codex", id: "other", name: "Codex", title: "Other conversation" }], dirs: [] });
+        if (url.pathname === "/api/sessions") return json({ sessions: [session, { ...session, agent: "codex", id: "other", name: "Codex", title: "Other conversation" }] });
         if (url.pathname === "/api/sessions/stats") return json({ from: url.searchParams.get("days") === "0" ? "2026-01-01" : today, to: today, days: [], agents: { opencode: "OpenCode" } });
         if (url.pathname === "/api/sessions/overview") return json({ count: url.searchParams.get("days") === "0" ? 1 : 0, days: [], top: { tokens: [], cost: [], active: [] } });
         if (url.pathname === "/api/usage/quotas") return json([]);

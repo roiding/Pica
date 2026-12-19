@@ -11,7 +11,7 @@ import (
 // Termux:Boot runs executable scripts in ~/.termux/boot after Android boots.
 func record() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".termux", "boot", "magpie")
+	return filepath.Join(home, ".termux", "boot", "pica")
 }
 
 func enabled() bool {

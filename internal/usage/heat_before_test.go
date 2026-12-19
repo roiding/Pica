@@ -46,7 +46,7 @@ func TestHeatBeforeKeptBySerial(t *testing.T) {
 		opened int
 	}{{cut, 5}, {cut, 1}, {cut, 1}, {cut.Add(-24 * time.Hour), 5}, {cut.Add(-24 * time.Hour), 1}} {
 		opened = 0
-		got := heatBefore(step.cut, [3][]*rowChunk{set[:2], set[2:4], set[4:]})
+		got := heatBefore(step.cut, [2][]*rowChunk{set[:2], set[2:]})
 		if w := want(step.cut); got != w || w.n == 0 {
 			t.Fatalf("read %d: %+v, want %+v", i, got, w)
 		}

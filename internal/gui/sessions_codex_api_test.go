@@ -2,54 +2,151 @@ package gui
 
 import (
 	"encoding/json"
-	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
-type codexTestCall struct {
-	response, model, effort  string
-	at                       time.Time
-	input, output, reasoning int
+const (
+	gatewayAPIMainSession     = "main-a"
+	gatewayAPIRemoteSession   = "gateway-only"
+	gatewayAPIOldSession      = "old-thread"
+	gatewayAPIClaudeSession   = "claude-only"
+	gatewayAPIReportedSession = "reported-only"
+)
+
+func seedGatewaySessionAPIFixture(t *testing.T) {
+	t.Helper()
+	sandboxHome(t)
+	now := holdUsageClock(t, time.Now().Truncate(time.Second))
+	price := func(input, output, cacheRead, cacheWrite float64) settings.ModelPrice {
+		return settings.ModelPrice{
+			Input:      &input,
+			Output:     &output,
+			CacheRead:  &cacheRead,
+			CacheWrite: &cacheWrite,
+		}
+	}
+	cfg := settings.Load()
+	cfg.ModelPrices = map[string]settings.ModelPrice{
+		"*/wire-model":   price(2, 8, 0.5, 2.5),
+		"*/alt-model":    price(2, 8, 0.5, 2.5),
+		"*/claude-model": price(2, 8, 0.5, 2.5),
+	}
+	if err := settings.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sessions.Reset()
+	forgetStats()
+	t.Cleanup(func() {
+		sessions.Reset()
+		forgetStats()
+	})
+
+	usage.Append(usage.Record{
+		Time:          now.Add(-3 * time.Minute),
+		Agent:         "codex",
+		Provider:      "openai",
+		Model:         "wire-model",
+		Requested:     "wire-model",
+		Effort:        "high",
+		Input:         500,
+		Output:        50,
+		CacheRead:     100,
+		CacheWrite:    20,
+		Reasoning:     30,
+		Status:        200,
+		Session:       gatewayAPIMainSession,
+		NativeSession: "shared-child",
+		Subagent:      "child-thread",
+		ParentAgent:   "parent-thread",
+		Kind:          "collab_spawn",
+		RequestID:     "req-gateway",
+		ResponseID:    "paired-response",
+	})
+	usage.Append(usage.Record{
+		Time:       now.Add(-4 * time.Minute),
+		Agent:      "codex",
+		Provider:   "openai",
+		Model:      "alt-model",
+		Requested:  "alt-model",
+		Effort:     "low",
+		Input:      25,
+		Output:     5,
+		Status:     200,
+		Session:    gatewayAPIMainSession,
+		ResponseID: "resp-main-alt",
+	})
+	usage.Append(usage.Record{
+		Time:       now.Add(-5 * time.Minute),
+		Agent:      "codex",
+		Provider:   "openai",
+		Model:      "wire-model",
+		Requested:  "wire-model",
+		Effort:     "low",
+		Input:      25,
+		Output:     5,
+		Status:     200,
+		Session:    gatewayAPIRemoteSession,
+		ResponseID: "resp-gateway-only",
+	})
+	usage.Append(usage.Record{
+		Time:       now.AddDate(0, 0, -9),
+		Agent:      "codex",
+		Provider:   "openai",
+		Model:      "alt-model",
+		Requested:  "alt-model",
+		Input:      70,
+		Output:     7,
+		Status:     200,
+		Session:    gatewayAPIOldSession,
+		ResponseID: "resp-old",
+	})
+	usage.Append(usage.Record{
+		Time:       now.Add(-6 * time.Minute),
+		Agent:      "claude",
+		Provider:   "anthropic",
+		Model:      "claude-model",
+		Requested:  "claude-model",
+		Input:      15,
+		Output:     3,
+		Status:     200,
+		Session:    gatewayAPIClaudeSession,
+		ResponseID: "resp-claude",
+	})
+	usage.Append(usage.Record{
+		Time:      now.Add(-7 * time.Minute),
+		Agent:     "codex",
+		Provider:  "openai",
+		Model:     "alt-model",
+		Requested: "alt-model",
+		Input:     60,
+		Output:    6,
+		Status:    200,
+		Session:   gatewayAPIReportedSession,
+		RequestID: "reported-1",
+		Source:    usage.SourceReported,
+	})
 }
 
-func writeCodexAPITestThread(t *testing.T, codex, id, session, parent string, calls []codexTestCall) {
+func gatewayAPIGetJSON(t *testing.T, h http.Handler, req *http.Request, out any) {
 	t.Helper()
-	start := calls[0].at
-	path := filepath.Join(codex, "sessions", start.Format("2006/01/02"), "rollout-"+start.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s %s: %d %s", req.Method, req.URL.RequestURI(), w.Code, w.Body)
 	}
-	source, err := json.Marshal("cli")
-	if parent != "" {
-		source, err = json.Marshal(map[string]any{"subagent": map[string]any{"thread_spawn": map[string]string{"parent_thread_id": parent}}})
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := []string{fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"id":%q,"session_id":%q,"source":%s}}`, calls[0].at.Add(-time.Hour).Format(time.RFC3339Nano), id, session, source)}
-	for i, call := range calls {
-		turn := fmt.Sprintf("turn-%s-%d", id, i)
-		lines = append(lines,
-			fmt.Sprintf(`{"timestamp":%q,"type":"turn_context","payload":{"turn_id":%q,"model":%q,"effort":%q}}`, call.at.Add(-time.Second).Format(time.RFC3339Nano), turn, call.model, call.effort),
-			fmt.Sprintf(`{"timestamp":%q,"type":"token_usage_record","payload":{"response_id":%q,"session_id":%q,"thread_id":%q,"turn_id":%q,"usage":{"input_tokens":%d,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":%d,"reasoning_output_tokens":%d,"total_tokens":%d}}}`, call.at.Format(time.RFC3339Nano), call.response, session, id, turn, call.input, call.output, call.reasoning, call.input+call.output),
-		)
-	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+		t.Fatalf("%s %s: %v (%s)", req.Method, req.URL.RequestURI(), err, w.Body)
 	}
 }
 
@@ -64,326 +161,217 @@ func codexSessionByID(t *testing.T, list []sessions.Session, agent, id string) s
 	return sessions.Session{}
 }
 
-func codexEffortByModel(rows []sessions.ModelEffort, model, effort string) (sessions.ModelEffort, bool) {
+func gatewayAPIModel(t *testing.T, rows []sessions.Model, model string) sessions.Model {
+	t.Helper()
 	for _, row := range rows {
-		if row.Model == model && row.Effort == effort {
-			return row, true
+		if row.Model == model {
+			return row
 		}
 	}
-	return sessions.ModelEffort{}, false
+	t.Fatalf("model %s missing from %+v", model, rows)
+	return sessions.Model{}
 }
 
-func TestCodexSessionAPIAddsOwnModelEffort(t *testing.T) {
-	home := sandboxHome(t)
-	codex := filepath.Join(home, ".codex")
-	t.Setenv("CODEX_HOME", codex)
-	now := holdUsageClock(t, time.Now())
-	catalog.Reset()
-	t.Cleanup(catalog.Reset)
-	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	prices := `{"openai":{"id":"openai","models":{"wire-model":{"id":"wire-model","cost":{"input":2,"output":8,"cache_read":0.5,"cache_write":2.5}},"native-model":{"id":"native-model","cost":{"input":2,"output":8,"cache_read":0.5,"cache_write":2.5}},"child-model":{"id":"child-model","cost":{"input":2,"output":8,"cache_read":0.5,"cache_write":2.5}}}}}`
-	if err := os.WriteFile(catalog.CachePath(), []byte(prices), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := settings.Save(settings.Settings{ModelPrices: map[string]settings.ModelPrice{
-		"*/child-model": settings.StatedPrice(catalog.Price{Input: 2, Output: 8, CacheRead: 0.5, CacheWrite: 2.5}),
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	sessions.Reset()
-	forgetStats()
-	t.Cleanup(func() { sessions.Reset(); forgetStats() })
-
-	call := func(response, model, effort string, dayOffset, input, output, reasoning int) codexTestCall {
-		return codexTestCall{response: response, model: model, effort: effort, at: now.AddDate(0, 0, -dayOffset).Add(-time.Duration(input) * time.Second), input: input, output: output, reasoning: reasoning}
-	}
-	writeCodexAPITestThread(t, codex, "main-a", "shared-session", "", []codexTestCall{
-		call("main-low", "main-model", "low", 0, 10, 2, 1),
-		call("main-high", "main-model", "high", 0, 20, 5, 3),
-		call("main-other", "alternate-model", "low", 0, 5, 1, 0),
-	})
-	oldChildCall := call("old-child-local", "child-model", "low", 9, 700, 70, 20)
-	writeCodexAPITestThread(t, codex, "child-b", "shared-session", "main-a", []codexTestCall{
-		oldChildCall,
-		call("paired-response", "native-model", "low", 0, 80, 8, 4),
-		call("child-local", "child-model", "low", 0, 40, 4, 2),
-	})
-	writeCodexAPITestThread(t, codex, "nested-c", "shared-session", "child-b", []codexTestCall{
-		call("nested-local", "nested-model", "medium", 0, 50, 5, 3),
-	})
-	writeCodexAPITestThread(t, codex, "child-d", "shared-session", "main-a", []codexTestCall{
-		call("other-child-local", "other-child-model", "high", 0, 60, 6, 4),
-	})
-	oldCall := call("old-local", "old-model", "low", 9, 70, 7, 5)
-	writeCodexAPITestThread(t, codex, "old-thread", "shared-session", "", []codexTestCall{oldCall})
-
-	usage.Append(usage.Record{Time: now.Add(-time.Minute), Agent: "codex", Provider: "openai", Model: "wire-model", Effort: "high", Input: 500, Output: 50, CacheRead: 100, CacheWrite: 20, Reasoning: 30, Status: 200, Session: "main-a", NativeSession: "shared-child", ResponseID: "paired-response", Kind: "collab_spawn"})
-	usage.Append(usage.Record{Time: now.Add(-2 * time.Minute), Agent: "codex", Provider: "openai", Model: "remote-model", Effort: "low", Input: 25, Output: 5, Status: 200, Session: "gateway-only"})
-	usage.Append(usage.Record{Time: now.Add(-3 * time.Minute), Agent: "claude", Provider: "openai", Model: "claude-model", Input: 15, Output: 3, Status: 200, Session: "claude-only"})
+func TestGatewayCodexSessionAPIs(t *testing.T) {
+	seedGatewaySessionAPIFixture(t)
 
 	mux := http.NewServeMux()
 	sessionRoutes(mux, folderOnly{})
-	sessionManageRoutes(mux, folderOnly{})
-	request := func(path string) *httptest.ResponseRecorder {
-		t.Helper()
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
-		}
-		return w
-	}
 
-	listResponse := request("/api/sessions")
 	var listed struct {
 		Sessions []sessions.Session `json:"sessions"`
 	}
-	if err := json.Unmarshal(listResponse.Body.Bytes(), &listed); err != nil {
-		t.Fatal(err)
+	gatewayAPIGetJSON(t, mux, httptest.NewRequest("GET", "/api/sessions", nil), &listed)
+	if len(listed.Sessions) != 4 {
+		t.Fatalf("listed %d sessions, want the 4 gateway sessions: %+v", len(listed.Sessions), listed.Sessions)
 	}
-	main := codexSessionByID(t, listed.Sessions, "codex", "main-a")
-	if main.Role != "main" || main.RootSession != "main-a" || main.ParentSession != "" {
-		t.Fatalf("main identity: %+v", main)
-	}
-	mainInput, mainOutput := 0, 0
-	for _, row := range main.ModelEffort {
-		mainInput += row.Input
-		mainOutput += row.Output
-	}
-	if len(main.ModelEffort) != 3 || mainInput != 35 || mainOutput != 8 {
-		t.Errorf("main's own model-effort groups/totals = %+v (%d in, %d out), want 3 groups, 35 in, 8 out", main.ModelEffort, mainInput, mainOutput)
-	}
-	if low, ok := codexEffortByModel(main.ModelEffort, "main-model", "low"); !ok || low.Input != 10 || low.Output != 2 || low.Reasoning != 1 {
-		t.Errorf("main low effort = %+v, found=%t", low, ok)
-	}
-	if high, ok := codexEffortByModel(main.ModelEffort, "main-model", "high"); !ok || high.Input != 20 || high.Output != 5 || high.Reasoning != 3 {
-		t.Errorf("main high effort = %+v, found=%t", high, ok)
-	}
-	if other, ok := codexEffortByModel(main.ModelEffort, "alternate-model", "low"); !ok || other.Input != 5 || other.Output != 1 {
-		t.Errorf("main alternate model = %+v, found=%t", other, ok)
-	}
-
-	child := codexSessionByID(t, listed.Sessions, "codex", "child-b")
-	if child.Role != "subagent" || child.ParentSession != "main-a" || child.RootSession != "main-a" {
-		t.Fatalf("child identity: %+v", child)
-	}
-	if len(child.ModelEffort) != 2 {
-		t.Errorf("child's own model-effort groups = %+v, want wire and local groups", child.ModelEffort)
-	}
-	if row, ok := codexEffortByModel(child.ModelEffort, "wire-model", "high"); !ok || row.Input != 500 || row.Output != 50 || row.CacheRead != 100 || row.CacheWrite != 20 || row.Reasoning != 30 || !row.Priced || math.Abs(row.Cost-0.0015) > 1e-12 {
-		t.Errorf("paired gateway winner = %+v, found=%t", row, ok)
-	}
-	if row, ok := codexEffortByModel(child.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 || row.Reasoning != 22 {
-		t.Errorf("child local-only use = %+v, found=%t", row, ok)
-	}
-	if _, ok := codexEffortByModel(child.ModelEffort, "native-model", "low"); ok {
-		t.Errorf("matched local response was counted alongside the wire winner: %+v", child.ModelEffort)
-	}
-	if got := codexSessionByID(t, listed.Sessions, "codex", "nested-c"); got.Role != "subagent" || got.ParentSession != "child-b" || got.RootSession != "main-a" || len(got.ModelEffort) != 1 || got.ModelEffort[0].Model != "nested-model" {
-		t.Errorf("nested child did not keep its own identity and use: %+v", got)
-	}
-	if got := codexSessionByID(t, listed.Sessions, "codex", "child-d"); got.ParentSession != "main-a" || got.RootSession != "main-a" || len(got.ModelEffort) != 1 || got.ModelEffort[0].Model != "other-child-model" {
-		t.Errorf("independent child did not keep its own use: %+v", got)
-	}
-	remote := codexSessionByID(t, listed.Sessions, "codex", "gateway-only")
-	if remote.Role != "unknown" || remote.ParentSession != "" || remote.RootSession != "" || len(remote.ModelEffort) != 0 {
-		t.Errorf("gateway-only identity was guessed: %+v", remote)
-	}
-	if !strings.Contains(listResponse.Body.String(), `"agent":"claude"`) {
-		t.Fatal("Claude gateway session missing from the mixed list")
-	}
-	var rawList struct {
-		Sessions []json.RawMessage `json:"sessions"`
-	}
-	if err := json.Unmarshal(listResponse.Body.Bytes(), &rawList); err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range rawList.Sessions {
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			t.Fatal(err)
+	for _, s := range listed.Sessions {
+		if !s.Gateway || !s.ReadOnly {
+			t.Errorf("session %s:%s is not a read-only gateway projection: %+v", s.Agent, s.ID, s)
 		}
-		if string(fields["agent"]) != `"claude"` {
-			continue
-		}
-		for _, key := range []string{"role", "parent_session", "root_session", "model_effort"} {
-			if _, ok := fields[key]; ok {
-				t.Errorf("non-Codex session has %s: %s", key, raw)
-			}
+		if s.ID == gatewayAPIReportedSession {
+			t.Errorf("reported-only call became a gateway session: %+v", s)
 		}
 	}
 
-	before, ok := sessions.Get("codex:child-b")
-	if !ok {
-		t.Fatal("child session missing before /one")
+	main := codexSessionByID(t, listed.Sessions, "codex", gatewayAPIMainSession)
+	if !main.Gateway || !main.ReadOnly {
+		t.Errorf("main session flags: %+v", main)
 	}
-	oneResponse := request("/api/sessions/one?key=codex:child-b")
+	if main.Input != 525 || main.Output != 55 || main.CacheRead != 100 || main.CacheWrite != 20 || main.Unpriced != 0 {
+		t.Errorf("main token totals: %+v", main)
+	}
+	if math.Abs(main.Cost-0.00159) > 1e-12 {
+		t.Errorf("main cost = %v, want 0.00159", main.Cost)
+	}
+	if len(main.Models) != 2 {
+		t.Fatalf("main models = %+v, want wire-model and alt-model", main.Models)
+	}
+	wire := gatewayAPIModel(t, main.Models, "wire-model")
+	if wire.Input != 500 || wire.Output != 50 || wire.CacheRead != 100 || wire.CacheWrite != 20 || !wire.Priced || math.Abs(wire.Cost-0.0015) > 1e-12 {
+		t.Errorf("wire-model row = %+v", wire)
+	}
+	alt := gatewayAPIModel(t, main.Models, "alt-model")
+	if alt.Input != 25 || alt.Output != 5 || !alt.Priced || math.Abs(alt.Cost-0.00009) > 1e-12 {
+		t.Errorf("alt-model row = %+v", alt)
+	}
+
+	remote := codexSessionByID(t, listed.Sessions, "codex", gatewayAPIRemoteSession)
+	if remote.Input != 25 || remote.Output != 5 || math.Abs(remote.Cost-0.00009) > 1e-12 {
+		t.Errorf("gateway-only session totals: %+v", remote)
+	}
+	old := codexSessionByID(t, listed.Sessions, "codex", gatewayAPIOldSession)
+	if old.Input != 70 || old.Output != 7 {
+		t.Errorf("old session totals: %+v", old)
+	}
+	claude := codexSessionByID(t, listed.Sessions, "claude", gatewayAPIClaudeSession)
+	if claude.Input != 15 || claude.Output != 3 {
+		t.Errorf("claude session totals: %+v", claude)
+	}
+
 	var one sessions.Session
-	if err := json.Unmarshal(oneResponse.Body.Bytes(), &one); err != nil {
-		t.Fatal(err)
+	gatewayAPIGetJSON(t, mux, httptest.NewRequest("GET", "/api/sessions/one?key=codex:"+gatewayAPIMainSession, nil), &one)
+	if !reflect.DeepEqual(one, main) {
+		t.Fatalf("/one disagrees with list:\nlist: %+v\n one: %+v", main, one)
 	}
-	if !reflect.DeepEqual(before.Models, one.Models) {
-		t.Fatalf("/one changed the existing models list: got %+v want %+v", one.Models, before.Models)
+	var remoteOne sessions.Session
+	gatewayAPIGetJSON(t, mux, httptest.NewRequest("GET", "/api/sessions/one?key=codex:"+gatewayAPIRemoteSession, nil), &remoteOne)
+	if !reflect.DeepEqual(remoteOne, remote) {
+		t.Fatalf("gateway-only /one disagrees with list:\nlist: %+v\n one: %+v", remote, remoteOne)
 	}
-	if !reflect.DeepEqual(child.ModelEffort, one.ModelEffort) || one.Role != child.Role || one.ParentSession != child.ParentSession || one.RootSession != child.RootSession {
-		t.Fatalf("/one disagrees with list: child=%+v one=%+v", child, one)
-	}
-	if row, ok := codexEffortByModel(one.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 {
-		t.Errorf("/one child all-time use = %+v, found=%t", row, ok)
-	}
-	remoteOne := request("/api/sessions/one?key=codex:gateway-only")
-	if !strings.Contains(remoteOne.Body.String(), `"role":"unknown"`) || strings.Contains(remoteOne.Body.String(), `"model_effort"`) {
-		t.Fatalf("gateway-only /one identity: %s", remoteOne.Body)
+	reportedRecorder := httptest.NewRecorder()
+	mux.ServeHTTP(reportedRecorder, httptest.NewRequest("GET", "/api/sessions/one?key=codex:"+gatewayAPIReportedSession, nil))
+	if reportedRecorder.Code != http.StatusNotFound {
+		t.Fatalf("reported-only session: %d %s", reportedRecorder.Code, reportedRecorder.Body)
 	}
 
-	manageResponse := request("/api/sessions/manage?agent=codex")
-	var managed struct {
-		Sessions []sessions.Managed `json:"sessions"`
-	}
-	if err := json.Unmarshal(manageResponse.Body.Bytes(), &managed); err != nil {
-		t.Fatal(err)
-	}
-	managedSessions := make([]sessions.Session, len(managed.Sessions))
-	for i := range managed.Sessions {
-		managedSessions[i] = managed.Sessions[i].Session
-	}
-	managedChild := codexSessionByID(t, managedSessions, "codex", "child-b")
-	if !reflect.DeepEqual(child.ModelEffort, managedChild.ModelEffort) || managedChild.Role != child.Role {
-		t.Fatalf("manage disagrees with list: child=%+v managed=%+v", child, managedChild)
-	}
-	if row, ok := codexEffortByModel(managedChild.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 {
-		t.Errorf("manage child all-time use = %+v, found=%t", row, ok)
-	}
-	if got := codexSessionByID(t, managedSessions, "codex", "gateway-only"); got.Role != "unknown" || len(got.ModelEffort) != 0 {
-		t.Errorf("gateway-only manage row: %+v", got)
-	}
-
-	statsBefore := statsFor(7)
-	overview7Response := request("/api/sessions/overview?days=7&agent=codex")
 	var overview7 sessions.Overview
-	if err := json.Unmarshal(overview7Response.Body.Bytes(), &overview7); err != nil {
-		t.Fatal(err)
+	gatewayAPIGetJSON(t, mux, httptest.NewRequest("GET", "/api/sessions/overview?days=7&agent=codex", nil), &overview7)
+	if overview7.Count != 2 {
+		t.Fatalf("seven-day overview has %d sessions, want 2: %+v", overview7.Count, overview7)
 	}
-	for _, top := range overview7.Top {
-		for _, summary := range top {
-			if summary.ID == "old-thread" {
-				t.Fatalf("seven-day overview included old thread: %+v", summary)
-			}
-		}
-	}
-	for _, key := range []string{"tokens", "cost", "active"} {
-		top, ok := overview7.Top[key]
-		if !ok {
-			t.Fatalf("overview has no %s top", key)
-		}
-		// a top row is a conversation: main-a's subagent threads, nested
-		// too, are summed into its row, their models and efforts with
-		// them (shangyuan0818 on X)
-		lead := conversationTop(t, top, key)
-		for _, want := range []struct {
-			model, effort string
-			input         int
-		}{{"main-model", "low", 10}, {"child-model", "low", 40}, {"nested-model", "medium", 50}, {"other-child-model", "high", 60}} {
-			if row, ok := codexEffortByModel(lead.ModelEffort, want.model, want.effort); !ok || row.Input != want.input {
-				t.Errorf("seven-day overview %s %s/%s use = %+v, found=%t", key, want.model, want.effort, row, ok)
-			}
-		}
-		if row, ok := codexEffortByModel(lead.ModelEffort, "child-model", "low"); !ok || row.Output != 4 {
-			t.Errorf("seven-day overview %s child use = %+v, found=%t", key, row, ok)
-		}
-		if row, ok := codexEffortByModel(lead.ModelEffort, "wire-model", "high"); !ok || row.Input != 500 || !row.Priced {
-			t.Errorf("seven-day overview %s gateway use = %+v, found=%t", key, row, ok)
+	var main7, remote7 *sessions.Summary
+	for i := range overview7.Top["tokens"] {
+		summary := &overview7.Top["tokens"][i]
+		switch summary.ID {
+		case gatewayAPIMainSession:
+			main7 = summary
+		case gatewayAPIRemoteSession:
+			remote7 = summary
+		case gatewayAPIOldSession, gatewayAPIReportedSession:
+			t.Errorf("seven-day overview includes %s: %+v", summary.ID, summary)
 		}
 	}
-	for _, summary := range statsBefore.Sessions {
-		if summary.Agent == "codex" && len(summary.ModelEffort) != 0 {
-			t.Fatalf("overview mutated cached stats summary: %+v", summary)
-		}
+	if main7 == nil || remote7 == nil {
+		t.Fatalf("seven-day overview top: %+v", overview7.Top["tokens"])
+	}
+	if !main7.Gateway || main7.Input != 525 || main7.Output != 55 || main7.CacheRead != 100 || main7.CacheWrite != 20 || math.Abs(main7.Cost-0.00159) > 1e-12 {
+		t.Errorf("seven-day main summary: %+v", main7)
+	}
+	if !slices.Contains(main7.Models, "wire-model") || !slices.Contains(main7.Models, "alt-model") {
+		t.Errorf("seven-day main models: %+v", main7.Models)
+	}
+	if !remote7.Gateway || remote7.Input != 25 || remote7.Output != 5 || math.Abs(remote7.Cost-0.00009) > 1e-12 {
+		t.Errorf("seven-day gateway-only summary: %+v", remote7)
 	}
 
-	allResponse := request("/api/sessions/overview?days=0&agent=codex")
 	var overviewAll sessions.Overview
-	if err := json.Unmarshal(allResponse.Body.Bytes(), &overviewAll); err != nil {
-		t.Fatal(err)
+	gatewayAPIGetJSON(t, mux, httptest.NewRequest("GET", "/api/sessions/overview?days=0&agent=codex", nil), &overviewAll)
+	if overviewAll.Count != 3 {
+		t.Fatalf("all-time overview has %d sessions, want 3: %+v", overviewAll.Count, overviewAll)
 	}
-	foundOld := false
-	for _, summary := range overviewAll.Top["tokens"] {
-		if summary.ID == "old-thread" {
-			foundOld = true
-			if summary.Role != "main" || len(summary.ModelEffort) != 1 || summary.ModelEffort[0].Model != "old-model" {
-				t.Errorf("all-time old summary: %+v", summary)
-			}
-		}
-	}
-	if !foundOld {
-		t.Fatal("all-time overview did not include old Codex thread")
-	}
-	for _, key := range []string{"tokens", "cost", "active"} {
-		top, ok := overviewAll.Top[key]
-		if !ok {
-			t.Fatalf("all-time overview has no %s top", key)
-		}
-		lead := conversationTop(t, top, key)
-		if row, ok := codexEffortByModel(lead.ModelEffort, "child-model", "low"); !ok || row.Input != 740 || row.Output != 74 {
-			t.Errorf("all-time overview %s child use = %+v, found=%t", key, row, ok)
+	var oldAll *sessions.Summary
+	for i := range overviewAll.Top["tokens"] {
+		summary := &overviewAll.Top["tokens"][i]
+		switch summary.ID {
+		case gatewayAPIOldSession:
+			oldAll = summary
+		case gatewayAPIReportedSession:
+			t.Errorf("all-time overview includes reported-only session: %+v", summary)
 		}
 	}
-
-	usageMux := http.NewServeMux()
-	usageRoutes(usageMux, folderOnly{})
-	guiUsage := httptest.NewRecorder()
-	usageMux.ServeHTTP(guiUsage, httptest.NewRequest("GET", "/api/usage/requests?period=all", nil))
-	if guiUsage.Code != http.StatusOK {
-		t.Fatalf("GUI usage requests: %d %s", guiUsage.Code, guiUsage.Body)
-	}
-	gwUsage := httptest.NewRecorder()
-	gwRequest := httptest.NewRequest("GET", "/v1/magpie/usage/requests?period=all", nil)
-	gwRequest.RemoteAddr = "127.0.0.1:5000"
-	gateway.New().Handler().ServeHTTP(gwUsage, gwRequest)
-	if gwUsage.Code != http.StatusOK {
-		t.Fatalf("gateway usage requests: %d %s", gwUsage.Code, gwUsage.Body)
-	}
-	for name, body := range map[string][]byte{"gui": guiUsage.Body.Bytes(), "gateway": gwUsage.Body.Bytes()} {
-		var page ledgerJSON
-		if err := json.Unmarshal(body, &page); err != nil {
-			t.Fatalf("%s usage requests: %v", name, err)
-		}
-		var matched []ledgerRow
-		for _, row := range page.Rows {
-			if row.ResponseID == "paired-response" {
-				matched = append(matched, row)
-			}
-		}
-		if len(matched) != 1 {
-			t.Fatalf("%s returned %d copies of the response: %s", name, len(matched), body)
-		}
-		row := matched[0]
-		if row.SessionRole != "subagent" || row.Session != "main-a" || row.Subagent != "child-b" || row.ParentAgent != "" || row.NativeSession != "shared-child" || row.Model != "wire-model" || row.Effort != "high" || row.Input != 500 || row.Output != 50 || !row.Priced || math.Abs(row.Cost-0.0015) > 1e-12 {
-			t.Errorf("%s canonical response row: %+v", name, row)
-		}
+	if oldAll == nil || !oldAll.Gateway || oldAll.Input != 70 || oldAll.Output != 7 {
+		t.Fatalf("all-time old session summary: %+v", oldAll)
 	}
 }
 
-// conversationTop is main-a's row in an overview's top, which no thread
-// of its conversation has a row beside.
-func conversationTop(t *testing.T, top []sessions.Summary, key string) *sessions.Summary {
-	t.Helper()
-	var lead *sessions.Summary
-	for i := range top {
-		if top[i].Agent != "codex" {
-			continue
-		}
-		switch top[i].ID {
-		case "main-a":
-			lead = &top[i]
-		case "child-b", "nested-c", "child-d":
-			t.Errorf("the %s top has subagent thread %s as a row of its own", key, top[i].ID)
-		}
+func TestGatewayCodexUsageRequestsKeepSessionMetadata(t *testing.T) {
+	seedGatewaySessionAPIFixture(t)
+
+	guiMux := http.NewServeMux()
+	usageRoutes(guiMux, folderOnly{})
+	gatewayHandler := gateway.New().Handler()
+	endpoints := []struct {
+		name    string
+		path    string
+		handler http.Handler
+		remote  bool
+	}{
+		{name: "gui", path: "/api/usage/requests", handler: guiMux},
+		{name: "gateway", path: "/v1/magpie/usage/requests", handler: gatewayHandler, remote: true},
 	}
-	if lead == nil {
-		t.Fatalf("main-a is missing from the overview's %s top: %+v", key, top)
+	for _, endpoint := range endpoints {
+		t.Run(endpoint.name, func(t *testing.T) {
+			get := func(query string) ledgerJSON {
+				t.Helper()
+				req := httptest.NewRequest("GET", endpoint.path+"?period=all"+query, nil)
+				if endpoint.remote {
+					req.RemoteAddr = "127.0.0.1:5000"
+				}
+				var page ledgerJSON
+				gatewayAPIGetJSON(t, endpoint.handler, req, &page)
+				return page
+			}
+
+			all := get("")
+			if all.Total != 6 || len(all.Rows) != 6 || all.Through.Calls != 5 || all.Reported.Calls != 1 {
+				t.Fatalf("all requests = total %d, rows %d, through %+v, reported %+v", all.Total, len(all.Rows), all.Through, all.Reported)
+			}
+			var metadata []ledgerRow
+			var reported []ledgerRow
+			for _, row := range all.Rows {
+				switch row.ResponseID {
+				case "paired-response":
+					metadata = append(metadata, row)
+				}
+				if row.RequestID == "reported-1" {
+					reported = append(reported, row)
+				}
+			}
+			if len(metadata) != 1 {
+				t.Fatalf("got %d gateway metadata rows: %+v", len(metadata), metadata)
+			}
+			row := metadata[0]
+			if row.Source != "" || row.Agent != "codex" || row.Provider != "openai" || row.Model != "wire-model" ||
+				row.Session != gatewayAPIMainSession || row.NativeSession != "shared-child" ||
+				row.Subagent != "child-thread" || row.ParentAgent != "parent-thread" ||
+				row.Effort != "high" || row.Kind != "collab_spawn" ||
+				row.Input != 500 || row.Output != 50 || row.CacheRead != 100 || row.CacheWrite != 20 || row.Reasoning != 30 ||
+				!row.Priced || math.Abs(row.Cost-0.0015) > 1e-12 {
+				t.Errorf("gateway metadata row: %+v", row)
+			}
+			if len(reported) != 1 {
+				t.Fatalf("got %d reported rows: %+v", len(reported), reported)
+			}
+			reportedRow := reported[0]
+			if reportedRow.Source != usage.SourceReported || reportedRow.Agent != "codex" ||
+				reportedRow.Session != gatewayAPIReportedSession || reportedRow.Input != 60 || reportedRow.Output != 6 {
+				t.Errorf("reported row: %+v", reportedRow)
+			}
+
+			through := get("&via=through")
+			if through.Total != 5 {
+				t.Fatalf("through filter returned %d rows: %+v", through.Total, through.Rows)
+			}
+			for _, row := range through.Rows {
+				if row.Source == usage.SourceReported {
+					t.Errorf("through filter includes reported row: %+v", row)
+				}
+			}
+			reportedOnly := get("&via=reported")
+			if reportedOnly.Total != 1 || len(reportedOnly.Rows) != 1 || reportedOnly.Rows[0].RequestID != "reported-1" || reportedOnly.Rows[0].Source != usage.SourceReported {
+				t.Fatalf("reported filter: %+v", reportedOnly)
+			}
+		})
 	}
-	return lead
 }

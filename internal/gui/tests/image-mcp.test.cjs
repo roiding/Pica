@@ -1,10 +1,10 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // magpie's image generation as an MCP server (JonahFu on X): Settings ›
-// Models has an "Image generation MCP server" row, after image
-// recognition's, with the gateway's address of it, /mcp/magpie/image, to
-// copy into any agent, and says what its tools give back and that a
-// gateway key goes with it from another computer. In every language, in
-// both engines, wide and narrow.
+// Models has an "Image generation MCP server" row, under the image generation
+// rows, with the gateway's address of it, /mcp/magpie/image, to copy into any
+// agent, and says what its tools give back and that a gateway key goes with
+// it from another computer. In every language, in both engines, wide and
+// narrow.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -81,7 +81,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.match(row.sub, w.sub);
         assert.equal(row.code, address);
         assert.equal(row.buttons, 1, "a copy button");
-        assert.equal(row.after, "visionMcpRow", "beside image recognition's server");
+        assert.equal(row.after, "imageTimeoutRow", "under image generation's timeout row");
         // nothing spills out of the window at a narrow width
         assert(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1), `no sideways scroll at ${width}px`);
         assert.deepEqual(errors, []);

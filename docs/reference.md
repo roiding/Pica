@@ -533,58 +533,18 @@ scaled to the whole), or that reasoned and whose answer would have come over
 with the burst), or whose window was under a second after a wait over four
 times longer (`usage.HeldWindowMs`: 392 tokens 0.25 s after an 8.2 s first
 token read 1,539 tok/s from gpt-6.1-sol). The time a burst takes to come is
-not the time it took to write, and that time isn't seen. History is read the same way, as it keeps the
-reasoning, the first text and the flow; a record from before the flow was kept
-is told by its reasoning's pace alone.
-
-A call read from an agent's session file rather than seen by the gateway has
-no first token: Claude Code's file has only when the line that asked for a
-reply and the reply's last line were written. Such a row on the Requests tab
-shows the least its reply wrote at instead (`≥98 tok/s`): its output tokens
-over that whole time, the wait for the first token in it, so the speed after
-the first token is never under it. Only a reply of 1,000 tokens or more
-written over a second or more shows one; a shorter reply's wait is too much
-of its time to tell anything; a count of tokens bounds that share, a
-duration doesn't (a 5 s reply can be 4 s of wait). Claude Code's, Claude
-Desktop's and Codex's rows show one: Claude's line that asked for a reply is
-written before it is sent, and a Codex call in a turn of several is timed
-from what the model had last been given before the call's first output
-item to its last, never from the output of a tool the call itself ran,
-which an older rollout writes before the call's token count. OpenCode's rows
-show none.
-A call whose session file timed it (a Codex turn of one call) shows its own
-speed when the time after its first token is a second or more and it wrote
-100 tokens or more in it (`usage.CodexWindowMs`, `usage.CodexBodyTokens`).
-That time can be one network push rather than the writing: a reply whose
-first token came at 6.8 s and the rest 0.2 s later read 1,900 tok/s. When
-that call reasoned, the file has its first token but not its first text, so
-no speed is measured; it shows the least its answer wrote at instead: its
-output less the reasoning, all written after the first token, over the time
-from the first token to its end, held to the same second and 100 tokens. Its
-whole output over that time would count reasoning written before the first
-token and read high. A Codex turn of one call that tells neither shows the
-least it wrote at over the whole turn, the wait for the first token in it
-(`≥120 tok/s` for 1,200 tokens in 10 s), by the same rule as any floor over
-a whole time: 1,000 tokens or more over a second or more. Under that the
-wait is too much of the time to tell anything, so an 11-token answer in
-2.75 s shows none, as an 815-token Claude Code reply does. Gateway rows and other agents' keep their own
-speed. A floor never mixes into a measured speed: the Speed trend and
-`magpie usage` count timed calls only.
+not the time it took to write, and that time isn't seen. Only requests Pica
+actually timed are measured; local session history adds no speed row.
 
 A group's speed (a row of the Usage page's ranking, by model, provider or
 agent, its Output speed card, and the overview's lists) says how many
-replies it is of, by one rule: with replies whose speed was measured, their
-speed and how many they are (`62 tok/s · 2 timed replies`, not beside "260
-requests" alone); with rows that tell a floor, the least those wrote at and
-how many (`≥100 tok/s · 30 replies`); with both, both, the one of more
-replies first (`≥50 tok/s · 259 replies; 125 tok/s · 1 timed reply`), as a
-few measured replies may not stand for the rest; with neither, nothing.
-Counts are words, never a bare number in parentheses. The Output speed card
-shows the first as its figure, its count beside it, the other under it, and
-the mean wait for the first token on a line of its own with how many timed
-replies it is of. The tooltip says what each is of. A ranking by speed
-orders and bars a group by the figure it shows first (`usage.Totals`
-`decode_n`, `floor_out`, `floor_ms`, `floor_n`; `usage.Row.Floor`).
+replies it measured: their speed and how many there are (`62 tok/s · 2 timed
+replies`, not beside "260 requests" alone). Counts are words, never a bare
+number in parentheses. The Output speed card shows that figure with its
+count beside it, and the mean wait for the first token on a line of its own
+with how many timed replies it is of. The tooltip says what each is of. A
+ranking by speed orders and bars a group by the figure it shows first
+(`usage.Totals.decode_n`).
 
 It lists **accounts** too: each Codex, Claude or other subscription account's
 tokens and cost, by the account that actually answered — the one that took
@@ -911,16 +871,14 @@ key held to some then shows a badge that opens the same list), or run
 restriction off, `none` gives the key no MCP server). An entry is a
 server's name, every tool of it, or `<server>/<tool>`, that tool alone; the
 servers are the Library's (by their names there) and magpie's own:
-`magpie-web-search`, `magpie-vision`, `magpie-image`, `magpie-browser` and
-`magpie-tools`. Every route that reaches a server holds the key to it: the
+`magpie-image`, `magpie-settings` and `magpie-tools`. Every route that reaches a server holds the key to it: the
 MCP hub lists only the servers and tools the key may use and refuses a
 call of any other; `/mcp/<name>` and `/mcp/run/<name>` answer 403 for a
 server the key may not use, leave the tools it may not use out of
 `tools/list` and refuse a `tools/call` of one; magpie's own servers do the
 same, and `/v1/magpie/mcp` lists only those the key may use. A key issued
 under a held key is held to its issuer's list too. `GET /v1/magpie/limit`
-tells a held key its list as `mcp`. A model's own web search, which magpie
-serves through its search when the provider has none, is not an MCP call
+tells a held key its list as `mcp`. A model's own web search is not an MCP call
 and is not held by this list.
 
 A key's two surfaces, the models and the MCP servers, are chosen on their
@@ -933,20 +891,19 @@ of them, by the route the request is sent to before anything is read or
 sent upstream (`keySurfaceGuard`): chat completions, responses (its
 WebSocket too), messages and count_tokens, embeddings, rerank, images,
 audio, video, realtime, `/v1/decisions` and `/v1/systemone`, Gemini's,
-Ollama's and Codex's routes, a vendor's own API, the chat page, an
-artifact page's model, speech, dictation and send-to-agent calls, every
-model list, the quotas, the accounts and routing behind them. The answer
+Ollama's and Codex's routes, a vendor's own API, the chat page's model,
+speech and dictation calls, every model list, the quotas, the accounts
+and routing behind them. The answer
 is a 403 with `gateway_key_mcp_only`. A key for models only is refused
 every MCP route the same way, with `gateway_key_no_mcp`: the hub,
-`/mcp/<name>`, `/mcp/run/<name>`, magpie's own servers,
-`/v1/magpie/mcp` and an artifact page's MCP calls (before, it reached them and was given no tool). A key
+`/mcp/<name>`, `/mcp/run/<name>`, magpie's own servers and
+`/v1/magpie/mcp`. A key
 issued under either is held to the same. From another computer, a key for
 MCP servers only is given the Library's servers that run as programs on
 this computer, as a key with every model is: its MCP list, not a model
-limit, is what holds it, so hold it to the servers it needs. magpie's own
-servers that ask a model (`magpie-vision`, `magpie-image`) still work for
-it, with the model magpie is set to use for them; leave them out of its
-MCP list to keep it off them.
+limit, is what holds it, so hold it to the servers it needs. magpie's own image server still works for
+it, with the model magpie is set to use for it; leave it out of its
+MCP list to keep it off.
 
 A gateway key can also be held to some **accounts** (#905): the accounts
 and keys its requests may use, picked in the same menu right after their
@@ -1093,9 +1050,8 @@ key or an enabled gateway key, on every route: the model APIs,
 `count_tokens`, `/v1/models`, quotas, the MCP router and plugins' paths. A
 request without one is refused 401, with a reason that names the setting.
 What carries a proof of its own is still answered without a key, as from
-another computer: the key and join pages, magpie's CA, an image link, an
-artifact's page and its runtime's calls, and `GET /` and `/v1`, which
-only say which magpie answers. Claude Code signed in with claude.ai is
+another computer: the key and join pages, magpie's CA, an image link, and `GET /`
+and `/v1`, which only say which magpie answers. Claude Code signed in with claude.ai is
 given the key while the setting is on, in place of its sign-in; connect
 it to its own account again after turning the setting off. Turning it off
 writes every agent back without the key.
@@ -1371,16 +1327,6 @@ Who may call it: a gateway key set with `magpie gateway-key admin <id>
 local|any`, or in the app from the key's menu, Advanced (Off, From this
 computer, From any computer); such a key says Manages magpie in its row. `local` is from this computer only; `any` also from the network
 when sharing is on. Only a key the user made can have it: a read-only,
-Magpie Browser, issued or expiring key, and the default sharing key, can't,
-and the API can't set the level on any key, so it can't raise its own
-caller. A request with no key is 401, a key without the level 403
-(`gateway_key_not_admin`). Browsers never call it, with or without a key:
-any request with `Origin` (`null`, a foreign page, a listed page or
-`*.localhost` among them) or `Sec-Fetch-*` is 403, and so is one that
-reached loopback under another name (a rebound page's GET has neither).
-Answers are `Cache-Control: no-store`. The import and export of sign-ins
-is left out on purpose: it would hand a script every account's secrets
-([#6307](https://github.com/yetone/magpie/issues/6307)).
 
 #### The Library's instructions and skills
 
@@ -1992,7 +1938,7 @@ from models.dev's `amd`, whatever you called it. Out of the box that
 last one is the whole story, and it is the wrong number for any provider that
 does not charge list price — a relay reselling at a discount or a multiplier
 is counted at whatever the model's maker charges. Say what a provider
-actually charges, and the usage ledger and the session totals use that:
+actually charges, and the usage ledger and Usage › Sessions use that:
 
 ```sh
 magpie model price relay-a/gpt-5.5                        # what it is counted at, and where that came from
@@ -2023,7 +1969,7 @@ model with none, the two commands that give it one.
 
 A call with no price at all is left out of a total's cost, never counted as
 free: the Usage page's sum says how many calls it couldn't price beside it
-("≈$1.20+", then "3 calls unpriced"; Sessions, which prices by model, says how
+("≈$1.20+", then "3 calls unpriced"; Usage › Sessions, which prices by model, says how
 many models), and `magpie usage` and the terminal app's Usage page say the
 same after their totals. magpie doesn't guess a variant's price from a
 similar name (`-auto`, `-max`, `-fast` can each cost differently); give it
@@ -2040,8 +1986,7 @@ doesn't sell, so it has no price until you give it one
 A **fifth number** is a 1-hour cache write's price. Anthropic bills a cache
 write kept for 5 minutes at 1.25× input and one kept for an hour at 2× input,
 and its usage says which were which (`cache_creation.ephemeral_5m_input_tokens`
-/ `ephemeral_1h_input_tokens`, from the API and from Claude Code's
-transcripts). The fourth number is the 5-minute price; the fifth, when not
+/ `ephemeral_1h_input_tokens`, from the API). The fourth number is the 5-minute price; the fifth, when not
 given, is 2× input for a Claude model — Anthropic's rule. Copilot bills a
 cache write at one price however long it is kept (its `copilot_usage` counts a
 1-hour write as the `cache_write` a 5-minute one is), so a model on Copilot has
@@ -2066,7 +2011,7 @@ is not, 272,001 is). Then every part of the call — input, output, cache — is
 at the tier's price, not only the tokens past the size. `--tier` may be given
 again for another size. The built-in prices carry a tier only where
 models.dev lists one (`cost.tiers` of type `context`), as it does for those
-three. Session and day totals sum many calls, so they are counted at the base
+three. Usage › Sessions and day totals sum many calls, so they are counted at the base
 price; the ledger and each request are counted at the tier they reached. In
 the app, a model's price row has a quiet **Long-context price** row under it,
 shown with the list's tier greyed in, or behind a link where there is none.
@@ -2093,7 +2038,7 @@ and the pickers that choose a model for a background task — an image, a web
 search, a description — all still work from the catalogue; only the cost
 reports read the effective price.
 
-Two things worth knowing. The ledger and the session totals re-price when they
+Two things worth knowing. The ledger and Usage › Sessions re-price when they
 are read, so adding or changing a price restates earlier figures: they are
 estimates at the effective price, not settled charges. And a price is per
 provider and model. Records now identify upstream API keys, but a provider
@@ -2103,7 +2048,7 @@ single provider-wide price.
 ### Counting two ids as one model
 
 A vendor can name one model two ways, as `deepseek-v4.1-flash` and
-`deepseek-flash`, and Usage, Sessions and `magpie usage` then show it as two
+`deepseek-flash`, and Usage, Usage › Sessions and `magpie usage` then show it as two
 rows. Say they are one, and every place that counts usage by model counts
 them under the name you gave:
 
@@ -2264,12 +2209,12 @@ turns the tier away, the request goes again once at the usual speed and the
 same effort, and Usage says "not sent fast". Restore default
 takes both off.
 
-What you set wins everywhere magpie reads a model: the app's badges and
+What you set wins everywhere Pica reads a model: the app's badges and
 level chips, the gateway's `/v1/models` (`context_window`,
 `max_output_tokens`, `reasoning_levels`), the `max_tokens` a request is sent
-with, whether images reach it or are described
-first, which model magpie picks to describe images, and the model lists
-magpie writes into the agents.
+with, whether native image input reaches the model, and the model lists
+Pica writes into the agents. Pica never asks another model to describe an
+image for a text-only model.
 
 ### The name a vendor knows a model by
 
@@ -2467,24 +2412,21 @@ curl -s localhost:3425/v1/systemone -H 'Authorization: Bearer magpie' \
 ```
 
 The Routing page's Requests list defaults to the time-ordered By request view.
-Choose By session to group calls by the agent's session ID; the page remembers
-your choice across reloads. Once there is a gateway key, By key groups them by
-the key each came with (its name now, its agents beside it); a call with no key,
-from this computer or kept from before routes named their key, is under No
-gateway key.
-Codex title helpers with an explicit parent or fork source join their originating
-chat, retaining their title badge and contributing to its cost. Titles without
-ancestry and ordinary forked chats stay separate.
-Codex chat names come from its local name index and follow renames. Other
-agents' sessions (Claude Code and the rest the Sessions page reads) take the
-name the Sessions page shows for them, read from their own files on this
-computer. Unknown or remote-only names fall back to the ID; the full ID
-remains in the heading tooltip.
-Expand a session to see each request. Each request and session shows its estimated cost at the effective model
-prices, including cache reads and writes. Session totals cover the listed
-requests only (the live trace or the selected day's retained history), and a
-`+` marks a partial estimate. Calls without a session ID are listed separately;
-old history without token tiers, or a model without a known price, shows `—`.
+Choose By session to group calls by the session ID carried in request
+metadata; the page remembers your choice across reloads. Once there is a
+gateway key, By key groups them by the key each came with (its name now, its
+agents beside it); a call with no key, from this computer or kept from before
+routes named their key, is under No gateway key. A Codex title helper with
+an explicit parent or fork source joins its originating chat, retaining its
+title badge and contributing to its cost. Titles without ancestry and
+ordinary forked chats stay separate. Names come from explicit metadata or
+fall back to the ID; the full ID remains in the heading tooltip.
+Expand a session to see each request. Each request and session shows its
+estimated cost at the effective model prices, including cache reads and
+writes. Totals cover the listed requests only (the live trace or the
+selected day's retained history), and a `+` marks a partial estimate. Calls
+without a session ID are listed separately; old history without token tiers,
+or a model without a known price, shows `—`.
 
 Opening the Providers page automatically checks Alma, CC Switch, Claude Code
 and Codex for local provider configurations that can be imported. With no
@@ -2902,14 +2844,12 @@ switch` refuses as before, naming what is running, and changes nothing.
 agy started with a Gemini API key or Vertex AI in its environment isn't
 switched. The warm-up sends nothing on these accounts.
 
-These calls go straight to Google, not through magpie, so they are under
-Usage › Requests › Not through magpie, read from agy's and the app's own
-session files with their models and tokens. magpie notes each switch it
-makes in `agy-switches.jsonl` in its folder, and a call made after one
-shows the account agy was on then, with Antigravity CLI as its provider
-(Q_in_Atl on X). A call from before magpie's first switch, after agy was
-signed in to another account by hand, or from the Insiders app or a T3
-Code profile (each on a sign-in of its own) still says Local session.
+Requests agy or the Antigravity app sends straight to Google are not counted
+by Usage; Pica does not read their native session files. A switch history
+entry therefore creates no Usage row or direct request attribution. magpie
+notes each switch it makes in `agy-switches.jsonl` in its folder so the
+account a later gateway request was routed under can be shown with
+Antigravity CLI as its provider (Q_in_Atl on X).
 
 Switching is by hand unless you turn on *Switch agy's account
 automatically*, shown under the tick once it is on (or `magpie accounts
@@ -3576,13 +3516,13 @@ copy, a folder it can't write and a build from source take no push.
 An app of your own can read the Usage page's numbers too.
 `GET /v1/magpie/usage?period=<today|7d|30d|all>` is the gateway summary,
 the same JSON as the window's `/api/usage` (`path` is left out for another
-machine), with every session in `sessions` where the window's lists the
-top 100 by tokens; `sessionCount` is how many there are. It counts calls
-that went through magpie alone, not the agents' own calls read from their
-session files. The complete request ledger is `GET
+machine), with every gateway session in `sessions` where the window's lists
+the top 100 by tokens; `sessionCount` is how many there are. It counts
+gateway-served requests, explicit reports, and Pica's own gateway model
+calls; local session files add nothing. The complete request ledger is `GET
 /v1/magpie/usage/requests`. With `period=<period>&limit=1`, its `total`,
-`by.agent`, `through` and `direct` still cover every matching request,
-including the session-file calls, while `rows` holds one row. Without
+`by.agent`, `through` and `reported` still cover every matching request,
+while `rows` holds one row. Without
 `limit=1`, the same route returns the rows a page at a time (`offset`,
 `limit` up to 500), with the same filters as the Requests log:
 `period`, `day`, `agent`, `provider`, `model`, `account`, `callerKey`,
@@ -3606,35 +3546,27 @@ offset and `limit` read above are unchanged.
 - **Rows** are upserts by `id`. The `id` (`u_…`) is made of what the record
   itself says (when, whose, the ids below), never a token count, status,
   model name or price, so it is the same on every read and after a restart
-  of magpie. A row magpie reads again with different figures (an agent's
-  file mends its tokens, an error arrives) comes again with the same `id` and
-  a higher `seq`: replace what you hold. `origin` says where the row is from:
-  `gateway`, `session` (read from the agent's own file; the gateway never
-  saw it), `reported` (`POST /v1/magpie/usage/requests`) or empty.
-  Every row is one request, never a session or model total: there is no
-  other granularity.
+  of Pica. A later version of a row comes again with the same `id` and a
+  higher `seq`: replace what you hold. `origin` is `gateway` for a request
+  Pica served, `reported` for `POST /v1/magpie/usage/requests`, or empty for
+  a local rejection or Pica's own uncounted row. There is no `session`
+  origin. Every row is one request, never a session or model total.
 - **Original ids** are under `original_ids`, each only when the source gave
-  it, and none is ever made up: `request_id` (the vendor's, or the one the
-  agent recorded), `response_id` (a response object the agent recorded),
-  `client_response_id` (the one the gateway sent its client, which can be
-  magpie's own when it translated the reply), `message_id` (the agent's own
-  message id, Claude Code's `msg_…`), `session_id` and `native_session_id`.
-  A missing key is a missing id. Use them to deduplicate against another
-  collector; use `id` to keep your own ledger idempotent. They are not
-  interchangeable.
-- **Deleted** are `{id, seq}` of rows that are no longer rows: a call read
-  from an agent's file that the gateway turned out to have served (its own
-  row, with another `id`, comes in `rows`), or one the user cleared. Drop
-  them from your ledger, so a call is never counted twice. Reading with
-  `cursor=start` lists the ledger as it is and no deleted ids.
+  it, and none is ever made up: `request_id`, `client_response_id`,
+  `session_id` and `native_session_id`. A missing key is a missing id. Use
+  them to deduplicate against another collector; use `id` to keep your own
+  ledger idempotent. They are not interchangeable.
+- **Deleted** are `{id, seq}` of rows the user cleared or that are no longer
+  in this ledger. Drop them from your ledger. Reading with `cursor=start`
+  lists the ledger as it is and no deleted ids.
 - **A cursor** is opaque and tied to this magpie's feed
   (`usage-feed.jsonl` next to `usage.jsonl`), to the filters and key it was
   given with, and to the moment it was given: a page that was not committed
   is read again and gives the same rows, so rows may come twice and never
-  fail to come. The feed finds a change by reading the whole ledger again, a
-  call an agent's file brings late with an old time included, so `period`
-  and `day` have no say in it; `agent`, `provider`, `model`, `account`,
-  `callerKey`, `failed`, `retried`, `q`, `via` and `computer` narrow the rows
+  fail to come. The feed finds a change by reading the whole ledger again,
+  so `period` and `day` have no say in it; `agent`, `provider`, `model`,
+  `account`, `callerKey`, `failed`, `retried`, `q`, `via` and `computer`
+  narrow the rows
   (the cursor still passes the rows they leave out). Deleted ids are kept 30
   days. A cursor magpie can't resume from is refused, never answered with a
   gap: `400 cursor_invalid`, `400 cursor_filter_changed` (read again with
@@ -3682,10 +3614,10 @@ shared, and never a held key. Give a display a read-only key,
 `magpie gateway-key add Screen --read-only`, which can spend nothing. See
 the [route event contract](subsystems/gateway-routing.md#route-events-for-a-display).
 
-An app that calls its vendor itself, not through magpie, can report those
-calls so the Usage page counts them: `POST /v1/magpie/usage/requests` with
-`Content-Type: application/json`. The body is one record or an array of up
-to 5000 (32 MiB at most), shaped like a `usage.jsonl` line:
+An app or plugin can explicitly report a model call it made through
+`POST /v1/magpie/usage/requests` with `Content-Type: application/json`. The
+body is one record or an array of up to 5000 (32 MiB at most), shaped like a
+`usage.jsonl` line:
 
 ```sh
 curl -s http://127.0.0.1:3425/v1/magpie/usage/requests \
@@ -3695,10 +3627,11 @@ curl -s http://127.0.0.1:3425/v1/magpie/usage/requests \
         "cache_write":0,"ms":2400,"ttft_ms":610,"status":200,"rid":"req_01"}]'
 ```
 
-- **Fields:** `t` (RFC 3339), `agent`, `provider`, `model` and `rid` are
-  required. `in`, `out`, `cache_read`, `cache_write`, `cache_write_1h`,
-  `reasoning`, `ms`, `ttft_ms`, `first_text_ms`, `flow_ms`, `status`,
-  `cost` (USD), `effort`, `session` and `err` may be left out.
+- **Fields:** `t` (RFC 3339), `agent`, `provider`, `model`, `rid`, and
+  `status` (an HTTP status, 100–599) are required. `req`, `served`, `in`,
+  `out`, `cache_read`, `cache_write`, `cache_write_1h`, `reasoning`, `ms`,
+  `ttft_ms`, `first_text_ms`, `flow_ms`, `cost` (USD), `effort`, `session`
+  and `err` may be left out.
 - **Asked and answered:** `req` is the model the app asked for (an alias
   or a group of its own) and `served` the one its vendor's reply said
   answered (#3534); the Requests page shows them as the requested and
@@ -3715,11 +3648,11 @@ curl -s http://127.0.0.1:3425/v1/magpie/usage/requests \
   content came in under a quarter of its window, or whose window was under
   a second after a wait over four times longer, was held and let go in a
   burst, and tells no speed. Leave out what you don't know.
-- **Pricing:** a record without `cost` is priced at magpie's prices for
+- **Pricing:** a record without `cost` is priced at Pica's prices for
   its provider and model.
-- **Past times:** `t` is taken as given, however far back, so a history
-  can be backfilled; it may not be before 2000-01-01T00:00:00Z or more
-  than an hour ahead.
+- **Past times:** `t` is taken as given; it may not be before
+  2000-01-01T00:00:00Z or more than an hour ahead. An old timestamp does
+  not make Pica read the app's history.
 - **Repeats:** a `rid` already reported is skipped, after a restart too,
   so a batch can be sent again.
 - **Refusals:** a bad record refuses the whole post with a 400 naming it,
@@ -3734,15 +3667,14 @@ curl -s http://127.0.0.1:3425/v1/magpie/usage/requests \
 - **Who may post:** the same as the GETs: this machine, or another with a
   gateway key. A web page needs a key even on this machine.
 
-A row's `session` is the conversation it belongs to. A Claude Code
-subagent's call keeps its parent conversation there and adds `subagent`,
-its agent id (the `agentId` of its lines and its
-`<session>/subagents/agent-<id>.jsonl` file), and `parent_agent`: the
-subagent that started it (Claude Code's `x-claude-code-parent-agent-id`, or
-the `parentAgentId` of the subagent's `.meta.json`); none when the main
-conversation did.
-Records written before these fields came have neither. Codex's sub-agents are told
-apart by `kind` only.
+A row's `session` is the conversation its request metadata names. A Claude
+Code subagent keeps the parent conversation there and adds `subagent` from
+`x-claude-code-agent-id` and `parent_agent` from
+`x-claude-code-parent-agent-id` when a subagent started it; the main
+conversation has neither. Recognized Codex spawn metadata is retained as
+`subagent` and, for nested spawns, `parent_agent`. Pica currently reports
+`session_role: "unknown"` for Codex rows; it does not infer main/root roles
+or relationships from native files.
 
 `magpie quota refresh <provider> [<account>]` reads that card again, as its
 refresh button on the Usage page does, and prints it alone; the other
@@ -3828,10 +3760,10 @@ kept in magpie's settings (`usageOrder`, `panelUsageHidden`). Which
 allowances the menu bar itself shows beside its icon is picked in Settings.
 The same list has *Tokens and cost today* and *Tokens and cost, last 7
 days*: every agent's requests as the Usage page's Requests tab sums them,
-the agents' own session-file calls among them, all their tokens (input,
-output and cache, marked Σ) over the cost in your currency (`usage:today`,
-`usage:7d` in `trayUsages`); the tooltip splits the tokens into in, out and
-cached. Clicked, one opens the Requests tab at that period.
+all their tokens (input, output and cache, marked Σ) over the cost in your
+currency (`usage:today`, `usage:7d` in `trayUsages`); the tooltip splits the
+tokens into in, out and cached. Clicked, one opens the Requests tab at that
+period.
 
 The *Gateway* tab in the app has this as copy buttons and ready-made
 snippets (shell, curl, Python, Node) for each API, the list of model ids,
@@ -3880,7 +3812,7 @@ the API key goes to `~/.gemini/.env`. Picking a catalog model points
 
 **Antigravity CLI** (`agy`) takes the gateway, its key and the model only
 from how it is started. Picking a catalog model (`magpie agy <model>`)
-puts a function named `agy` in a marked block (`# >>> magpie agy >>>`) of
+puts a function named `agy` in a marked block (`# >>> pica agy >>>`) of
 your shell profiles: `.zshrc`, the bash profile a terminal reads, and
 `config.fish` (the PowerShell profiles on Windows). In a new terminal,
 plain `agy` then runs `magpie agy run`, which starts the real agy with the
@@ -4438,40 +4370,40 @@ be made again.
 
 ```sh
 docker build -t magpie .
-docker run -d --name magpie -p 127.0.0.1:3425:3425 -p 127.0.0.1:3430:3430 -v magpie-config:/config magpie
+docker run -d --name magpie -p 127.0.0.1:4425:4425 -p 127.0.0.1:4430:4430 -v magpie-config:/config magpie
 ```
 
-3425 is the gateway for agents. Inside the container it takes any key; a
+4425 is the gateway for agents. Inside the container it takes any key; a
 request from outside it, the host's own included, must carry an enabled
 gateway key as its API key, and one without gets 401. Make one in the
 browser UI (Gateway → Gateway keys) or with
 `docker exec magpie magpie gateway-key add "Docker client"`. Sharing
 (Settings → Network and sharing → Share on local network) isn't needed for this; turning it on
 also creates a key named **Magpie**. The ports above are published on the
-host's loopback; Docker's `-p 3425:3425` puts the gateway on every interface
+host's loopback; Docker's `-p 4425:4425` puts the gateway on every interface
 of the host, for other machines to reach. Upgrading from an earlier image:
 an agent outside the container that sends `magpie`, or another key that
 isn't an enabled gateway key, now gets 401 ("the API key sent is not an
 enabled magpie gateway key"); give it a gateway key.
 Inside the container
 magpie only sees the container's own address (Docker's 172.17.x), so set
-`-e MAGPIE_PUBLIC_URL=http://<the host's or NAS's address>:3425` (the port
+`-e MAGPIE_PUBLIC_URL=http://<the host's or NAS's address>:4425` (the port
 published on the host) for the address it shows and prints to be the one
 other machines use; behind a reverse proxy, set it to that external base URL
-as the browser opens it, `https://<name>[:<port>][/<path>]` (artifacts'
-links and the page's printed link keep its scheme, port and path, #8014),
+as the browser opens it, `https://<name>[:<port>][/<path>]` (the page's
+printed link keeps its scheme, port and path, #8014),
 and follow the [authentication requirements above](#connecting-anything-else),
 especially when the proxy reaches magpie over loopback.
 Other containers on the same host reach the gateway at the host's Docker
-bridge address on the published port, `http://172.17.0.1:3425` on the default
+bridge address on the published port, `http://172.17.0.1:4425` on the default
 bridge; magpie reads it from the container's default route and lists it as
 "Other containers on this host" (in the browser UI and in `magpie web`'s log).
 On Linux `host.docker.internal` is there only for a container given
 `extra_hosts: ["host.docker.internal:host-gateway"]`.
 
-For the browser UI run the image with `magpie web --addr 0.0.0.0:3430 --no-open`
+For the browser UI run the image with `magpie web --addr 0.0.0.0:4430 --no-open`
 in place of the default `serve`, and open
-`http://localhost:3430/?k=<key from docker logs magpie>` (set `MAGPIE_WEB_KEY`
+`http://localhost:4430/?k=<key from docker logs magpie>` (set `MAGPIE_WEB_KEY`
 to keep one key across restarts, and a browser stays signed in for 400 days;
 without it a browser stays signed in, closed and opened again too, until
 magpie starts again with a new key. Set `MAGPIE_NAME` to title its tab
@@ -4490,33 +4422,14 @@ does the same in a terminal: open the link it prints, then paste the address
 the browser ended on. Keys, sign-ins and plugins live in the volume, so a
 restart, or a new container on the same volume, keeps them.
 
-Magpie Browser's extension can't be loaded from the container's folders, so
-in the browser UI the Library's Magpie Browser sheet offers *Download the
-extension*: a zip pointed at the page's own address (3430 hands the
-gateway's routes on), with a gateway key named **Magpie Browser** of its
-own, made once and reused while it is on. Unzip it and choose the folder
-with Load unpacked on `chrome://extensions`. An extension already loaded
-takes the address and a gateway key in its popup. The Magpie Browser key
-connects the extension and nothing else: it reaches no model, MCP server
-or stats, so a copy of the zip left in Downloads spends nothing. A key a
-magpie from before made for the zip with full access is held so the next
-time the gateway starts. A browser is the container's own only when it
-connects from the container's own computer; the host's Chrome reaches the
-container from the bridge (172.17.0.1), so it is the key's alone, and the
-container's agents don't use it yet (#5529). To use it from the host, give
-the caller of `/mcp/magpie/browser` a key of its own with full access and
-connect the extension with that key. A browser that connects with another
-key is that key's alone. A browser connecting from outside with no key, or
-from a web page's origin, is refused as before. A keyed browser is let go
-once its key is turned off, removed or rotated.
 
 The image has a `HEALTHCHECK`: `magpie healthcheck` exits 0 while the gateway
-answers on `MAGPIE_ADDR`, under `serve` and `web` alike, so `docker ps` shows
+answers on `PICA_ADDR`, under `serve` and `web` alike, so `docker ps` shows
 the container as healthy (Compose: `depends_on: condition: service_healthy`)
 with no curl in the image. The running magpie writes where it listens, its
 pid and how it was started (`app`, `tray`, `web`, `serve`) to `gateway.json` in
 its config folder, so `magpie healthcheck`, `magpie update` and the other
-commands find it from a shell that doesn't have `MAGPIE_ADDR` (a systemd
+commands find it from a shell that doesn't have `PICA_ADDR` (a systemd
 service's); `--addr host:port` names it by hand, and `magpie status --json`
 prints the role, pid, version and address for a watchdog. Bind-mounting a folder at `/config` in place of a
 named volume works too; it has to be writable by uid 65532.
@@ -4813,7 +4726,7 @@ builds with `-tags dev` and opens the app with the UI served straight from
 `internal/gui/assets`: save `app.css`, `app.js` or `index.html` and the window
 reloads itself. With `fswatch` installed (`brew install fswatch`), a change to a
 Go file rebuilds and relaunches the app too. The dev build uses its own gateway
-port (`DEV_ADDR`, default 127.0.0.1:3426), so a magpie you already run keeps
+port (`DEV_ADDR`, default 127.0.0.1:4426), so a magpie you already run keeps
 serving your agents. Point it at a scratch home to keep your real agent
 configs out of it:
 
@@ -4869,8 +4782,8 @@ magpie settings get usageAlert
 magpie settings set noBird on   # checked and saved as the window saves it
 magpie settings set redactWords acme,globex
 magpie settings reset theme     # back to its default
-magpie settings set dayStart 4   # a day starts at 4:00 (0 to 6): the Usage page and daily and monthly key caps cut days there; the Sessions page does not yet
-magpie settings set timeZone Asia/Shanghai   # this magpie's days and times in that zone, not the computer's: Usage, Sessions, the Routing page's days, each card's credits per day, the day card, the TUI and CLI, key caps, the menu bar, quota alerts, and every time the window shows; reset follows the system
+magpie settings set dayStart 4   # a day starts at 4:00 (0 to 6): the Usage page and daily and monthly key caps cut days there; Usage › Sessions does not yet
+magpie settings set timeZone Asia/Shanghai   # this magpie's days and times in that zone, not the computer's: Usage, Usage › Sessions, the Routing page's days, each card's credits per day, the day card, the TUI and CLI, key caps, the menu bar, quota alerts, and every time the window shows; reset follows the system
 
 magpie quota                    # what is left of every subscription, plan and key balance
 magpie quota refresh codex      # read Codex's cards again now (once per 30s)
@@ -4883,12 +4796,10 @@ magpie tools                    # the tools magpie's MCP servers give agents, wi
 magpie tools generate_image     # one tool in full
 magpie tool generate_image "a magpie on a branch, watercolour" --size 1536x1024 -o hero.png
 magpie tool generate_image --n 2 --quality high --background transparent "an app icon"   # hero.png, then numbered
-magpie tool analyze_image ./shot.png --prompt "what does the error say?"
-magpie tool web_search "go 1.27 release notes"
 ```
 
 `magpie tool` calls a tool through the running magpie's own MCP servers
-(image generation, image recognition, web search and plugins' tools), as an
+(image generation, settings and plugins' tools), as an
 agent's MCP call does, so it has the same tools and parameters, models from
 Settings, and the same usage counting. A parameter is `--<param> <value>`; the
 words left over are the tool's one required text. An unknown or missing
@@ -4910,12 +4821,8 @@ In *Usage → Requests* and the tray's *Usage* tab, click a daily bar to see
 that day's totals and details. Other days turn gray; click the selected day
 again to return to the whole period. Changing the period clears the selection.
 
-On macOS, *Settings → Preferences → Session terminal* chooses which installed
-app opens a session from the terminal button in *Usage → Sessions*. The list
-contains apps registered to open `.command` files, with the current system
-default listed once. With no saved choice, magpie follows that default, or
-Terminal when the default is not a terminal. The *Resume* button still copies
-the command.
+Usage › Sessions is a read-only gateway-session projection. It does not open
+a terminal, resume a conversation, or show a transcript.
 
 Rex (superlogical.com/rex) is listed too when its `rex` program is found,
 on `PATH` or inside a `Rex*.app` in `/Applications` or `~/Applications`
@@ -5467,8 +5374,8 @@ The gateway and usage:
 - `client-shapes.json` — the headers the gateway last let through for each
   client, for a test from the CLI
 - `gateway-sessions-hidden.json` — gateway sessions you deleted
-- `kept-calls/` — what the calls of sessions you deleted, or whose files
-  went, spent, numbers only, so Usage still counts them
+- `kept-calls/` — legacy local-history call cache; Pica's shipped Usage does
+  not add rows from it
 
 Kept for the window:
 

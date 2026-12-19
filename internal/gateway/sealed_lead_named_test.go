@@ -24,7 +24,8 @@ func chatOnlyOn(t *testing.T, id string) *int {
 			"data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: up.URL + "/v1", Models: []string{"dfmodel"}}); err != nil {
+	searchesOn(t, provider.Chat, up.URL)
+	if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: up.URL + "/v1", Searches: true, Models: []string{"dfmodel"}}); err != nil {
 		t.Fatal(err)
 	}
 	return n

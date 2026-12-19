@@ -719,11 +719,11 @@ func keepOMBListed(ctx context.Context, every time.Duration) {
 func ombListedOnce() error {
 	home, _ := homes()
 	a := openMausBot(home)
-	if !a.Wired() {
+	if !a.Wired() || foreignOwner(a) != nil {
 		return nil
 	}
 	if ombListStale(a.Path, a.Dir) {
-		return synced(a.Sync)
+		return a.syncOwned()
 	}
 	if ombBotsPending(a.Path, a.Dir) {
 		return ombMoveBotsIdle(a.Path, a.Dir)

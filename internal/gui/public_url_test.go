@@ -21,7 +21,7 @@ func TestPublicURLInConsole(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.com/magpie///")
 
 	// Seed the rate the Settings page reads, so it needs no network.
@@ -54,7 +54,7 @@ func TestPublicURLInConsole(t *testing.T) {
 		t.Errorf("LAN addresses: %v, want [%s]", g.LANURLs, want)
 	}
 	if !g.OnNetwork {
-		t.Error("MAGPIE_ADDR 0.0.0.0 not said to be on the network")
+		t.Error("PICA_ADDR 0.0.0.0 not said to be on the network")
 	}
 	// #1551: Connect starts at the public URL, and Settings shows it
 	if g.PublicURL != want {
@@ -76,7 +76,7 @@ func TestPublicURLInConsole(t *testing.T) {
 	}
 }
 
-// A gateway MAGPIE_ADDR puts on the network (the Docker image) asks other
+// A gateway PICA_ADDR puts on the network (the Docker image) asks other
 // machines for a gateway key whether or not it is shared, so the Gateway
 // page shows its keys and offers no key-less "this computer" then.
 func TestGatewayOnNetworkInConsole(t *testing.T) {
@@ -85,7 +85,7 @@ func TestGatewayOnNetworkInConsole(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestGatewayOnNetworkInConsole(t *testing.T) {
 	if g := providersState().Gateway; !g.OnNetwork || !g.LAN {
 		t.Errorf("gateway on the network, shared: %+v", g)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestPublicURLOnlyWhereOffered(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
 	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.com")
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestPublicURLSaysItsKind(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(h, ".local", "share"))
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	if err := settings.Save(settings.Settings{LAN: true}); err != nil {
 		t.Fatal(err)
 	}

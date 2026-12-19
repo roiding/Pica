@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // HeatmapWeeks is how many weeks the heatmap shows, this one the last.
@@ -161,14 +160,14 @@ func heatmapFrom(since, now time.Time, days []Day) *Heatmap {
 // through magpie changes the gateway's log, and the Requests tab's refresh
 // read every row of the year again for it, and paired them: ~4 GB a
 // minute and seconds of CPU a refresh while an agent worked (#2278).
-func (ps *pairedRows) heatOf(since, now time.Time, f Filter, cache *partCache, identities map[string]sessions.CodexIdentity) *Heatmap {
-	return heatmapFrom(since, now, ps.heatDaysOf(since, now, f, cache, identities, nil))
+func (ps *pairedRows) heatOf(since, now time.Time, f Filter, cache *partCache) *Heatmap {
+	return heatmapFrom(since, now, ps.heatDaysOf(since, now, f, cache, nil))
 }
 
 // heatDaysOf is heatOf's days, oldest first, each with a call, of the
 // chunks of ps that only keeps (nil: all).
-func (ps *pairedRows) heatDaysOf(since, now time.Time, f Filter, cache *partCache, identities map[string]sessions.CodexIdentity, only func(*rowChunk) bool) []Day {
-	sigs := ps.sigs(identities)
+func (ps *pairedRows) heatDaysOf(since, now time.Time, f Filter, cache *partCache, only func(*rowChunk) bool) []Day {
+	sigs := ps.sigs()
 	rows := lentRows() // a day keeps its date and numbers
 	defer rows.release()
 	var r Row
@@ -254,7 +253,7 @@ type heatSum struct {
 // serial and the cut: the heatmap, the page and Codex's effort each asked
 // it of every recent chunk, unpacked whole, on each read, ~120 MB of a
 // start's first 18s's allocations on a year's history (#2278).
-func heatBefore(cut time.Time, recent [3][]*rowChunk) heatSum {
+func heatBefore(cut time.Time, recent [2][]*rowChunk) heatSum {
 	derivedUsed()
 	priceStubs(recent[0])
 	heatBefores.Lock()
@@ -346,20 +345,20 @@ var heatBeforeOpening func(*rowChunk)
 // every chunk while the chunks that could change them are the same, and
 // only the chunks of the days since are paired again, as a page of those
 // days pairs them.
-func heatSplit(since, now time.Time, gateways, chunks, others []*rowChunk, f Filter, identities map[string]sessions.CodexIdentity, cache *partCache) *Heatmap {
+func heatSplit(since, now time.Time, gateways, others []*rowChunk, f Filter, cache *partCache) *Heatmap {
 	cut := time.Date(now.Year(), now.Month(), now.Day()-heatRecent, 0, 0, 0, 0, now.Location())
 	if cache == nil || !cut.After(since) {
-		return heatmapFrom(since, now, pairRows(heatmapPeriod, now, gateways, chunks, others, identities).heatDaysOf(since, now, f, cache, identities, nil))
+		return heatmapFrom(since, now, pairRows(heatmapPeriod, now, gateways, others).heatDaysOf(since, now, f, cache, nil))
 	}
-	sets := [3][]*rowChunk{gateways, chunks, others}
+	sets := [2][]*rowChunk{gateways, others}
 	recent, settled := splitAt(cut, sets)
 	// recentDays adds up the recent chunks' rows from cut on, paired as
 	// the next call pairs them, into parts
 	recentDays := func(old, parts map[uint64]*chunkPart) []Day {
-		ps := pairRowsIn(cut, heatmapPeriod.Until(now), recent[0], recent[1], recent[2], identities)
-		return ps.heatDaysOf(cut, now, f, &partCache{old: old, next: parts}, identities, nil)
+		ps := pairRowsIn(cut, heatmapPeriod.Until(now), recent[0], recent[1])
+		return ps.heatDaysOf(cut, now, f, &partCache{old: old, next: parts}, nil)
 	}
-	serials, ok := pairSerials(settled[0], settled[1], settled[2])
+	serials, ok := pairSerials(settled[0], settled[1])
 	old := cache.heatOld
 	var before heatSum
 	if ok {
@@ -371,25 +370,25 @@ func heatSplit(since, now time.Time, gateways, chunks, others []*rowChunk, f Fil
 	if ok && !kept {
 		// the days are counted again only when what they were counted of
 		// changed: kept, or on disk from the last run
-		if key, named = heatSettledKey(cache.disk, cut, since, f, identities, settled, before); named {
+		if key, named = heatSettledKey(cache.disk, cut, since, f, settled, before); named {
 			if old != nil && old.key == key && old.cut.Equal(cut) && old.before == before {
 				fresh := *old
 				fresh.settled, fresh.at = serials, time.Now()
 				old, kept = &fresh, true
 			} else if days, found := heatDiskRead(key); found {
 				old, kept = &heatOld{cut: cut, settled: serials, at: time.Now(), days: days, before: before, key: key}, true
-			} else if days, found := heatAdvance(cache.disk, cut, since, now, f, identities, sets, key); found {
+			} else if days, found := heatAdvance(cache.disk, cut, since, now, f, sets, key); found {
 				old, kept = &heatOld{cut: cut, settled: serials, at: time.Now(), days: days, before: before, key: key}, true
-			} else if days, found := heatCold(cut, since, now, f, identities, sets, key); found {
+			} else if days, found := heatCold(cut, since, now, f, sets, key); found {
 				old, kept = &heatOld{cut: cut, settled: serials, at: time.Now(), days: days, before: before, key: key}, true
 			}
 		}
 	}
 	if !kept {
 		if heatPairing != nil {
-			heatPairing(len(gateways) + len(chunks) + len(others))
+			heatPairing(len(gateways) + len(others))
 		}
-		days := pairEvery(since, now, gateways, chunks, others, identities, cache).heatDaysOf(since, now, f, cache, identities, nil)
+		days := pairEvery(since, now, gateways, others, cache).heatDaysOf(since, now, f, cache, nil)
 		if ok {
 			n, _ := slices.BinarySearchFunc(days, cut.Format(time.DateOnly), func(d Day, day string) int { return strings.Compare(d.Date, day) })
 			parts := map[uint64]*chunkPart{}
@@ -435,13 +434,13 @@ func heatSplit(since, now time.Time, gateways, chunks, others []*rowChunk, f Fil
 // heatAdvance is the days from since to cut, from the file's days before
 // an earlier cut counted under the same key there and a pairing of the
 // chunks of the days between, written under key; or false.
-func heatAdvance(d heatDiskRef, cut, since, now time.Time, f Filter, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key string) ([]Day, bool) {
+func heatAdvance(d heatDiskRef, cut, since, now time.Time, f Filter, sets [2][]*rowChunk, key string) ([]Day, bool) {
 	e, ok := heatDiskEntryRead()
 	if !ok || e.Cut.IsZero() || !e.Cut.Before(cut) || e.Since.IsZero() || e.Since.After(since) {
 		return nil, false
 	}
 	at := e.Cut.In(cut.Location())
-	recent, k, ok := settledAt(d, at, e.Since.In(since.Location()), f, identities, sets)
+	recent, k, ok := settledAt(d, at, e.Since.In(since.Location()), f, sets)
 	if !ok || k != e.Key {
 		return nil, false
 	}
@@ -457,7 +456,7 @@ func heatAdvance(d heatDiskRef, cut, since, now time.Time, f Filter, identities 
 	}
 	// the days before the earlier cut are paired from it on, a pairing
 	// from since drops none of them
-	for _, day := range pairRowsIn(at, heatmapPeriod.Until(now), recent[0], recent[1], recent[2], identities).heatDaysOf(at, now, f, nil, identities, nil) {
+	for _, day := range pairRowsIn(at, heatmapPeriod.Until(now), recent[0], recent[1]).heatDaysOf(at, now, f, nil, nil) {
 		if day.Date < to {
 			all.addDay(day)
 		}
@@ -469,11 +468,11 @@ func heatAdvance(d heatDiskRef, cut, since, now time.Time, f Filter, identities 
 
 // heatCold is the days from since to cut, of a pairing a few days at a
 // time (coldSpans), written under key; or false.
-func heatCold(cut, since, now time.Time, f Filter, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key string) ([]Day, bool) {
+func heatCold(cut, since, now time.Time, f Filter, sets [2][]*rowChunk, key string) ([]Day, bool) {
 	all := heatDays{}
-	if !coldSpans(since, cut, sets, func(from, to time.Time, span [3][]*rowChunk) {
+	if !coldSpans(since, cut, sets, func(from, to time.Time, span [2][]*rowChunk) {
 		end := to.Format(time.DateOnly)
-		for _, day := range pairRowsIn(from, to, span[0], span[1], span[2], identities).heatDaysOf(from, now, f, nil, identities, nil) {
+		for _, day := range pairRowsIn(from, to, span[0], span[1]).heatDaysOf(from, now, f, nil, nil) {
 			if day.Date < end {
 				all.addDay(day)
 			}

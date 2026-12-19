@@ -12,7 +12,7 @@ import (
 // and IPv6 are not offered.
 func TestLANHostsKeepAPublicAddress(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	was := hostIPs
 	t.Cleanup(func() { hostIPs = was })
 	hostIPs = func() []net.IP {
@@ -48,7 +48,7 @@ func TestLANHostsKeepAPublicAddress(t *testing.T) {
 // address comes before Tailscale's carrier-grade NAT one.
 func TestLANHostsLeaveOutAProxysTUN(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	was := hostIPs
 	t.Cleanup(func() { hostIPs = was })
 	hostIPs = func() []net.IP {

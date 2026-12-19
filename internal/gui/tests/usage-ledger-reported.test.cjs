@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // The calls an app reported itself, through POST /v1/magpie/usage/requests
-// (#1874), are a fourth source on the Requests tab, beside the gateway's and
-// the session files': a cell of their own, there only once there are some,
+// (#1874), are a second source on the Requests tab beside gateway requests:
+// a cell of their own, there only once there are some,
 // that lists only them when picked (via=reported, which a link can carry
 // too), counted in the total; and each such row says it was reported. In
 // every language, Chromium and WebKit, wide and narrow, light and dark; no
@@ -21,12 +21,12 @@ const REPORTED = { ...ROW, agent: "my-app", agentName: "my-app", icon: "", rid: 
 function page(q, reported) {
   const via = q.get("via") || "";
   const all = [ROW, ...(reported ? [REPORTED] : [])];
-  const rows = via === "reported" ? all.filter((r) => r.source === "reported") : via === "through" ? all.filter((r) => !r.source) : via === "direct" ? [] : all;
+  const rows = via === "reported" ? all.filter((r) => r.source === "reported") : via === "through" ? all.filter((r) => !r.source) : all;
   return {
-    period: "today", rows, offset: 0, total: rows.length, ...tot(rows.length, 4500 * rows.length, 0.33), reasoning: 0, unpriced: 0,
+    period: "today", rows, offset: 0, total: rows.length, ...tot(13, 4500 * 13, 5.25), reasoning: 0, unpriced: 0,
     bucket: "hour", series: [], by: { provider: [], agent: [], model: [] },
     agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color" }], providers: [{ id: "anthropic", name: "Claude", icon: "claudecode-color" }],
-    through: tot(8, 4e6, 4), direct: tot(12, 6e6, 6), ...(reported ? { reported: tot(5, 1e6, 1.25) } : {}),
+    through: tot(8, 4e6, 4), ...(reported ? { reported: tot(5, 1e6, 1.25) } : {}),
   };
 }
 
@@ -40,7 +40,7 @@ function server(lang, theme, reported, asked) {
     if (url.pathname === "/api/usage/requests") { asked.push(url.searchParams); return json(page(url.searchParams, reported)); }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 1, errors: 0, input: 1, output: 1, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 1, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -50,13 +50,13 @@ function server(lang, theme, reported, asked) {
   };
 }
 
-// the four cells, and the row's badge, as each language says them
+// the three cells, and the row's badge, as each language says them
 const L = {
-  en: { cells: ["all requests", "through magpie", "not through magpie", "reported by apps"], badge: "Reported", reqs: "requests" },
-  zh: { cells: ["全部请求", "经过 magpie", "不经过 magpie", "由应用上报"], badge: "上报" },
-  "zh-TW": { cells: ["全部請求", "經過 magpie", "不經過 magpie", "由應用程式回報"], badge: "回報" },
-  ja: { cells: ["すべてのリクエスト", "magpie 経由", "magpie を経由しない", "アプリからの報告"], badge: "報告" },
-  de: { cells: ["alle Anfragen", "über magpie", "nicht über magpie", "von Apps gemeldet"], badge: "Gemeldet" },
+  en: { cells: ["all requests", "through magpie", "reported by apps"], badge: "Reported", reqs: "requests" },
+  zh: { cells: ["全部请求", "经过 magpie", "由应用上报"], badge: "上报" },
+  "zh-TW": { cells: ["全部請求", "經過 magpie", "由應用程式回報"], badge: "回報" },
+  ja: { cells: ["すべてのリクエスト", "magpie 経由", "アプリからの報告"], badge: "報告" },
+  de: { cells: ["alle Anfragen", "über magpie", "von Apps gemeldet"], badge: "Gemeldet" },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -98,13 +98,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await t.test(`${lang} at ${width}`, async () => {
           const { p, errors, asked } = await open(lang, { width, theme: width < 600 ? "dark" : "light" });
           assert.deepEqual(await labels(p), w.cells);
-          // the total is the three sources together
+          // the total is the gateway and plugin-reported sources together
           const counts = await p.locator("#ledVia .blk .v").evaluateAll((vs) => vs.map((v) => parseInt(v.firstChild.textContent.replace(/\D/g, ""), 10)));
-          assert.deepEqual(counts, [25, 8, 12, 5]);
+          assert.deepEqual(counts, [13, 8, 5]);
           // in a row at a wide window, stacked at a narrow one, and either way inside it
           const tops = await p.locator("#ledVia .blk").evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().top)));
-          if (width > 600) assert.equal(new Set(tops).size, 1, "four in a row: " + tops);
-          else assert.equal(new Set(tops).size, 4, "stacked: " + tops);
+          if (width > 600) assert.equal(new Set(tops).size, 1, "three in a row: " + tops);
+          else assert.equal(new Set(tops).size, 3, "stacked: " + tops);
           assert(await fits(p), "the cells fit and the page doesn't scroll sideways");
           // no native select, and no coloured stripe down a cell's or the badge's side
           assert.equal(await p.locator("#ledVia select, #view-usage select").count(), 0);
@@ -120,12 +120,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           if (shots) await p.screenshot({ path: path.join(shots, `reported-${engine}-${lang}-${width}.png`) });
 
           // picking it lists only them, and the total is the way back
-          // stacked at a narrow window, the fourth is under the window's
-          // foot: the reader scrolls down to it
-          await reach(p, p.locator("#ledVia .blk").nth(3));
-          await p.locator("#ledVia .blk").nth(3).click();
+          await reach(p, p.locator("#ledVia .blk").nth(2));
+          await p.locator("#ledVia .blk").nth(2).click();
           await lastAsked(asked, (q) => q.get("via") === "reported");
-          await p.locator("#ledVia .blk:nth-child(4).on[aria-pressed=true]").waitFor();
+          await p.locator("#ledVia .blk:nth-child(3).on[aria-pressed=true]").waitFor();
           assert.equal(await p.locator("#ledVia .blk.on").count(), 1);
           // the bar under the picked cell is straight and stops short of its
           // rounded corners (the owner: "在拐角处没有紫色 border")
@@ -134,7 +132,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             return c.boxShadow === "none" && bar.content !== "none" && parseFloat(bar.height) === 2 &&
               parseFloat(bar.left) >= parseFloat(c.borderBottomLeftRadius) && parseFloat(bar.right) >= parseFloat(c.borderBottomRightRadius);
           });
-          assert(await barClear(3), "the last cell's bar clears its corner");
+          assert(await barClear(2), "the last cell's bar clears its corner");
           assert.deepEqual(await labels(p), w.cells, "the cells stay while one is picked");
           await reach(p, p.locator("#ledVia .blk").nth(0));
           await p.locator("#ledVia .blk").nth(0).click();
@@ -147,10 +145,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
     }
 
-    await t.test("none reported: three cells, as before", async () => {
+    await t.test("none reported: two cells, as before", async () => {
       const { p, errors } = await open("en", { reported: false });
-      assert.deepEqual(await labels(p), L.en.cells.slice(0, 3));
-      assert.equal(await p.locator("#ledVia").evaluate((v) => getComputedStyle(v).gridTemplateColumns.split(" ").length), 3);
+      assert.deepEqual(await labels(p), L.en.cells.slice(0, 2));
+      assert.equal(await p.locator("#ledVia").evaluate((v) => getComputedStyle(v).gridTemplateColumns.split(" ").length), 2);
       assert.equal(await p.locator(".led .src.reported").count(), 0);
       assert.deepEqual(errors, []);
     });
@@ -158,7 +156,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await t.test("a link with via=reported opens on them", async () => {
       const { p, errors, asked } = await open("en", { query: "?view=usage&tab=requests&via=reported" });
       await lastAsked(asked, (q) => q.get("via") === "reported");
-      await p.locator("#ledVia .blk:nth-child(4).on[aria-pressed=true]").waitFor();
+      await p.locator("#ledVia .blk:nth-child(3).on[aria-pressed=true]").waitFor();
       assert.deepEqual(errors, []);
     });
   });

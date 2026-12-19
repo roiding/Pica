@@ -84,13 +84,13 @@ function server(lang, posts) {
 
 const words = {
   en: {
-    head: "Web pages", name: "Web pages that may call magpie", add: "Add", remove: "Remove",
+    head: "Web pages", name: "Web pages that may call Pica", add: "Add", remove: "Remove",
     sub: "Scripts on these origins can call the gateway from a browser, each request with a gateway key from Gateway. A page from any other site is refused; pages on this computer are not",
-    wildcard: "Name each origin: a wildcard would let every web page use magpie",
+    wildcard: "Name each origin: a wildcard would let every web page use Pica",
     notOrigin: "Write an origin as http://localhost:3000 or https://app.example.com, or a browser extension's as chrome-extension://, moz-extension:// or safari-web-extension:// followed by its ID",
   },
   zh: {
-    head: "网页", name: "允许调用 magpie 的网页", add: "添加", remove: "移除",
+    head: "网页", name: "允许调用 Pica 的网页", add: "添加", remove: "移除",
     sub: null, wildcard: null, notOrigin: null, // read from i18n.js below
   },
 };

@@ -44,34 +44,43 @@ func TestResolve(t *testing.T) {
 	if got := Resolve(exe); got != "" {
 		t.Errorf("no data folder: %q, want installed", got)
 	}
-	// a file named data is not the folder
-	touch(t, filepath.Join(r, "plain", "data"))
+	// an old magpie data folder beside it isn't pica's portable folder
+	mkdir(t, filepath.Join(r, "plain", "data"))
+	touch(t, filepath.Join(r, "plain", "data", "providers.json"))
 	if got := Resolve(exe); got != "" {
-		t.Errorf("data is a file: %q, want installed", got)
+		t.Errorf("old magpie data folder: %q, want installed", got)
+	}
+	if got := Passed(exe); got != "" {
+		t.Errorf("old magpie data folder: Passed %q, want none", got)
+	}
+	// a file named pica-data is not the folder
+	touch(t, filepath.Join(r, "plain", "pica-data"))
+	if got := Resolve(exe); got != "" {
+		t.Errorf("pica-data is a file: %q, want installed", got)
 	}
 
-	// a data folder beside it
+	// a pica-data folder beside it
 	exe = touch(t, filepath.Join(r, "port", "magpie.exe"))
-	mkdir(t, filepath.Join(r, "port", "data"))
-	if got, want := Resolve(exe), filepath.Join(r, "port", "data"); got != want {
-		t.Errorf("data folder: %q, want %q", got, want)
+	mkdir(t, filepath.Join(r, "port", "pica-data"))
+	if got, want := Resolve(exe), filepath.Join(r, "port", "pica-data"); got != want {
+		t.Errorf("pica-data folder: %q, want %q", got, want)
 	}
 
 	// a .portable marker: the data folder is made beside it when written
 	exe = touch(t, filepath.Join(r, "marker", "magpie"))
 	touch(t, filepath.Join(r, "marker", ".portable"))
-	if got, want := Resolve(exe), filepath.Join(r, "marker", "data"); got != want {
+	if got, want := Resolve(exe), filepath.Join(r, "marker", "pica-data"); got != want {
 		t.Errorf(".portable: %q, want %q", got, want)
 	}
 
 	// a Mac app: beside the bundle, never inside it
 	exe = touch(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "magpie"))
-	mkdir(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "data"))
+	mkdir(t, filepath.Join(r, "mac", "Magpie.app", "Contents", "MacOS", "pica-data"))
 	if got := Resolve(exe); got != "" {
-		t.Errorf("data inside the bundle: %q, want installed", got)
+		t.Errorf("pica-data inside the bundle: %q, want installed", got)
 	}
-	mkdir(t, filepath.Join(r, "mac", "data"))
-	if got, want := Resolve(exe), filepath.Join(r, "mac", "data"); got != want {
+	mkdir(t, filepath.Join(r, "mac", "pica-data"))
+	if got, want := Resolve(exe), filepath.Join(r, "mac", "pica-data"); got != want {
 		t.Errorf("Mac app: %q, want %q", got, want)
 	}
 }
@@ -88,13 +97,13 @@ func TestResolveSymlinkedExe(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	// a data folder beside the link only: the link isn't where magpie is
-	mkdir(t, filepath.Join(r, "bin", "data"))
+	// a pica-data folder beside the link only: the link isn't where pica is
+	mkdir(t, filepath.Join(r, "bin", "pica-data"))
 	if got := Resolve(link); got != "" {
-		t.Errorf("data beside the link: %q, want installed", got)
+		t.Errorf("pica-data beside the link: %q, want installed", got)
 	}
-	mkdir(t, filepath.Join(r, "app", "data"))
-	if got, want := Resolve(link), filepath.Join(r, "app", "data"); got != want {
+	mkdir(t, filepath.Join(r, "app", "pica-data"))
+	if got, want := Resolve(link), filepath.Join(r, "app", "pica-data"); got != want {
 		t.Errorf("symlinked exe: %q, want %q", got, want)
 	}
 }
@@ -106,10 +115,10 @@ func TestResolveAppImage(t *testing.T) {
 	r := root(t)
 	exe := touch(t, filepath.Join(r, "mount", "usr", "bin", "magpie"))
 	img := touch(t, filepath.Join(r, "apps", "Magpie.AppImage"))
-	mkdir(t, filepath.Join(r, "apps", "data"))
+	mkdir(t, filepath.Join(r, "apps", "pica-data"))
 	t.Setenv("APPIMAGE", img)
 	t.Setenv("APPDIR", filepath.Join(r, "mount"))
-	if got, want := Resolve(exe), filepath.Join(r, "apps", "data"); got != want {
+	if got, want := Resolve(exe), filepath.Join(r, "apps", "pica-data"); got != want {
 		t.Errorf("AppImage: %q, want %q", got, want)
 	}
 	// inherited from another AppImage (a terminal): magpie isn't in its mount
@@ -127,15 +136,15 @@ func TestFolders(t *testing.T) {
 	t.Cleanup(func() { UseExecutable("") })
 
 	UseExecutable("")
-	if Portable() != "" || Config() != filepath.Join(r, "cfg", "magpie") || Cache() != filepath.Join(r, "cache", "magpie") {
+	if Portable() != "" || Config() != filepath.Join(r, "cfg", "pica") || Cache() != filepath.Join(r, "cache", "pica") {
 		t.Errorf("installed: portable %q, config %q, cache %q", Portable(), Config(), Cache())
 	}
-	if d, _ := SystemCache(); filepath.Base(d) != "magpie" {
+	if d, _ := SystemCache(); filepath.Base(d) != "pica" {
 		t.Errorf("installed system cache %q", d)
 	}
 
 	exe := touch(t, filepath.Join(r, "port", "magpie"))
-	data := filepath.Join(r, "port", "data")
+	data := filepath.Join(r, "port", "pica-data")
 	mkdir(t, data)
 	UseExecutable(exe)
 	if Portable() != data || Config() != data || Cache() != filepath.Join(data, "cache") {
@@ -160,7 +169,7 @@ func TestWebView(t *testing.T) {
 	exe := touch(t, filepath.Join(r, "port", "magpie.exe"))
 	touch(t, filepath.Join(r, "port", ".portable"))
 	UseExecutable(exe)
-	if got, want := WebView(), filepath.Join(r, "port", "data", "webview2"); got != want {
+	if got, want := WebView(), filepath.Join(r, "port", "pica-data", "webview2"); got != want {
 		t.Errorf("portable: WebView() = %q, want %q", got, want)
 	}
 }
@@ -178,7 +187,7 @@ func TestResolveSharedFolder(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(r, "cfg"))
 
 	exe := touch(t, filepath.Join(apps, "Magpie.app", "Contents", "MacOS", "magpie"))
-	data := filepath.Join(apps, "data")
+	data := filepath.Join(apps, "pica-data")
 	mkdir(t, filepath.Join(data, "nodes"))
 	touch(t, filepath.Join(data, "install-id"))
 
@@ -196,7 +205,7 @@ func TestResolveSharedFolder(t *testing.T) {
 		t.Errorf("nothing installed: Passed %q", got)
 	}
 	// installed magpie has its files: the data folder isn't taken
-	touch(t, filepath.Join(r, "cfg", "magpie", "providers.json"))
+	touch(t, filepath.Join(r, "cfg", "pica", "providers.json"))
 	if got := Resolve(exe); got != "" {
 		t.Errorf("installed has files: %q, want installed", got)
 	}
@@ -205,7 +214,7 @@ func TestResolveSharedFolder(t *testing.T) {
 	}
 	t.Cleanup(func() { UseExecutable("") })
 	UseExecutable(exe)
-	if Config() != filepath.Join(r, "cfg", "magpie") {
+	if Config() != filepath.Join(r, "cfg", "pica") {
 		t.Errorf("Config %q, want the installed folder", Config())
 	}
 	// asked for with .portable: portable
@@ -216,8 +225,8 @@ func TestResolveSharedFolder(t *testing.T) {
 
 	// any other folder: a data folder beside magpie is its own, as before
 	other := touch(t, filepath.Join(r, "usb", "Magpie.app", "Contents", "MacOS", "magpie"))
-	mkdir(t, filepath.Join(r, "usb", "data"))
-	if got, want := Resolve(other), filepath.Join(r, "usb", "data"); got != want {
+	mkdir(t, filepath.Join(r, "usb", "pica-data"))
+	if got, want := Resolve(other), filepath.Join(r, "usb", "pica-data"); got != want {
 		t.Errorf("own folder: %q, want %q", got, want)
 	}
 }
@@ -235,7 +244,7 @@ func TestResolveDownloads(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	dl := filepath.Join(h, "Downloads")
 	exe := touch(t, filepath.Join(dl, "magpie.exe"))
-	data := filepath.Join(dl, "data")
+	data := filepath.Join(dl, "pica-data")
 	touch(t, filepath.Join(data, "report.json"))
 
 	if got := Resolve(exe); got != "" {
@@ -248,7 +257,7 @@ func TestResolveDownloads(t *testing.T) {
 	if got := Resolve(exe); got != data {
 		t.Errorf("portable run before: %q, want %q", got, data)
 	}
-	touch(t, filepath.Join(h, ".config", "magpie", "logins.json"))
+	touch(t, filepath.Join(h, ".config", "pica", "logins.json"))
 	if got := Resolve(exe); got != "" {
 		t.Errorf("installed has files: %q, want installed", got)
 	}

@@ -217,8 +217,6 @@ magpie library mcp add <name> <command> <args…>      # a stdio server
 magpie library instructions set notes.md             # instructions every agent reads (- for stdin)
 magpie library instructions agents claude,codex
 magpie library skill agents <skill> claude,codex     # skills are added from the app's Library › Market
-magpie search add tavily tvly-…                      # web search for models that can't search themselves
-magpie search add you                                # You.com, free with no key
 ```
 
 ## A magpie on another computer

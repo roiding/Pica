@@ -29,7 +29,7 @@ func TestLibraryDeleteWithoutBackup(t *testing.T) {
 	if _, err := library.InstallSkills(ext, []string{""}, []string{"claude"}); err != nil {
 		t.Fatal(err)
 	}
-	m := press(t, model{w: 120, h: 40}, "6")
+	m := press(t, model{w: 120, h: 40}, "5")
 	row := func(kind, name string) int {
 		t.Helper()
 		i := slices.IndexFunc(m.lib, func(r libRow) bool { return r.kind == kind && r.name == name })

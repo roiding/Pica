@@ -116,7 +116,7 @@ func IssueKey(in Issue) (Issued, error) {
 	readOnly := in.ReadOnly
 	if in.Issuer != "" {
 		i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == in.Issuer })
-		if i < 0 || keys[i].Off || keys[i].Secret == "" || keys[i].expired(now) {
+		if i < 0 || keys[i].Off || keys[i].LegacyBrowser || keys[i].Secret == "" || keys[i].expired(now) {
 			return Issued{}, errors.New("The key issuing is no longer an enabled gateway key")
 		}
 		p := keys[i]
@@ -266,6 +266,9 @@ func Check(secret string) (Identity, error) {
 	if k.Off {
 		return Identity{}, errUnknown
 	}
+	if k.LegacyBrowser {
+		return Identity{}, &Refused{Why: fmt.Sprintf("the gateway key %q was for the Magpie Browser extension, which Pica no longer uses", k.Name)}
+	}
 	now := Now()
 	if k.expired(now) {
 		return Identity{}, &Refused{Why: fmt.Sprintf("the gateway key %q expired at %s: ask for a new one", k.Name, k.Expires.UTC().Format(time.RFC3339))}
@@ -277,9 +280,8 @@ func Check(secret string) (Identity, error) {
 
 // Current: who, a key Check took earlier, is still one it takes now, by
 // the same secret: not turned off, removed, expired, rotated, nor
-// bounded by an issuer that no longer lets it in. A connection a key
-// opened (Magpie Browser's WebSocket) is closed once it isn't. false
-// for no key, and when the store can't be read.
+// bounded by an issuer that no longer lets it in. false for no key,
+// and when the store can't be read.
 func Current(who Identity) bool {
 	if who.KeyID == "" {
 		return false
@@ -292,10 +294,10 @@ func Current(who Identity) bool {
 	}
 	i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == who.KeyID })
 	if i < 0 {
-		return false // the legacy sharing key not yet in the store is never a browser's
+		return false
 	}
 	k := keys[i]
-	if k.Off || k.Secret == "" || k.expired(Now()) || sha256.Sum256([]byte(k.Secret)) != who.sum {
+	if k.Off || k.LegacyBrowser || k.Secret == "" || k.expired(Now()) || sha256.Sum256([]byte(k.Secret)) != who.sum {
 		return false
 	}
 	_, err = identityOf(k, keys, Now())
@@ -305,37 +307,11 @@ func Current(who Identity) bool {
 // ErrNoKey: there is no gateway key with that id.
 var ErrNoKey = errors.New("Key not found")
 
-// ScopeBrowser holds the key id to connecting the Magpie Browser
-// extension alone (Key.Browser), read-only for a magpie from before
-// that, and unable to issue keys. It is for the key a magpie from before
-// the scope made for the extension (gui's browserKey), which could use
-// every model and was written into a zip in Downloads: the extension
-// goes on connecting with it, and the copy in the zip loses the rest.
-// The sharing key, which magpie gives its own agents, is never scoped.
-func ScopeBrowser(id string) error {
-	mu.Lock()
-	defer mu.Unlock()
-	keys, err := load()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == id })
-	if i < 0 {
-		return ErrNoKey
-	}
-	k := &keys[i]
-	if k.LAN || k.ID == settings.Shared().LANKeyID {
-		return errors.New("The sharing key is given to magpie's own agents, so it can't be held to Magpie Browser")
-	}
-	if k.Browser && k.ReadOnly && !k.Issues {
-		return nil
-	}
-	k.Browser, k.ReadOnly, k.Issues = true, true, false
-	return save(keys)
-}
-
 // identityOf is who k is, folded into its issuer when it has one.
 func identityOf(k Key, keys []Key, now time.Time) (Identity, error) {
+	if k.LegacyBrowser {
+		return Identity{}, &Refused{Why: fmt.Sprintf("the gateway key %q was for the Magpie Browser extension, which Pica no longer uses", k.Name)}
+	}
 	// the account groups the key names, as they are now (LeiWang_2000
 	// on X): read once, for the key and its issuer
 	var groups []AccountGroup
@@ -353,18 +329,18 @@ func identityOf(k Key, keys []Key, now time.Time) (Identity, error) {
 		return Identity{}, &Refused{Why: fmt.Sprintf("the gateway key %q names an account group, and magpie can't read its account groups now: %v", k.Name, err)}
 	}
 	k.Accounts = accounts
-	who := Identity{KeyID: k.ID, KeyName: k.Name, Limit: k.Limit, More: k.More, Models: HeldModels(k.Models, k.Accounts), Aliases: k.Aliases, AccountModels: len(k.Models) == 0 && picksAccounts(k.Accounts), Accounts: k.Accounts, MCP: k.MCP, Quotas: k.Quotas, ReadOnly: k.ReadOnly, Browser: k.Browser, Admin: adminOf(k), Memory: memoryOf(k), Library: libraryOf(k), Kinds: k.Kinds, Expires: k.Expires, Issues: k.Issues && k.Issuer == "" && !k.Browser, MaxConcurrency: k.MaxConcurrency, NoQueue: k.NoQueue, MaxSessions: k.MaxSessions, ServiceTier: k.ServiceTier, Redact: k.Redact, Routing: k.Routing}
+	who := Identity{KeyID: k.ID, KeyName: k.Name, Limit: k.Limit, More: k.More, Models: HeldModels(k.Models, k.Accounts), Aliases: k.Aliases, AccountModels: len(k.Models) == 0 && picksAccounts(k.Accounts), Accounts: k.Accounts, MCP: k.MCP, Quotas: k.Quotas, ReadOnly: k.ReadOnly, Admin: adminOf(k), Library: libraryOf(k), Kinds: k.Kinds, Expires: k.Expires, Issues: k.Issues && k.Issuer == "", MaxConcurrency: k.MaxConcurrency, NoQueue: k.NoQueue, MaxSessions: k.MaxSessions, ServiceTier: k.ServiceTier, Redact: k.Redact, Routing: k.Routing}
 	// the default key as Default tells it: marked LAN, or the id the
 	// settings name (settings read only for an unmarked key)
 	who.Default = k.LAN || (k.ID != "" && settings.Shared().LANKeyID == k.ID)
 	if who.Default {
-		who.Admin, who.Memory, who.Library, who.Kinds = "", false, "", false
+		who.Admin, who.Library, who.Kinds = "", "", false
 	}
 	if k.Issuer == "" {
 		return who, nil
 	}
 	j := slices.IndexFunc(keys, func(p Key) bool { return p.ID == k.Issuer })
-	if j < 0 || keys[j].Off || keys[j].Secret == "" || keys[j].expired(now) {
+	if j < 0 || keys[j].Off || keys[j].LegacyBrowser || keys[j].Secret == "" || keys[j].expired(now) {
 		return Identity{}, &Refused{Why: fmt.Sprintf("the gateway key %q was issued under a key that is no longer enabled, so it no longer works", k.Name)}
 	}
 	p := keys[j]
@@ -384,7 +360,6 @@ func identityOf(k Key, keys []Key, now time.Time) (Identity, error) {
 	}
 	who.Accounts = foldAccounts(who.Accounts, p.Accounts)
 	who.ReadOnly = who.ReadOnly || p.ReadOnly
-	who.Browser = who.Browser || p.Browser
 	who.Quotas = who.Quotas && p.Quotas
 	// masking an issuer holds on holds for what it issued; off is the key's own
 	if p.Redact == RedactOn {

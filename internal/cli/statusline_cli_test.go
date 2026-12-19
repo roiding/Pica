@@ -118,7 +118,7 @@ func TestStatuslineEndpointIsTheCLIsLine(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// plan cards are the keys of a provider with a plan source (Ollama
 	// Cloud's base); nothing here is called
 	for _, p := range []provider.Provider{

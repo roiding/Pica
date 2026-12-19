@@ -6,12 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,17 +21,17 @@ import (
 // peak, ~100 MB of a ~450 MB live heap, and seconds of CPU each time
 // (#2278). They stand while what they were counted of is the same, which
 // heatSettledKey names: the settled chunks, the recent chunks' rows before
-// the cut, the threads' identities, the filter and the days, the code that
+// the cut, the filter and the days, the code that
 // counts them and what prices and names a call.
 
 // settledCountVersion names how the settled days, a page's cells before
 // the cut (page-v1.json) and Codex's effort (effort-v1.json) are counted.
-// They were keyed by this package's source, as requests-v1.bin is: 14 of
+// They were keyed by this package's source: 14 of
 // 39 releases changed it, and each such upgrade paired every user's whole
 // history again on its first start, the cold start's peak (#2278). Raise
 // it with any change to what a row counts as; TestSettledCountedAsVersioned
 // fails until it is raised.
-const settledCountVersion = "14"
+const settledCountVersion = "15"
 
 func heatDiskPath() string {
 	return filepath.Join(filepath.Dir(sessions.CachePath()), "heat-v1.json")
@@ -98,10 +95,9 @@ func heatDiskWrite(key string, cut, since time.Time, days []Day) error {
 }
 
 // heatSettledKey names what the days before cut were counted of: each
-// chunk by its rows (a session file's through sourceDigest) under the
-// same root and meta, and the counting by the call shards' version and
+// chunk by its rows under the same root and meta, and the counting by
 // settledCountVersion. False: no disk to keep the count on.
-func heatSettledKey(d heatDiskRef, cut, since time.Time, f Filter, identities map[string]sessions.CodexIdentity, settled [3][]*rowChunk, before heatSum) (string, bool) {
+func heatSettledKey(d heatDiskRef, cut, since time.Time, f Filter, settled [2][]*rowChunk, before heatSum) (string, bool) {
 	if d.root == "" {
 		return "", false
 	}
@@ -115,96 +111,19 @@ func heatSettledKey(d heatDiskRef, cut, since time.Time, f Filter, identities ma
 	h := sha256.New()
 	fmt.Fprintf(h, "heat-v1\x00%s\x00%s\x00%s\x00%d\x00%d\x00%s\x00%#v\x00%s\x00%d:%d:%d\x00",
 		sessions.CallCacheVersion()+"\x00"+settledCountVersion, d.root, d.meta, cut.UnixNano(), since.UnixNano(), cut.Location(), f, zone, before.n, before.at, before.tokens)
-	hashCodexIdentities(h, identities)
-	var b []byte
 	rows := lentRows()
 	defer rows.release()
 	for k, set := range settled {
-		// by path: the sets are in mtime order, so a file touched moved,
-		// and a pairing breaks its ties by path (timedRef.newer)
-		set = slices.SortedStableFunc(slices.Values(set), func(a, b *rowChunk) int {
-			return strings.Compare(a.Source.Path, b.Source.Path)
-		})
 		for _, c := range set {
-			// a chunk without a serial (a probe's, made again for each
-			// query) is named by its rows below, as pairSerials allows
-			b = fmt.Appendf(b[:0], "\x01%d\x00%s\x00%d\x00%d\x00%s\x00", k, c.Computer, c.Count, c.Latest.UnixNano(), c.Source.Path)
-			h.Write(b)
-			if c.Source.Path != "" {
-				sum := sourceDigest(c, &rows)
-				h.Write(sum[:])
-				continue
-			}
+			fmt.Fprintf(h, "\x01%d\x00%s\x00%d\x00%d\x00", k, c.Computer, c.Count, c.Latest.UnixNano())
 			if c.raw != nil {
-				// a gateway block by its rows as logged: meta names what
-				// prices them, and one not priced has no rows of its own
 				hashRows(h, rows.of(c.raw))
-				continue
+			} else {
+				hashRows(h, rows.of(c))
 			}
-			hashRows(h, rows.of(c))
 		}
 	}
-	sourceDigestsSave()
 	return fmt.Sprintf("%x", h.Sum(nil)), true
-}
-
-// sourceDigests are session files' chunks' digests (sourceDigest) by
-// serial: those of the keys made since the last turn, and before it.
-var sourceDigests struct {
-	sync.Mutex
-	// by and last are the serials used since the last turn, and before it,
-	// which the kept file holds first. Their digests are in made, or in
-	// what was kept on disk: not a map of 17k digests beside the list read
-	// (#2278).
-	by, last map[uint64]struct{}
-	// made are the digests hashed that aren't kept on disk yet
-	made map[uint64][sha256.Size]byte
-}
-
-// sourceDigestsKept is how many digests a turn holds, more than the
-// session files of a long history.
-const sourceDigestsKept = 1 << 16
-
-// sourceDigest names a session file's chunk by its rows, not the file's
-// size and mtime. An agent touches files it adds no call to (a hook's
-// line, a title, an mtime bumped), and a settled key named by the mtime
-// was new on each such touch: every poll of a page or the heatmap paired
-// the whole history again, 1-3 s each on 300k calls (GrayRabbit). A
-// chunk's serial names its file as read under one root and meta
-// (sourceSerial), so its rows are hashed once a process. Codex actors
-// are left out as before: the codex identities in the key decide them.
-func sourceDigest(c *rowChunk, rows *chunkRows) [sha256.Size]byte {
-	d := &sourceDigests
-	d.Lock()
-	sum, ok := d.made[c.serial]
-	if !ok {
-		sourceDigestsLoad()
-		sum, ok = sourceDigestsDisk.kept.get(c.serial)
-	}
-	d.Unlock()
-	made := !ok
-	if made {
-		h := sha256.New()
-		io.WriteString(h, c.Source.Agent+"\x00"+c.Source.Key+"\x00")
-		hashRows(h, rows.of(c))
-		copy(sum[:], h.Sum(nil))
-	}
-	d.Lock()
-	if made {
-		sourceDigestsHashed++
-		sourceDigestsDisk.dirty = true
-		if d.made == nil {
-			d.made = map[uint64][sha256.Size]byte{}
-		}
-		d.made[c.serial] = sum
-	}
-	if d.by == nil || len(d.by) >= sourceDigestsKept {
-		d.last, d.by = d.by, map[uint64]struct{}{}
-	}
-	d.by[c.serial] = struct{}{}
-	d.Unlock()
-	derivedUsed() // by and last go when idle (dropDigestTurns)
-	return sum
 }
 
 // hashRows writes an unpacked chunk's rows into h, each field as a number
@@ -293,7 +212,7 @@ type heatDiskRef struct {
 
 // splitAt is the chunks of sets with rows a pairing from cut on reaches,
 // and the rest.
-func splitAt(cut time.Time, sets [3][]*rowChunk) (recent, settled [3][]*rowChunk) {
+func splitAt(cut time.Time, sets [2][]*rowChunk) (recent, settled [2][]*rowChunk) {
 	edge := cut.Add(-heatReach)
 	for k, set := range sets {
 		for _, c := range set {
@@ -309,16 +228,16 @@ func splitAt(cut time.Time, sets [3][]*rowChunk) (recent, settled [3][]*rowChunk
 
 // settledAt is sets split at an earlier cut, and the key of its settled
 // chunks there, or false.
-func settledAt(d heatDiskRef, cut, since time.Time, f Filter, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk) ([3][]*rowChunk, string, bool) {
+func settledAt(d heatDiskRef, cut, since time.Time, f Filter, sets [2][]*rowChunk) ([2][]*rowChunk, string, bool) {
 	recent, settled := splitAt(cut, sets)
-	if _, ok := pairSerials(settled[0], settled[1], settled[2]); !ok {
+	if _, ok := pairSerials(settled[0], settled[1]); !ok {
 		return recent, "", false
 	}
-	key, ok := heatSettledKey(d, cut, since, f, identities, settled, heatBefore(cut, recent))
+	key, ok := heatSettledKey(d, cut, since, f, settled, heatBefore(cut, recent))
 	return recent, key, ok
 }
 
 // chunksIn is how many chunks sets hold.
-func chunksIn(sets [3][]*rowChunk) int {
-	return len(sets[0]) + len(sets[1]) + len(sets[2])
+func chunksIn(sets [2][]*rowChunk) int {
+	return len(sets[0]) + len(sets[1])
 }

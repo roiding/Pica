@@ -9,6 +9,19 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+func TestMagpieProgramAcceptsPicaExecutables(t *testing.T) {
+	for _, cmd := range []string{"pica", "/usr/local/bin/pica", "Pica.exe", "pica-statusline"} {
+		if !magpieProgram(cmd) {
+			t.Errorf("magpieProgram(%q) = false, want true", cmd)
+		}
+	}
+	for _, cmd := range []string{"other", "/usr/local/bin/other", ""} {
+		if magpieProgram(cmd) {
+			t.Errorf("magpieProgram(%q) = true, want false", cmd)
+		}
+	}
+}
+
 // codexStatusOf is what config.toml says of the footer: the flag, the
 // server's command and args, and the provider picked.
 func codexStatusOf(t *testing.T, config string) (flag any, command any, args any, picked any) {
@@ -25,14 +38,14 @@ func codexStatusOf(t *testing.T, config string) (flag any, command any, args any
 }
 
 // lyj1115 on X: the account's quota or the relay's balance under Codex's
-// chat box, off unless turned on. On writes the feature flag, magpie's
+// chat box, off unless turned on. On writes the feature flag, Pica's
 // server by its full path and the provider; off takes the three out, and
 // nothing else in the file moves.
 func TestCodexStatusLineSwitch(t *testing.T) {
 	codexReadersAre(t, "0.171.0-alpha.13")
 	const before = "model = \"gpt-5.5\"\n\n[tui]\ntheme = \"dark\"\n"
 	home, read := codexHome(t, "", before)
-	claudeStatusAt(t, "/Applications/Magpie.app/Contents/MacOS/magpie")
+	claudeStatusAt(t, "/opt/pica")
 	f := codex(home).Field("statusline")
 	if f == nil {
 		t.Fatal("Codex has no statusline field")
@@ -48,8 +61,8 @@ func TestCodexStatusLineSwitch(t *testing.T) {
 	}
 	flag, cmd, args, picked := codexStatusOf(t, read())
 	p, _ := picked.(map[string]any)
-	if flag != true || cmd != "/Applications/Magpie.app/Contents/MacOS/magpie" ||
-		strings.Join(strs(args), " ") != "statusline --codex" || !strings.Contains(read(), "env_vars = ['MAGPIE_ADDR']") ||
+	if flag != true || cmd != "/opt/pica" ||
+		strings.Join(strs(args), " ") != "statusline --codex" || !strings.Contains(read(), "env_vars = ['PICA_ADDR']") ||
 		p["server"] != "quota_line" || p["tool"] != "statusline" ||
 		!strings.Contains(read(), `theme = "dark"`) || !strings.Contains(read(), `model = "gpt-5.5"`) {
 		t.Fatalf("on:\n%s", read())

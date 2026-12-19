@@ -44,10 +44,10 @@ func answers(p int) bool {
 // magpie serves: it answers on the new port and no longer on the old one,
 // and magpie's URL, the CLI's and the agents', follows. A port another
 // program has is refused with its reason, the gateway left where it was;
-// one out of range or under MAGPIE_ADDR is refused too.
+// one out of range or under PICA_ADDR is refused too.
 func TestSetPortMovesTheGateway(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	from := freePort(t)
 	s := settings.Load()
 	s.Port = from
@@ -126,15 +126,15 @@ func TestSetPortMovesTheGateway(t *testing.T) {
 		t.Fatalf("saving Settings took the port: %d %s, port %d", w.Code, w.Body, settings.Load().Port)
 	}
 
-	// MAGPIE_ADDR comes first: the port is set there, not here
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
-	if code, out := post(fmt.Sprintf(`{"port":%d}`, freePort(t))); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "MAGPIE_ADDR") {
-		t.Fatalf("under MAGPIE_ADDR: %d %v", code, out)
+	// PICA_ADDR comes first: the port is set there, not here
+	t.Setenv("PICA_ADDR", "127.0.0.1:3426")
+	if code, out := post(fmt.Sprintf(`{"port":%d}`, freePort(t))); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "PICA_ADDR") {
+		t.Fatalf("under PICA_ADDR: %d %v", code, out)
 	}
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
 	if !strings.Contains(w.Body.String(), `"addrEnv":"127.0.0.1:3426"`) {
-		t.Fatalf("Settings don't say MAGPIE_ADDR: %s", w.Body)
+		t.Fatalf("Settings don't say PICA_ADDR: %s", w.Body)
 	}
 }
 
@@ -142,7 +142,7 @@ func TestSetPortMovesTheGateway(t *testing.T) {
 // serves nothing: setting another port starts the gateway there.
 func TestSetPortServesWhenTheOldOneWasTaken(t *testing.T) {
 	sandboxHome(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	other, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

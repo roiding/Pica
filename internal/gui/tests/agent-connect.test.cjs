@@ -15,16 +15,17 @@ const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
 const options = [{ value: "gpt-5.4", label: "GPT-5.4" }, { value: "relay/m1", label: "m1", ref: "relay/m1", note: "Relay · via magpie" }];
-const fresh = () => ({
+const fresh = (foreignAgents = []) => ({
   agents: [
     { id: "codex", name: "Codex", icon: "generic", path: "/fixture/codex", fields: [{ key: "model", label: "model", value: "gpt-5.4", options }] },
     { id: "cursor", name: "Cursor", icon: "generic", path: "/fixture/cursor", fields: [{ key: "model", label: "model", value: "auto", options: [{ value: "auto", label: "Auto" }] }] },
   ],
+  foreignAgents,
   profiles: [],
 });
 
-function server(lang, posts) {
-  let cur = fresh();
+function server(lang, posts, foreignAgents = []) {
+  let cur = fresh(foreignAgents);
   const reply = (route) => route.fulfill({ json: { ...cur, settings: { lang, theme: "light", guideHidden: true } } });
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -62,6 +63,25 @@ const row = (id) => `.row.agent[data-id="${id}"]`;
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of ["en", "zh"]) {
     const w = words[lang];
+    test(`${engine} ${lang}: another gateway's agent is warned without being taken over`, async (t) => {
+      const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+      t.after(() => browser.close());
+      const page = await (await browser.newContext({ viewport: { width: 980, height: 520 }, reducedMotion: "reduce" })).newPage();
+      page.setDefaultTimeout(5000);
+      page.setDefaultNavigationTimeout(60000);
+      const errors = [], posts = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.route("**/*", server(lang, posts, [{ id: "codex", agent: "Codex", endpoint: "http://foreign-gateway:3425" }]));
+      await page.goto("http://magpie.test/?view=agents");
+      const warning = page.locator("#view-agents .ag-foreign");
+      await warning.waitFor();
+      const text = (await warning.textContent()).replace(/\s+/g, " ");
+      assert.match(text, lang === "zh" ? /部分 Agent 仍连接到其他网关/ : /Some agents still use another gateway/);
+      assert.match(text, lang === "zh" ? /Codex 指向 http:\/\/foreign-gateway:3425；请先手动切换，再连接到 Pica/ : /Codex points to http:\/\/foreign-gateway:3425; switch it by hand before connecting it to Pica\./);
+      assert.deepEqual(posts, []);
+      assert.deepEqual(errors, []);
+    });
+
     test(`${engine} ${lang}: an agent's switch connects it to magpie and back`, async (t) => {
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
       t.after(() => browser.close());

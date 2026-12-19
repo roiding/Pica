@@ -11,7 +11,7 @@ import (
 // A key's MCP list (Key.MCP, wakaka on Discord) holds it to some of the
 // MCP servers the gateway serves, and some of their tools: the Library's
 // servers (by the hub, /mcp/<name>, /mcp/run/<name>) and magpie's own
-// (web search, image recognition, image generation, Magpie Browser, the
+// (web search, image recognition, image generation, the
 // plugin tools). An entry is a server's name, every tool of it, or
 // "<server>/<tool>", that one tool; NoMCP alone holds the key to none.
 // An empty list is every server, as keys always were.

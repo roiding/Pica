@@ -30,7 +30,7 @@ const fixture = (st) => ({
   servers: [
     st.off
       ? { name: "notes", transport: "stdio", command: "uvx", args: ["notes-mcp"], env: { TOKEN: "x" }, agents: [], hidden: true, paused: ["claude"] }
-      : { name: st.align ? "magpie-memory" : "notes", transport: "stdio", command: "uvx", args: ["notes-mcp"], env: { TOKEN: "x" }, agents: st.memoryAgents || ["claude"] },
+      : { name: st.align ? "notes-mcp" : "notes", transport: "stdio", command: "uvx", args: ["notes-mcp"], env: { TOKEN: "x" }, agents: st.notesAgents || ["claude"] },
     { name: "docs", transport: "http", url: "https://docs.example/mcp", agents: st.align ? ["claude", "cursor"] : ["claude"] },
   ],
 });
@@ -56,7 +56,7 @@ function server(lang, st) {
     if (url.pathname === "/api/library/servers/agents") {
       const body = req.postDataJSON();
       st.sent.push(body);
-      st.memoryAgents = body.agents;
+      st.notesAgents = body.agents;
       return json({ ...fixture(st), result: { changed: [] } });
     }
     if (url.pathname === "/api/library/servers/on") {
@@ -107,14 +107,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.setDefaultNavigationTimeout(60000);
       await page.route("**/*", server(lang, st));
       await page.goto("http://magpie.test/?view=library");
-      const memory = page.locator('.lib-server[data-server="magpie-memory"]');
+      const memory = page.locator('.lib-server[data-server="notes-mcp"]');
       const docs = page.locator('.lib-server[data-server="docs"]');
       await memory.waitFor();
       assert.equal(await memory.locator("[data-agent]").count(), 2);
       assert.equal(await docs.locator("[data-agent]").count(), 3);
       const aligned = async (selector) => {
         const layout = await page.waitForFunction((control) => {
-          const positions = ["docs", "magpie-memory"].map((name) => document.querySelector(`.lib-server[data-server="${name}"] ${control}`)?.getBoundingClientRect().left);
+          const positions = ["docs", "notes-mcp"].map((name) => document.querySelector(`.lib-server[data-server="${name}"] ${control}`)?.getBoundingClientRect().left);
           return positions.every((left) => left > 0) ? positions : null;
         }, selector);
         const [docsLeft, memoryLeft] = await layout.jsonValue();
@@ -133,7 +133,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const allOff = page.waitForResponse((response) => response.url().endsWith("/servers/agents") && response.request().postDataJSON().agents.length === 0);
       await all.click();
       await allOff;
-      assert.deepEqual(st.sent, [{ name: "magpie-memory", agents: ["claude", "codex"] }, { name: "magpie-memory", agents: [] }]);
+      assert.deepEqual(st.sent, [{ name: "notes-mcp", agents: ["claude", "codex"] }, { name: "notes-mcp", agents: [] }]);
       await page.setViewportSize({ width: 420, height: 900 });
       assert.deepEqual(await sideways(page), []);
     });

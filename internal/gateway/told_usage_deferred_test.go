@@ -26,7 +26,7 @@ type deferredExpect struct {
 	hasDeferred                                        bool
 }
 
-func callAllThreeProtocols(t *testing.T, h http.Handler, model string, stream bool, withSearch bool) (anthRaw, chatRaw, respRaw string) {
+func callAllThreeProtocols(t *testing.T, h http.Handler, model string, stream bool) (anthRaw, chatRaw, respRaw string) {
 	t.Helper()
 	send := func(path, body string) string {
 		t.Helper()
@@ -41,17 +41,9 @@ func callAllThreeProtocols(t *testing.T, h http.Handler, model string, stream bo
 		}
 		return rec.Body.String()
 	}
-	anthTools := ""
-	chatSearch := ""
-	respTools := ""
-	if withSearch {
-		anthTools = `,"tools":[{"type":"web_search_20250305","name":"web_search"}]`
-		chatSearch = `,"web_search_options":{}`
-		respTools = `,"tools":[{"type":"web_search"}]`
-	}
-	anthRaw = send("/v1/messages", fmt.Sprintf(`{"model":%q,"max_tokens":128,"stream":%t,"messages":[{"role":"user","content":"check status"}]%s}`, model, stream, anthTools))
-	chatRaw = send("/v1/chat/completions", fmt.Sprintf(`{"model":%q,"stream":%t,"messages":[{"role":"user","content":"check status"}]%s}`, model, stream, chatSearch))
-	respRaw = send("/v1/responses", fmt.Sprintf(`{"model":%q,"stream":%t,"input":"check status"%s}`, model, stream, respTools))
+	anthRaw = send("/v1/messages", fmt.Sprintf(`{"model":%q,"max_tokens":128,"stream":%t,"messages":[{"role":"user","content":"check status"}]}`, model, stream))
+	chatRaw = send("/v1/chat/completions", fmt.Sprintf(`{"model":%q,"stream":%t,"messages":[{"role":"user","content":"check status"}]}`, model, stream))
+	respRaw = send("/v1/responses", fmt.Sprintf(`{"model":%q,"stream":%t,"input":"check status"}`, model, stream))
 	return anthRaw, chatRaw, respRaw
 }
 
@@ -403,7 +395,7 @@ func TestDeferredToldFromAgyPluginAllFormats(t *testing.T) {
 		}
 		for _, stream := range []bool{false, true} {
 			label := fmt.Sprintf("agy-plugin/def=%t", has)
-			anthRaw, chatRaw, respRaw := callAllThreeProtocols(t, h, model, stream, false)
+			anthRaw, chatRaw, respRaw := callAllThreeProtocols(t, h, model, stream)
 			assertAnthropicDeferred(t, label, stream, anthRaw, want)
 			assertChatDeferred(t, label, stream, chatRaw, want)
 			assertResponsesDeferred(t, label, stream, respRaw, want)
@@ -412,78 +404,8 @@ func TestDeferredToldFromAgyPluginAllFormats(t *testing.T) {
 	}
 }
 
-// Source 3: magpie's own searchRounds across all 3 inbound formats (Anthropic,
-// Chat, Responses), streamed and whole, plus omitted when no search round ran
-// (#9584). Also checks rUsage lossless round-trip of magpie_deferred.
-func TestDeferredToldFromSearchRoundsAllFormats(t *testing.T) {
-	fresh(t)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-
-	var doSearch atomic.Bool
-	var round atomic.Int32
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		var q struct {
-			Stream bool `json:"stream"`
-		}
-		_ = json.Unmarshal(b, &q)
-		if doSearch.Load() && round.Add(1)%2 == 1 {
-			if !q.Stream {
-				w.Header().Set("Content-Type", "application/json")
-				io.WriteString(w, `{"id":"m1","type":"message","role":"assistant","model":"m","content":[{"type":"tool_use","id":"call_ws","name":"web_search","input":{"query":"latest go"}}],"stop_reason":"tool_use","usage":{"input_tokens":8,"cache_read_input_tokens":200,"cache_creation_input_tokens":15,"output_tokens":9}}`)
-				return
-			}
-			writeStream(w, []string{
-				`{"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","model":"m","content":[],"usage":{"input_tokens":8,"cache_read_input_tokens":200,"cache_creation_input_tokens":15,"output_tokens":0}}}`,
-				`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"call_ws","name":"web_search","input":{}}}`,
-				`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"latest go\"}"}}`,
-				`{"type":"content_block_stop","index":0}`,
-				`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":9}}`,
-				`{"type":"message_stop"}`,
-			}, false, "")
-			return
-		}
-		if !q.Stream {
-			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"id":"m2","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"Go 1.27.1 is out."}],"stop_reason":"end_turn","usage":{"input_tokens":12,"cache_read_input_tokens":240,"cache_creation_input_tokens":6,"output_tokens":16}}`)
-			return
-		}
-		writeStream(w, []string{
-			`{"type":"message_start","message":{"id":"m2","type":"message","role":"assistant","model":"m","content":[],"usage":{"input_tokens":12,"cache_read_input_tokens":240,"cache_creation_input_tokens":6,"output_tokens":0}}}`,
-			anthText("Go 1.27.1 is out."),
-			anthStop(16),
-			`{"type":"message_stop"}`,
-		}, false, "")
-	}))
-	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "up", Name: "UP", Key: "k", Models: []string{"m"}, Anthropic: up.URL}); err != nil {
-		t.Fatal(err)
-	}
-	h := lanGuard(New().Handler())
-
-	for _, has := range []bool{true, false} {
-		doSearch.Store(has)
-		round.Store(0)
-		want := deferredExpect{ownInput: 12, ownRead: 240, ownWrite: 6, ownOutput: 16, hasDeferred: has}
-		if has {
-			want.ownOutput = 25
-			want.defInput, want.defRead, want.defWrite, want.defOutput = 8, 200, 15, 0
-		}
-		for _, stream := range []bool{false, true} {
-			round.Store(0)
-			label := fmt.Sprintf("search-rounds/def=%t", has)
-			anthRaw, chatRaw, respRaw := callAllThreeProtocols(t, h, "up/m", stream, true)
-			assertAnthropicDeferred(t, label, stream, anthRaw, want)
-			assertChatDeferred(t, label, stream, chatRaw, want)
-			assertResponsesDeferred(t, label, stream, respRaw, want)
-			assertLedgerMatches(t, label, lastModelUsage(t), want)
-		}
-	}
-
-	// Lossless round-trip of Responses magpie_deferred through rUsage.
+// Lossless round-trip of Responses magpie_deferred through rUsage.
+func TestResponsesDeferredRoundTrips(t *testing.T) {
 	u := Usage{Input: 12, CacheRead: 240, CacheWrite: 6, Output: 25, Deferred: &Usage{Input: 8, CacheRead: 200, CacheWrite: 15, Output: 4}}
 	rb, err := json.Marshal(u.responses())
 	if err != nil {

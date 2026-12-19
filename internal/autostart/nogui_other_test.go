@@ -10,12 +10,12 @@ import (
 )
 
 // A terminal build on Linux can't tell which program elsewhere is the app,
-// so `magpie autostart on` from it says so and writes nothing; a package's
+// so `pica autostart on` from it says so and writes nothing; a package's
 // own entry, which starts the app, still counts (#5308).
 func TestTerminalBuildOnLinuxWritesNoTray(t *testing.T) {
 	sys := sandbox(t)
 	t.Setenv("APPIMAGE", "")
-	cli := filepath.Join(t.TempDir(), "magpie")
+	cli := filepath.Join(t.TempDir(), "pica")
 	writeEntry(t, cli, "")
 	was, wasGUI := executable, guiBuild
 	t.Cleanup(func() { executable, guiBuild = was, wasGUI })
@@ -28,7 +28,7 @@ func TestTerminalBuildOnLinuxWritesNoTray(t *testing.T) {
 	if _, err := os.Stat(record()); !os.IsNotExist(err) {
 		t.Fatal("on from a terminal build wrote an entry")
 	}
-	writeEntry(t, filepath.Join(sys, "autostart", "magpie.desktop"), shipped)
+	writeEntry(t, filepath.Join(sys, "autostart", "pica.desktop"), shipped)
 	if err := Set(true); err != nil {
 		t.Fatalf("on with the package's entry: %v", err)
 	}

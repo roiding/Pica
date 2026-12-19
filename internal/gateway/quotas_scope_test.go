@@ -26,7 +26,7 @@ import (
 // provider's, not an account's it may not use.
 func TestHeldKeyToldItsOwnQuotas(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	seedKeptBalances(t)
 
 	ref := func(id, user string) string {
@@ -258,7 +258,7 @@ func seedKeptBalances(t *testing.T) {
 // read on that magpie yet", which a refresh wouldn't change.
 func TestRemoteMagpieShowsHeldKeyItsQuotas(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	seedKeptBalances(t)
 	keys, secrets := newCaller(t, "AlphaTwo", "Nothing")
 	p, err := provider.Find("alpha")
@@ -349,7 +349,7 @@ func TestHeldKeyToldNoWindowHolds(t *testing.T) {
 // none of the provider's cataloged models or whose group is bound elsewhere.
 func TestHeldKeyQuotasForUnlistedProviderInRoutingGroup(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	seedKeptBalances(t)
 
 	// Mark alpha as "Only through routing groups" and expose it via group/astra.

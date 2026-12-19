@@ -103,7 +103,7 @@ func TestReasonixStudioCLIIntegration(t *testing.T) {
 	s := gateway.New()
 	gw := httptest.NewServer(s.Handler())
 	defer gw.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(gw.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(gw.URL, "http://"))
 	if err := a.Field("model").Set("magpie/group/code"); err != nil {
 		t.Fatal(err)
 	}

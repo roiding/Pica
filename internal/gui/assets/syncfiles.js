@@ -151,7 +151,6 @@ window.davForm = function (v) {
   const [setL, sets] = tick(t("Settings"), v.settings !== false);
   const [agentsL, agents] = tick(t("Agents' models"), v.agents !== false);
   const [libL, lib] = tick(t("Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins"), v.library !== false);
-  const [memL, mem] = tick(t("Memory: what the agents know, merged memory by memory"), v.memory !== false);
   // the library's skills and MCP servers, each left out on its own
   // (GenevaVelm7852 on X: Ubuntu and Windows 11, each with servers of its
   // own): one left out stays as it is here and the server's goes on for
@@ -224,7 +223,7 @@ window.davForm = function (v) {
   defShow();
   asDefault.onclick = () => { gitName.value = def.name || ""; gitEmail.value = def.email || ""; defShow(); };
   const what = el("div", "stack");
-  what.append(provL, keysL, setL, agentsL, libL, memL);
+  what.append(provL, keysL, setL, agentsL, libL);
   const [adv, advIn] = advFold({ cls: "advanced sync-advanced", editor: true, inner: "stack", open: v.profiles === false || v.skills === false || v.mcp === false || !!v.usage || !!v.signIns || !!v.agentFiles || !!v.providerSettingsHere || !!gh.gitName || !!az.accountKey || !!gdParts?.[2] });
   advIn.append(commitL, commitSay, azKeyL, gdFolderL, ownL, profL, skL, mcpL, useL, siL, exL, pkL, siSay, afL, afSay, el("div", "hint", t("Usage goes as a file a day: times, tokens, models and costs, never what was said. Turn it on on each computer that shares its own.")));
   const davFields = [...field(t("Address"), url, t("A folder named magpie is made in it.")),
@@ -321,7 +320,7 @@ window.davForm = function (v) {
       if (gdFolder.value) adv.open = true;
       gdDraw();
     } else { url.value = s.url; user.value = s.user || ""; pass.value = s.password || ""; }
-    keys.checked = !!s.keys; agents.checked = !!s.agents; lib.checked = !!s.library; mem.checked = !!s.memory; use.checked = !!s.usage; si.checked = !!s.signIns; af.checked = !!s.agentFiles;
+    keys.checked = !!s.keys; agents.checked = !!s.agents; lib.checked = !!s.library; use.checked = !!s.usage; si.checked = !!s.signIns; af.checked = !!s.agentFiles;
     // left out only when the setup says so: one from before the choice syncs them
     prov.checked = s.providers !== false; sets.checked = s.settings !== false; prof.checked = s.profiles !== false;
     keysShow();
@@ -392,7 +391,7 @@ window.davForm = function (v) {
     // so a setup from before the choice is saved as it was
     const outs = {};
     for (const [k, c] of [["providers", prov], ["settings", sets], ["profiles", prof]]) if (!c.checked || v[k] === false) outs[k] = c.checked;
-    return { ...where, passphrase: phrase.value, keys: keys.checked, agents: agents.checked, library: lib.checked, memory: mem.checked, ...outs, ...(!sk.checked || v.skills === false ? { skills: sk.checked } : {}), ...(!mcp.checked || v.mcp === false ? { mcp: mcp.checked } : {}), ...(use.checked || v.usage ? { usage: use.checked } : {}), ...(si.checked || v.signIns ? { signIns: si.checked } : {}), ...(af.checked || v.agentFiles ? { agentFiles: af.checked } : {}), ...(own.checked || v.providerSettingsHere ? { providerSettingsHere: own.checked } : {}), ...(except.length || v.signInsExcept?.length ? { signInsExcept: except } : {}), ...(pk.checked && si.checked || v.signInsPark ? { signInsPark: pk.checked && si.checked } : {}) };
+    return { ...where, passphrase: phrase.value, keys: keys.checked, agents: agents.checked, library: lib.checked, ...outs, ...(!sk.checked || v.skills === false ? { skills: sk.checked } : {}), ...(!mcp.checked || v.mcp === false ? { mcp: mcp.checked } : {}), ...(use.checked || v.usage ? { usage: use.checked } : {}), ...(si.checked || v.signIns ? { signIns: si.checked } : {}), ...(af.checked || v.agentFiles ? { agentFiles: af.checked } : {}), ...(own.checked || v.providerSettingsHere ? { providerSettingsHere: own.checked } : {}), ...(except.length || v.signInsExcept?.length ? { signInsExcept: except } : {}), ...(pk.checked && si.checked || v.signInsPark ? { signInsPark: pk.checked && si.checked } : {}) };
   };
   peek.onclick = async () => {
     if (!(await openPasted())) return;
@@ -452,14 +451,13 @@ window.exportForm = function () {
   const p2 = input("", t("again"), "password");
   const [keysL, keys] = tick(t("With the providers' API keys"), true);
   const [libL, lib] = tick(t("With the library: instructions, MCP servers, skills, hooks, subagents and Claude plugins"), true);
-  const [memL, mem] = tick(t("With memory: what the agents know"), true);
   const [useL, use] = tick(t("With the usage history"), true);
   // sign-ins: off unless picked (qianxunji, curtinp118 on Discord)
   const [siL, si] = tick(t("With the sign-ins: subscription accounts and plugin sign-ins"), false);
   // the agents' own settings: off unless picked, never a key or magpie's own
   const [afL, af] = tick(t("With the agents' own settings: Claude Code, Codex and Pi"), false);
   const what = el("div", "stack");
-  what.append(keysL, libL, memL, useL, siL, afL);
+  what.append(keysL, libL, useL, siL, afL);
   // moving the sign-ins a copy can't carry: this computer lets them go
   // once the file is written (EKvan on Discord)
   const [mvL, mv] = tick(t("Move the sign-ins that work on one computer at a time into the file: this computer stops using them"), false);
@@ -481,7 +479,7 @@ window.exportForm = function () {
     if (p1.value !== p2.value) return say(t("The two passphrases differ"));
     go.classList.add("busy");
     try {
-      const r = await api("backup/export", { pass: p1.value, keys: keys.checked, library: lib.checked, skills: sk.checked, mcp: mcp.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, moveSignIns: si.checked && mv.checked, agentFiles: af.checked });
+      const r = await api("backup/export", { pass: p1.value, keys: keys.checked, library: lib.checked, skills: sk.checked, mcp: mcp.checked, usage: use.checked, signIns: si.checked, moveSignIns: si.checked && mv.checked, agentFiles: af.checked });
       ed.replaceChildren(el("div", "done", t("Saved to {path}", { path: r.path })));
       if (r.signInsMoved?.length) ed.append(el("div", "done", t("Moved into the file: the sign-ins of {names}. This computer no longer uses them. Import the file on one computer only.", { names: r.signInsMoved.join(t(", ")) })));
       // a sign-in its vendor lets one computer use stays here (#5583)
@@ -534,12 +532,11 @@ window.importForm = function () {
   const pass = input("", t("passphrase"), "password");
   const [agentsL, agents] = tick(t("Set the agents' models too"), true);
   const [libL, lib] = tick(t("Bring in the library too: instructions, MCP servers, skills, hooks, subagents and Claude plugins"), true);
-  const [memL, mem] = tick(t("Bring in memory too, merged with the memories here"), true);
   const [useL, use] = tick(t("Bring in the usage history too, merged with the one here"), true);
   const [siL, si] = tick(t("Bring in the sign-ins too, when the file has them"), true);
   const [afL, af] = tick(t("Bring in the agents' own settings too, when the file has them"), true);
   const what = el("div", "stack");
-  what.append(agentsL, libL, memL, useL, siL, afL);
+  what.append(agentsL, libL, useL, siL, afL);
   const [libAdv, sk, mcp] = libraryParts(lib);
   ed.append(...field(t("File"), pf), ...field(t("Passphrase"), pass), ...field("", what, t("Providers with the same id are replaced; one that came without a key keeps the key it has here. The library replaces the one here, which is kept with its backups.")), libAdv);
   const go = el("button", "text primary", t("Import"));
@@ -550,7 +547,7 @@ window.importForm = function () {
     if (!data) return say(t("Choose a file first"));
     go.classList.add("busy");
     try {
-      const r = await api("backup/import", { data, pass: pass.value, agents: agents.checked, library: lib.checked, skills: sk.checked, mcp: mcp.checked, memory: mem.checked, usage: use.checked, signIns: si.checked, agentFiles: af.checked });
+      const r = await api("backup/import", { data, pass: pass.value, agents: agents.checked, library: lib.checked, skills: sk.checked, mcp: mcp.checked, usage: use.checked, signIns: si.checked, agentFiles: af.checked });
       const lines = [t("Providers: {added} added, {replaced} replaced; {profiles} profiles; {agents} agent settings changed", { added: r.Added, replaced: r.Replaced, profiles: r.Profiles, agents: r.Agents })];
       if (r.NeedKey?.length) lines.push(t("Needs a key: {names}", { names: r.NeedKey.join(", ") }));
       if (r.SignIns) lines.push(...signInsSaid(r.SignIns));
@@ -682,7 +679,6 @@ window.askSyncPreview = function (plan, go) {
       return list;
     };
     const ins = by("in"), ups = by("up");
-    const mem = plan.memory || { in: 0, up: 0 };
     if (plan.empty) ed.append(el("p", "lib-confirm", t("The server has no backup yet: this computer's setup goes up.")));
     for (const p of ins) {
       ed.append(el("p", "lib-confirm", t("Comes here from the server: {part}", { part: syncParts([p.part]) })));
@@ -693,11 +689,9 @@ window.askSyncPreview = function (plan, go) {
       ed.append(el("p", "lib-confirm", t("Goes to the server from here: {part}", { part: syncParts([p.part]) })));
       if (!plan.empty && p.items?.length) ed.append(items(p));
     }
-    if (mem.in) ed.append(el("p", "lib-confirm", t("Memory: {n} come here", { n: mem.in })));
-    if (mem.up) ed.append(el("p", "lib-confirm", t("Memory: {n} go to the server", { n: mem.up })));
     if (plan.signIns) ed.append(el("p", "lib-confirm", t("Sign-ins: {n} change here", { n: plan.signIns })));
     if (plan.pluginsGone?.length) ed.append(el("p", "lib-confirm", t("Plugins removed here, as another computer removed them: {names}", { names: plan.pluginsGone.join(", ") })));
-    const nothing = !ins.length && !ups.length && !mem.in && !mem.up && !plan.signIns && !plan.pluginsGone?.length;
+    const nothing = !ins.length && !ups.length && !plan.signIns && !plan.pluginsGone?.length;
     if (nothing) ed.append(el("p", "lib-confirm", t("Nothing to sync: this computer and the server are the same.")));
     const same = by("same").map((p) => p.part), off = by("off").map((p) => p.part);
     if (same.length && !nothing) ed.append(el("p", "lib-confirm sub", t("Already the same: {parts}", { parts: syncParts(same) })));
@@ -807,7 +801,7 @@ window.askOwnRow = function (at, v) {
 };
 
 window.askPreviewRows = function (at, v, sub) {
-  const left = ["providers", "settings", "profiles", "agents", "library", "memory"].filter((p) => v[p] === false);
+  const left = ["providers", "settings", "profiles", "agents", "library"].filter((p) => v[p] === false);
   if (left.length) sub.after(el("div", "sub wraps sync-left", t("Stays as it is on each computer: {parts}", { parts: syncParts(left) })));
   // the library's files too big to sync, and skills a sync couldn't fetch
   // from their source here: said, never a silent success (#5715)

@@ -254,7 +254,7 @@ func TestRealtimeOpenAIStyleAndClientClose(t *testing.T) {
 // its status. None reaches the vendor but the last.
 func TestRealtimeGuards(t *testing.T) {
 	u, _, ts := rtServe(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	budget.Forget()
 	keys, secrets := newCaller(t, "Laptop", "Held")
@@ -363,7 +363,7 @@ func TestRealtimeMasked(t *testing.T) {
 // a limited key opens none (503).
 func TestRealtimeHeldToKeyLimit(t *testing.T) {
 	u, _, ts := rtServe(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	budget.Forget()
 	pinLimitClock(t)
@@ -417,7 +417,7 @@ func TestRealtimeHeldToKeyLimit(t *testing.T) {
 // realtime session lasts: a second session waits until the first ends.
 func TestRealtimeHoldsKeySlot(t *testing.T) {
 	u, _, ts := rtServe(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	keys, secrets := newCaller(t, "One")
 	if _, err := access.Update("concurrency-key", access.Change{Key: keys[0].ID, MaxConcurrency: 1}); err != nil {

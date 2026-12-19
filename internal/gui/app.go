@@ -229,8 +229,8 @@ func (h *host) ChooseFolder(title string) (string, error) {
 }
 
 // panelTitle names the panel for Hyprland's rule, which places it, and
-// for niri and Umbriel, which find it by it (the main window is "magpie")
-const panelTitle = "magpie panel"
+// for niri and Umbriel, which find it by it (the main window is "pica")
+const panelTitle = "pica panel"
 
 // FitPanel grows or shrinks the panel to its content and keeps it anchored
 // under the tray icon; a shown panel glides there when g says how. height
@@ -360,7 +360,8 @@ const panelStart = 520
 // Run starts the desktop app: a menu bar icon whose click drops down a compact
 // panel, plus a regular window for when you want it to stay around.
 // showMain opens the window immediately; otherwise only the tray icon appears.
-// link is a magpie:// link the app was started with, to confirm and import.
+// link is a pica:// (or legacy magpie://) link the app was started with,
+// to confirm and import.
 func Run(version string, showMain bool, link string) error {
 	Version = version
 	webkitDefaults()
@@ -421,7 +422,7 @@ func Run(version string, showMain bool, link string) error {
 	keepWebData()
 	go func() {
 		if err := registerScheme(); err != nil {
-			log.Println("magpie:// links:", err)
+			log.Println("pica:// links:", err)
 		}
 		// Windows has no installer to put magpie in the Start menu
 		shortcut.Ensure()
@@ -462,11 +463,11 @@ func Run(version string, showMain bool, link string) error {
 	policy := dockPolicy(settings.Shared().Dock && !quiet)
 	webView2Prepare()
 	h.app = application.New(application.Options{
-		// Windows and Linux start a new process for a magpie:// link (or a
+		// Windows and Linux start a new process for a pica:// link (or a
 		// second launch); it hands its arguments to the running one and quits.
 		// The Mac sends the link to the running app itself.
 		SingleInstance: singleInstance(h),
-		Name:           "magpie",
+		Name:           "pica",
 		Description:    "one place to pick every agent's model",
 		Icon:           appIconFor(),
 		Assets:         application.AssetOptions{Handler: ownWindow(handler)},
@@ -680,10 +681,10 @@ func Run(version string, showMain bool, link string) error {
 	if runtime.GOOS == "linux" {
 		// set before the tray starts, it is the item's id too, which
 		// Omarchy's bar pins it by (Wails calls it "Wails" otherwise)
-		h.tray.SetLabel("magpie")
+		h.tray.SetLabel("pica")
 		go dropTrayName()
 	}
-	h.tray.SetTooltip("magpie")
+	h.tray.SetTooltip("pica")
 	if icon, template := trayIconFor(runtime.GOOS, traySchemeLight()); template {
 		h.tray.SetTemplateIcon(icon)
 	} else {
@@ -911,10 +912,10 @@ func singleInstance(h *host) *application.SingleInstanceOptions {
 	}
 }
 
-// instanceID is the single instance's id, the config dir's.
+// instanceID is Pica's single instance id, the config dir's.
 func instanceID() string {
 	sum := sha256.Sum256([]byte(settings.Dir()))
-	return "ai.usemagpie.app.i" + hex.EncodeToString(sum[:6])
+	return "com.roiding.pica.i" + hex.EncodeToString(sum[:6])
 }
 
 // flap plays trayFlap on the tray icon, a frame every 30ms as they were
@@ -965,7 +966,7 @@ func (h *host) setBird(b []byte) {
 func panelOptions(goos, theme string) application.WebviewWindowOptions {
 	o := application.WebviewWindowOptions{
 		Name:            "panel",
-		Title:           "magpie",
+		Title:           "pica",
 		URL:             "/?mode=panel" + theme,
 		Width:           panelWidth,
 		Height:          520,

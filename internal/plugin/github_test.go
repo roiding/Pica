@@ -129,6 +129,7 @@ func fakeGitHub(t *testing.T, up *atomic.Bool, asked *atomic.Int32) {
 	t.Cleanup(srv.Close)
 	api, raw, reg := githubAPI, githubRaw, npmRegistry
 	githubAPI, githubRaw, npmRegistry = srv.URL, srv.URL+"/raw", srv.URL+"/npm"
+	fakeRegistryHome(t, srv.URL+"/npm")
 	forget := func() {
 		taggedMu.Lock()
 		taggedL = nil
@@ -660,6 +661,7 @@ func fakeSoon(t *testing.T) *soonFake {
 	t.Cleanup(srv.Close)
 	api, raw, reg := githubAPI, githubRaw, npmRegistry
 	githubAPI, githubRaw, npmRegistry = srv.URL, srv.URL+"/raw", srv.URL+"/npm"
+	fakeRegistryHome(t, srv.URL+"/npm")
 	forget := func() {
 		taggedMu.Lock()
 		taggedL = nil

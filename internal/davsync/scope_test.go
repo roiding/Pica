@@ -67,7 +67,7 @@ func serverIDs(b backup.Bundle) []string {
 	return out
 }
 
-// #6428 (jinpwng): a computer that syncs only the library and memory
+// #6428 (jinpwng): a computer that syncs only the library
 // keeps its own providers and settings, and never sends them up: the
 // library comes in, the server keeps the other computer's providers and
 // settings, and a change to either here stays here.
@@ -95,7 +95,7 @@ func TestSyncOnlyLibraryKeepsEachComputersOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := syncOK(t)
-	if v.Providers || v.Settings || v.Profiles || !v.Library || !v.Memory {
+	if v.Providers || v.Settings || v.Profiles || !v.Library {
 		t.Fatalf("status: %+v", v)
 	}
 	if got := ids(); !slices.Equal(got, []string{"pb=kb"}) {

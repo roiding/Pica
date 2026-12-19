@@ -34,7 +34,7 @@
 //     (magpie://group?id=<id>), and /groups the gallery.
 //
 // SHARES_DB (D1) holds the groups, their users and likes, and each
-// address's asks (the asks table shares.js keeps too, under its own
+// address's asks (the asks table libshares.js keeps too, under its own
 // hashes), kept only hashed and for an hour, to hold each one to RATE
 // shares or updates an hour, and ASK_RATE reports and likes.
 

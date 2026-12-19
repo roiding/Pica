@@ -86,7 +86,7 @@ func TestDrainedGatewayFinishesItsStream(t *testing.T) {
 	shortDrain = 10 * time.Millisecond
 	t.Cleanup(func() { shortDrain = oldShort })
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	s := New()
 	stop, done := listening(t, s)
 	defer stop()
@@ -150,7 +150,7 @@ func TestDrainedGatewayFinishesItsStream(t *testing.T) {
 func TestDrainEndsAtItsGrace(t *testing.T) {
 	release := heldStream(t)
 	defer close(release)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	s := New()
 	stop, done := listening(t, s)
 	defer stop()
@@ -187,7 +187,7 @@ func TestDrainEndsAtItsGrace(t *testing.T) {
 // close, so that next request dials the Service again.
 func TestDrainingRepliesCloseTheirConnection(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	s := New()
 	stop, done := listening(t, s)
 	defer func() { stop(); <-done }()

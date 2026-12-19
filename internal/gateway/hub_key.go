@@ -18,7 +18,7 @@ const HubKeyHeader = "X-Magpie-Hub-Key"
 // Electron's net.fetch, so every request carries Chromium's own
 // Mozilla/ agent and Sec-Fetch-Site: none, which the app can't take off
 // (Nameinvalid on Discord, #5522): read as a page, it was never given
-// magpie-memory, magpie-sessions and the rest of HereOnly. The key is
+// magpie-sessions and the rest of HereOnly. The key is
 // made from this magpie's secret (selfSecret), so every magpie process
 // here writes and checks the same one, and is kept in the agent's own
 // config file, which a web page can't read. It is hashed under a name of

@@ -173,7 +173,6 @@ func TestServerPlaces(t *testing.T) {
 		{Server{Command: filepath.Join(h, "bin/prog")}, ""},
 		{Server{Command: "npx", Args: []string{"-y", "@scope/thing", filepath.Join(h, "data")}}, ""},
 		{Server{Command: "node", Args: []string{"--inspect", "${HOME}/loose.py"}}, ""},
-		{Server{Command: "magpie", Args: []string{"mcp", "artifacts"}}, ""},
 		{Server{Command: "python3", Args: []string{"~/loose.py"}, Plugin: "x"}, ""},
 		{Server{Transport: "http", URL: "https://mcp.example.org/mcp"}, ""},
 	} {

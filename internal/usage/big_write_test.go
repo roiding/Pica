@@ -3,8 +3,6 @@ package usage
 import (
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // recih on X (#6199): a page's cache totals hide one request that wrote a
@@ -12,7 +10,7 @@ import (
 // largest write, and the request to jump to, on both paths that build it.
 func TestRequestPageBigWrite(t *testing.T) {
 	pageHome(t)
-	now := time.Now()
+	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
 	at := now.Add(-time.Hour)
 	recs := []Record{
 		{Time: at, Agent: "claude", Provider: "p", Model: "m", RouteID: 11, CacheWrite: 900, CacheRead: 50000, Status: 200},
@@ -20,33 +18,36 @@ func TestRequestPageBigWrite(t *testing.T) {
 		{Time: at.Add(2 * time.Minute), Agent: "claude", Provider: "p", Model: "m", RouteID: 13, CacheWrite: 400, Status: 200},
 		// turned away: counted nowhere
 		{Time: at.Add(3 * time.Minute), Agent: "claude", Provider: "p", Model: "m", RouteID: 14, CacheWrite: 999999, Rejected: true, Status: 400},
+		// reported directly by a plugin: no gateway request to jump to
+		{Time: at.Add(4 * time.Minute), Agent: "plugin-agent", Provider: "p", Model: "reported", CacheWrite: 5000000, Status: 200, Source: SourceReported, RequestID: "reported-big"},
 	}
-	// a call read from a session file has no request to jump to
-	logs := []sessions.Call{{Time: at.Add(4 * time.Minute), Agent: "dsh", Session: "s", Model: "d", Tokens: sessions.Tokens{CacheWrite: 5000000}}}
-	gateway := &rowChunk{}
-	for i, r := range recs {
-		r.Agent = AgentOf(r.Agent)
-		gateway.add(Row{Record: r}, "", int64(i), false)
-	}
-	local := &rowChunk{}
-	for i, c := range logs {
-		local.add(Row{Record: logRecord(c), Source: "log"}, "", int64(i), false)
-	}
-	rows, sum, agents, providers := ledgerWith(Period(All).Since(now), Filter{}, recs, logs)
+	rows, sum, agents, providers := ledgerWith(All.Since(now), Filter{}, recs)
 	all := Ledgered{rows, sum, agents, providers}
-	want := BigWrite{N: 108546, RouteID: 12, At: recs[1].Time, Model: "m"}
-	for name, page := range map[string]RequestPage{
-		"streamed": buildRequestPage(All, Filter{}, 0, 100, gateway, []*rowChunk{local}),
-		"ledger":   pageFromLedger(All, Filter{}, 0, 100, all),
-	} {
-		if page.Big.N != want.N || page.Big.RouteID != want.RouteID || page.Big.Model != want.Model {
-			t.Errorf("%s: largest write %+v, want %+v", name, page.Big, want)
-		}
+	gateway := &rowChunk{}
+	for i, row := range rows {
+		gateway.add(row, "", int64(i), false)
 	}
-	// the filter narrows it to the rows it keeps
-	page := buildRequestPage(All, Filter{Query: "no such request"}, 0, 100, gateway, []*rowChunk{local})
-	if page.Big != (BigWrite{}) {
-		t.Errorf("no rows kept, largest write %+v", page.Big)
+	want := BigWrite{N: 108546, RouteID: 12, At: recs[1].Time, Model: "m"}
+	for name, filter := range map[string]Filter{
+		"all":         {},
+		"no matching": {Query: "no such request"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, page := range map[string]RequestPage{
+				"streamed": buildRequestPage(All, filter, 0, 100, gateway, nil),
+				"ledger":   pageFromLedger(All, filter, 0, 100, all),
+			} {
+				if filter.Query != "" {
+					if page.Big != (BigWrite{}) {
+						t.Errorf("no rows kept, largest write %+v", page.Big)
+					}
+					continue
+				}
+				if page.Big.N != want.N || page.Big.RouteID != want.RouteID || page.Big.Model != want.Model {
+					t.Errorf("largest write %+v, want %+v", page.Big, want)
+				}
+			}
+		})
 	}
 }
 

@@ -22,10 +22,10 @@ function settingsPayload(lang, over) {
     theme: "light", lang, tray: "panel", quotaLeft: false, currency: "usd", textSize: 100,
     dock: false, dockWindow: false, proxy: "", redact: false, redactPersonal: false, redactWords: [],
     codexWarmup: "", claudeWarmup: "", codexWarmAt: "", claudeWarmAt: "", workbuddyCheckin: false, noStats: false,
-    trayUsage: "", trayUsageEvery: 3, vision: "", imageGen: "",
+    trayUsage: "", trayUsageEvery: 3, imageGen: "",
     version: "0.1.400", dir: "~/.config/magpie", gateway: "http://127.0.0.1:3425",
     proxyNow: "none", proxySource: "none", login: false,
-    visionModels: [], workbuddyCheckins: [], lanURLs: [],
+    workbuddyCheckins: [], lanURLs: [],
     imageGenAuto: "codex/gpt-image-2",
     imageGenModels: [
       { id: "codex/gpt-image-2", name: "GPT Image", provider: "codex", providerName: "Codex", icon: "openai", vendorPicks: true },
@@ -93,7 +93,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => page.errors.push(e.message));
       await page.route("**/*", server(lang, cur, posted));
       await page.goto("http://magpie.test/?view=settings&tab=models");
-      await page.locator("#imagesList .row").nth(1).waitFor();
+      await page.locator("#imageGenRow").waitFor();
       return page;
     };
     const click = async (page, loc) => {
@@ -105,7 +105,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await t.test(`${lang} at ${width}px: a saved gpt-image-2.5 shows as the one GPT Image`, async () => {
           const posted = [];
           const page = await open(lang, settingsPayload(lang, { imageGen: "codex/gpt-image-2.5", imageGenShown: "codex/gpt-image-2" }), width, posted);
-          const draw = page.locator("#imagesList .row").nth(1);
+          const draw = page.locator("#imageGenRow");
           const button = draw.locator("button.rt-cond");
           assert.equal((await button.textContent()).trim(), "GPT Image · Codex");
           const line = draw.locator(".image-gen-vendor");
@@ -145,19 +145,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await t.test("Automatic on the ChatGPT account says so; an API key's pick doesn't", async () => {
       const posted = [];
       let page = await open("en", settingsPayload("en", {}), 1000, posted);
-      let draw = page.locator("#imagesList .row").nth(1);
+      let draw = page.locator("#imageGenRow");
       assert.equal((await draw.locator("button.rt-cond").textContent()).trim(), "Automatic · GPT Image · Codex");
       assert.equal(await draw.locator(".image-gen-vendor").isVisible(), true);
       await page.context().close();
       page = await open("en", settingsPayload("en", { imageGen: "openai/gpt-image-2.5" }), 1000, posted);
-      draw = page.locator("#imagesList .row").nth(1);
+      draw = page.locator("#imageGenRow");
       assert.equal((await draw.locator("button.rt-cond").textContent()).trim(), "gpt-image-2.5 · OpenAI");
       assert.equal(await draw.locator(".image-gen-vendor").count(), 0);
       // picking the ChatGPT entry from there saves it
       await click(page, draw.locator("button.rt-cond"));
       await page.locator("#pop").waitFor({ state: "visible" });
       await click(page, page.locator("#list li:not(.group)", { hasText: "ChatGPT picks the model" }));
-      await page.waitForFunction(() => document.querySelector("#imagesList .image-gen-vendor"));
+      await page.waitForFunction(() => document.querySelector("#imageGenRow .image-gen-vendor"));
       assert.equal(posted.at(-1).imageGen, "codex/gpt-image-2");
       assert.deepEqual(page.errors, []);
       await page.context().close();

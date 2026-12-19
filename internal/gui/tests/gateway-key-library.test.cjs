@@ -2,8 +2,8 @@
 // through the management API's /library/ routes, and nothing else there
 // (new_niu_ma on X), from its row's menu under Advanced: off, from this
 // computer or from any. It is apart from the management API itself, and a
-// key that can write the Library says so in its row. A read-only key,
-// Magpie Browser's and the sharing key aren't offered it.
+// key that can write the Library says so in its row. A read-only key and
+// the sharing key aren't offered it.
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
@@ -23,7 +23,6 @@ const keys = () => [
   { id: "server", name: "Server", masked: "sk-magpie-key-…222222" },
   { id: "laptop", name: "Laptop", masked: "sk-magpie-key-…111111", readOnly: true },
   { id: "magpie", name: "Magpie", masked: "sk-magpie-key-…444444", lan: true },
-  { id: "ext", name: "Magpie Browser", masked: "sk-magpie-key-…555555", readOnly: true, browser: true },
 ];
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -95,17 +94,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await said(w.madeOff);
 
         // keys that can't hold it aren't offered it
-        for (const id of ["laptop", "ext"]) {
+        for (const id of ["laptop"]) {
           await menu(id);
           assert.equal(await item(w.adv).count(), 0, `${id} offers Advanced`);
           await page.keyboard.press("Escape");
         }
         await menu("magpie");
         await item(w.adv).click();
-        await page.waitForFunction(() => [...document.querySelectorAll(".row-menu [role=menuitem]")].some((b) => b.textContent.includes("Magpie Memory")));
         assert.equal(await item(w.head).count(), 0, "the sharing key is offered the Library API");
         await page.keyboard.press("Escape");
-        for (const id of ["laptop", "ext", "magpie"]) assert.equal(await tag(id).count(), 0);
+        for (const id of ["laptop", "magpie"]) assert.equal(await tag(id).count(), 0);
         assert.equal(sets().length, 3);
         assert.deepEqual(await scrolled(), before, "a click moved the page");
 

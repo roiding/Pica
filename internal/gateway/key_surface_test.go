@@ -47,15 +47,6 @@ var keySurfaceNeither = []string{
 	"POST " + ToldPath,
 	// the Claude bridge's own helper, by a token of its own, not a key
 	"POST " + claudeMCPPath + "{token}",
-	// artifacts' pages and the Magpie Browser extension
-	"GET " + ArtifactPagePath + "{ref}", "GET " + ArtifactPagePath + "{ref}/{path...}",
-	"POST " + ArtifactPagePath + "{ref}/_api/db", "GET " + ArtifactPagePath + "{ref}/_api/events",
-	"POST " + ArtifactPagePath + "{ref}/_api/publish", "POST " + ArtifactPagePath + "{ref}/_api/meta",
-	"POST " + ArtifactPagePath + "{ref}/_api/upload", "POST " + ArtifactPagePath + "{ref}/_api/assets",
-	"GET " + ArtifactPagePath + "{ref}/_api/shell",
-	"POST " + ArtifactPagePath + "{ref}/_api/files",
-	"GET " + ArtifactPagePath + "{ref}/_api/live",
-	"GET " + artifactBlobPath + "{id}", "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath,
 }
 
 // ifitscolorful on X moved an MCP gateway off magpie: model access and
@@ -71,7 +62,7 @@ var keySurfaceNeither = []string{
 // is refused neither.
 func TestKeySurfacesEveryRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var reached atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached.Add(1)
@@ -218,7 +209,7 @@ func sortedKeys(m map[string]bool) []string {
 // refused. A key held to no MCP server is refused the hub.
 func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	servers := []HubServer{{Name: "shell", Program: true}, {Name: "docs"}}
@@ -260,39 +251,5 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoModelsCode) || !strings.Contains(w.Body.String(), "MCP servers only") {
 		t.Errorf("the MCP-only key's chat: %d %.300s", w.Code, w.Body)
-	}
-}
-
-// A key for MCP servers only uses magpie's own servers that ask a model
-// (ifitscolorful on X): magpie-vision describes an image with the model
-// the user set for it, though the key may use no model itself, and the
-// same key's chat is refused.
-func TestMCPOnlyKeyUsesVision(t *testing.T) {
-	s, u := eyed(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	h := lanGuard(s.Handler())
-	keys, secrets := newCaller(t, "MCP gateway")
-	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{access.NoModels}}); err != nil {
-		t.Fatal(err)
-	}
-	const there = "192.0.2.7:4000"
-	m := readMCP(t, visionPost(h, there, analyzeCall("data:image/png;base64,aGVsbG8=", ""), "Authorization", "Bearer "+secrets[0]))
-	if m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "HELLO") {
-		t.Fatalf("the MCP-only key's image: %+v", m)
-	}
-	if n := len(u.sent("eye")); n != 1 {
-		t.Fatalf("the describer was asked %d times", n)
-	}
-	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"eye","messages":[{"role":"user","content":"hi"}]}`))
-	r.RemoteAddr, r.Host = there, "127.0.0.1:3425"
-	r.Header.Set("Authorization", "Bearer "+secrets[0])
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoModelsCode) {
-		t.Errorf("the MCP-only key's chat: %d %.300s", w.Code, w.Body)
-	}
-	if n := len(u.sent("eye")); n != 1 {
-		t.Fatalf("the chat reached the describer: %d", n)
 	}
 }

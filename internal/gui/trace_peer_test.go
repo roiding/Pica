@@ -24,7 +24,7 @@ func TestConsoleShowsTheServingMagpiesRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	other := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -91,7 +91,7 @@ func TestConsoleKeepsTheNoticeFromAnOlderGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	other := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/" {

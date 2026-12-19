@@ -1,44 +1,9 @@
 package sessions
 
 import (
-	"bytes"
-	"runtime"
 	"testing"
 	"time"
 )
-
-// A cold start collects about once a second, and a sync.Pool is empty two
-// collections later: what the scans give back must still be there.
-func TestLineReaderKeptAcrossCollections(t *testing.T) {
-	emptyShelf(&lineShelves[len(lineShelves)-1])
-	r, release := lineReader(bytes.NewReader(nil), 1<<20)
-	release()
-	runtime.GC()
-	runtime.GC()
-	runtime.GC()
-	again, release := lineReader(bytes.NewReader(nil), 1<<20)
-	defer release()
-	if again != r {
-		t.Fatal("a 1 MiB line reader was made again after three collections")
-	}
-}
-
-func TestLongLineKeptAcrossCollections(t *testing.T) {
-	emptyShelf(&longShelf)
-	// made here: takeLong could hand over one from longLines that an
-	// earlier test grew past longShelved, which no shelf keeps
-	b := make([]byte, 0, 2<<20)
-	p := &b
-	giveLong(p, b)
-	runtime.GC()
-	runtime.GC()
-	runtime.GC()
-	again, b := takeLong(1 << 20)
-	defer giveLong(again, b)
-	if again != p {
-		t.Fatal("a 2 MiB long-line buffer was made again after three collections")
-	}
-}
 
 func TestShelfFullKeepsTheLarger(t *testing.T) {
 	var s shelf[int]

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -127,44 +126,5 @@ func TestReadingKeepsARefusalsRest(t *testing.T) {
 	told()
 	if _, ok := restOf(id); !ok {
 		t.Fatal("a reading that found the window less than full lifted the refusal's rest, due at", resets.Format(time.TimeOnly))
-	}
-}
-
-// AutoVision, left to pick a describer, keeps off an account the vendor
-// refused till a reset — and a usage reading that finds its window less
-// than full, while the refusal stands, does not bring it back (#2718):
-// lifted, the pick went to the refused account, and every image's
-// description was refused with it, one after another.
-func TestAutoVisionKeepsOffARefusedAccount(t *testing.T) {
-	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "keyed", Name: "keyed", Chat: "http://keyed.invalid/v1", Key: "k", Models: []string{"eye"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := catalog.SaveLive("keyed", "http://keyed.invalid/v1", []catalog.Model{{ID: "eye", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := catalog.SaveLive("codex", provider.CodexBase, []catalog.Model{{ID: "gpt-6.1-sol", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
-		t.Fatal(err)
-	}
-	capUsage(t, map[string]float64{"me@example.com": 80})
-	p, err := provider.Find("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resets := time.Now().Add(92 * time.Minute).Truncate(time.Second)
-	var used atomic.Int64 // read by the reading's goroutine
-	used.Store(100)
-	readCodexUsage(t, func() float64 { return float64(used.Load()) }, resets)
-	waitUsed(t, 100)
-	restByRefusal(t, candidate{p: *p, model: "gpt-6.1-sol"}.restKey(), resets)
-	if m := AutoVision(); m != "keyed/eye" {
-		t.Fatalf("AutoVision = %q with codex refused till %s", m, resets.Format(time.TimeOnly))
-	}
-	told := armRenewed(t)
-	used.Store(80)
-	waitUsed(t, 80)
-	told()
-	if m := AutoVision(); m != "keyed/eye" {
-		t.Fatalf("AutoVision = %q, back on the refused account, before its reset", m)
 	}
 }

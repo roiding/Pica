@@ -35,7 +35,7 @@ func remoteOnly(cs []provider.SubscriptionQuota) []provider.SubscriptionQuota {
 // for it; another machine without the gateway's key gets nothing.
 func TestRemoteMagpieQuotas(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetBalances()
 	t.Cleanup(provider.ForgetBalances)
 	var reads atomic.Int32
@@ -136,7 +136,7 @@ func TestRemoteMagpieQuotas(t *testing.T) {
 // cards asks ChatGPT nothing.
 func TestRemoteMagpieShowsBackgroundReadings(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home := os.Getenv("HOME")
 	jwt := func(m map[string]any) string {
 		b, _ := json.Marshal(m)

@@ -29,7 +29,7 @@ func TestGatewayHeldByAContainer(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("APPDATA", filepath.Join(h, "AppData", "Roaming"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(h, "AppData", "Local"))
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	from := freePort(t)
 	addr := "127.0.0.1:" + strconv.Itoa(from)
 	s := settings.Load()

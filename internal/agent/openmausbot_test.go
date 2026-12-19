@@ -436,6 +436,73 @@ func ombSaves(t *testing.T, path string, engine json.RawMessage) {
 	writeFile(t, path, string(b))
 }
 
+// KeepOpenMausBotListed maintains every stale route it finds: the engine's
+// model list and the bots' choices on it. A config another gateway owns is
+// not ours to maintain in the background, any more than it is to connect.
+// The guard reads the agent's Path, here the same config whose engine is
+// stale, and leaves both that engine and the bots byte for byte.
+func TestOpenMausBotLoopLeavesAForeignOwnedConfigAlone(t *testing.T) {
+	home := syncHome(t)
+	ombHasClaude(t, false)
+	stashHome(t)
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"gpt-5.5"}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".openmausbot")
+	path := filepath.Join(dir, "config.json")
+	t.Setenv("OMB_DATA_DIR", dir)
+	writeFile(t, path, `{"language":"zh"}`)
+	a := openMausBot(home)
+	if err := a.Field("provider").Set(magpieID); err != nil {
+		t.Fatal(err)
+	}
+	stale := readFile(path)
+	var engine map[string]any
+	if err := json.Unmarshal([]byte(stale), &engine); err != nil {
+		t.Fatal(err)
+	}
+	// another gateway's engine, a stale list and a choice the engine can
+	// still take: OpenMausBot wrote the fleet back with magpie's model gone
+	eng := engine["instances"].(map[string]any)["magpie"].(map[string]any)["config"].(map[string]any)
+	eng["url"] = "http://127.0.0.1:3425/v1"
+	eng["managedModels"] = []string{"other/model"}
+	staleBytes, err := json.Marshal(engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale = string(staleBytes)
+	writeFile(t, path, stale)
+	bots := `[{"id":"b1","modelSelection":{"instanceId":"magpie","model":"relay/gpt-5.5","effort":"high"},"resumeCursors":{}},{"id":"b2","modelSelection":{"instanceId":"codex","model":"gpt-5.5"}}]`
+	writeFile(t, filepath.Join(dir, "bots.json"), bots)
+
+	ownership := filepath.Join(home, ".config", "pica")
+	if err := os.MkdirAll(ownership, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	was := ownershipDir
+	ownershipDir = func() string { return ownership }
+	t.Cleanup(func() { ownershipDir = was })
+	if owner := foreignOwner(openMausBot(home)); owner == nil {
+		t.Fatal("the OpenMausBot engine is not read as another gateway's")
+	}
+	if !ombListStale(path, dir) {
+		t.Fatal("the engine's list is not stale; the test proves nothing")
+	}
+	if !ombBotsPending(path, dir) {
+		t.Fatal("the bot's choice is not pending; the test proves nothing")
+	}
+
+	if err := ombListedOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(path); got != stale {
+		t.Fatalf("a round rewrote a foreign-owned engine:\n%s", got)
+	}
+	if got := readFile(filepath.Join(dir, "bots.json")); got != bots {
+		t.Fatalf("a round moved a foreign-owned bot's choice:\n%s", got)
+	}
+}
+
 // The models picked in magpie stay in OpenMausBot's picker, and so in its
 // search (maxleebeta on Discord, 11-08: "3.8" found nothing). OpenMausBot
 // writes back the engine it read at start when an engine is changed in

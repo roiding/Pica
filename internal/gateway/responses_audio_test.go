@@ -57,6 +57,7 @@ func keyAstra(t *testing.T, p provider.Provider) func() []string {
 		p.Chat = up.URL + "/v1"
 	}
 	p.Key, p.Models = "k", []string{"gpt-6.3-astra", "gpt-5.5"}
+	p.Searches = true
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
@@ -78,14 +79,9 @@ func keyAstra(t *testing.T, p provider.Provider) func() []string {
 	}
 }
 
-// 慕慕珍珍 on Discord: gpt-6.3-astra on an API-key Responses provider
-// heard the recording when it was relayed as sent (47,263 bytes), and
-// answered NO_AUDIO once the request also declared web_search (922
-// bytes): magpie answers the search itself, so it rebuilds the request,
-// and the rebuild sent the recording only to a Codex account, telling
-// every other provider "[attachment audio/mpeg]". A model whose list says
-// it takes audio is sent the recording in OpenAI's Responses shape, on
-// every route; one that takes none is still told of it in words.
+// A recording reaches a model whose list says it takes audio in OpenAI's
+// Responses shape, on every route, with web_search offered as well; one
+// that takes none is still told of it in words.
 func TestResponsesAudioSurvivesARebuild(t *testing.T) {
 	taken := keyAstra(t, provider.Provider{ID: "relay", Name: "Relay", Responses: "set"})
 	want := `"audio_url":"data:audio/mpeg;base64,` + astraMP3 + `"`
@@ -94,7 +90,7 @@ func TestResponsesAudioSurvivesARebuild(t *testing.T) {
 		hears              bool
 	}{
 		{"relayed as sent", "gpt-6.3-astra", ``, true},
-		{"web_search taken over", "gpt-6.3-astra", `,"tools":[{"type":"web_search"}]`, true},
+		{"web_search offered", "gpt-6.3-astra", `,"tools":[{"type":"web_search"}]`, true},
 		{"a model that takes none", "gpt-5.5", `,"tools":[{"type":"web_search"}]`, false},
 	} {
 		for _, stream := range []string{"false", "true"} {

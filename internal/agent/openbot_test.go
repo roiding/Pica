@@ -461,9 +461,6 @@ func TestOpenBotModelsItTakes(t *testing.T) {
 // and writes again when they change.
 func TestOpenBotModelsCarryCapabilities(t *testing.T) {
 	home := syncHome(t)
-	was := provider.Described
-	provider.Described = func() bool { return false }
-	t.Cleanup(func() { provider.Described = was })
 	const base = "https://ob.example/v1"
 	ids := []string{"both", "lo", "hi", "under", "over", "plain", "odd", "switch", "unsaid", "noimg"}
 	if err := provider.Save(provider.Provider{ID: "ob", Name: "OB", Chat: base, Key: "k", Models: ids}); err != nil {
@@ -594,38 +591,6 @@ func TestOpenBotModelsCarryCapabilities(t *testing.T) {
 	}
 	if !slices.Equal(ptrStrings(openBotListed(t, e, "ob/both").Inputs), []string{"image", "pdf"}) {
 		t.Error("both lost its inputs when plain changed")
-	}
-}
-
-// A model that can't see is still told it takes images when Vision
-// describes them (provider.Described): told it doesn't, OpenBot turns the
-// picture away before the gateway is asked. A pdf its source lists stays
-// after image.
-func TestOpenBotImageWhenVisionDescribes(t *testing.T) {
-	home := syncHome(t)
-	was := provider.Described
-	provider.Described = func() bool { return true }
-	t.Cleanup(func() { provider.Described = was })
-	const base = "https://ob-see.example/v1"
-	if err := provider.Save(provider.Provider{ID: "obsee", Name: "See", Chat: base, Key: "k", Models: []string{"words", "paper"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := catalog.SaveLive("obsee", base, []catalog.Model{
-		{ID: "words", Name: "Words", InputModalities: []string{"text"}},
-		{ID: "paper", Name: "Paper", InputModalities: []string{"text", "pdf"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	a := openBot(home, filepath.Join(home, ".config"))
-	if err := a.Field("provider").Set(magpieID); err != nil {
-		t.Fatal(err)
-	}
-	e, _ := openBotRead(t, a.Path)
-	if got := ptrStrings(openBotListed(t, e, "obsee/words").Inputs); !slices.Equal(got, []string{"image"}) {
-		t.Errorf("words inputs %v, want [image]", got)
-	}
-	if got := ptrStrings(openBotListed(t, e, "obsee/paper").Inputs); !slices.Equal(got, []string{"image", "pdf"}) {
-		t.Errorf("paper inputs %v, want [image pdf]", got)
 	}
 }
 
@@ -835,9 +800,6 @@ func openBotEditModel(t *testing.T, path, id string, change func(m map[string]an
 // model is written over theirs.
 func TestOpenBotKeepsWhatTheUserWrote(t *testing.T) {
 	home := syncHome(t)
-	was := provider.Described
-	provider.Described = func() bool { return false }
-	t.Cleanup(func() { provider.Described = was })
 	const base = "https://ob-own.example/v1"
 	if err := provider.Save(provider.Provider{ID: "obown", Name: "Own", Chat: base, Key: "k", Models: []string{"see", "lvl"}}); err != nil {
 		t.Fatal(err)

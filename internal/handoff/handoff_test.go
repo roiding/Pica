@@ -159,7 +159,12 @@ func TestTakeOnlyAFreshOfferForThisProgram(t *testing.T) {
 	if take() != nil {
 		t.Fatal("took an Offer with none made")
 	}
-	sock := filepath.Join(t.TempDir(), "s")
+	dir, err := sockDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

@@ -1001,7 +1001,7 @@ type gatewayJSON struct {
 	// client reach; LazyCatBox: the box's LAN addresses are listed too
 	LazyCat    string `json:"lazyCat,omitempty"`
 	LazyCatBox bool   `json:"lazyCatBox,omitempty"`
-	// OnNetwork: MAGPIE_ADDR puts it beyond loopback (a server, a Docker
+	// OnNetwork: PICA_ADDR puts it beyond loopback (a server, a Docker
 	// image), so every caller is shown a gateway key, and LAN is true too:
 	// callers from elsewhere, a container's host among them, need one
 	OnNetwork bool `json:"onNetwork,omitempty"`

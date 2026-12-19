@@ -31,8 +31,7 @@ import (
 // it from its own commands, OwnKey) or an enabled gateway key. What a key
 // can't be put on keeps its own proof, as it does from another computer
 // (keyless): a page or file magpie handed out with a token or an id of
-// its own, the key and join pages, a browser's preflight, an artifact's
-// page and its runtime's calls (the page's token), and which magpie
+// its own, the key and join pages, a browser's preflight, and which magpie
 // answers here (GET / and /v1, which every magpie on this computer asks,
 // whatever its version, before it takes the port).
 
@@ -260,10 +259,6 @@ func keyless(r *http.Request) bool {
 	if imageTokenAsked(r) {
 		return true
 	}
-	// an artifact's page opens by its id (artifactPageAsked)
-	if artifactPageAsked(r) {
-		return true
-	}
 	// a CI job's OIDC token traded for a key carries the token, not a key:
 	// the handler verifies it, and counts one it refuses against
 	// tooManyAuthFails (oidc_keys.go)
@@ -277,11 +272,9 @@ func keyless(r *http.Request) bool {
 }
 
 // keylessHere: r, from this computer while a key is asked here too, needs
-// none: keyless, or one only this computer is answered and its handler
-// judges by a proof of its own (an artifact page's runtime, with the
-// page's token, and the files it was given, by their ids), or it asks
-// only which magpie answers (info: GET / and /v1, which every magpie on
-// this computer asks before it takes the port, older ones included).
+// none: keyless, or it asks only which magpie answers (info: GET / and
+// /v1, which every magpie on this computer asks before it takes the port,
+// older ones included).
 func keylessHere(r *http.Request) bool {
 	if keyless(r) {
 		return true
@@ -291,11 +284,8 @@ func keylessHere(r *http.Request) bool {
 		case "/", "/v1", "/v1/":
 			return true
 		}
-		if strings.HasPrefix(r.URL.Path, artifactBlobPath) {
-			return true
-		}
 	}
-	return strings.HasPrefix(r.URL.Path, ArtifactPagePath) && strings.Contains(r.URL.Path, "/"+artifactAPIDir)
+	return false
 }
 
 // keyHereRefusal is what a request from this computer without a key is

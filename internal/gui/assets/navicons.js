@@ -5,7 +5,7 @@
 // The sections a page's list is cut into, by tab id: a section none of whose
 // tabs shows has no name (app.js navSubs), as does a list of one section.
 window.NAV_SUB_GROUPS = {
-  library: { instructions: "Every agent", memory: "Every agent", mcp: "Every agent", skills: "Every agent", hooks: "Every agent", env: "Every agent", subagents: "Every agent", commands: "Every agent", rules: "Every agent", plugins: "One agent", pi: "One agent", omp: "One agent", rtk: "magpie", bili: "magpie", ctxmode: "magpie" },
+  library: { instructions: "Every agent", mcp: "Every agent", skills: "Every agent", hooks: "Every agent", env: "Every agent", subagents: "Every agent", commands: "Every agent", rules: "Every agent", plugins: "One agent", pi: "One agent", omp: "One agent", rtk: "magpie", bili: "magpie", ctxmode: "magpie" },
 };
 // a tab's mark in its row: a glyph, or an agent's logo drawn as one, a
 // mask in the row's ink (a colour logo too: the owner, 11-23, a coloured
@@ -90,8 +90,6 @@ window.navFold = (v) => {
 window.NAV_SUB_IC = {
   library: {
     instructions: "M4 2.5h5.5L12 5v8.5H4z M9.5 2.5V5H12 M6 8h4 M6 10.5h3",
-    // a brain: Magpie Memory, the same mark its requests carry (agent.others)
-    memory: "M8 3.7C7.3 2.8 5.6 2.9 5.2 4.1 4 4.1 3.2 5.2 3.6 6.3 2.6 6.9 2.6 8.5 3.5 9.1 3 10.3 3.8 11.6 5 11.5 5.3 12.8 7 13.3 8 12.4 9 13.3 10.7 12.8 11 11.5 12.2 11.6 13 10.3 12.5 9.1 13.4 8.5 13.4 6.9 12.4 6.3 12.8 5.2 12 4.1 10.8 4.1 10.4 2.9 8.7 2.8 8 3.7z M8 3.7v8.7 M5.6 6.6c.8 0 1.4.5 1.6 1.2 M10.4 6.6c-.8 0-1.4.5-1.6 1.2 M5.3 9.5c.7-.1 1.3.2 1.6.8 M10.7 9.5c-.7-.1-1.3.2-1.6.8",
     mcp: "M6 2.5v3 M10 2.5v3 M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0z M8 11v2.5",
     skills: "M8 3l1.4 3.6 3.6 1.4-3.6 1.4L8 13 6.6 9.4 3 8l3.6-1.4z",
     // the agent's own logo, as its row on Agents has it, in one ink: the

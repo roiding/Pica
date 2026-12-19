@@ -34,9 +34,9 @@ mkdir -p "$HOME"
 # a few agents, as a fresh install leaves them, so the Agents page has some
 mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini" "$XDG_CONFIG_HOME/opencode"
 
-gw=127.0.0.1:3430
-webaddr=127.0.0.1:3431
-export MAGPIE_ADDR=$gw MAGPIE_WEB_KEY=$(openssl rand -hex 20)
+gw=127.0.0.1:4425
+webaddr=127.0.0.1:4430
+export PICA_ADDR=$gw MAGPIE_WEB_KEY=$(openssl rand -hex 20)
 echo "::add-mask::$MAGPIE_WEB_KEY"
 
 "$work/magpie" provider add deepseek "$DEEPSEEK_API_KEY" >/dev/null

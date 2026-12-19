@@ -403,84 +403,6 @@ function typedTime(v, end) {
   const m = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(v);
   return m ? m[1].padStart(2, "0") + ":" + m[2] : null;
 }
-// readsNote: on an empty page, whether magpie is not yet allowed to read the
-// agents' session files, the only reason Claude Code's and Codex's own calls
-// (tokens, time, speed) are missing with no provider set up (simonzyzy on X).
-// It asks once what the Sessions page's consent knows, and says so with the
-// one button that grants it for the agents found.
-async function readsNote(host) {
-  let r;
-  try { r = await api("sessions/reads"); } catch { return; }
-  if (!r || r.asked || r.gateway || !r.found?.length || !host.isConnected) return;
-  const box = el("div", "reads-note");
-  const names = r.found.map((x) => x.name).join(t(", "));
-  box.append(el("p", "", t("magpie reads no agent's session files until you allow it, so {names} calls aren't counted yet.", { names })));
-  const go = el("button", "text primary", t("Count {names}", { names }));
-  go.type = "button";
-  go.onclick = async () => {
-    go.disabled = true;
-    const agents = {};
-    for (const x of r.found) agents[x.agent] = true;
-    try {
-      await api("sessions/reads", { all: false, agents });
-      await loadUsage();
-    } catch (e) { status(e.message, "err"); go.disabled = false; }
-  };
-  box.append(go);
-  host.append(box);
-}
-
-// readsLater: the agents found here whose session files magpie doesn't
-// read, and which were never turned off on their own (reads.found[].new):
-// one installed after "allow selected", or left off in its list
-// (baysonfox on X: Antigravity 2.0 beside agy CLI, whose calls made
-// without magpie were counted nowhere). Requests says so above its rows
-// and asks once: Count reads them, Don't count keeps them off and the line
-// is gone for good. sessions/reads is read again at most once a minute.
-let readsLaterAt = 0, readsLaterGot = null, readsLaterKey = "";
-async function readsLater() {
-  const box = $("#ledReads");
-  if (!box) return;
-  if (Date.now() - readsLaterAt > 60e3) {
-    readsLaterAt = Date.now();
-    try { readsLaterGot = await api("sessions/reads"); } catch { readsLaterGot = null; }
-  }
-  const r = readsLaterGot;
-  const found = r?.asked && !r.gateway ? (r.found || []).filter((x) => x.new) : [];
-  const key = found.map((x) => x.agent).join(",") + "|" + locale;
-  if (key === readsLaterKey && box.childElementCount === (found.length ? 2 : 0)) return;
-  readsLaterKey = key;
-  box.hidden = !found.length;
-  if (!found.length) { box.replaceChildren(); return; }
-  const names = found.map((x) => x.name).join(t(", "));
-  const p = el("p", "", t("magpie doesn't read the session files of {names}, so their calls that didn't go through magpie aren't counted here.", { names }));
-  p.id = "ledReadsWhy";
-  box.setAttribute("aria-labelledby", p.id);
-  const acts = el("div", "reads-later-acts");
-  const answer = async (on) => {
-    for (const b of acts.children) b.disabled = true;
-    const agents = {};
-    for (const x of found) agents[x.agent] = on;
-    try {
-      readsLaterGot = await api("sessions/reads", { agents });
-      readsLaterAt = Date.now();
-      readsLater();
-      if (on) await loadLedger();
-    } catch (e) {
-      status(e.message, "err");
-      for (const b of acts.children) b.disabled = false;
-    }
-  };
-  const off = el("button", "text", t("Don't count"));
-  off.type = "button";
-  off.onclick = () => answer(false);
-  const go = el("button", "text primary", t("Count {names}", { names }));
-  go.type = "button";
-  go.onclick = () => answer(true);
-  acts.append(off, go);
-  box.replaceChildren(p, acts);
-}
-
 // noCallsIn is what an empty page says of the period it is on
 function noCallsIn(p) {
   if (periodDays(p)) return "No calls on the days picked.";
@@ -1191,7 +1113,7 @@ function holdsUnknownLine(why) {
 // says them (here and ownline.js), and this file is loaded beside app.js in
 // every window, so they live with it, out of the core's budget.
 function ownWhy() {
-  return t("Requests magpie made by itself, not an agent: a routing group's classifier, a web search, an image description, or the Plugins page's and the Library's listings translated. They count against the key or account like any other request.");
+  return t("Requests magpie made by itself, not an agent: a routing group's classifier or draft, translation, and the Plugins page's and the Library's listings translated. They count against the key or account like any other request.");
 }
 // ownAsk: what one of magpie's own requests was for, and the setting that
 // picks its model or turns it off, null for an agent's. freefcw on X saw a
@@ -1199,14 +1121,11 @@ function ownWhy() {
 // what it was and where to turn it off: Settings › Models › Advanced ›
 // Translation, which nothing on it named. r is a route or a ledger row:
 // its kind is the one callKind tagged it with (the magpie-*/1
-// User-Agents), and Magpie Memory's requests are agent "memory"'s.
+// User-Agents). Historical Memory requests use agent "memory".
 // [Settings' tab, its row, the words after Settings › Models]
 const OWN_ASKS = {
   translate: ["models", "#translateRow", "Advanced", "Translation"],
   group_draft: ["models", "#groupDraftRow", "Advanced", "Group drafting"],
-  vision: ["models", "#visionRow", "Image recognition"],
-  web_search: ["models", "#searcherRow", "Web search"],
-  web_fetch: ["models", "#searchReaderRow", "Web search", "Advanced", "Read pages with"],
 };
 function ownAsk(r) {
   // a page whose feature is switched off has no link
@@ -1214,12 +1133,11 @@ function ownAsk(r) {
     const nav = $(`#nav button[data-view="${v}"]`);
     return nav && !featureHides(nav) ? { name, where: [nav.textContent.trim()], go: async () => { jumpFrom(v); if (await show(v) !== false) then?.(); } } : { name, where: [] };
   };
-  // Magpie Memory's own: its name stands for the agent's id
-  if (r?.agent === "memory") return { ...page("library", t("Memory"), () => magpie.call("library", "memory")), agent: true };
+  if (r?.agent === "memory") return { name: t("Memory"), where: [], agent: true };
   if (!r?.kind || !/^magpie($|-)/.test(r.agent || "")) return null;
   const name = Object.hasOwn(REQUEST_KINDS, r.kind) ? t(REQUEST_KINDS[r.kind].name) : r.kind;
-  // a group's classifier and review are set in its editor
-  if (r.kind === "routing" || r.kind === "group_review") return page("groups", name);
+  // a group's classifier is set in its editor
+  if (r.kind === "routing") return page("groups", name);
   const a = OWN_ASKS[r.kind];
   return a ? { name, where: [t("Settings"), t("Models"), ...a.slice(2).map((w) => t(w))], go: (e) => openSettingsAt(e, a[0], a[1]) } : { name, where: [] };
 }
@@ -1233,8 +1151,8 @@ function ownAskLink(own, cls) {
   return b;
 }
 // ownFoot: the context window's foot for one of magpie's own requests, null
-// for an agent's: its feature's name put into the crumbs cr (for Magpie
-// Memory's, in place of the agent), and the link to its setting
+// for an agent's: its feature's name put into the crumbs cr and the link to
+// its setting when one remains.
 function ownFoot(r, cr) {
   const own = ownAsk(r);
   if (!own) return null;
@@ -1322,8 +1240,7 @@ function renderUsage() {
   if (empty) {
     stats.classList.add("empty");
     const none = noCallsIn(period);
-    stats.append(el("div", "none", t(none, { n: periodHours(period) }) + " " + t("Calls through magpie are counted here. Agents' own calls are under Requests › not through magpie.")));
-    readsNote(stats);
+    stats.append(el("div", "none", t(none, { n: periodHours(period) }) + " " + t("Only gateway requests and plugin-reported requests are counted. Local rejections are excluded from totals.")));
     $("#usageNote").textContent = "";
     $("#usageClear").hidden = true;
     return;
@@ -1768,7 +1685,7 @@ function countable(id) {
 // (settings.clientLooks): a client magpie doesn't know, "other" too (every
 // caller magpie couldn't tell apart, TJHHHH on Discord), not one counted
 // as an agent (r.client), whose agent's name stands
-const nameable = (r) => !r.client && r.source !== "log" && (r.agent === "other" || countable(r.agent));
+const nameable = (r) => !r.client && (r.agent === "other" || countable(r.agent));
 // lookEditor is the Agent row of a request's details while its caller is
 // named: its icon, which opens the ways to pick one, its name, and Save.
 // An empty name gives the caller back its own; Escape leaves it as it was.
@@ -2878,13 +2795,13 @@ function ledServed(r) {
 // out on, and the one its agent spoke when that was another: the
 // endpoint reads "/v1/chat/completions → /v1/messages" for a request
 // translated, the agent's own path alone for one sent as it came (蓝猫 on
-// Discord). null for a request with no path kept, a session file's. Gemini's
-// is generateContent, or streamGenerateContent streamed (Gemini CLI's,
-// Vertex AI's).
+// Discord). null for a request with no path kept. Gemini's is
+// generateContent, or streamGenerateContent streamed (Gemini CLI's, Vertex
+// AI's).
 const ledProtoOf = (path) => /\/messages\b/.test(path) ? "Anthropic" : /\/responses\b/.test(path) ? "Responses"
   : /\/chat\/completions\b/.test(path) ? "Chat" : /[gG]enerateContent|\/generate\b/.test(path) ? "Gemini" : "";
 function ledProtos(r) {
-  if (!r.ep || r.source === "log") return null;
+  if (!r.ep) return null;
   const [a, b] = String(r.ep).split(" → ");
   const from = ledProtoOf(a), to = b ? ledProtoOf(b) : from;
   if (!to) return null;
@@ -2899,10 +2816,9 @@ function ledProtoBadge(r) {
   return k;
 }
 
-// a request that failed: told by its status, or, for one read from a
-// session file, which records none, by the error that ended it. One its
-// agent canceled (r.canceled: a reply stopped, or the next message sent
-// while it came) saw no error, and is no failure
+// a request that failed: told by its status, or by the error that ended it.
+// One its agent canceled (r.canceled: a reply stopped, or the next message
+// sent while it came) saw no error, and is no failure
 const ledFailed_ = (r) => !r.canceled && (r.status >= 400 || !!r.err);
 const ledKey = (r) => [r.t, r.agent, r.model, r.rid, r.session, r.computer || ""].join("|");
 // the address a request came from, as the gateway's connection gave it:
@@ -3004,12 +2920,8 @@ function ledTierText(r) {
 
 // ledShown: the account or key a request went out on, by the name it has
 // now (shownOf, app.js): a row keeps the vendor's user, or the key's id
-// and its name then; agy's own call by the sign-in magpie switched it to
-const ledShown = (r) => r.signed_in ? shownOf(r.signed_in.id, r.session_account)
-  : shownOf(r.provider, r.providerAccount, !r.providerAccount && r.providerKeyId, r.providerKeyName);
-// ledLocal: a session file's account, by the name the user gave it in
-// magpie when it is one of magpie's
-const ledLocal = (r) => r.signed_in ? ledShown(r).text : agentShown(r.agent, r.session_account);
+// and its name then
+const ledShown = (r) => shownOf(r.provider, r.providerAccount, !r.providerAccount && r.providerKeyId, r.providerKeyName);
 // ledHost: where it went, its account by that name: chatgpt.com as Work
 function ledHost(r) {
   const a = r.providerAccount, h = r.host || "", i = h.toLowerCase().lastIndexOf(" as ");
@@ -3048,28 +2960,18 @@ function ledDetail(r) {
     }
   }
   // where it came from: kept by the gateway since this version; a row from
-  // before, or one read from a session file or reported, has none
+  // before, or one reported, has none
   // behind a proxy, the client it says it passed on, by the proxy's
   // address, and that it is the proxy's word under the pointer
   if (r.client_fwd && r.client_ip) add("Source IP", t("{client} via {proxy}", { client: r.client_fwd, proxy: ledSource(r.client_ip) }), "led-ip", t("{client}, as the proxy at {proxy} reported it", { client: r.client_fwd, proxy: r.client_ip }));
   else if (r.client_ip) add("Source IP", ledSource(r.client_ip), "led-ip");
   else if (!r.source && !r.computer && !r.via && r.agent !== "magpie") add("Source IP", t("Not recorded"), "muted led-ip");
   add("Requested", r.req_name || r.req, "", r.req_name ? r.req : "");
-  {
-    const local = r.source === "log";
-    // agy's own call on the sign-in magpie switched it to: the account
-    // and provider are magpie's record, not the file's
-    const where = r.signed_in ? t(r.signed_in.name)
-      : local ? (ledLocal(r) || r.session_provider || t("Local session"))
-      : [r.providerName && t(r.providerName), ledHost(r)].filter(Boolean).join(" · ");
-    add("Provider", where);
-  }
+  add("Provider", [r.providerName && t(r.providerName), ledHost(r)].filter(Boolean).join(" · "));
   // the subscription account that answered, or the key it was sent with,
   // by its name now
-  if (r.source !== "log" || r.signed_in) {
-    const s = ledShown(r);
-    if (s.text) dl.append(el("dt", "", t("Account")), shownEl("dd", "", s));
-  }
+  const account = ledShown(r);
+  if (account.text) dl.append(el("dt", "", t("Account")), shownEl("dd", "", account));
   // the id it went out under, when another than the model's (a variant a
   // plugin picked for the effort, a name set upstream): the model's on hover
   add("Sent", r.wire || ledNamed(r, r.model), r.wire ? "led-wire" : "", r.wire ? r.model + " → " + r.wire : r.model_name ? r.model : "");
@@ -3091,13 +2993,13 @@ function ledDetail(r) {
   if (ledFailed_(r)) {
     add("Status", r.status ? String(r.status) : "—", "bad");
     add("Error type", r.err_type, "bad");
-    add(r.source === "log" ? "Error" : "Upstream said", r.err, "said");
+    add("Upstream said", r.err, "said");
   } else {
     // how it went, here as well as in the row's last column, which a narrow
     // window leaves out of sight (#799)
-    add("Status", r.canceled ? `${r.status} · ${t("canceled")}` : r.status ? String(r.status) : r.source === "log" ? t("Succeeded") : "");
+    add("Status", r.canceled ? `${r.status} · ${t("canceled")}` : r.status ? String(r.status) : "");
   }
-  if (Number.isFinite(r.ms) && r.ms > 0) add("Duration", (r.source === "log" ? "≈" : "") + ledTook(r.ms));
+  if (Number.isFinite(r.ms) && r.ms > 0) add("Duration", ledTook(r.ms));
   // the way it was routed, the one link to Routing a request has
   // (with the Routing page switched off there is nowhere to see it)
   if (r.route_id && !featuresOff.has("routing")) {
@@ -3192,14 +3094,10 @@ function ledDetail(r) {
     add("Vendor's first token", ledTook(Math.max(0, r.ttft_ms - r.sent_ms)));
   }
   if (r.reasoning) add("Reasoning tokens", ledNum(r.reasoning));
-  if (r.session_provider) add("Recorded provider ID", r.session_provider);
-  if (r.session_account && !r.signed_in) add("Session account", ledLocal(r));
-  if (r.source === "log" && r.session_account && r.session_official_login) add("Login method", t("Official login"));
   if (r.pricing_model) add("API price reference", r.pricing_model);
   // with the archive on, a request it has no copy of says so: from before
   // it was on, or not through the gateway
   if (!r.archive && !r.computer && (providers?.gateway?.archive?.on ?? state.settings?.requestArchive)) add("Request archive", t("Not archived"), "muted");
-  if (r.source === "log") add("Data source", t(r.signed_in ? "Read from the agent's session file. The account is the one magpie had signed agy in to when the call was made; the call went straight to Google, not through magpie." : "Read from the agent's session file. The account is shown only when local metadata identifies it; no service provider is inferred."), "muted");
   const detail = el("div", "led-detail");
   const box = el("div", "led-box");
   box.append(dl.childElementCount ? dl : el("span", "faint", t("Nothing more was kept of this request")));
@@ -3210,84 +3108,8 @@ function ledDetail(r) {
     draw();
     box.append(ab);
   }
-  // what was said: read from the agent's session file, when the row is
-  // opened; one made on another computer has its files there, and sync
-  // brings none of what was said
-  const cx = el("div", "led-cx");
-  if (r.computer) {
-    cx.append(el("p", "cx-none", t("What was said stays on {computer}: sync shares the usage alone.", { computer: r.computerName || r.computer })));
-  } else {
-    cx.append(el("p", "cx-none", t("Loading…")));
-    ledLoadContent(r).then((c) => {
-      if (!cx.isConnected) return;
-      cx.replaceChildren(ledContentBox(c));
-      // the conversation an agy request the gateway logged was found in:
-      // agy sends no session header (wodtroz on X)
-      if (c.session && !r.session) add("Session ID", c.session);
-    });
-  }
-  box.append(cx);
   detail.append(box);
   return detail;
-}
-
-// What was said in a request — what its agent was given, and what came back —
-// is in the agent's own session file, and read from it when a row is opened
-// (the server finds the call by its session and time); magpie keeps no copy.
-// What came is kept here while the list is looked at, so a row opened again, or
-// drawn again as the list is read anew, doesn't ask again.
-const ledContent = new Map();
-function ledLoadContent(r) {
-  const key = ledKey(r);
-  if (!ledContent.has(key)) {
-    if (ledContent.size > 60) ledContent.delete(ledContent.keys().next().value);
-    const t0 = new Date(r.t).getTime();
-    // a call of a session file is at its own time; a request the gateway logged began
-    // a little before the file wrote it, and the call is in the span it took
-    const [a, b] = r.source === "log" ? [t0 - 1, t0 + 1] : [t0 - 5e3, t0 + (r.ms || 0) + 30e3];
-    // the window can hold the next calls of a quick tool loop too: the one that
-    // ended nearest the request's own end is its call
-    const at = r.source === "log" ? t0 : t0 + (r.ms || 0);
-    const session = r.native_session || r.session || "";
-    const q = new URLSearchParams({ agent: r.agent, session, from: new Date(a).toISOString(), to: new Date(b).toISOString(), at: new Date(at).toISOString() });
-    // a request the gateway logged with no session (agy sends none) is
-    // found by its counts, as Usage pairs it with the agent's own step
-    if (!session && r.source !== "log") for (const k of ["in", "out", "cache_read", "cache_write"]) if (r[k]) q.set(k, r[k]);
-    const pending = api("usage/requests/content?" + q).catch(() => ({ found: false, why: "read" })).then((c) => {
-      if (!c.found && ledContent.get(key) === pending) ledContent.delete(key);
-      return c;
-    });
-    ledContent.set(key, pending);
-  }
-  return ledContent.get(key);
-}
-const LED_WHY = {
-  session: "No session was named with this request, so its session file can't be found",
-  // the agents whose files say what was said in each request, as the server names them
-  agent: "magpie reads what was said in a request from the session files of {agents}",
-  off: "Reading this agent's session files is turned off in Settings › Privacy",
-  missing: "This request isn't in the agent's session files: they may be deleted, moved, or not written yet",
-  read: "The session file couldn't be read",
-};
-function ledContentBox(c) {
-  const box = el("div", "cx");
-  if (!c.found) {
-    const agents = new Intl.ListFormat(intlLang(), { type: "conjunction" }).format(c.readers || []);
-    box.append(el("p", "cx-none", t(LED_WHY[c.why] || LED_WHY.read, { agents })));
-    // its whole conversations are read, on the Sessions page
-    if (c.why === "agent" && c.sessions) box.append(el("p", "cx-none", t("This agent's conversations are on the Sessions page")));
-    return box;
-  }
-  for (const [name, parts] of [["Input", c.input || []], ["Output", c.output || []]]) {
-    const sec = el("section", "cx-sec");
-    sec.append(el("h4", "", t(name)));
-    if (!parts.length) sec.append(el("p", "cx-none", t("Nothing was said here")));
-    for (const p of parts) sec.append(ledSaid(p));
-    box.append(sec);
-  }
-  if (c.cut) box.append(el("p", "cx-none", t("There was more than is shown here")));
-  box.append(el("p", "cx-src", t("Read from the agent's session file; magpie keeps no copy")));
-  return box;
 }
 
 // ---- the totals and the trend over the requests listed
@@ -4393,66 +4215,35 @@ const ledDecode = (r) => {
   if (r.flow_ms > 0 && r.flow_ms * 4 < tail) return null;
   if (ledHeldShort_(w, s.start)) return null;
   if (s.think && r.first_text_ms > 0 && (r.out - s.think) * (r.first_text_ms - r.ttft_ms) > 20 * s.think * tail) return null;
-  if (ledCodexTurn(r) && (w < LED_CODEX_WINDOW_MS || n < LED_CODEX_BODY)) return null;
   return { n, w, answer: !!s.answer };
 };
-// a Codex turn of one call read from its session file, its first token
-// known: its window after the first token can be one network push, not the
+// A reply's window after the first token can be one network push, not the
 // writing (Fallmonkey on Discord: a first token at 6.8 s, the rest 0.2 s
-// later), so it tells a speed only over a second or more and 100 tokens or
-// more (usage.CodexWindowMs, CodexBodyTokens); else ledFloor_ tells the
-// least it wrote at over the whole turn
+// later), so a gateway reply that reasoned with no first text recorded tells
+// an answer speed only over a second or more and 100 tokens or more
+// (usage.CodexWindowMs, CodexBodyTokens); else ledFloor_ tells the least it
+// wrote at over the whole request.
 const LED_CODEX_WINDOW_MS = 1000, LED_CODEX_BODY = 100;
-const ledCodexTurn = (r) => r.source === "log" && r.agent === "codex" && r.ttft_ms > 0;
 // how fast a reply wrote, in tokens a second: 0 when it can't tell
 const ledRowSpeed = (r) => { const d = ledDecode(r); return d ? d.n / (d.w / 1000) : 0; };
 // its output over the whole request, the wait for the first token counted
 // too, beside a speed that leaves it out (renguangqian on Discord); said
 // where the speed is, in its tooltip and the row's details
 const ledWholeSpeed = (r) => ledRowSpeed(r) && r.out > 0 && r.ms > 0 ? t("{n} tok/s counting the wait for the first token", { n: ledNum(Math.round(r.out / (r.ms / 1000))) }) : "";
-// the least a reply read from a session file wrote at, in tokens a second:
-// the file has no first token, only when the line that asked for it and its
-// last line were written (Claude Code's are each block's end), so its tokens
-// over that whole time, the wait for the first one in it, are a floor the
-// speed after the first token can't be under. Against Claude Code's own
-// stream it read 2–5% under for a reply of 1,400 tokens or more, 11–33% for
-// a shorter one or one asked with a tool's result, so only a reply of 1,000
-// or more is told. 0 when it tells none, and a call magpie timed tells its
-// own (ledDecode). Only the row's: the period's speed counts timed calls
-// and session files' floors (usage.Row.Floor), not a gateway row's below.
-// Claude Code's, Claude Desktop's and Codex's files only (usage.FloorAgents):
-// a call's time is from what asked for it, never from inside it. OpenCode's
-// isn't checked against real sessions, and tells none.
-// A Codex turn of one call that reasoned has its first token but not its
-// first text (Fallmonkey on Discord): its answer, its output less the
-// reasoning, all came after the first token, so the answer over the time
-// after it is a floor of the answer's speed, when that time is a second or
-// more and the answer 100 tokens or more, as a measured one is. A Codex turn
-// of one call that tells neither tells its output over the whole turn, the
-// wait in it, by the same 1,000-token rule as any whole-time floor (Fallmonkey
-// on Discord: 11 tokens in 2.75 s read ≥4 tok/s).
-// A gateway call that tells no speed of its own (夜松云 on Discord: the
-// Requests tab's speed was blank for some rows) has the same two floors, as
-// its time is from when it came to its last token: one that reasoned with no
-// first text recorded (a tool call after hidden reasoning), its answer after
-// the first token, unless its content came in a burst; else one not streamed,
-// or not timed, its output over its whole time, by the 1,000-token rule.
-// ledFloor_ says the tokens, the ms, and which it is (answer, turn, gateway).
-const LED_FLOOR_AGENTS = new Set(["claude", "claude-desktop", "codex"]);
+// The least a gateway call wrote at, in tokens a second, when it tells no
+// speed of its own (夜松云 on Discord: the Requests tab's speed was blank for
+// some rows): its time is from when it came to its last token. One that
+// reasoned with no first text recorded (a tool call after hidden reasoning)
+// has its answer after the first token, unless its content came in a burst;
+// else one not streamed, or not timed, has its output over its whole time,
+// by the 1,000-token rule. 0 when it tells none, and a timed call tells its
+// own (ledDecode). ledFloor_ says the tokens, the ms, and which it is
+// (answer or whole time).
 const ledWhole_ = (r) => r.out >= 1000 && r.ms >= 1000 && r.out * 1000 <= 10000 * r.ms;
 const ledFloor_ = (r) => {
   if (ledFailed_(r) || r.canceled || ledRowSpeed(r)) return null;
-  if (r.source !== "log") {
-    const n = r.out - (r.reasoning || 0), w = r.ms - r.ttft_ms;
-    if (r.ttft_ms > 0 && r.reasoning > 0 && !(r.first_text_ms > 0) && n >= LED_CODEX_BODY && w >= LED_CODEX_WINDOW_MS && n * 1000 <= 10000 * w && !(r.flow_ms > 0 && r.flow_ms * 4 < w)) return { n, w, answer: true, gateway: true };
-    return ledWhole_(r) ? { n: r.out, w: r.ms, gateway: true } : null;
-  }
-  if (!LED_FLOOR_AGENTS.has(r.agent)) return null;
-  if (ledCodexTurn(r)) {
-    const n = r.out - (r.reasoning || 0), w = r.ms - r.ttft_ms;
-    if (r.reasoning > 0 && n >= LED_CODEX_BODY && w >= LED_CODEX_WINDOW_MS && n * 1000 <= 10000 * w) return { n, w, answer: true };
-    return ledWhole_(r) ? { n: r.out, w: r.ms, turn: true } : null;
-  }
+  const n = r.out - (r.reasoning || 0), w = r.ms - r.ttft_ms;
+  if (r.ttft_ms > 0 && r.reasoning > 0 && !(r.first_text_ms > 0) && n >= LED_CODEX_BODY && w >= LED_CODEX_WINDOW_MS && n * 1000 <= 10000 * w && !(r.flow_ms > 0 && r.flow_ms * 4 < w)) return { n, w, answer: true };
   return ledWhole_(r) ? { n: r.out, w: r.ms } : null;
 };
 // why a row tells no speed of its own, in words for its tooltip, so a dash
@@ -4462,7 +4253,7 @@ const ledNoSpeed_ = (r) => {
   if (r.canceled) return t("A canceled request tells no speed");
   if (!(r.ms > 0)) return t("No duration was recorded to time a speed from");
   if (!(r.out > 0)) return t("No output tokens to time a speed from");
-  if (!(r.ttft_ms > 0)) return r.source === "log" ? t("The session file has no first token to time a speed from") : t("Not streamed: no first token to time a speed from");
+  if (!(r.ttft_ms > 0)) return t("Not streamed: no first token to time a speed from");
   // a reply that reasoned with no sign of when and no text counts none:
   // why is said of its answer, all after its first token
   const s = ledSpan_(r) || { n: r.out - (r.reasoning || 0), start: r.ttft_ms, from: r.ttft_ms, think: r.reasoning || 0 }, n = s.n;
@@ -4619,7 +4410,6 @@ function ledProviderMore(p) {
 
 function renderLedger() {
   const l = ledger;
-  readsLater();
   const callers = l.callerKeys || [];
   const providers = l.providers || [];
   const missingAgent = ledAgent && !l.agents.some((a) => a.id === ledAgent);
@@ -4659,7 +4449,7 @@ function renderLedger() {
   provCombo("provPick", $("#ledProvider"), { items: providers.map((p) => ({ id: p.id, name: t(p.name), icon: p.icon, note: p.deleted ? t("Deleted {date}", { date: new Date(p.deleted).toLocaleDateString(intlLang(), { year: "numeric", month: "short", day: "numeric" }) }) : "" })), value: ledProvider, all: "All providers", head: "Provider", pick: (v) => { ledProvider = v; ledOwn("provider"); ledOffset = 0; loadLedger().catch((e) => status(e.message, "err")); } });
   ledProviderMore(providers.find((p) => p.id === ledProvider));
   // a model beside the provider (OHHHHHH05 on X): the models the other filters keep, by tokens;
-  // the page's totals, cells and chart are then that model's, gateway and session-log calls alike
+  // the page's totals, cells and chart are then that model's
   sessPick($("#ledModel"), "All models", ledModel, (l.by?.model || []).filter((s) => s.id).map((s) => ({ v: s.id, name: s.name || s.id, note: t("{n} tokens", { n: fmtN(allTokens(s)) }) })), "Model", (v) => { ledModel = v; ledQuery = ""; $("#ledQ").value = ""; ledOwn("model"); ledOffset = 0; loadLedger().catch((e) => status(e.message, "err")); });
   sessPick($("#ledAccount"), "All accounts", ledAccount, accounts.map((a) => ({ v: a.id, name: a.name || a.id, note: [a.name && a.id, ...(a.providers || []).map((p) => t(p))].filter(Boolean).join(" · ") })), "Account", (v) => { ledAccount = v; ledOffset = 0; loadLedger().catch((e) => status(e.message, "err")); });
   sessPick($("#ledKey"), "All gateway keys", ledCallerKey, callers.map((k) => ({
@@ -4706,21 +4496,14 @@ function renderLedger() {
     $("#ledSum").append(" · ", jump);
   }
   $("#ledSum").title = sum.join() == exact.join() ? "" : exact.join(" · ");
-  // the two sources and their total, in the same block of cells as the totals
-  // above them: what magpie carried, what it only read about in the agents'
-  // own session files, and the two together. Each is a filter: picking one
-  // lists only its requests, and the total is the way back. Its own numbers
-  // are counted with the pick cleared (usage.RequestPage), so all three stay
-  // switchable whichever is on.
+  // The gateway and plugin-reported sources stay switchable while their
+  // totals are counted with the source filter cleared.
   const via = $("#ledVia");
-  const thru = l.through || { calls: 0 }, dir = l.direct || { calls: 0 }, rep = l.reported || { calls: 0 };
-  if (thru.calls + dir.calls + rep.calls > 0) {
-    // the total is the two sources added up, not the page's own totals: those
-    // are the rows the filter keeps, so with one source picked the total cell
-    // would read that one's figures under the whole period's count
+  const thru = l.through || { calls: 0 }, rep = l.reported || { calls: 0 };
+  if (thru.calls + rep.calls > 0) {
     const all = {};
     for (const k of ["calls", "errors", "input", "output", "cache_read", "cache_write", "cache_unknown", "cache_unknown_calls", "cost", "timed", "ttft_ms", "decode_ms", "decode_out"]) {
-      all[k] = (thru[k] || 0) + (dir[k] || 0) + (rep[k] || 0);
+      all[k] = (thru[k] || 0) + (rep[k] || 0);
     }
     const tile = (b, label, calls, tot, pick) => {
       const on = ledVia === pick;
@@ -4744,9 +4527,7 @@ function renderLedger() {
       };
       return b;
     };
-    // the calls apps reported themselves (#1874) are a fourth cell, once
-    // there are some, or while they are the ones picked
-    const n = rep.calls > 0 || ledVia === "reported" ? 4 : 3;
+    const n = rep.calls > 0 || ledVia === "reported" ? 3 : 2;
     // the cells are the same elements from one redraw to the next, so
     // one being pressed or focused is never swapped out from under a reader
     let cells = [...via.children];
@@ -4756,10 +4537,9 @@ function renderLedger() {
       via.replaceChildren(...cells);
     }
     via.style.setProperty("--vias", String(n));
-    tile(cells[0], "all requests", thru.calls + dir.calls + rep.calls, all, "");
+    tile(cells[0], "all requests", thru.calls + rep.calls, all, "");
     tile(cells[1], "through magpie", thru.calls, thru, "through");
-    tile(cells[2], "not through magpie", dir.calls, dir, "direct");
-    if (n === 4) tile(cells[3], "reported by apps", rep.calls, rep, "reported");
+    if (n === 3) tile(cells[2], "reported by apps", rep.calls, rep, "reported");
     via.hidden = false;
   } else {
     via.replaceChildren();
@@ -4784,7 +4564,6 @@ function renderLedger() {
     const filtered = ledPurpose || ledDay || ledRoute || ledAgent || ledProvider || ledAccount || ledComputer || ledCallerKey || ledModel || ledVia || ledFailed || ledRetried || ledQuery.trim();
     const none = noCallsIn(period);
     wrap.replaceChildren(el("div", "led-none", filtered ? t("No requests match these filters.") : t(none, { n: periodHours(period) })));
-    if (!filtered) readsNote(wrap.firstChild);
     ledFit();
     ledHScroll();
     pager.hidden = true;
@@ -4842,35 +4621,19 @@ function renderLedger() {
     }
     td(who, "", [r.kind, r.session && t("session {id}", { id: r.session })].filter(Boolean).join(" · "));
     td(r.req_name || r.req || "—", "model" + (r.req ? "" : " faint"), r.req || (probe ? "" : t("Not kept for requests before this version")));
-    const local = r.source === "log";
-    // A session file names the provider it was set up to call, which is
-    // where a call that went straight to a vendor went: nothing stood
-    // between the agent and it. It is the file's own record and not a route
-    // magpie saw, so the id the file carries is shown as it is — never
-    // resolved to a provider's name, which would promote an unknown request
-    // to an official provider — and the row keeps saying it is a local
-    // session. A row whose file names none says only that.
-    const where = local ? (ledLocal(r) || r.session_provider || t("Local session"))
-      : mcp ? [r.providerName && t(r.providerName), r.host].filter(Boolean).join(" · ") || "—"
+    const where = mcp ? [r.providerName && t(r.providerName), r.host].filter(Boolean).join(" · ") || "—"
       : search ? [r.providerName && t(r.providerName), r.host, r.providerKeyName].filter(Boolean).join(" · ") || "—"
       : t(r.providerName) + (r.host ? " · " + ledHost(r) : "");
     // the provider's logo before its name, as on the Routing page (Jiabubu
-    // on Discord); a session file's record names none for sure, but
-    // agy's own call on the sign-in magpie switched it to is that
-    // provider's (signed_in)
-    const face = r.signed_in || (!local && providers.find((p) => p.id === r.provider));
+    // on Discord)
+    const face = providers.find((p) => p.id === r.provider);
     const line = el("div", "where-line");
     line.append(...(face ? [icon(face.icon || "generic")] : []), el("div", "where-name", where));
-    const wc = td(line, "where", r.signed_in ? t(r.signed_in.name) + " · " + where : where);
+    const wc = td(line, "where", where);
     const badges = el("div", "source-badges");
-    if (local && r.session_account && r.session_official_login) {
-      const badge = el("span", "src official", t("OFFICIAL"));
-      badge.title = t("Official login confirmed for this account by local login metadata. This does not establish the route or authentication used for this request.");
-      badges.append(badge);
-    }
     let access = "";
-    if (!local && r.access === "subscription") access = "Subscription";
-    else if (!local && r.access === "api") access = "API";
+    if (r.access === "subscription") access = "Subscription";
+    else if (r.access === "api") access = "API";
     if (access) {
       const badge = el("span", "src access access-" + r.access, t(access));
       badge.title = t(access);
@@ -4878,16 +4641,6 @@ function renderLedger() {
     }
     const proto = ledProtoBadge(r);
     if (proto) badges.append(proto);
-    // the badge says where the row came from, beside a name that is not
-    // that: a row whose name already says it has nothing to add
-    if (local && (r.session_account || r.session_provider)) {
-      const k = el("span", "src local", t("Local session"));
-      k.title = r.signed_in ? t("Read from the agent's session file. The account is the one magpie had signed agy in to when the call was made; the call went straight to Google, not through magpie.")
-        : r.session_provider
-        ? t("Read from the agent's session file, which names the provider it was set up to call. The name shown is that record, not a route magpie saw.")
-        : t("Read from the agent's session file. The account is shown only when local metadata identifies it; no service provider is inferred.");
-      badges.append(k);
-    }
     // a call an app reported itself (#1874): it went straight to its vendor
     if (r.source === "reported") {
       const k = el("span", "src reported", t("Reported"));
@@ -4924,9 +4677,8 @@ function renderLedger() {
       b.title = b.title && b.title !== words ? words + "\n" + b.title : words;
     }
     if (badges.childElementCount) wc.append(badges);
-    // the model sent is what the gateway sent the vendor: a session file has none
-    // The log names a model, but does not capture the outbound HTTP request.
-    td(r.wire || ledNamed(r, r.model) || "—", "model " + (r.model ? "model-value" : "faint"), r.source === "log" && r.model ? t("Model recorded in the local session log; the outbound HTTP request was not captured.") : r.wire ? r.model + " → " + r.wire : r.model);
+    // the model sent is what the gateway sent the vendor
+    td(r.wire || ledNamed(r, r.model) || "—", "model " + (r.model ? "model-value" : "faint"), r.wire ? r.model + " → " + r.wire : r.model);
     td(ledServed(r), "model");
     td(r.effort || "—", r.effort ? "" : "faint");
     // Claude Code's in is what its prompt cache didn't hold, often 2 or 4
@@ -4968,39 +4720,34 @@ function renderLedger() {
       said.title = t("What it cost in its plan's credits, as the reply said");
       cost.append(said);
     }
-    // a session file has the times of its lines: a call took about from the line that
-    // asked for it to its last; some have none, and are dashes, not 0 ms
-    const timed = r.source === "log";
+    // some calls have no time recorded, and are dashes, not 0 ms
     const untimed = !Number.isFinite(r.ms) || r.ms <= 0;
     // the wait for its first token, in a column of its own to compare down
     // the list: the duration holds it and the writing after it (#2522).
     // One not streamed, or that failed before any, has none
-    td(r.ttft_ms > 0 ? (timed ? "≈" : "") + ledTook(r.ttft_ms) : "—", "n ttft" + (r.ttft_ms > 0 ? "" : " faint"),
-      r.ttft_ms > 0 ? [t("{n} ms", { n: ledNum(r.ttft_ms) }), timed ? t("About: told from the session file's times, a little more or less than it took") : ""].filter(Boolean).join(" · ") : "");
+    td(r.ttft_ms > 0 ? ledTook(r.ttft_ms) : "—", "n ttft" + (r.ttft_ms > 0 ? "" : " faint"),
+      r.ttft_ms > 0 ? t("{n} ms", { n: ledNum(r.ttft_ms) }) : "");
     const durationBand = untimed ? "" : r.ms <= 10000 ? "fast" : r.ms <= 30000 ? "slow" : "long";
-    const dur = td(untimed ? "—" : (timed ? "≈" : "") + ledTook(r.ms), "n duration " + (untimed ? "faint" : "duration-" + durationBand),
-      [!untimed ? t("{n} ms", { n: ledNum(r.ms) }) : "", !untimed ? t("Duration colors: ≤10 s green · 10–30 s amber · >30 s red") : "", timed && !untimed ? t("About: told from the session file's times, a little more or less than it took") : "", r.ttft_ms ? t("TTFT {ms}", { ms: ledTook(r.ttft_ms) }) : ""].filter(Boolean).join(" · "));
+    const dur = td(untimed ? "—" : ledTook(r.ms), "n duration " + (untimed ? "faint" : "duration-" + durationBand),
+      [!untimed ? t("{n} ms", { n: ledNum(r.ms) }) : "", !untimed ? t("Duration colors: ≤10 s green · 10–30 s amber · >30 s red") : "", r.ttft_ms ? t("TTFT {ms}", { ms: ledTook(r.ttft_ms) }) : ""].filter(Boolean).join(" · "));
     // where a narrow window leaves the first token's column out, it reads
     // under the duration it is part of, small, rather than only in the
     // details (unscientific9 on Discord); a row with none has no line.
     // Drawn by app.css from the attribute, out of the cell's text
-    if (r.ttft_ms > 0) dur.dataset.ttft = t("TTFT {ms}", { ms: (timed ? "≈" : "") + ledTook(r.ttft_ms) });
-    // how fast it wrote once it began, as CC Switch's log has it (#860)
+    if (r.ttft_ms > 0) dur.dataset.ttft = t("TTFT {ms}", { ms: ledTook(r.ttft_ms) });
+    // how fast it wrote once it began (#860)
     const v = ledRowSpeed(r), floor = ledFloorSpeed(r), f = ledFloor_(r);
     const ttft = r.ttft_ms > 0 ? " · " + t("TTFT {ms}", { ms: ledTook(r.ttft_ms) }) : "";
     td(v ? t("{n} tok/s", { n: ledNum(Math.round(v)) }) : floor ? "≥" + t("{n} tok/s", { n: ledNum(Math.round(floor)) }) : "—", "n speed" + (v || floor ? "" : " faint"),
       v ? (ledDecode(r).answer ? t("{n} answer tokens in {ms} after the first text, the {r} reasoning tokens before it left out", { n: ledNum(ledDecode(r).n), ms: ledTook(ledDecode(r).w), r: ledNum(r.reasoning) })
         : t("{n} output tokens in {ms} after the first", { n: ledNum(ledDecode(r).n), ms: ledTook(ledDecode(r).w) })) + ttft + (ledWholeSpeed(r) && " · " + ledWholeSpeed(r))
-        : floor && f.gateway && f.answer ? t("At least: {n} answer tokens in {ms} after the first token, the {r} reasoning tokens left out. No first text was recorded, so reasoning after the first token is counted too", { n: ledNum(f.n), ms: ledTook(f.w), r: ledNum(r.reasoning) }) + ttft
-        : floor && f.gateway ? t("At least: {n} output tokens in {ms}, from the request to its last token, the wait for the first one counted too", { n: ledNum(r.out), ms: ledTook(r.ms) }) + ". " + ledNoSpeed_(r) + ttft
-        : floor && f.answer ? t("At least: {n} answer tokens in {ms} after the first token, the {r} reasoning tokens left out. The session file has no first text, so reasoning after the first token is counted too", { n: ledNum(f.n), ms: ledTook(f.w), r: ledNum(r.reasoning) }) + ttft
-        : floor && f.turn ? t("At least: {n} output tokens in {ms}, the whole turn. What came after the first token ({after}) is too little to time a speed by: under a second or under 100 tokens, so the wait for it is counted too", { n: ledNum(r.out), ms: ledTook(r.ms), after: ledTook(r.ms - r.ttft_ms) }) + ttft
-        : floor ? t("At least: {n} output tokens in {ms}, from the line that asked for it to its last. The session file has no first token, so the wait for it is counted too", { n: ledNum(r.out), ms: ledTook(r.ms) })
+        : floor && f.answer ? t("At least: {n} answer tokens in {ms} after the first token, the {r} reasoning tokens left out. No first text was recorded, so reasoning after the first token is counted too", { n: ledNum(f.n), ms: ledTook(f.w), r: ledNum(r.reasoning) }) + ttft
+        : floor ? t("At least: {n} output tokens in {ms}, from the request to its last token, the wait for the first one counted too", { n: ledNum(r.out), ms: ledTook(r.ms) }) + ". " + ledNoSpeed_(r) + ttft
         : ledNoSpeed_(r));
     const st = el("span", "st");
-    // a status when the gateway logged the call; a session file has none,
-    // and says only whether it went well
-    let word = r.status ? String(r.status) : r.source === "log" || mcp || search ? (bad ? r.err_type || t("Failed") : t("Succeeded")) : "—";
+    // a status when the call logged one; an MCP or search row without one
+    // says only whether it went well
+    let word = r.status ? String(r.status) : mcp || search ? (bad ? r.err_type || t("Failed") : t("Succeeded")) : "—";
     if (r.status && bad && r.err_type) word += " · " + r.err_type;
     if (r.canceled) word += " · " + t("canceled");
     if (r.handed_on) word += " · " + t("handed on");
@@ -5074,24 +4821,15 @@ function renderLedger() {
 
 // ---------- sessions ----------
 //
-// The agents' own sessions, read from their session files: what each cost,
-// and the command that picks it up again. A segment of the Usage page.
+// The sessions the gateway's requests name: what each cost, and where its
+// calls went. A segment of the Usage page.
 
-// A session's row and details, as this list and the Sessions page's
-// (plugins/sessions/client.js) both draw them.
+// A session's row and details in this list.
 
-// sessModelNames lists models for a cost note, one an agent recorded no
-// name for told as such: joined bare, the note read "Not counted: , with
-// no known price" (tony, Discord)
+// sessModelNames lists models for a cost note, one with no name recorded
+// told as such: joined bare, the note read "Not counted: , with no known
+// price" (tony, Discord)
 const sessModelNames = (models) => [...new Set(models.map((m) => m || t("a model with no name")))].join(", ");
-
-// wslBadge marks a session an agent ran in a WSL distro, read through
-// \\wsl.localhost; its resume command runs it there through wsl.exe
-function wslBadge(s) {
-  const b = el("span", "badge wsl", "WSL " + s.wsl);
-  b.title = t("In WSL {distro}: resumed there through wsl.exe", { distro: s.wsl });
-  return b;
-}
 
 // sessModelsText: a session's models, the first two and how many more, and
 // where magpie's gateway sent its calls, the most first: a routing group's
@@ -5173,48 +4911,6 @@ function viaText(v) {
   return `${v.provider}/${v.model}` + (v.effort ? " · " + v.effort : "") + " · " + t("{n} calls", { n: v.calls });
 }
 
-const ledExpanded = new WeakSet();
-const LED_KINDS = { tool_use: "Tool call", tool_result: "Tool result", thinking: "Thinking", context: "Context", image: "Image" };
-const LED_ROLES = { user: "You", assistant: "Assistant", tool: "Tool" };
-
-// one thing said: who said it, and its words in a box; long ones show a part and
-// unroll, and reasoning and what the agent put in itself are folded; model,
-// when given, is said muted after it (a session's reader names the model
-// of each reply, #2253)
-function ledSaid(p, model) {
-  const head = el("div", "cx-h");
-  head.append(el("span", "cx-role " + p.role, t(LED_KINDS[p.kind] || LED_ROLES[p.role] || p.role)));
-  if (p.name) head.append(el("code", "cx-name", p.name));
-  if (model) {
-    const m = el("span", "cx-model", model);
-    m.title = t("Model") + ": " + model;
-    head.append(m);
-  }
-  const words = el("pre", "cx-t", p.text);
-  if (p.cut) words.append(el("em", "cx-cut", "\n" + t("… {n} more characters not shown", { n: ledNum(p.cut) })));
-  if (p.kind === "thinking" || p.kind === "context") {
-    const d = el("details", "cx-part fold");
-    const sum = el("summary");
-    sum.append(head);
-    d.append(sum, words);
-    return d;
-  }
-  const part = el("div", "cx-part");
-  part.append(head, words);
-  if (p.text.length > 700 || p.text.split("\n").length > 9) {
-    part.classList.toggle("clamp", !ledExpanded.has(p));
-    const more = el("button", "text cx-more", t(ledExpanded.has(p) ? "Collapse content" : "Show full content"));
-    more.type = "button";
-    more.onclick = () => {
-      const clamped = part.classList.toggle("clamp");
-      if (clamped) ledExpanded.delete(p); else ledExpanded.add(p);
-      more.textContent = t(clamped ? "Show full content" : "Collapse content");
-    };
-    part.append(more);
-  }
-  return part;
-}
-
 const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"], ["context", "Context"]];
 let usageTab = "usage";
 try { const k = localStorage.getItem("magpie.usageTab"); if (USAGE_TABS.some(([id]) => id === k)) usageTab = k; } catch {}
@@ -5265,30 +4961,12 @@ let sessOverAt = "";
 let sessOverLoading = "";
 let sessTopOpen = ""; // the top session opened to its details
 let sessListOpen = ""; // with the Sessions page switched off, the listed session opened here to its details (#2311)
-const sessFull = new Map(); // a top session's key → the session read whole, or "…" while it is read
+const sessFull = new Map(); // a top session's key → its full detail, or "…" while it is read
 
-// What the Overview counts, said where its figures begin, with a way to
-// the calls it leaves out: the three tabs count differently by design, and
-// a reader comparing them took it for a bug (Langanpaibian on X)
+// What the Overview counts, said where its figures begin: the tabs count
+// differently by design, and a reader comparing them took it for a bug.
 function renderUsageScope() {
-  const [pre, post] = t("Calls through magpie, and those reported by apps. Agents' own calls are under {link}. Local rejections are excluded from totals.").split("{link}");
-  const go = el("button", "link", t("Requests") + " › " + t("not through magpie"));
-  go.type = "button";
-  go.onclick = openNotThrough;
-  $("#usageScope").replaceChildren(pre, go, post || "");
-}
-// the Requests not through magpie over the same period, the filter lent
-// so it goes once the Requests are left, as a click in their chart's does
-function openNotThrough() {
-  if (ledRoute) ledRouteOff();
-  ledReq = null;
-  ledOffset = 0;
-  ledVia = "direct";
-  ledLent.add("via");
-  usageTab = "requests";
-  ledger = null;
-  $("#usageCost").replaceChildren();
-  loadUsage().catch((e) => status(e.message, "err"));
+  $("#usageScope").textContent = t("Only gateway requests and plugin-reported requests are counted. Local rejections are excluded from totals.");
 }
 
 function renderUsageTab() {
@@ -5328,10 +5006,8 @@ const sessDays = () => SESS_RANGES.find(([id]) => id === sessRange)[2];
 const sameRead = (a, b) => a === b || !(readTags.has(a) && readTags.has(b)) && JSON.stringify(a) === JSON.stringify(b);
 // loadSessions reads the Sessions afresh. A first read under way for the
 // same range and filters is joined, not asked again: the page's open and
-// the window's first refresh each began one, five long reads and two
-// watches of the indexing beside the page's other calls, and a browser
-// sends six at a time to one address, so the watch's next look waited
-// behind them and its hero sat on its last figures (yyhhyyyyyy on X)
+// the window's first refresh each began one, and a browser sends six calls
+// at a time to one address.
 let sessFirstRead = null;
 function loadSessions() {
   if (sessions && sessStats) return readSessions();
@@ -5345,11 +5021,7 @@ async function readSessions() {
   const first = !sessions || !sessStats;
   if (first) renderSessionsLoading();
   const range = sessRange, q = sessOverQ();
-  const stop = first ? sessWatchIndex() : () => {};
-  let s, st, o;
-  try {
-    [s, st, o] = await Promise.all([readOnce("sessions"), readOnce("sessions/stats?days=" + sessDays()), sessOverview(q)]);
-  } finally { stop(); }
+  const [s, st, o] = await Promise.all([readOnce("sessions"), readOnce("sessions/stats?days=" + sessDays()), sessOverview(q)]);
   if (range !== sessRange) return; // another range was picked meanwhile; its load draws
   const fresh = q === sessOverQ(); // no filter changed meanwhile
   // an answer the same as the last is the object read then (api's sameReads)
@@ -5424,215 +5096,9 @@ function renderSessionsLoading() {
     r.append(el("span", "skeleton sk-title"), el("span", "skeleton sk-line short"));
     list.append(r);
   }
-  $("#sessNote").textContent = t("Reading the agents' session files…");
+  $("#sessNote").textContent = t("Loading gateway sessions…");
 }
 
-const SESS_INDEX_SHOW = 700;
-
-// sessWatchIndex asks how far the reading of the session files has got
-// while the page waits on it; a read of the kept index, over in a moment,
-// shows the skeleton alone, and one that takes a while the indexing show.
-// It returns the stop.
-function sessWatchIndex() {
-  let on = true, timer = 0, shown = false, since = 0;
-  const tick = async () => {
-    if (!on) return;
-    let p = null;
-    try { p = await api("sessions/progress"); } catch {}
-    if (!on) return;
-    // only a real indexing run is shown: a read of the kept index, however
-    // long, keeps the skeleton, and so does the catch-up read of the few
-    // files the agents wrote to since (every reload has some, while an agent
-    // is at work), over well before SESS_INDEX_SHOW; the show would play
-    // again from nought for it
-    since = p?.indexing ? since || Date.now() : 0;
-    const long = since && Date.now() - since >= SESS_INDEX_SHOW;
-    if (p && (long || shown) && view === "usage" && usageTab === "sessions") {
-      const stats = $("#sessStats");
-      let hero = stats.querySelector(".sess-indexing");
-      if (!hero) {
-        hero = sessIndexHero();
-        stats.replaceChildren(hero);
-      }
-      // an earlier watch's stop may have taken the class off the hero kept
-      stats.classList.add("indexing");
-      shown = true;
-      hero.update(p);
-    }
-    timer = setTimeout(tick, 350);
-  };
-  timer = setTimeout(tick, 150);
-  return () => {
-    on = false;
-    clearTimeout(timer);
-    if (shown) $("#sessStats").classList.remove("indexing");
-  };
-}
-
-// sessIndexHero is the show put on while the session files are read: the
-// words and how far it has got on the left, on the right a field of dots, the
-// heatmap's cells, that light up as the files land, a wave running through
-// them; a hairline along the foot. Still with reduced motion.
-const SESS_TIPS = [
-  "Read once, kept: after this the page opens from the index in a blink",
-  "Only what changed is read again, from where it was left",
-  "Every session is read on this computer; nothing leaves it",
-  "The biggest files go first, so none is left running on alone",
-];
-function sessIndexHero() {
-  const hero = el("div", "sess-indexing");
-  hero.setAttribute("role", "status");
-  const field = el("div", "si-field");
-  const cv = el("canvas", "si-canvas");
-  cv.setAttribute("aria-hidden", "true");
-  field.append(cv);
-  const words = el("div", "si-words");
-  const head = el("div", "si-head");
-  head.append(el("i", "si-spin"), el("span", "si-title", t("Indexing your sessions")));
-  const pct = el("div", "si-pct");
-  const num = el("b", "", "");
-  pct.append(num, el("span", "", "%"));
-  const line = el("div", "si-line", t("Looking for session files…"));
-  const tip = el("div", "si-tip", t(SESS_TIPS[0]));
-  words.append(head, pct, line, tip);
-  const bar = el("div", "si-bar");
-  const fill = el("i", "");
-  bar.append(fill);
-  hero.append(words, field, bar);
-
-  const reduced = calm();
-  let frac = 0, shown = 0, known = false, tipAt = Date.now(), tipI = 0, rate = 0, last = null;
-  let done = false;
-  hero.update = (p) => {
-    if (!(p.indexing && p.bytes > 0) && known) {
-      // the run is over while the page is put together: held full, never
-      // back to the unknown state or a second run from nought
-      if (!done) {
-        done = true;
-        frac = 1;
-        fill.style.width = "100%";
-        hero.classList.add("done");
-        line.textContent = t("Indexed · putting the page together…");
-      }
-      return;
-    }
-    if (done) return;
-    known = !!p.indexing && p.bytes > 0;
-    const f = known ? Math.min(1, p.read / p.bytes) : 0;
-    // a steady speed, for the time left
-    if (known && last && p.read > last.read) {
-      const r = (p.read - last.read) / ((Date.now() - last.at) / 1000);
-      rate = rate ? rate * 0.8 + r * 0.2 : r;
-    }
-    if (known) last = { read: p.read, at: Date.now() };
-    frac = Math.max(frac, f);
-    hero.classList.toggle("known", known);
-    fill.style.width = known ? (frac * 100).toFixed(1) + "%" : "";
-    if (known) {
-      line.textContent = t("{done} of {files} files · {read} of {bytes}", { done: fmtN(p.done), files: fmtN(p.files), read: fmtBytes(p.read), bytes: fmtBytes(p.bytes) });
-      const left = rate > 0 ? (p.bytes - p.read) / rate : 0;
-      if (left > 3) line.textContent += " · " + t("about {t} left", { t: left < 60 ? t("{n}s", { n: Math.ceil(left) }) : t("{n} min", { n: Math.ceil(left / 60) }) });
-    } else line.textContent = t("Reading the kept index…");
-    if (Date.now() - tipAt > 4500) {
-      tipAt = Date.now();
-      tipI = (tipI + 1) % SESS_TIPS.length;
-      tip.classList.remove("in");
-      void tip.offsetWidth;
-      tip.textContent = t(SESS_TIPS[tipI]);
-      tip.classList.add("in");
-    }
-    if (reduced) paint(0);
-  };
-
-  // the drawing: each dot has its turn, mostly left to right, a little
-  // scattered, so the edge of what is read is ragged like rain landing
-  const ctx = cv.getContext("2d");
-  const GAP = 14;
-  let W = 0, H = 0, dpr = 1, dots = [], ink = "#1c1c21", accent = "#4f46e5", frame = 0;
-  const colours = () => {
-    const c = getComputedStyle(hero);
-    ink = c.getPropertyValue("--fg").trim() || ink;
-    accent = c.getPropertyValue("--accent").trim() || accent;
-  };
-  const size = () => {
-    dpr = devicePixelRatio || 1;
-    const r = cv.getBoundingClientRect();
-    if (!r.width || !r.height) return false;
-    if (r.width !== W || r.height !== H) {
-      W = r.width; H = r.height;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      const cols = Math.max(1, Math.floor((W - 4) / GAP)), rows = Math.max(1, Math.floor((H - 4) / GAP));
-      const ox = (W - (cols - 1) * GAP) / 2, oy = (H - (rows - 1) * GAP) / 2;
-      dots = [];
-      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const seed = Math.random();
-        dots.push({ x: ox + i * GAP, y: oy + j * GAP, nx: cols > 1 ? i / (cols - 1) : 0, ny: rows > 1 ? j / (rows - 1) : 0, seed, turn: (cols > 1 ? i / (cols - 1) : 0) * 0.86 + seed * 0.14 });
-      }
-    }
-    return true;
-  };
-  function paint(now) {
-    if (!size()) return;
-    if (frame++ % 30 === 0) colours();
-    const T = now / 1000;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    shown += (frac - shown) * (reduced ? 1 : 0.06);
-    // unknown: a band of light sweeps across and on again
-    const scan = ((T * 0.32) % 1.4) - 0.2;
-    // a faint glow where the reading is
-    const gx = (known ? shown * 0.86 + 0.07 : scan) * W;
-    const glow = ctx.createRadialGradient(gx, H / 2, 0, gx, H / 2, H * 0.9);
-    glow.addColorStop(0, hexA(accent, reduced ? 0.06 : 0.1));
-    glow.addColorStop(1, hexA(accent, 0));
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
-    for (const d of dots) {
-      const wave = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(d.nx * 7 + d.ny * 2.4 - T * 1.5 + d.seed * 0.8);
-      let a = 0.08 + 0.05 * wave, r = 1.05 + 0.2 * wave, c = ink;
-      if (known) {
-        const since = shown - d.turn;
-        if (since >= 0) {
-          // read: resting in the accent, just landed brighter and bigger
-          const fresh = Math.max(0, 1 - since / 0.07);
-          c = accent;
-          a = 0.4 + 0.32 * wave * (0.3 + d.seed) + 0.5 * fresh;
-          r = 1.25 + 0.25 * wave + 1.1 * fresh * fresh;
-        } else if (since > -0.035 && !reduced) {
-          // about to land: a flicker
-          const near = 1 + since / 0.035;
-          if (Math.sin(T * 9 + d.seed * 40) > 0.3) { c = accent; a = 0.1 + 0.35 * near; }
-        }
-      } else if (!reduced) {
-        const g = Math.exp(-(((d.nx - scan) / 0.07) ** 2));
-        if (g > 0.02) { c = accent; a = Math.max(a, 0.9 * g * (0.55 + 0.45 * d.seed)); r += 1 * g; }
-      }
-      ctx.globalAlpha = Math.min(1, a);
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    num.textContent = known ? String(Math.floor(shown * 100)) : "";
-  }
-  // it runs until the page takes it away
-  const loop = (now) => {
-    if (!hero.isConnected) return;
-    paint(now);
-    requestAnimationFrame(loop);
-  };
-  if (!reduced) requestAnimationFrame(loop);
-  else requestAnimationFrame(() => paint(0));
-  return hero;
-}
-// hexA is a #rrggbb colour at an alpha
-function hexA(hex, a) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return `rgba(79,70,229,${a})`;
-  const n = parseInt(m[1], 16);
-  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
-}
 const sessKey = (s) => s.agent + ":" + s.id;
 // what a row shows a session spent: the whole conversation, its subagents
 // that are sessions of their own (Codex's threads) summed in (s.whole,
@@ -5740,10 +5206,9 @@ function renderSessions() {
 
   // the list: the sessions at work in the range, under every filter. Which
   // ones were at work is the range's own answer (st.keys, the sessions
-  // stats counted), not a guess from s.last: a session's file goes on being
-  // written after its last call — a fork's seed, a setting — so one whose
-  // last line falls in the range spent nothing in it, and it was listed but
-  // not counted, the note beside the list saying more than the KPI above it.
+  // stats counted), not a guess from s.last: the full list holds sessions
+  // from outside the range, and the note beside the list should agree with
+  // the KPIs above it.
   const inRange = st.keys ? new Set(st.keys) : null;
   const from = !inRange && sessDays() && st.from ? sessDate(st.from) : null;
   const q = sessQuery.trim().toLowerCase();
@@ -5769,7 +5234,7 @@ function renderSessions() {
 
   const c = tot.cost ? fmtCost(tot) : "";
   const unpricedNote = tot.unpriced ? t("Not counted: {models}, with no known price", { models: sessModelNames([...unpriced.keys()]) }) : t("Estimated at effective model prices. A model's price at one provider is set in that provider's Model settings and counts over its list price");
-  // a session's models are counted, not its calls: the agents' files price by model
+  // a session's models are counted, not its calls: the server prices by model
   const unpricedModels = tot.unpriced ? t(tot.unpriced === 1 ? "{n} model unpriced" : "{n} models unpriced", { n: tot.unpriced }) : "";
   costHead(c, unpricedModels, unpricedNote, unpricedList);
 
@@ -5790,7 +5255,7 @@ function renderSessions() {
     stats.classList.remove("six");
     stats.classList.add("empty");
     const filtered = sessAgent !== "all" || sessModel || sessFolder || q;
-    stats.append(el("div", "none", !all.length && !rows.length ? t("No sessions yet. Claude Code's, Codex's, Hermes, OpenCode's and Pi's sessions on this computer show up here, with what each cost and the command that resumes it.") : filtered ? t("No session matches.") : t("Nothing in this range.")));
+    stats.append(el("div", "none", !all.length && !rows.length ? t("No sessions yet. Gateway requests that include a session ID appear here.") : filtered ? t("No session matches.") : t("Nothing in this range.")));
     if (from && all.some((s) => byAgent(s) && byFolder(s) &&
       (!sessModel || s.models.some((m) => m.model === sessModel)) &&
       (!q || [s.title, s.cwd, s.id, s.name, ...s.models.map((m) => m.model)].some((x) => (x || "").toLowerCase().includes(q))))) {
@@ -5890,7 +5355,6 @@ function renderSessions() {
     }
     if (!list.length && q) box.append(el("div", "empty-state", t("No session matches.")));
   }
-  const dirs = (sessions?.dirs || []).join(" · ");
   // The list is every session the filters keep, drawn in pages, so the note
   // counts that list and not every session on the computer: a search that
   // matches one session says "1 session", not "1 of 2600", which read as if
@@ -5904,7 +5368,6 @@ function renderSessions() {
       ? t("showing {drawn} of {n}", { drawn: sessDrawn, n: sessTotal })
       : t(sessTotal === 1 ? "{n} session" : "{n} sessions", { n: sessTotal }));
   }
-  if (dirs) parts.push(dirs);
   $("#sessNote").textContent = parts.join(" · ");
 }
 
@@ -6232,7 +5695,7 @@ function renderSessHours(box, acts) {
 }
 
 // renderSessTop lists the sessions that spent the most in the range, under
-// the filters; a click opens one to its details, read whole from its files
+// the filters; a click opens one to its details
 function renderSessTop() {
   const box = $("#sessTop");
   const ov = sessOver || {};
@@ -6262,12 +5725,11 @@ function renderSessTop() {
     const r = el("div", "row sess sess-top");
     r.append(icon(icons.get(s.agent) || "generic"));
     const who = el("div", "who");
-    // a session magpie saw only through the gateway (#2285: a Pi
-    // subagent's, its file in a temp folder) has no folder and no prompt
-    // unless gateway conversations are recorded: say so, not "(no prompt)"
+    // a session magpie saw only through the gateway (#2285) has no folder
+    // and may have no recorded prompt: say so, not "(no prompt)"
     who.append(el("div", "name", s.title || t(s.gateway ? "(prompt not recorded)" : "(no prompt)")));
     const sub = el("div", "sub", [s.cwd ? baseName(s.cwd) : s.gateway ? t("Gateway session") : "", names[s.agent] || s.agent, s.models?.[0], ago(s.last)].filter(Boolean).join(" · "));
-    sub.title = s.cwd || (s.gateway ? t("Seen only through the gateway: the agent kept no session file magpie can read. Turn on Record gateway conversations in Sessions to keep its prompts.") : "");
+    sub.title = s.cwd || (s.gateway ? t("Seen only through the gateway.") : "");
     who.append(sub);
     r.append(who);
     const fc = fmtCost({ cost: s.cost, unpriced: !s.priced });
@@ -6545,43 +6007,32 @@ function sessSpent(s) {
 }
 
 // A row of the Usage page's list: what the session spent. It opens on the
-// Sessions page, where it is resumed, read in full and deleted (#752: the
-// two lists were one done twice, each lacking half).
-// A row opens its session on the Sessions page. With that page switched off
-// (Plugins › Built-in) there is nowhere to open it, so the row unfolds the
-// session's details in place, as a top session's do, instead of looking like
-// a link and doing nothing when clicked (#2311, betacatZ).
+// Sessions page. With that page switched off (Plugins › Built-in) there is
+// nowhere to open it, so the row unfolds the session's details in place, as
+// a top session's do, instead of looking like a link and doing nothing when
+// clicked (#2311, betacatZ).
 function sessionItem(s) {
   const item = el("div", "sess-item");
   item.sess = s;
   const r = el("div", "row sess sess-link");
   const key = s.agent + ":" + s.id;
-  const here = featuresOff.has("sessions");
-  const unfolded = here && sessListOpen === key;
+  const unfolded = sessListOpen === key;
   r.tabIndex = 0;
-  if (here) {
-    r.setAttribute("role", "button");
-    r.setAttribute("aria-expanded", String(unfolded));
-  } else {
-    r.setAttribute("role", "link");
-    r.title = t("Open in Sessions");
-  }
+  r.setAttribute("role", "button");
+  r.setAttribute("aria-expanded", String(unfolded));
   r.append(icon(s.icon || "generic"));
   const who = el("div", "who");
   who.append(el("div", "name", s.title || t("(no prompt)")));
   const sub = el("div", "sub", [s.cwd ? baseName(s.cwd) : "", sessModelsText(s), ago(s.last)].filter(Boolean).join(" · "));
   sub.title = [s.cwd, ...(s.via || []).map(viaText)].filter(Boolean).join("\n");
-  if (s.wsl) sub.prepend(wslBadge(s), " ");
   who.append(sub);
   r.append(who, ...sessSpent(s));
   const go = el("span", "sess-go");
-  go.append(svg(here ? CHEV : CHEV_R, 12, 1.6));
+  go.append(svg(CHEV, 12, 1.6));
   if (unfolded) go.classList.add("up");
   r.append(go);
   const open = (e) => {
     if (window.getSelection()?.toString()) return;
-    if (!featuresOff.has("sessions")) return magpie.call("sessions", "reveal", s, e);
-    // Sessions is switched off: there is no page to open it on
     sessListOpen = sessListOpen === key ? "" : key;
     // one open at a time: the one that was folds
     for (const o of item.parentElement?.querySelectorAll(":scope > .sess-item.open") || []) if (o !== item) o.replaceWith(sessionItem(o.sess));
@@ -6610,22 +6061,14 @@ function sessionDetail(s) {
     d.append(l);
   };
   line(t("Time"), stamp(s.start) + " – " + stamp(s.last));
-  if (s.wsl) line("WSL", s.wsl);
   if (s.cwd) line(t("Folder"), s.cwd);
   line(t("Session ID"), s.id, copyBtn(s.id, t("Session id")));
-  if (s.resume) {
-    const code = el("code", "", s.resume);
-    const l = el("div", "sess-line");
-    l.append(el("span", "k", t("Resume")), code, copyBtn(s.resume, t("Resume command")));
-    d.append(l);
-  }
   sessUsageDetail(d, s, line);
-  if (s.path) line(t("File"), s.path);
   return d;
 }
 
-// All sessions: the Sessions page, on the agent picked here if one is
-$("#sessAll").onclick = (e) => magpie.call("sessions", "reveal", sessAgent === "all" ? {} : { agent: sessAgent }, e);
+// Show every session here, on the agent picked in this page.
+$("#sessAll").onclick = () => { sessAgent = "all"; $("#sessQ").value = ""; sessQuery = ""; renderSessions(); };
 // Search filters once typing pauses, at Enter, and never while an input
 // method is still composing its words (suetfungsit on X: pinyin filtered
 // a long history before its characters were picked)
@@ -6798,7 +6241,7 @@ if (mode === "window" && params.get("view") === "usage") {
   ledPurpose = params.get("purpose") || "";
   ledComputer = params.get("computer") || "";
   const v = params.get("via") || "";
-  ledVia = v === "through" || v === "direct" || v === "reported" ? v : "";
+  ledVia = v === "through" || v === "reported" ? v : "";
   // a way in, not the reader's pick: they go once the Requests are left
   for (const [k, x] of [["provider", ledProvider], ["agent", ledAgent], ["purpose", ledPurpose], ["computer", ledComputer], ["via", ledVia]]) if (x) ledLent.add(k);
   const u = new URL(location.href);

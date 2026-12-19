@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// #942: the site's Windows download is magpie-windows-amd64.exe, and Add
-// to PATH put its folder on PATH, where a terminal finds no `magpie`. Add
-// writes a magpie.cmd beside a program not named magpie.exe that runs it by
+// #942: the site's Windows download is pica-windows-amd64.exe, and Add
+// to PATH put its folder on PATH, where a terminal finds no `pica`. Add
+// writes a pica.cmd beside a program not named pica.exe that runs it by
 // its folder and name, which an update keeps, and the Command line reads
-// that magpie.cmd as this app; one written for another program isn't.
+// that pica.cmd as this app; one written for another program isn't.
 func TestCLIShim(t *testing.T) {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "magpie-windows-amd64.exe")
+	exe := filepath.Join(dir, "pica-windows-amd64.exe")
 	if err := os.WriteFile(exe, []byte("MZ"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -22,37 +22,37 @@ func TestCLIShim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != filepath.Join(dir, "magpie.cmd") {
+	if p != filepath.Join(dir, "pica.cmd") {
 		t.Fatalf("shim at %q", p)
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "\"%~dp0magpie-windows-amd64.exe\" %*\r\n") || !strings.HasPrefix(string(b), "@echo off\r\n") {
-		t.Fatalf("magpie.cmd:\n%q", b)
+	if !strings.Contains(string(b), "\"%~dp0pica-windows-amd64.exe\" %*\r\n") || !strings.HasPrefix(string(b), "@echo off\r\n") {
+		t.Fatalf("pica.cmd:\n%q", b)
 	}
 	if !shimRuns(p, exe) {
-		t.Fatal("the magpie.cmd written isn't read as running this app")
+		t.Fatal("the pica.cmd written isn't read as running this app")
 	}
-	if shimRuns(p, filepath.Join(dir, "magpie-old.exe")) {
-		t.Fatal("magpie.cmd read as running another program")
+	if shimRuns(p, filepath.Join(dir, "pica-old.exe")) {
+		t.Fatal("pica.cmd read as running another program")
 	}
 	// renamed, as a second download is: written again for the new name
-	exe2 := filepath.Join(dir, "magpie-windows-amd64 (1).exe")
+	exe2 := filepath.Join(dir, "pica-windows-amd64 (1).exe")
 	if _, err := writeShim(exe2); err != nil {
 		t.Fatal(err)
 	}
 	if !shimRuns(p, exe2) || shimRuns(p, exe) {
-		t.Fatal("magpie.cmd not written again for the renamed program")
+		t.Fatal("pica.cmd not written again for the renamed program")
 	}
 
-	// magpie.exe is found by its own name: nothing written
+	// pica.exe is found by its own name: nothing written
 	dir2 := t.TempDir()
-	if p, err := writeShim(filepath.Join(dir2, "Magpie.exe")); err != nil || p != "" {
-		t.Fatalf("magpie.exe given a shim: %q, %v", p, err)
+	if p, err := writeShim(filepath.Join(dir2, "Pica.exe")); err != nil || p != "" {
+		t.Fatalf("pica.exe given a shim: %q, %v", p, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir2, "magpie.cmd")); !os.IsNotExist(err) {
-		t.Fatal("magpie.cmd written beside magpie.exe")
+	if _, err := os.Stat(filepath.Join(dir2, "pica.cmd")); !os.IsNotExist(err) {
+		t.Fatal("pica.cmd written beside pica.exe")
 	}
 }

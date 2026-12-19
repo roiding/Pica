@@ -30,7 +30,7 @@ func parkedForTheDump(ch <-chan struct{}, parked chan<- struct{}) {
 // stuck for days could only be read by killing it).
 func TestGoroutineDumpOnlyToThisComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	_, secrets := newCaller(t, "Page")
 	s := settings.Load()
@@ -127,7 +127,7 @@ func stuckSave(t *testing.T, held, release chan struct{}) {
 // dump waits too and this is red.
 func TestGoroutineDumpAnswersWhileRequestsWait(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv(AllowIPsEnv, "") // the list is read from settings.json
 	ts := httptest.NewServer(New().Front())

@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/browserext"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -58,7 +57,7 @@ import (
 // HTTP library, magpie) is not taken, so a key named "Codex" doesn't make
 // a request Codex's.
 func unnamedClient(r *http.Request, as string) string {
-	if who := access.Caller(r.Context()); who.KeyName != "" && !who.Default && !who.Browser {
+	if who := access.Caller(r.Context()); who.KeyName != "" && !who.Default {
 		if n := clientWord(who.KeyName); n != "" {
 			return n
 		}
@@ -119,8 +118,7 @@ func appHeaderOf(r *http.Request) string {
 // chrome-extension://<32 letters>, Firefox's moz-extension://<uuid>,
 // Safari's safari-web-extension://<uuid>). The id is the same for every
 // call of one extension, and one extension's apart from another's. ""
-// for an origin of no extension, and for magpie's own (browserext.ID),
-// whose calls are magpie's.
+// for an origin of no extension.
 func extensionOf(origin string) string {
 	u, err := url.Parse(strings.TrimSpace(origin))
 	if err != nil || u.Host == "" {
@@ -131,7 +129,7 @@ func extensionOf(origin string) string {
 		return ""
 	}
 	id := strings.ToLower(u.Hostname())
-	if id == browserext.ID || strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+	if strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
 		return ""
 	}
 	id = strings.ReplaceAll(id, "-", "")

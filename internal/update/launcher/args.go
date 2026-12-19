@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/yetone/magpie/internal/appscheme"
 )
 
 // magic ends the file; the app's name is just before it, after a NUL.
-const magic = "\x00magpie-com-target"
+const magic = "\x00pica-com-target"
 
 // tail is how much of the file's end is read for the name: a file name
 // of 255 UTF-16 units is at most 765 bytes of UTF-8.
@@ -52,8 +54,8 @@ func argsOf(line string) string {
 }
 
 // opensWindow is whether args are a command the app answers with its
-// window (cli.run): none, app, gui, tray, panel, -Embedding or a magpie://
-// link.
+// window (cli.run): none, app, gui, tray, panel, -Embedding or a pica://
+// (legacy magpie://) link.
 func opensWindow(args []string) bool {
 	if len(args) == 0 {
 		return true
@@ -62,5 +64,5 @@ func opensWindow(args []string) bool {
 	case "app", "gui", "tray", "panel", "-Embedding":
 		return true
 	}
-	return strings.HasPrefix(strings.ToLower(args[0]), "magpie:")
+	return appscheme.HasPrefix(args[0])
 }

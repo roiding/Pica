@@ -15,7 +15,6 @@ import (
 
 	"github.com/yetone/magpie/internal/backup"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memory"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -44,8 +43,6 @@ type Plan struct {
 	// Follow: this computer follows the server, never writing it.
 	Follow bool       `json:"follow,omitempty"`
 	Parts  []PartPlan `json:"parts"`
-	// Memory is how many memories come in here and go up, by id.
-	Memory *MemoryPlan `json:"memory,omitempty"`
 	// SignIns is how many sign-ins change here, when they sync.
 	SignIns int `json:"signIns,omitempty"`
 	// SignInsStay are the subscriptions whose sign-ins stay on another
@@ -76,12 +73,6 @@ type Item struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Change string `json:"change"` // added, removed, changed
-}
-
-// MemoryPlan counts the memories a sync would change on each side.
-type MemoryPlan struct {
-	In int `json:"in"`
-	Up int `json:"up"`
 }
 
 // ErrPlanChanged is SyncPreviewed's when the sync would now do something
@@ -189,16 +180,6 @@ func previewed(pv *Plan, c Config, local, remote, merged backup.Bundle, bringIn,
 		pv.Parts = append(pv.Parts, pp)
 	}
 	pv.PluginsGone = slices.Clone(goneThere)
-	if c.memoryOn() && (local.Memory != nil || remote.Memory != nil) {
-		both := memory.Combine(local.Memory, remote.Memory)
-		in, up := memoryDiff(local.Memory, both), memoryDiff(remote.Memory, both)
-		if c.FollowServer {
-			up = 0
-		}
-		if in+up > 0 {
-			pv.Memory = &MemoryPlan{In: in, Up: up}
-		}
-	}
 	if c.SignIns {
 		theirs, _ := remote.SignIns.Except(c.SignInsExcept) // the server's left out here: not put in
 		theirs = theirs.LetGo(letGo(keptSignIns, local.SignIns))
@@ -209,42 +190,6 @@ func previewed(pv *Plan, c Config, local, remote, merged backup.Bundle, bringIn,
 	return nil
 }
 
-// memoryDiff is how many memories of to aren't in from as they are there:
-// new, changed, or deleted.
-func memoryDiff(from, to *memory.Bundle) int {
-	key := func(m *memory.Memory) string {
-		k := *m
-		k.Used, k.Uses = time.Time{}, 0
-		j, _ := json.Marshal(k)
-		return string(j)
-	}
-	have := map[string]string{}
-	if from != nil {
-		for _, m := range from.Memories {
-			if m != nil {
-				have[m.ID] = key(m)
-			}
-		}
-	}
-	n := 0
-	seen := map[string]bool{}
-	for _, m := range to.Memories {
-		if m == nil {
-			continue
-		}
-		seen[m.ID] = true
-		if have[m.ID] != key(m) {
-			n++
-		}
-	}
-	for id := range have {
-		if !seen[id] {
-			n++
-		}
-	}
-	return n
-}
-
 // itemsOf is part p of b as named items (kind\x00key → its JSON), as its
 // hash sees them: what is this computer's own left out.
 func itemsOf(b backup.Bundle, p string) map[string]item {
@@ -253,9 +198,6 @@ func itemsOf(b backup.Bundle, p string) map[string]item {
 	case "providers":
 		flatten(out, "provider", syncedProviders(b.Providers))
 		flatten(out, "group", b.Groups)
-		if b.Searches != nil {
-			flatten(out, "search", *b.Searches)
-		}
 		if b.Plugins != nil {
 			flatten(out, "plugin", *b.Plugins)
 		}

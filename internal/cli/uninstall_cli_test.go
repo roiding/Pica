@@ -100,7 +100,7 @@ func TestUninstallAsksFirst(t *testing.T) {
 // --keep-data in it to know this magpie can disconnect and keep its files.
 func TestUninstallHelp(t *testing.T) {
 	ran := fakeUninstall(t, gateway.Served{}, daemon.Status{})
-	if !helpAsked([]string{"uninstall", "--help"}) || !strings.Contains(helpFor([]string{"uninstall"}), "magpie uninstall [--yes]") || !strings.Contains(helpFor([]string{"uninstall"}), "--keep-data") || *ran != 0 {
+	if !helpAsked([]string{"uninstall", "--help"}) || !strings.Contains(helpFor([]string{"uninstall"}), "uninstall [--yes]") || !strings.Contains(helpFor([]string{"uninstall"}), "--keep-data") || *ran != 0 {
 		t.Fatal("no help for uninstall")
 	}
 }

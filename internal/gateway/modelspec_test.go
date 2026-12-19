@@ -171,27 +171,3 @@ func TestNarrowedVendorLevelsAskAsBefore(t *testing.T) {
 		}
 	}
 }
-
-// AutoVision, which picks the model that describes an image for one that
-// can't see, takes the user's word on which see (magpie model spec
-// --vision): one marked text-only is passed over, one marked seeing is
-// picked.
-func TestAutoVisionTakesTheUsersVision(t *testing.T) {
-	routerUp(t, "text", "anthropic/claude-haiku-5.5")
-	if m := AutoVision(); m != "router/anthropic/claude-haiku-5.5" {
-		t.Fatalf("AutoVision = %q", m)
-	}
-	off, on := "off", "on"
-	if err := provider.SetModelSpec("router/anthropic/claude-haiku-5.5", provider.SpecChange{Vision: &off}); err != nil {
-		t.Fatal(err)
-	}
-	if m := AutoVision(); m != "" {
-		t.Fatalf("AutoVision = %q, a model the user said is text only", m)
-	}
-	if err := provider.SetModelSpec("router/text", provider.SpecChange{Vision: &on}); err != nil {
-		t.Fatal(err)
-	}
-	if m := AutoVision(); m != "router/text" {
-		t.Fatalf("AutoVision = %q, not the model the user said sees", m)
-	}
-}

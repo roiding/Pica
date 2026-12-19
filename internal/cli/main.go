@@ -18,8 +18,8 @@ import (
 	"github.com/yetone/magpie/internal/androiddns"
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/applog"
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/backup"
-	"github.com/yetone/magpie/internal/browsermcp"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/ccswitchlink"
 	"github.com/yetone/magpie/internal/claudecode"
@@ -39,13 +39,12 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/termsafe"
-	"github.com/yetone/magpie/internal/tuitools"
-	// the settings MCP server's tools (gateway.SettingsMCP)
-	_ "github.com/yetone/magpie/internal/settingsmcp"
+	"github.com/yetone/magpie/internal/settingsmcp"
 	"github.com/yetone/magpie/internal/shortcut"
+	"github.com/yetone/magpie/internal/termsafe"
 	"github.com/yetone/magpie/internal/tui"
 	"github.com/yetone/magpie/internal/tuihelper"
+	"github.com/yetone/magpie/internal/tuitools"
 	"github.com/yetone/magpie/internal/update"
 )
 
@@ -53,7 +52,7 @@ import (
 // (-ldflags "-X main.version=…") and handed over by Main.
 var version = "dev"
 
-// mainUsage is usage as this build has it: magpie drive's line only in a
+// mainUsage is usage as this build has it: pica drive's line only in a
 // build with a Google client (davsync.GDriveAvailable).
 func mainUsage() string {
 	if davsync.GDriveAvailable() {
@@ -61,14 +60,14 @@ func mainUsage() string {
 	}
 	var keep []string
 	for _, l := range strings.SplitAfter(usage, "\n") {
-		if !strings.HasPrefix(l, "  magpie drive ") {
+		if !strings.HasPrefix(l, "  pica drive ") {
 			keep = append(keep, l)
 		}
 	}
 	return strings.Join(keep, "")
 }
 
-const usage = `magpie — one place to pick every agent's model
+const usageText = `magpie — one place to pick every agent's model
 
   magpie                          open the app: a window plus a menu bar icon
   magpie tray                     start in the menu bar only
@@ -116,7 +115,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie drive [on [folder=…]|set k=v…|now|off]      the same in Google Drive, signed in with Google (magpie drive help)
 
   magpie library [sync|instructions|mcp|skill]   the instructions, MCP servers and skills written into every agent (magpie library help)
-  magpie artifacts [open <id>|delete <id>] [--json]   the pages agents published through Magpie Artifacts, as Work › Artifacts lists them
 
   magpie providers                list your providers: host, key, models, who uses them
   magpie presets                  the vendors magpie knows: add one with just a key
@@ -132,7 +130,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie visible [<agent> <family|provider|group>,… | all | --only-picked | --show-new | --provider-picks]
                                   which models an agent is shown: families (magpie provider/group set <id> family=…),
                                   or only the models ticked for it, a new one off until it is ticked
-  magpie search [add <api> <key>|rm <api>]   Tavily, Brave, Exa, Firecrawl, You.com, DeepSeek, Ollama, Doubao Search (Volcengine), Yuanbao Search (Tencent Cloud), TinyFish, Jina, Context.dev or SearXNG for web search when no provider can search
   magpie groups                   routing groups: several models agents pick as one, group/<id>
   magpie group add <name> models=<m1>,<m2> [routing=smart|order|rotate|usage|pace|weight|free|fast|cheap|drain|pace-drain|expiring|free-cheap|fit] [stays=auto|session|turn|off]
   magpie group <id> | set <id> k=v… | rm <id>   show, change or remove one (magpie group help for more)
@@ -163,7 +160,7 @@ const usage = `magpie — one place to pick every agent's model
   magpie plugin move|migrate <subscription>   run a built-in subscription's accounts on its community plugin
 
   magpie serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]
-                                  run the gateway alone (the app runs it too); --web serves magpie web's page too, from the same process (127.0.0.1:3430 unless told);
+                                  run the gateway alone (the app runs it too); --web serves magpie web's page too, from the same process (127.0.0.1:4430 unless told);
                                   with a certificate and key (PEM; MAGPIE_TLS_CERT, MAGPIE_TLS_KEY) other computers reach both over https://
   magpie daemon [install|uninstall|start|stop|restart|status]
                                   magpie serve as a service of yours, from boot or login and started again when it stops (systemd --user on Linux, launchd on the Mac)
@@ -173,7 +170,7 @@ const usage = `magpie — one place to pick every agent's model
                                   the service's page: its link, or turn it on or off
   magpie healthcheck [--addr host:port]
                                   exit 0 when the gateway answers (a container's HEALTHCHECK). It looks where
-                                  --addr says, else at MAGPIE_ADDR, else where the running magpie wrote down
+                                  --addr says, else at PICA_ADDR, else where the running magpie wrote down
                                   that it listens, else at the port in Settings' Gateway address
   magpie status [--json] [--addr host:port]
                                   which magpie serves the gateway: its role (app, tray, web, serve), pid,
@@ -201,7 +198,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie gateway-key access <id> [read-only|full]   read-only: the key reads quotas and usage (GET /, /v1/magpie/quotas, /v1/magpie/usage) and uses no model, MCP server or write
   magpie gateway-key admin <id> [off|local|any]   let the key manage providers, accounts and gateway keys through /v1/magpie/admin/ (local: from this computer only)
   magpie gateway-key library <id> [off|local|any]   let the key write the Library's instructions and skills through /v1/magpie/admin/library/, and nothing else there
-  magpie gateway-key memory <id> [on|off]   let the key's agents on other computers read and save Magpie Memory, and be given the Library's skills whatever models, accounts or budget it is held to
   magpie gateway-key move <id> <place>   put a key at a place in the list (from 1), the order list and the app show them in
   magpie gateway-key issue --ttl 1h [--name n] [--models a,b] [--accounts a,b] [--tokens N] [--cost USD] [--read-only] [--from <id>] [--json]
                                          a short-lived key (1m to 30 days) that stops working by itself; --from holds it to a key that issues keys; prints the key
@@ -215,15 +211,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie usage [today|7d|30d|all] tokens and cost per agent, model and subscription account (30d)
   magpie usage --csv [--account <name>] [--provider <id>] [today|7d|30d|all]   every request as CSV (or one account's, one provider's): the model asked for, sent and served, tokens, cost, time, status, account
   magpie usage [--csv [--account <name>] [--provider <id>]] --last <dur>|--days <n>   the same for a window ending now (24h, 90m, 1.5 days), not from a midnight
-  magpie sessions [--model <m>] [--folder <f>] [--json]   the latest Claude Code, Codex, OpenCode and Pi sessions, with what each cost
-  magpie sessions --days N|today|all [--model <m>] [--folder <f>] [--json]
-                                  what every session spent, day by day, with the top models and folders (7 days)
-  magpie sessions read [on|off all|<agent>…]   which agents' session history magpie may read (none until allowed)
-  magpie sessions search <words…> [--agent <a>] [--days N|today|all] [--limit N] [--json]
-                                  every agent's sessions that said those words, newest first, with where
-  magpie sessions show <agent:id> [--find <words>] [--from N] [--max-chars N] [--full] [--json]
-                                  one session's conversation as text, from where the words were said;
-                                  --full gives each message whole (cut at 8000 characters otherwise)
   magpie quota [<provider>] [--json]  what is left of every subscription, plan and key balance
   magpie quota wait <provider|account> [--timeout <d>] [--quiet]
                                   block until that subscription (any of its accounts) or account has allowance again
@@ -241,8 +228,8 @@ const usage = `magpie — one place to pick every agent's model
                                   every setting the window's Settings page saves, read and set as it saves them (magpie settings help)
   magpie update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]
                                   install the newest release (check: only say if there is one); the running
-                                  magpie is restarted into it, found by --addr, MAGPIE_ADDR or the address it
-                                  wrote down (a service started with MAGPIE_ADDR needs none of them); a restart waits at most 10
+                                  magpie is restarted into it, found by --addr, PICA_ADDR or the address it
+                                  wrote down (a service started with PICA_ADDR needs none of them); a restart waits at most 10
                                   minutes for requests in flight, --force restarts at once; --proxy: an
                                   http(s):// or socks5:// proxy for it; --mirror: a GitHub download mirror put
                                   before the github.com URL (none unless given; still checked against usemagpie.ai's SHA-256)
@@ -257,6 +244,24 @@ const usage = `magpie — one place to pick every agent's model
 
 agents: claude (cc), codex, gemini, opencode (oc), mimocode, deveco, pi, goose, cursor, zed, copilot, crush, aside
 `
+
+// usage is the top-level help with Pica's command name and scheme. Prose
+// that describes Magpie's behavior or compatibility keeps its wording.
+var usage = picaUsage(usageText)
+
+func picaUsage(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if i == 0 {
+			lines[i] = strings.Replace(line, "magpie —", "pica —", 1)
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "  magpie "); ok {
+			lines[i] = "  pica " + rest
+		}
+	}
+	return strings.ReplaceAll(strings.Join(lines, "\n"), "magpie://", "pica://")
+}
 
 var (
 	bold  = lipgloss.NewStyle().Bold(true)
@@ -307,7 +312,7 @@ func Main(v string) {
 		if len(os.Args) > 1 {
 			switch os.Args[1] {
 			case "-v", "--version", "version":
-				fmt.Println("magpie", version)
+				fmt.Println("pica", version)
 				return
 			case "-h", "--help", "help":
 				fmt.Print(mainUsage())
@@ -423,12 +428,6 @@ var startUp = func() {
 	if err := provider.HealRenamed(); err != nil {
 		fmt.Fprintf(os.Stderr, "magpie: renamed providers: %v\n", err)
 	}
-	// Settings' search fetch, which turned DeepSeek's native web tools on
-	// before they had a switch of their own, turns that switch on once
-	// (#9689)
-	if _, err := provider.CarryNativeFetch(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: DeepSeek web fetch: %v\n", err)
-	}
 	// the providers and settings read once for every agent's fields, which
 	// the moves below look at (a write among them reads them again)
 	release := provider.Hold()
@@ -447,7 +446,7 @@ func servesPages(args []string) bool {
 	if len(args) == 0 {
 		return true
 	}
-	if strings.HasPrefix(strings.ToLower(args[0]), "magpie:") {
+	if appscheme.HasPrefix(args[0]) {
 		return hasGUI
 	}
 	switch args[0] {
@@ -504,7 +503,7 @@ func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "-v", "--version", "version":
-			fmt.Println("magpie", version)
+			fmt.Println("pica", version)
 			return nil
 		case "help":
 			fmt.Print(mainUsage())
@@ -573,29 +572,8 @@ func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "mcp":
-			if len(args) > 1 && args[1] == "browser" {
-				return browsermcp.Run(args[2:])
-			}
-			if len(args) > 1 && args[1] == "search" {
-				return browsermcp.RunSearch(args[2:])
-			}
-			if len(args) > 1 && args[1] == "vision" {
-				return browsermcp.RunVision(args[2:])
-			}
-			if len(args) > 1 && args[1] == "memory" {
-				return browsermcp.RunMemory(args[2:])
-			}
-			if len(args) > 1 && args[1] == "sessions" {
-				return browsermcp.RunSessions(args[2:])
-			}
-			if len(args) > 1 && args[1] == "artifacts" {
-				return browsermcp.RunArtifacts(args[2:])
-			}
 			if len(args) > 1 && args[1] == "settings" {
-				return browsermcp.RunSettings(args[2:])
-			}
-			if len(args) > 1 && args[1] == "mailbox" {
-				return browsermcp.RunMailbox(args[2:])
+				return settingsmcp.Run(args[2:])
 			}
 			return imagemcp.Run(args[1:])
 		case "fast-tools": // what Antigravity's fast-tools plugin starts: its MCP server and SessionStart hook
@@ -735,9 +713,9 @@ func run(args []string) error {
 		gateway.Serves = "tui"
 		return runTUI()
 	}
-	// a magpie:// link the system handed over (Windows, Linux): the app
+	// a pica:// (or legacy magpie://) link the system handed over (Windows, Linux): the app
 	// opens it for the user to confirm
-	if strings.HasPrefix(strings.ToLower(args[0]), "magpie:") {
+	if appscheme.HasPrefix(args[0]) {
 		if !hasGUI {
 			return importCmd(args)
 		}
@@ -821,8 +799,6 @@ func run(args []string) error {
 		return modelCmd(args[1:])
 	case "visible":
 		return visibleCmd(args[1:])
-	case "search":
-		return searchCmd(args[1:])
 	case "groups":
 		return groups()
 	case "group":
@@ -835,10 +811,6 @@ func run(args []string) error {
 		return accountsCmd(args)
 	case "usage":
 		return usageCmd(args)
-	case "sessions":
-		return sessionsCmd(args)
-	case "artifacts", "artifact":
-		return artifactsCmd(args)
 	case "quota", "quotas":
 		return quotaCmd(args)
 	case "status":

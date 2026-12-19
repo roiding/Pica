@@ -9,13 +9,13 @@ import (
 
 // The app's bundle is swapped for the new one in one step: there is an
 // app at bundle after every step of Install, so a Mac shut down while
-// magpie quits into an update still opens magpie at login. Ended after
+// pica quits into an update still opens pica at login. Ended after
 // any step, the bundle is the old version or the new.
 func TestInstallKeepsTheBundleAtEveryStep(t *testing.T) {
 	setup := func(t *testing.T) (bundle, staged string) {
 		dir := t.TempDir()
-		bundle = filepath.Join(dir, "magpie.app")
-		staged = filepath.Join(dir, ".magpie-update", stagedName)
+		bundle = filepath.Join(dir, "Pica.app")
+		staged = filepath.Join(dir, ".pica-update", stagedName)
 		for p, v := range map[string]string{bundle: "old version", staged: "new version"} {
 			if err := os.MkdirAll(filepath.Join(p, "Contents"), 0o755); err != nil {
 				t.Fatal(err)

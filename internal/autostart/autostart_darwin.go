@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
-const label = "com.yetone.magpie"
+const label = "com.roiding.pica"
 
 func record() string {
 	home, _ := os.UserHomeDir()
@@ -21,7 +21,7 @@ func record() string {
 
 // launchd loads no job that names neither its own label nor a program to
 // run: a record a write left short of either sits in LaunchAgents, is
-// refused, and magpie never opens at login however long the file is there.
+// refused, and Pica never opens at login however long the file is there.
 var ourLabel = lazyre.New(`<key>Label</key>\s*<string>` + regexp.QuoteMeta(label) + `</string>`)
 
 func enabled() bool {
@@ -55,7 +55,7 @@ var legacyStatus = func(path string) int { return smUnknown }
 func heldBack() bool { return legacyStatus(record()) == smRequiresApproval }
 
 // a launch agent the system loads at the next login: the app itself, run
-// once, not kept alive — quitting magpie quits it until then
+// once, not kept alive — quitting Pica quits it until then
 func enable(exe string) error {
 	p := record()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -67,10 +67,10 @@ func enable(exe string) error {
 // plist is the launch agent for exe. AssociatedBundleIdentifiers names the
 // app the program belongs to: without it, System Settings' Login Items
 // lists a launch agent under the name on its signature, the developer's
-// own (#1512), rather than as magpie with its icon. AbandonProcessGroup: launchd kills
+// own (#1512), rather than as Pica with its icon. AbandonProcessGroup: launchd kills
 // whatever a job started once the job exits, and a restart to update is
 // the job quitting with the shell that opens the new version still
-// waiting for it to go — without the key, a magpie opened at login never
+// waiting for it to go — without the key, a Pica opened at login never
 // came back from an update.
 func plist(exe string) []byte {
 	return []byte(fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
@@ -122,12 +122,12 @@ var appDirs = func() []string {
 	return []string{"/Applications", filepath.Join(home, "Applications")}
 }
 
-// appFor is the app a copy with no GUI (magpie-cli-darwin) names at login:
-// magpie.app's program in /Applications, else in ~/Applications, where
-// install.sh puts it when /Applications can't be written.
+// appFor is the app a copy with no GUI (pica-cli-darwin) names at login:
+// Pica.app's program in /Applications, else in ~/Applications. Magpie.app
+// is never chosen.
 func appFor(string) string {
 	for _, d := range appDirs() {
-		p := filepath.Join(d, "magpie.app", "Contents", "MacOS", "magpie")
+		p := filepath.Join(d, "Pica.app", "Contents", "MacOS", "pica")
 		if gui, _ := showsTray(p); gui {
 			return p
 		}
@@ -135,10 +135,10 @@ func appFor(string) string {
 	return ""
 }
 
-// refresh writes a launch agent an older magpie wrote over as this one
+// refresh writes a launch agent an older Pica wrote over as this one
 // would, for the program it names: the path stays the one the user turned
-// it on for, whichever copy of magpie is running now. A program with no
-// GUI is the exception: `magpie autostart on` from magpie-cli-darwin wrote
+// it on for, whichever copy of Pica is running now. A program with no
+// GUI is the exception: `pica autostart on` from pica-cli-darwin wrote
 // that one before it named the app (#5308), and it exits at once at login,
 // so the app opening names itself in its place.
 func refresh() error {
@@ -149,7 +149,7 @@ func refresh() error {
 	}
 	m := program.FindSubmatch(b)
 	if m == nil {
-		return nil // not one magpie wrote
+		return nil // not one Pica wrote
 	}
 	exe := html.UnescapeString(string(m[1]))
 	if gui, known := showsTray(exe); known && !gui && guiBuild {

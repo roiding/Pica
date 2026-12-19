@@ -233,7 +233,7 @@ func TestDimFillsItsMagpieProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := f.magpie()
-	if m.key != gateway.TokenFor("dim") || !m.enabled || m.base != dimDefault {
+	if m.key != gateway.TokenFor("dim") || !m.enabled || m.base != gateway.URL()+"/v1" {
 		t.Fatalf("Dim's Magpie provider: %+v (want key %q)", m, gateway.TokenFor("dim"))
 	}
 	if f.sel == nil || f.sel.Provider != "magpie" || f.sel.Model != "deepseek/pro" {
@@ -287,7 +287,7 @@ func TestDimFillsItsMagpieProvider(t *testing.T) {
 // a later port is given to it again while it is as magpie left it.
 func TestDimMagpieProviderPort(t *testing.T) {
 	dimSandbox(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:4567")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4567")
 	f := newFakeDim()
 	f.sel = nil // a Dim with no model picked yet
 	f.listed = []dimModel{{ID: "deepseek/pro"}}
@@ -299,7 +299,7 @@ func TestDimMagpieProviderPort(t *testing.T) {
 	if m := f.magpie(); m.base != "http://127.0.0.1:4567/v1" || m.key == "" {
 		t.Fatalf("provider %+v", m)
 	}
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:4568")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4568")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}

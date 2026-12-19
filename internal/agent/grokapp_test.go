@@ -50,9 +50,6 @@ func grokAppHome(t *testing.T, body string) (home, path string) {
 	t.Setenv("GROK_APP_HOME", filepath.Join(home, "grok-app-data"))
 	// images only where the model takes them itself, not where magpie's
 	// vision model describes them
-	was := provider.Described
-	provider.Described = func() bool { return false }
-	t.Cleanup(func() { provider.Described = was })
 	if err := provider.Save(provider.Provider{ID: "kimi", Name: "Kimi", Key: "k",
 		Chat: "https://api.moonshot.cn/v1", Models: []string{"k2", "k2-vision"}}); err != nil {
 		t.Fatal(err)

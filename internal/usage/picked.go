@@ -13,7 +13,7 @@ import (
 // the models behind one auto are told apart (shisheng00 on X: Fireworks
 // Nexus's auto was one row whichever model answered).
 //
-// It lives outside rowSource's and logSource's files: the summary is
+// It lives outside the log cache's files: the summary is
 // worked out from the rows as they are, so no session file's rows and no
 // log block is made again for it.
 

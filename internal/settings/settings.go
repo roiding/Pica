@@ -3,7 +3,7 @@
 // arranged. Everything else magpie knows is derived from the agents' own
 // files.
 //
-// The file is ~/.config/magpie/settings.json; a missing file means "follow
+// The file is ~/.config/pica/settings.json; a missing file means "follow
 // the system" for both.
 package settings
 
@@ -488,7 +488,7 @@ type Settings struct {
 	// computer's own (KeepOwn): each magpie is named on its own.
 	Name string `json:"name,omitempty"`
 	// Port is the gateway's port on this computer, 0 for DefaultPort.
-	// MAGPIE_ADDR, where it is set, comes first (GatewayAddr).
+	// PICA_ADDR, where it is set, comes first (GatewayAddr).
 	Port int `json:"port,omitempty"`
 	// LANKeyID remembers the default named key created when sharing is enabled.
 	LANKeyID string `json:"lanKeyId,omitempty"`
@@ -523,25 +523,7 @@ type Settings struct {
 	// RequestArchiveLocalMB is how large the archive on this computer grows
 	// before its oldest calls are removed, in MiB: 0 for 1024. In
 	// settings.json only; this computer's own (KeepOwn).
-	RequestArchiveLocalMB int `json:"requestArchiveLocalMB,omitempty"`
-	// GatewayConversations is local, opt-in recording of session traffic.
-	// Only SetGatewayConversations changes it; other saves keep local consent.
-	GatewayConversations bool `json:"gatewayConversations,omitempty"`
-	// GatewayKeepDays is how many days recorded gateway conversations are
-	// kept: 0 for GatewayKeepDaysDefault, -1 for ever (wangdepan on X).
-	// GatewayKeepMB is how much of the disk they may take, in MiB: 0 for
-	// GatewayKeepMBDefault, -1 for no limit. Both are this computer's own
-	// (KeepOwn), as the recording is (GatewayKeep, GatewayKeepBytes).
-	GatewayKeepDays int `json:"gatewayKeepDays,omitempty"`
-	GatewayKeepMB   int `json:"gatewayKeepMB,omitempty"`
-	// SessionReads is which agents' own session files magpie may read
-	// (RustCats on X: a first open listed every agent's history unasked).
-	// Nil is not settled yet (sessions.SettleReads decides it once). Only
-	// SetSessionReads changes it; other saves keep what the file holds,
-	// and it is this computer's own (KeepOwn): its agents and their files
-	// are this computer's.
-	SessionReads *SessionReads `json:"sessionReads,omitempty"`
-	// CodexWarmup starts a ChatGPT account's next window as soon as the
+	RequestArchiveLocalMB int `json:"requestArchiveLocalMB,omitempty"` // CodexWarmup starts a ChatGPT account's next window as soon as the
 	// last one resets, with one tiny request, so it counts from then (a
 	// Codex window starts at its first use): "" off, "week" the weekly
 	// window, "all" the 5-hour one too.
@@ -885,16 +867,6 @@ type Settings struct {
 	// one at once, from ?channel=daily (fishmagic80 on X). Settings' Update
 	// channel and magpie update channel set it.
 	UpdateChannel string `json:"updateChannel,omitempty"`
-	// Vision is the model that describes an image to a model that can't see
-	// it: a model's id (provider/model, group/<id>), "off" to turn such an
-	// image away, or empty for one magpie picks (see gateway.seer).
-	Vision string `json:"vision,omitempty"`
-	// VisionEffort is how hard the Image recognition model thinks as it
-	// reads an image (MOMO on Discord): a level of catalog.EffortRank,
-	// fitted to the model's own levels when it is asked, or empty for
-	// magpie's choice, thinking off, or the least the model has where it
-	// can't go without (gateway.askVisionWith).
-	VisionEffort string `json:"visionEffort,omitempty"`
 	// Translate is the model the Plugins page's and the Library's listings
 	// are translated into the window's language with (Timzevk on X): a
 	// model's id (provider/model, group/<id>), "off" to show them as
@@ -976,53 +948,6 @@ type Settings struct {
 	// vendor that queues, 0 for off. A model with no
 	// load reported, or one older than plugin.LoadFresh, keeps its place.
 	BusyLoad int `json:"busyLoad,omitempty"`
-	// Searcher is the provider that searches the web for a model that
-	// can't: "<provider>" with the small model magpie picks of it,
-	// "<provider>/<model>", or empty for the one magpie picks
-	// (gateway.searcher). "off" allows only configured search APIs.
-	// One that is gone, off or can't search gives way to magpie's pick.
-	Searcher string `json:"searcher,omitempty"`
-	// SearcherThen are the searchers asked in turn, in this order, when
-	// the one Searcher names fails or finds nothing, each written as
-	// Searcher is (axelburks on Discord: a second provider when the first
-	// fails). Read only while Searcher names one; magpie's own pick hands
-	// on to the next it would pick by itself.
-	SearcherThen []string `json:"searcherThen,omitempty"`
-	// SearcherEffort is how hard the searcher's model thinks as it searches
-	// (MOMO on Discord): a level of catalog.EffortRank, fitted to the
-	// model's own levels when it is asked, or empty to send none, the
-	// model's own default (gateway.searchEffort).
-	SearcherEffort string `json:"searcherEffort,omitempty"`
-	// SearchFirst is what a model that can't search the web is searched
-	// for with first, when both a provider and a search API can (#928):
-	// SearchFirstAPI for the search APIs, the provider's search after them
-	// when they fail; empty for the provider first, as before.
-	SearchFirst string `json:"searchFirst,omitempty"`
-	// SearchAll is that magpie searches for every model, one whose
-	// provider searches the web by itself too (cybercaius on Discord):
-	// the client's search is answered by the searcher and the search APIs,
-	// as for a model that can't, and the provider is sent no search tool.
-	// Only while magpie can search for it (gateway.magpieSearches).
-	SearchAll bool `json:"searchAll,omitempty"`
-	// SearchFetch gives magpie's guarded web_fetch tool to a search turn
-	// whose model has no fetch tool of its own (Claude subscriptions for
-	// now, #9030) and whose client offered none, reading pages with
-	// PageReader (else magpie's own fetch). Off by default: a fetched
-	// page's text can steer the model into fetching other URLs.
-	SearchFetch bool `json:"searchFetch,omitempty"`
-	// SearchCount is how many pages a client's search is answered with
-	// when it names no count, as Claude Code's WebSearch and Codex's
-	// web_search never do (#5545, mdwsk88): from 1 to SearchCountMost, 0
-	// for SearchCountDefault. A web_search call that names a count (the
-	// web-search MCP server's) is answered with that.
-	SearchCount int `json:"searchCount,omitempty"`
-	// PageReader is what reads a page for web_fetch and the chat page's
-	// read_url (iwinux on Discord): "" for magpie's own fetch, or the
-	// vendor id of a search API a plugin gives that reads pages too
-	// (provider.SearchVendor.Reads). That API is asked first, with its
-	// keys, and magpie's own fetch reads the page when it fails; a page
-	// at a private address never goes to it (gateway.readPage).
-	PageReader string `json:"pageReader,omitempty"`
 	// TrayUsages are the subscriptions and plans whose windows are shown
 	// beside the tray icon, in the order shown, each by its provider and
 	// account ("claude|a@b.c"), or a key's fingerprint on the card of one
@@ -1395,11 +1320,6 @@ type Settings struct {
 	// (wangye1644294 on X) before finishing it. Kept here, not in the
 	// page's storage, so the panel, the window and a reload agree.
 	GuideHidden bool `json:"guideHidden,omitempty"`
-	// PanelArtHidden: the user turned off the tray panel's Artifacts tab,
-	// its newest artifacts, from the tab's own menu (Phoen1xCode on
-	// Discord); Settings › General brings it back. Shown by default
-	// (@WJaunita45604 on X asked for them).
-	PanelArtHidden bool `json:"panelArtHidden,omitempty"`
 	// CompactAt is the window told for a longer one when FullContext is
 	// off, in tokens: 0 is WorkingWindow (#876: 272K was the only one).
 	// A provider's or a model's own (ModelCompacts) comes before it.
@@ -2013,42 +1933,6 @@ func Arrange[T any](s Settings, items []T, id func(T) string) (shown, hidden []T
 	return shown, hidden
 }
 
-// GatewayKeepDaysDefault and GatewayKeepMBDefault are how long and how
-// much recorded gateway conversations are kept while GatewayKeepDays and
-// GatewayKeepMB are 0; the Most are the largest either can be set to.
-const (
-	GatewayKeepDaysDefault = 7
-	GatewayKeepDaysMost    = 36500
-	GatewayKeepMBDefault   = 256
-	GatewayKeepMBMost      = 1 << 20 // 1 TiB
-)
-
-// GatewayKeep is how long recorded gateway conversations are kept, and
-// false when they are kept for ever.
-func (s Settings) GatewayKeep() (time.Duration, bool) {
-	days := s.GatewayKeepDays
-	switch {
-	case days < 0:
-		return 0, false
-	case days == 0:
-		days = GatewayKeepDaysDefault
-	}
-	return time.Duration(min(days, GatewayKeepDaysMost)) * 24 * time.Hour, true
-}
-
-// GatewayKeepBytes is how much of the disk recorded gateway conversations
-// may take, and false when there is no limit.
-func (s Settings) GatewayKeepBytes() (int64, bool) {
-	mb := s.GatewayKeepMB
-	switch {
-	case mb < 0:
-		return 0, false
-	case mb == 0:
-		mb = GatewayKeepMBDefault
-	}
-	return int64(min(mb, GatewayKeepMBMost)) << 20, true
-}
-
 // ImageTimeoutDefault is the minutes an image is given to be drawn when
 // ImageTimeout is 0, and ImageTimeoutMost the most it can be set to.
 const (
@@ -2131,24 +2015,6 @@ func (s Settings) ResetInDays(until *time.Time, now time.Time) bool {
 	}
 	left := until.Round(0).Sub(now.Round(0))
 	return left >= least && (most == 0 || left <= most)
-}
-
-// SearchCountDefault is the pages a search is answered with when
-// SearchCount is 0, and SearchCountMost the most it can be set to: Brave
-// and Tavily return no more than 20.
-const (
-	SearchCountDefault = 6
-	SearchCountMost    = 20
-)
-
-// SearchPages is how many pages a search that names no count is answered
-// with: SearchCount, SearchCountDefault when it is 0 (or below), and no
-// more than SearchCountMost when settings.json was written by hand past it.
-func (s Settings) SearchPages() int {
-	if s.SearchCount < 1 {
-		return SearchCountDefault
-	}
-	return min(s.SearchCount, SearchCountMost)
 }
 
 // BusyLoadMost is past the highest BusyLoad: plugin.LoadMost, the most a
@@ -2248,13 +2114,6 @@ var (
 	// 115 and 120 are the steps between 110 and 125 (WeltAn_X on X: 110
 	// small, 125 crowded at 4K and 200%).
 	TextSizes = []int{100, 110, 115, 120, 125, 150}
-)
-
-// SearchFirst's values: a provider's search first, saved as "", or the
-// search APIs first.
-const (
-	SearchFirstModel = "model"
-	SearchFirstAPI   = "api"
 )
 
 // DefaultTextSize is the text size of settings that have never had one
@@ -2519,9 +2378,6 @@ func (s Settings) Compact() int {
 // Discord: usage turned off on a Mac came back from a Windows box that
 // shows it; Lullaby: sharing turned on at home came on at work).
 func (s *Settings) KeepOwn(cur Settings) {
-	s.GatewayConversations = cur.GatewayConversations
-	s.GatewayKeepDays, s.GatewayKeepMB = cur.GatewayKeepDays, cur.GatewayKeepMB
-	s.SessionReads = cur.SessionReads
 	s.UIFont, s.CodeFont, s.FallbackFont = cur.UIFont, cur.CodeFont, cur.FallbackFont
 	s.Window, s.Proxy, s.Port, s.Dock, s.DockWindow, s.Lightweight = cur.Window, cur.Proxy, cur.Port, cur.Dock, cur.DockWindow, cur.Lightweight
 	s.GPURendering = cur.GPURendering
@@ -2669,11 +2525,11 @@ func renameInMap(m reflect.Value, from, to string) bool {
 // Path is the settings file.
 func Path() string { return appdir.Join(Dir(), "settings.json") }
 
-// Dir is the folder every magpie file lives in: the data folder beside a
-// portable magpie (appdir.Portable), else ~/.config/magpie.
+// Dir is the folder every pica file lives in: the data folder beside a
+// portable pica (appdir.Portable), else ~/.config/pica.
 func Dir() string { return appdir.Config() }
 
-// Portable is the data folder of a portable magpie, or "" when installed.
+// Portable is the data folder of a portable pica, or "" when installed.
 func Portable() string { return appdir.Portable() }
 
 // Serialize reads with saves too: the editor preserves hard links by
@@ -2994,9 +2850,17 @@ func CheckProxy(p string) error {
 	return nil
 }
 
-// DefaultPort is the gateway's port unless Settings or MAGPIE_ADDR say
+// AddrEnv is the environment variable that sets pica's gateway address.
+// Magpie's MAGPIE_ADDR is deliberately not read, so two instances on one
+// computer don't take each other's listener.
+const AddrEnv = "PICA_ADDR"
+
+// EnvAddr is PICA_ADDR, "" when it isn't set.
+func EnvAddr() string { return os.Getenv(AddrEnv) }
+
+// DefaultPort is the gateway's port unless Settings or PICA_ADDR say
 // another.
-const DefaultPort = 3425
+const DefaultPort = 4425
 
 // CheckPort says what is wrong with a port for the gateway: one from 1024
 // to 65535 (below that a system wants an administrator to listen on it),
@@ -3008,18 +2872,18 @@ func CheckPort(p int) error {
 	return nil
 }
 
-// GatewayAddr is where the gateway listens: MAGPIE_ADDR when it is set,
+// GatewayAddr is where the gateway listens: PICA_ADDR when it is set,
 // else the port Settings has, on loopback (Magic_zero on Discord: 3425 was
 // taken, and a port of one's own is easier to tell apart).
 func GatewayAddr() string {
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
+	if a := EnvAddr(); a != "" {
 		return a
 	}
 	return SavedAddr()
 }
 
-// SavedAddr is GatewayAddr with MAGPIE_ADDR left aside: the address of the
-// magpie whose settings these are, which one the variable moves (magpie-dev,
+// SavedAddr is GatewayAddr with PICA_ADDR left aside: the address of the
+// pica whose settings these are, which one the variable moves (magpie-dev,
 // a sandbox) runs beside.
 func SavedAddr() string { return SavedAddrOf(Shared()) }
 
@@ -3032,11 +2896,10 @@ func SavedAddrOf(s Settings) string {
 	return fmt.Sprintf("127.0.0.1:%d", p)
 }
 
-// Save validates and writes the settings, preserving current recording
-// consent and which agents' sessions may be read.
+// Save validates and writes the settings.
 func Save(s Settings) error {
 	defer lockFile()()
-	return save(s, false)
+	return save(s)
 }
 
 // ProviderGroup is one of the user's groups on the Providers page: a name,
@@ -3056,62 +2919,6 @@ type ProviderGroup struct {
 	Out     []string `json:"out,omitempty"`
 }
 
-// SessionReads is the user's answer to which agents' session files magpie
-// reads. Before it is asked (Asked false) no agent's are read. Then an
-// agent named in Agents is read as it says, and any other as All says:
-// "allow all" is All with no Agents, so an agent installed later is read
-// too, and "allow selected" names each agent found then.
-type SessionReads struct {
-	Asked  bool            `json:"asked"`
-	All    bool            `json:"all,omitempty"`
-	Agents map[string]bool `json:"agents,omitempty"`
-	// Kept: the agents turned off one by one (Keep off, Settings ›
-	// Privacy), not only left off among the first choice's list. An agent
-	// that is off, found here and not kept is asked about once more
-	// (baysonfox on X: Antigravity 2.0 left off beside agy CLI).
-	Kept map[string]bool `json:"kept,omitempty"`
-}
-
-// Reads says whether agent's session files may be read.
-func (r *SessionReads) Reads(agent string) bool {
-	if r == nil || !r.Asked {
-		return false
-	}
-	if on, ok := r.Agents[agent]; ok {
-		return on
-	}
-	return r.All
-}
-
-// SetSessionReads changes which agents' sessions may be read, as edit
-// returns it from what the file holds now (nil when not settled), so a
-// save elsewhere from an older snapshot neither undoes nor brings it
-// back. A settings file that can't be read is left as it is, with the
-// error.
-func SetSessionReads(edit func(*SessionReads) *SessionReads) error {
-	defer lockFile()()
-	s, err := loadChecked()
-	if err != nil {
-		return err
-	}
-	var cur *SessionReads
-	if s.SessionReads != nil {
-		c := s.clone().SessionReads
-		cur = c
-	}
-	s.SessionReads = edit(cur)
-	return saveOwn(s, false, true)
-}
-
-// SetGatewayConversations changes local recording consent without overwriting
-// other settings from an earlier snapshot.
-func SetGatewayConversations(on bool) error {
-	defer lockFile()()
-	s := load()
-	s.GatewayConversations = on
-	return save(s, true)
-}
-
 // SetMTLS sets MTLS alone, from what the file holds now. A settings file
 // that can't be read is left as it is, with the error.
 func SetMTLS(on bool) error {
@@ -3121,7 +2928,7 @@ func SetMTLS(on bool) error {
 		return err
 	}
 	s.MTLS = on
-	return save(s, false)
+	return save(s)
 }
 
 // SetTunnels sets Tunnels alone, from what the file holds now. A settings
@@ -3133,7 +2940,7 @@ func SetTunnels(on bool) error {
 		return err
 	}
 	s.Tunnels = on
-	return save(s, false)
+	return save(s)
 }
 
 // SetLocalKey sets LocalKey alone, from what the file holds now. A
@@ -3145,7 +2952,7 @@ func SetLocalKey(on bool) error {
 		return err
 	}
 	s.LocalKey = on
-	return save(s, false)
+	return save(s)
 }
 
 // SetHTTPS sets HTTPS alone, from what the file holds now. A settings
@@ -3157,7 +2964,7 @@ func SetHTTPS(on bool) error {
 		return err
 	}
 	s.HTTPS = on
-	return save(s, false)
+	return save(s)
 }
 
 // SetDesktopGateway sets DesktopGateway alone, from what the file holds
@@ -3169,7 +2976,7 @@ func SetDesktopGateway(u string) error {
 		return err
 	}
 	s.DesktopGateway = strings.TrimSpace(u)
-	return save(s, false)
+	return save(s)
 }
 
 // SetQuitNoAsk sets QuitNoAsk alone, from what the file holds now (the
@@ -3182,7 +2989,7 @@ func SetQuitNoAsk(on bool) error {
 		return err
 	}
 	s.QuitNoAsk = on
-	return save(s, false)
+	return save(s)
 }
 
 // SetOnTop sets OnTop alone, from what the file holds now; a file that
@@ -3194,7 +3001,7 @@ func SetOnTop(on bool) error {
 		return err
 	}
 	s.OnTop = on
-	return save(s, false)
+	return save(s)
 }
 
 // RouterNoteMost is how many characters RouterNote keeps: a few words,
@@ -3220,7 +3027,7 @@ func SetRouterNote(note string) error {
 		return err
 	}
 	s.RouterNote = CleanRouterNote(note)
-	return save(s, true)
+	return save(s)
 }
 
 // SetRouterAllTools sets RouterAllTools alone, from what the file holds
@@ -3232,7 +3039,7 @@ func SetRouterAllTools(on bool) error {
 		return err
 	}
 	s.RouterAllTools = on
-	return save(s, true)
+	return save(s)
 }
 
 // SetRouterNoCode sets RouterNoCode alone, from what the file holds now.
@@ -3244,7 +3051,7 @@ func SetRouterNoCode(off bool) error {
 		return err
 	}
 	s.RouterNoCode = off
-	return save(s, true)
+	return save(s)
 }
 
 // SetMCPTelemetry sets MCPTelemetry alone, from what the file holds now.
@@ -3256,7 +3063,7 @@ func SetMCPTelemetry(on bool) error {
 		return err
 	}
 	s.MCPTelemetry = on
-	return save(s, true)
+	return save(s)
 }
 
 // TakeStable puts UpdateChannel on Stable when no channel is set, from
@@ -3274,7 +3081,7 @@ func TakeStable() (bool, error) {
 		return false, nil
 	}
 	s.UpdateChannel = UpdateStable
-	return true, save(s, false)
+	return true, save(s)
 }
 
 // EditCheckinOff changes CheckinOff alone, as edit returns it from what the
@@ -3291,7 +3098,7 @@ func EditCheckinOff(edit func([]string) []string) error {
 		off = nil
 	}
 	s.CheckinOff = off
-	return save(s, false)
+	return save(s)
 }
 
 // SetGroupDefaults sets what every routing group follows when it sets no
@@ -3306,7 +3113,7 @@ func SetGroupDefaults(sink bool, firstToken, patience int) error {
 		return err
 	}
 	s.GroupSink, s.GroupFirstToken, s.GroupPatience = sink, firstToken, patience
-	return save(s, false)
+	return save(s)
 }
 
 // EditUsageAliases changes UsageAliases alone, as edit returns them from
@@ -3328,7 +3135,7 @@ func EditUsageAliases(edit func(map[string]string) (map[string]string, error)) e
 		m = nil
 	}
 	s.UsageAliases = m
-	return save(s, false)
+	return save(s)
 }
 
 // EditPluginOptions changes PluginOptions alone, as edit returns them from
@@ -3358,7 +3165,7 @@ func EditPluginOptions(edit func(map[string]map[string]bool) (map[string]map[str
 		m = nil
 	}
 	s.PluginOptions = m
-	return save(s, false)
+	return save(s)
 }
 
 // SetRedactModel turns the local masking model on or off, on its own, as
@@ -3368,7 +3175,7 @@ func SetRedactModel(on bool) error {
 	defer lockFile()()
 	s := load()
 	s.RedactModel, s.RedactModelOff = on, !on
-	return save(s, false)
+	return save(s)
 }
 
 // UseDefaultRedactModel saves name as the model on by default once it is
@@ -3381,7 +3188,7 @@ func UseDefaultRedactModel(name string) (bool, error) {
 		return false, nil
 	}
 	s.RedactModelName, s.RedactModelAuto = name, true
-	return true, save(s, false)
+	return true, save(s)
 }
 
 // SetRedactModelDir keeps dir as the folder the local models are kept in;
@@ -3390,7 +3197,7 @@ func SetRedactModelDir(dir string) error {
 	defer lockFile()()
 	s := load()
 	s.RedactModelDir = dir
-	return save(s, false)
+	return save(s)
 }
 
 // SetRedactModelDevice keeps where Privacy Filter runs: "" for
@@ -3399,7 +3206,7 @@ func SetRedactModelDevice(device string) error {
 	defer lockFile()()
 	s := load()
 	s.RedactModelDevice = device
-	return save(s, false)
+	return save(s)
 }
 
 // SetRedactModelName keeps the local model the user picked while it is
@@ -3408,7 +3215,7 @@ func SetRedactModelName(name string) error {
 	defer lockFile()()
 	s := load()
 	s.RedactModelName = name
-	return save(s, false)
+	return save(s)
 }
 
 // SetRedactModelScore keeps score as the local model id's threshold; 0
@@ -3429,7 +3236,7 @@ func SetRedactModelScore(id string, score float64) error {
 		m = nil
 	}
 	s.RedactModelScore = m
-	return save(s, false)
+	return save(s)
 }
 
 // UseRedactModel turns the local masking model on as name, the model
@@ -3438,7 +3245,7 @@ func UseRedactModel(name string) error {
 	defer lockFile()()
 	s := load()
 	s.RedactModel, s.RedactModelName, s.RedactModelOff = true, name, false
-	return save(s, false)
+	return save(s)
 }
 
 // Edit saves the settings as edit leaves them, read and written under one
@@ -3453,15 +3260,14 @@ func Edit(edit func(*Settings) error) error {
 	if err := edit(&s); err != nil {
 		return err
 	}
-	return save(s, false)
+	return save(s)
 }
 
-// save is called under fileMu. Only the consent setter may replace recording.
-func save(s Settings, recording bool) error { return saveOwn(s, recording, false) }
+// save is called under fileMu.
+func save(s Settings) error { return saveOwn(s) }
 
-// saveOwn is save; reads says s's SessionReads is the one to write, where
-// any other save keeps the file's.
-func saveOwn(s Settings, recording, reads bool) error {
+// saveOwn is save.
+func saveOwn(s Settings) error {
 	defer filememo.Forget() // read again, where a request holds it
 	// what is written is settled: a Settings read from an older file was
 	// settled as it was read, and one made without reading has its Dock
@@ -3554,12 +3360,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if !slices.Contains(ImageResolutions, s.ImageResolution) {
 		return fmt.Errorf("an image is drawn at 1K, 2K, 4K or the model's own resolution (empty), not %q", s.ImageResolution)
 	}
-	if s.GatewayKeepDays < -1 || s.GatewayKeepDays > GatewayKeepDaysMost {
-		return fmt.Errorf("recorded gateway conversations are kept from 1 to %d days, 0 for %d or -1 for ever, not %d", GatewayKeepDaysMost, GatewayKeepDaysDefault, s.GatewayKeepDays)
-	}
-	if s.GatewayKeepMB < -1 || s.GatewayKeepMB > GatewayKeepMBMost {
-		return fmt.Errorf("recorded gateway conversations take from 1 to %d MiB, 0 for %d or -1 for no limit, not %d", GatewayKeepMBMost, GatewayKeepMBDefault, s.GatewayKeepMB)
-	}
 	if s.ClassifyTimeout < 0 || s.ClassifyTimeout > ClassifyTimeoutMost {
 		return fmt.Errorf("a routing group's classifier is given from 1 to %d seconds, or 0 for %d, not %d", ClassifyTimeoutMost, ClassifyTimeoutDefault, s.ClassifyTimeout)
 	}
@@ -3570,9 +3370,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	// can't import
 	if s.GroupPatience < -1 || s.GroupPatience > 240 {
 		return fmt.Errorf("a routing group whose every member is busy waits from 1 to 240 seconds, 0 for 60 or -1 for not at all, not %d", s.GroupPatience)
-	}
-	if s.SearchCount < 0 || s.SearchCount > SearchCountMost {
-		return fmt.Errorf("a search is answered with from 1 to %d results, or 0 for %d, not %d", SearchCountMost, SearchCountDefault, s.SearchCount)
 	}
 	if s.BusyLoad < 0 || s.BusyLoad >= BusyLoadMost {
 		return fmt.Errorf("busy models go last over a load from 1 to %d%%, or 0 for off, not %d", BusyLoadMost-1, s.BusyLoad)
@@ -3675,10 +3472,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	default:
 		return fmt.Errorf("the update source must be site or github, not %q", s.UpdateSource)
 	}
-	s.Vision = strings.TrimSpace(s.Vision)
-	if s.Vision != "" && s.Vision != "off" && !strings.Contains(s.Vision, "/") {
-		return fmt.Errorf("the vision model must be a model's id such as openai/gpt-5-mini, or off, not %q", s.Vision)
-	}
 	s.Translate = strings.TrimSpace(s.Translate)
 	if s.Translate != "" && s.Translate != "off" && !strings.Contains(s.Translate, "/") {
 		return fmt.Errorf("the translation model must be a model's id such as openai/gpt-5-mini, or off, not %q", s.Translate)
@@ -3751,14 +3544,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if e := s.DesktopSubagentEffort; e != "" && (!slices.Contains(catalog.EffortRank, e) || e == "ultra") {
 		return fmt.Errorf("%q is not a reasoning effort for Claude Desktop's subagents", e)
 	}
-	s.Searcher = strings.TrimSpace(s.Searcher)
-	var then []string
-	for _, v := range s.SearcherThen {
-		if v = strings.TrimSpace(v); v != "" && v != "off" && v != s.Searcher && !slices.Contains(then, v) {
-			then = append(then, v)
-		}
-	}
-	s.SearcherThen = then
 	// trimmed, each once (what can be named is checked where it is set,
 	// settingsapi.Merge: a refusal here would hold every other save back)
 	var fallback []string
@@ -3768,17 +3553,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 		}
 	}
 	s.Fallback = fallback
-	for _, e := range []*string{&s.VisionEffort, &s.SearcherEffort} {
-		if *e = strings.ToLower(strings.TrimSpace(*e)); *e != "" && !slices.Contains(catalog.EffortRank, *e) {
-			return fmt.Errorf("a model's reasoning must be one of %s, or empty for the default, not %q", strings.Join(catalog.EffortRank, ", "), *e)
-		}
-	}
-	if s.SearchFirst = strings.TrimSpace(s.SearchFirst); s.SearchFirst == SearchFirstModel {
-		s.SearchFirst = ""
-	}
-	if s.SearchFirst != "" && s.SearchFirst != SearchFirstAPI {
-		return fmt.Errorf("web search must go first to %q or %q, not %q", SearchFirstModel, SearchFirstAPI, s.SearchFirst)
-	}
 	s.ImageGen = strings.TrimSpace(s.ImageGen)
 	if s.ImageGen != "" && s.ImageGen != "off" && !strings.Contains(s.ImageGen, "/") {
 		return fmt.Errorf("the image generation model must be a model's id such as openai/gpt-image-2, or off, not %q", s.ImageGen)
@@ -3853,8 +3627,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	}
 	// Load may have returned defaults or only part of an unreadable file.
 	// Do not replace it, including its permissions, with those values.
-	consent := false
-	var storedReads *SessionReads
 	if b, err := steady.ReadFile(Path()); err == nil {
 		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 		if len(bytes.TrimSpace(b)) != 0 {
@@ -3869,19 +3641,10 @@ func saveOwn(s Settings, recording, reads bool) error {
 				stored = Settings{}
 				_ = json.Unmarshal(bytes.TrimPrefix(bak, []byte("\xef\xbb\xbf")), &stored)
 			}
-			consent = stored.GatewayConversations
-			storedReads = stored.SessionReads
 		}
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("could not read settings at %s: %w", Path(), err)
-	}
-	if !recording {
-		s.GatewayConversations = consent
-	}
-	if !reads {
-		s.SessionReads = storedReads
-	}
-	// the file there now is kept first, before anything below can make
+	} // the file there now is kept first, before anything below can make
 	// one: as the last good generation, or aside when it doesn't read
 	// one edited by hand that doesn't parse is the user's, left as it is:
 	// Load gave its last good generation, and saving that over it lost the
@@ -4292,7 +4055,7 @@ func ClearUsage(provider, model string, at time.Time) error {
 		return err
 	}
 	s.UsageCleared = usageCleared(append(slices.Clone(s.UsageCleared), UsageClear{Provider: provider, Model: model, At: at.UnixMilli()}))
-	return save(s, false)
+	return save(s)
 }
 
 // UsageClearedNow is Load().UsageCleared, parsed again only once the file

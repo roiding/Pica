@@ -40,7 +40,7 @@ func fakeWSLNet(t *testing.T, cidrs ...string) {
 // shared.
 func TestWSLCallerServedWithSharingOff(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	fakeWSLNet(t, "172.17.32.1/20")
 	key := WSLKey()
 	if !strings.HasPrefix(key, wslKeyPrefix) || strings.HasPrefix(key, Token) {
@@ -112,7 +112,7 @@ func TestWSLCallerServedWithSharingOff(t *testing.T) {
 // one, is no WSL request.
 func TestWSLKeyInPath(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	fakeWSLNet(t, "172.17.32.1/20")
 	key := WSLKey()
 	var seen *http.Request
@@ -159,7 +159,7 @@ func TestServeWSLListensBesideLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	if l6, err := net.Listen("tcp6", "[::1]:0"); err != nil {
 		t.Skip("no IPv6 loopback")
 	} else {
@@ -231,7 +231,7 @@ func TestServeWSLListensBesideLoopback(t *testing.T) {
 // address that is no via is judged as before.
 func TestWSLViaCallerServed(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	fakeWSLNet(t, "172.17.32.1/20")
 	oldVia := WSLVia
 	WSLVia = func() []net.IP { return []net.IP{net.ParseIP("10.0.0.132")} }
@@ -314,7 +314,7 @@ func TestServeWSLListensAtVia(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	t.Setenv("MAGPIE_ADDR", ln.Addr().String())
+	t.Setenv("PICA_ADDR", ln.Addr().String())
 	if l6, err := net.Listen("tcp6", "[::1]:0"); err != nil {
 		t.Skip("no IPv6 loopback")
 	} else {
@@ -383,7 +383,7 @@ func TestServeWSLListensAtVia(t *testing.T) {
 // refusal now says why.
 func TestDesktopWSLKeyFromWSLAndLoopback(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	fakeWSLNet(t, "172.17.32.1/20")
 	key := WSLKey()
 	var seen *http.Request
@@ -449,7 +449,7 @@ func TestDesktopWSLKeyFromWSLAndLoopback(t *testing.T) {
 // computer's, or Desktop's shared token, is still refused on loopback.
 func TestDesktopWSLKeyWhileAKeyIsAskedHere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	fakeWSLNet(t, "172.17.32.1/20")

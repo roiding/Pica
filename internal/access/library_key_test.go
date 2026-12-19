@@ -50,20 +50,11 @@ func TestLibraryKey(t *testing.T) {
 		t.Error("a read-only key was given Library")
 	}
 
-	// the extension's key
-	if _, err := Update("add-key", Change{Name: "ext", Browser: true}); err != nil {
-		t.Fatal(err)
-	}
-	keys, _ := List()
-	if _, err := Update("library-key", Change{Key: keys[len(keys)-1].ID, Library: "local"}); err == nil {
-		t.Error("the extension's key was given Library")
-	}
-
 	// the sharing key, given to every agent that reaches magpie
 	if err := ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
-	keys, _ = List()
+	keys, _ := List()
 	for _, k := range keys {
 		if k.LAN {
 			if _, err := Update("library-key", Change{Key: k.ID, Library: "any"}); err == nil || !strings.Contains(err.Error(), "sharing key") {

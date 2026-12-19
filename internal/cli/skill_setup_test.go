@@ -17,10 +17,19 @@ import (
 // commands' usage.
 const skillSetupPath = "testdata/magpie-setup/SKILL.md"
 
-// skillCommands are the `magpie …` commands the skill names: each line of
-// its sh blocks, and each code span in its text, without a # comment.
+// skillCommands are the `magpie …` or `pica …` commands the skill names:
+// each line of its sh blocks, and each code span in its text, without a #
+// comment. The bare command name it tells the reader to put a command in
+// (`magpie <command> --help`) is no command, so it isn't held to the CLI.
 func skillCommands(doc string) []string {
 	var out []string
+	add := func(line string) {
+		w := strings.Fields(line)
+		if len(w) < 2 || strings.HasPrefix(w[1], "<") {
+			return
+		}
+		out = append(out, "magpie "+strings.Join(w[1:], " "))
+	}
 	in := false
 	for _, l := range strings.Split(doc, "\n") {
 		if strings.HasPrefix(l, "```") {
@@ -31,13 +40,13 @@ func skillCommands(doc string) []string {
 			if i := strings.Index(l, " #"); i >= 0 {
 				l = l[:i]
 			}
-			if strings.HasPrefix(l, "magpie ") {
-				out = append(out, strings.TrimSpace(l))
+			if strings.HasPrefix(l, "magpie ") || strings.HasPrefix(l, "pica ") {
+				add(strings.TrimSpace(l))
 			}
 			continue
 		}
-		for _, m := range regexp.MustCompile("`(magpie [^`]+)`").FindAllStringSubmatch(l, -1) {
-			out = append(out, m[1])
+		for _, m := range regexp.MustCompile("`((?:magpie|pica) [^`]+)`").FindAllStringSubmatch(l, -1) {
+			add(m[1])
 		}
 	}
 	return out
@@ -99,7 +108,7 @@ func TestMagpieSetupSkillNamesRealCommands(t *testing.T) {
 		// the word after the command in each of its usage forms
 		var forms []string
 		for _, l := range strings.Split(h, "\n") {
-			for _, m := range regexp.MustCompile(`magpie (\S+) (\S+)`).FindAllStringSubmatch(l, -1) {
+			for _, m := range regexp.MustCompile(`(?:magpie|pica) (\S+) (\S+)`).FindAllStringSubmatch(l, -1) {
 				forms = append(forms, m[2])
 			}
 		}

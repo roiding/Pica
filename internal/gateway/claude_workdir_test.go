@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/bridgesid"
 	"github.com/yetone/magpie/internal/gwmw"
 	"github.com/yetone/magpie/internal/masking"
@@ -64,7 +65,7 @@ func claudeWorkDirsBody(t *testing.T, from string, prepare func(work string), bo
 	testenv.SetHome(t, home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("TMPDIR", t.TempDir())
-	work = filepath.Join(os.TempDir(), claudeWorkName())
+	work = filepath.Join(appdir.Temp(), claudeWorkName())
 	if prepare != nil {
 		prepare(work)
 	}
@@ -115,7 +116,7 @@ func TestClaudeRunsShareAWorkDir(t *testing.T) {
 	if len(dirs) != 2 || dirs[0] != work || dirs[1] != work {
 		t.Fatalf("working directories: %q, want %s", dirs, work)
 	}
-	if home := evalSymlinks(os.Getenv("HOME")); strings.HasPrefix(work, home+string(filepath.Separator)) || !strings.HasPrefix(work, evalSymlinks(os.TempDir())+string(filepath.Separator)) {
+	if home := evalSymlinks(os.Getenv("HOME")); strings.HasPrefix(work, home+string(filepath.Separator)) || !strings.HasPrefix(work, evalSymlinks(appdir.Temp())+string(filepath.Separator)) {
 		t.Fatalf("work folder %s: in the home %s, or not in the temp folder", work, home)
 	}
 	fi, err := os.Stat(work)

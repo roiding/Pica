@@ -30,7 +30,7 @@ func adminCall(h http.Handler, method, path, from, host, key string, hdr map[str
 
 func TestAdminAPIGuards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var seen *http.Request
 	SetAdminHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = r
@@ -159,7 +159,7 @@ func TestAdminAPIGuards(t *testing.T) {
 // AdminAny as Admin does, and no page reaches them, with either key.
 func TestAdminAPILibraryScope(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var seen []string
 	SetAdminHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path)

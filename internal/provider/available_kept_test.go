@@ -12,9 +12,8 @@ import (
 
 // Each provider's whole list is built once a minute for every look kept
 // with the catalog: its entries, the providers each model is listed by,
-// which models are free and AutoVision's pick each built it again for
-// itself. What they share is what each built before, and a list saved
-// since is read at once.
+// and which models are free each built it again for itself. What they
+// share is what each built before, and a list saved since is read at once.
 func TestAvailableKeptForEveryLook(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()

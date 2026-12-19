@@ -184,30 +184,3 @@ func savedIndex(t *testing.T) cacheFile {
 	}
 	return c
 }
-
-// An older magpie's JSON index, with no session changed since, is written
-// again in the binary form on the first start: a save comes only when a
-// file changes, so it stayed JSON, read the slow way on every start.
-func TestCacheJSONRewrittenOnStart(t *testing.T) {
-	setup(t)
-	unraised(t)
-	List(0)
-	Saved()
-	c := savedIndex(t)
-	if len(c.Files) == 0 {
-		t.Fatal("the fixture keeps no parse: it tests nothing")
-	}
-	b, err := json.Marshal(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(CachePath(), b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	Reset()
-	List(0)
-	Saved()
-	if again := savedIndex(t); len(again.Files) != len(c.Files) {
-		t.Fatalf("rewritten with %d files, want %d", len(again.Files), len(c.Files))
-	}
-}

@@ -270,7 +270,7 @@ func TestPIDesktopProvider(t *testing.T) {
 	}
 
 	// a new gateway address moves the row and its key
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3999")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3999")
 	if err := a.Sync(); err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +308,43 @@ func TestPIDesktopProvider(t *testing.T) {
 	}
 	if err := f.Set(""); err != nil {
 		t.Fatalf("off again: %v", err)
+	}
+}
+
+func TestPIDesktopRefusesForeignGateway(t *testing.T) {
+	home := syncHome(t)
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	t.Setenv("PI_DESKTOP_DATA_DIR", "")
+	piDesktopOS = "linux"
+	t.Cleanup(func() { piDesktopOS = runtime.GOOS })
+	dir := filepath.Join(home, ".pi-desktop")
+	piDesktopMake(t, dir)
+	piDesktopExec(t, dir, `INSERT INTO providers (id, name, vendor_key, type, protocol, api_style, auth_kind, base_url, secret_ref, default_model_id, config_json, enabled, created_at, updated_at)
+		VALUES ('magpie', 'Magpie', 'custom', 'openai_compatible', 'openai_compatible', 'chat_completions', 'api_key_and_base_url', 'http://foreign-gateway:3425/v1', 'secret:provider:magpie:api_key', 'model', '{}', 1, 1, 1)`)
+	a := piDesktop(home)
+	if owner := foreignOwner(a); owner == nil {
+		t.Fatal("foreign PI-Desktop gateway wasn't detected")
+	}
+	before, ok := piDesktopRowAt(t, dir, piDesktopID)
+	if !ok {
+		t.Fatal("foreign provider row missing")
+	}
+	for _, operation := range []struct {
+		name string
+		run  func() error
+	}{
+		{name: "Connect", run: a.Connect},
+		{name: "Apply", run: func() error { return a.Apply("provider", magpieID) }},
+		{name: "Sync", run: a.syncOwned},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			if err := operation.run(); !foreignOwned(err) {
+				t.Fatalf("%s error = %v, want foreign-owner refusal", operation.name, err)
+			}
+			if got, _ := piDesktopRowAt(t, dir, piDesktopID); got != before {
+				t.Fatalf("%s changed foreign PI-Desktop provider:\n%+v\nwant\n%+v", operation.name, got, before)
+			}
+		})
 	}
 }
 
@@ -550,7 +587,7 @@ func TestPIDesktopRestart(t *testing.T) {
 // row to the new port behind the same prefix, and "" puts it on the
 // gateway again.
 func TestPIDesktopThrough(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home := syncHome(t)
 	t.Setenv("PI_DESKTOP_DATA_DIR", "")
 	piDesktopOS = "linux"

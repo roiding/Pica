@@ -33,7 +33,12 @@ func TestGiveKeepsTheListenerNonblocking(t *testing.T) {
 	}
 	defer f.Close()
 
-	la := &net.UnixAddr{Name: filepath.Join(t.TempDir(), "s"), Net: "unix"}
+	dir, err := sockDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	la := &net.UnixAddr{Name: filepath.Join(dir, "s"), Net: "unix"}
 	ul, err := net.ListenUnix("unix", la)
 	if err != nil {
 		t.Fatal(err)

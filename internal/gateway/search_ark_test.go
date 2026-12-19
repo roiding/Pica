@@ -11,57 +11,29 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
-
-// Volcengine Ark's Responses API runs web_search itself, on each of its
-// preset's regions (the plans and pay-as-you-go share its host): Codex's
-// tool goes to it rather than to magpie's search (axelburks on Discord).
-// Its Chat and Anthropic APIs are left as they were.
-func TestArkSearchesOnResponses(t *testing.T) {
-	pre, err := provider.FromPreset("volcengine")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(provider.Presets(), func(d provider.PresetDef) bool { return d.ID == "volcengine" })
-	if i < 0 || len(provider.Presets()[i].Regions) == 0 {
-		t.Fatal("Volcengine Ark's preset has no regions")
-	}
-	for _, r := range provider.Presets()[i].Regions {
-		if r.Responses == "" {
-			continue
-		}
-		p := pre
-		p.Chat, p.Responses, p.Anthropic = r.Chat, r.Responses, r.Anthropic
-		if !searchesItself(p, provider.Responses) {
-			t.Errorf("Ark's %s doesn't search by itself on its Responses API (%s)", r.ID, r.Responses)
-		}
-		for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic} {
-			if searchesItself(p, proto) {
-				t.Errorf("Ark's %s searches by itself on %s", r.ID, proto)
-			}
-		}
-	}
-	// BytePlus ModelArk's docs name no web_search tool
-	if searchesItself(provider.Provider{ID: "byteplus", Responses: "https://ark.ap-southeast.bytepluses.com/api/v3"}, provider.Responses) {
-		t.Error("BytePlus ModelArk searches by itself")
-	}
-}
 
 const arkSearchReply = "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\",\"output\":[]}}\n\n" +
 	"event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"ok\"}\n\n" +
 	"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":1,\"total_tokens\":4}}}\n\n"
 
+func routeUpstreamTo(t *testing.T, s *Server, up *httptest.Server) {
+	t.Helper()
+	addr := strings.TrimPrefix(up.URL, "http://")
+	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}}}
+}
+
 // Codex's web_search reaches Ark's Responses API as a hosted web_search
-// tool, in the shape Ark's docs give: external_web_access, which Ark
-// doesn't name, is left out, and a location keeps Ark's members. Before,
-// Ark was taken for a provider that doesn't search, and the tool was
-// taken out for magpie's. Zhipu's Responses API, which searches too, is
-// sent Codex's tool as it was; a relay that doesn't search is still given
-// magpie's search in its place.
+// tool, in the shape Ark's docs give: external_web_access and
+// search_context_size, which Ark doesn't name, are left out, and a
+// location keeps Ark's members. Zhipu's Responses API, which searches too,
+// is sent Codex's tool as it was. A relay that doesn't search is told so
+// explicitly; Pica never searches in its place.
 func TestArkGetsCodexWebSearch(t *testing.T) {
+	fresh(t)
 	f := &fake{t: t, reply: arkSearchReply}
-	setup(t, provider.Responses, f)
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
 	for _, p := range []provider.Provider{
@@ -74,14 +46,12 @@ func TestArkGetsCodexWebSearch(t *testing.T) {
 		}
 	}
 	s := New()
-	addr := strings.TrimPrefix(up.URL, "http://")
-	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	}}}
+	routeUpstreamTo(t, s, up)
 	const body = `{"model":"%s","stream":true,"instructions":"be brief","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"今天有什么 AI 新闻？"}]}],` +
 		`"tools":[{"type":"function","name":"shell","description":"run","parameters":{"type":"object","properties":{}}},` +
 		`{"type":"web_search","external_web_access":true,"search_context_size":"medium","user_location":{"type":"approximate","country":"CN","city":"Beijing","timezone":"Asia/Shanghai"}}]}`
 	tools := func(t *testing.T) []map[string]any {
+		t.Helper()
 		var got struct {
 			Tools []map[string]any `json:"tools"`
 		}
@@ -99,6 +69,7 @@ func TestArkGetsCodexWebSearch(t *testing.T) {
 		return nil
 	}
 	post := func(t *testing.T, model string) {
+		t.Helper()
 		f.got = nil
 		code, reply := postTo(t, s, "/v1/responses", strings.Replace(body, "%s", model, 1))
 		if code != 200 {
@@ -127,6 +98,9 @@ func TestArkGetsCodexWebSearch(t *testing.T) {
 		if !strings.Contains(string(f.got), `"name":"shell"`) {
 			t.Errorf("Ark lost the function tool: %s", f.got)
 		}
+		if strings.Contains(string(f.got), "web_search_call.action.sources") {
+			t.Errorf("Ark was asked for search sources: %s", f.got)
+		}
 	})
 	t.Run("zhipu as sent", func(t *testing.T) {
 		post(t, "zhipu/glm-5")
@@ -135,15 +109,21 @@ func TestArkGetsCodexWebSearch(t *testing.T) {
 			t.Errorf("Zhipu wasn't sent Codex's web_search as it was: %s", f.got)
 		}
 	})
-	t.Run("relay given magpie's", func(t *testing.T) {
-		post(t, "relay/doubao-seed-2-1-pro")
-		if ws := hosted(tools(t)); ws != nil {
-			t.Errorf("a relay that doesn't search was sent the hosted web_search: %s", f.got)
+	t.Run("relay without native search", func(t *testing.T) {
+		before := f.calls
+		code, reply := postTo(t, s, "/v1/responses", strings.Replace(body, "%s", "relay/doubao-seed-2-1-pro", 1))
+		if code != 400 || !strings.Contains(reply, "does not support web search on this provider") {
+			t.Fatalf("relay: %d %s", code, reply)
+		}
+		if f.calls != before {
+			t.Fatalf("the relay that doesn't search was contacted: %s", f.got)
 		}
 	})
 }
 
-// forArkSearch leaves a body bound elsewhere, or with no search, as it came.
+// forArkSearch leaves a body bound elsewhere, or with no search, as it
+// came, and gives Ark only the web_search fields and include values its
+// Responses API takes.
 func TestForArkSearchScope(t *testing.T) {
 	in := []byte(`{"model":"m","tools":[{"type":"web_search","external_web_access":true}]}`)
 	for _, p := range []provider.Provider{
@@ -191,14 +171,12 @@ const arkSearchedReply = "data: {\"type\":\"response.created\",\"response\":{\"i
 	"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\",\"usage\":{\"input_tokens\":40,\"output_tokens\":20}}}\n\n"
 
 // Every search that reaches Ark's Responses API goes without an include
-// value Ark refuses (axelburks on Discord: 400 "The parameter `include`
-// specified in the request are not valid: unknown type: ..."): a client's
-// web search on an Ark model, translated (Claude Code's
+// value Ark refuses: a client's web search translated (Claude Code's
 // web_search_20250305) or relayed (OpenCode's AI SDK, which adds
-// web_search_call.action.sources itself), and Settings' searcher on an
-// Ark model. Sealed reasoning, which Ark takes, still goes.
+// web_search_call.action.sources itself). Sealed reasoning, which Ark
+// takes, still goes. Pica itself never searches for the model.
 func TestArkSearchSendsNoIncludeItRefuses(t *testing.T) {
-	searchSandbox(t)
+	fresh(t)
 	f := &fake{t: t, reply: arkSearchedReply, refuse: arkRefusesInclude}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
@@ -207,10 +185,7 @@ func TestArkSearchSendsNoIncludeItRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	addr := strings.TrimPrefix(up.URL, "http://")
-	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	}}}
+	routeUpstreamTo(t, s, up)
 	sent := func(t *testing.T) []string {
 		t.Helper()
 		var q struct {
@@ -245,20 +220,6 @@ func TestArkSearchSendsNoIncludeItRefuses(t *testing.T) {
 			t.Errorf("Ark was asked for include %q, want the sealed reasoning alone", inc)
 		}
 	})
-	t.Run("settings searcher", func(t *testing.T) {
-		st := settings.Load()
-		st.Searcher = "volcengine/deepseek-v4-1-flash-260910"
-		if err := settings.Save(st); err != nil {
-			t.Fatal(err)
-		}
-		said, _, err := s.modelSearch(context.Background(), "今天北京天气")
-		if err != nil || !strings.Contains(said, "北京今天晴") {
-			t.Fatalf("search = %q %v", said, err)
-		}
-		if inc := sent(t); len(inc) != 0 {
-			t.Errorf("Ark was asked for include %q", inc)
-		}
-	})
 }
 
 // Ark's rule is Ark's: OpenAI's Responses API, and a relay, are still
@@ -287,7 +248,6 @@ func TestArkIncludeScope(t *testing.T) {
 			t.Errorf("%s: include %q, want %q", host, got, want)
 		}
 	}
-	// a relayed body: OpenAI's as it came, Ark's without what it refuses
 	in := []byte(`{"model":"m","tools":[{"type":"function","name":"f"}],"include":["reasoning.encrypted_content","web_search_call.action.sources"]}`)
 	if out := forArkSearch(provider.Provider{ID: "openai", Responses: "https://api.openai.com/v1"}, in); string(out) != string(in) {
 		t.Errorf("OpenAI's body changed: %s", out)

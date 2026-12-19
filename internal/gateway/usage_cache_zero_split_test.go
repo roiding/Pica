@@ -1,16 +1,10 @@
 package gateway
 
 import (
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -61,70 +55,6 @@ func checkCacheContinuation(t *testing.T, delta string, hour int) {
 		t.Errorf("client cache writes=%v, want the last try's 20", details["cache_write_tokens"])
 	}
 	wantCacheLedger(t, hour)
-}
-
-func TestProbe1717SearchTotalZeroSplit(t *testing.T) {
-	checkCacheSearch(t, zeroSplitDelta, 15)
-}
-
-func checkCacheSearch(t *testing.T, delta string, hour int) {
-	t.Helper()
-	for _, stream := range []bool{true, false} {
-		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
-			fresh(t)
-			apis := newSearchAPIs(t)
-			if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-				t.Fatal(err)
-			}
-			var mu sync.Mutex
-			var asked []string
-			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				b, _ := io.ReadAll(r.Body)
-				mu.Lock()
-				asked = append(asked, string(b))
-				n := len(asked)
-				mu.Unlock()
-				if n == 1 {
-					writeStream(w, []string{
-						cacheSplitRoundStart(zeroSplitBefore),
-						`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"call_1","name":"web_search","input":{}}}`,
-						`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"latest go\"}"}}`,
-						`{"type":"content_block_stop","index":0}`,
-						`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}`,
-						`{"type":"message_stop"}`,
-					}, false, "")
-					return
-				}
-				writeStream(w, []string{cacheSplitRoundStart(zeroSplitStart), anthText("answer"), delta, `{"type":"message_stop"}`}, false, "")
-			}))
-			t.Cleanup(up.Close)
-			if err := provider.Save(provider.Provider{ID: "up", Name: "UP", Key: "k", Models: []string{"m"}, Anthropic: up.URL}); err != nil {
-				t.Fatal(err)
-			}
-			body := fmt.Sprintf(`{"model":"up/m","max_tokens":100,"stream":%t,"messages":[{"role":"user","content":"latest go"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`, stream)
-			r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
-			r.Header.Set("x-api-key", Token)
-			r.RemoteAddr = "127.0.0.1:12345"
-			w := httptest.NewRecorder()
-			lanGuard(New().Handler()).ServeHTTP(w, r)
-			if w.Code != 200 {
-				t.Fatalf("search reply=%d %s", w.Code, w.Body)
-			}
-			mu.Lock()
-			secondRound := len(asked) == 2 && strings.Contains(asked[1], `"tool_result"`) && strings.Contains(asked[1], "https://go.dev/dl/")
-			mu.Unlock()
-			if !secondRound {
-				t.Fatal("model did not receive search results in a second round")
-			}
-			client := newSniffer(provider.Anthropic, w.Header().Get("Content-Type"))
-			client.write(w.Body.Bytes())
-			u := client.usage()
-			if u.CacheWrite != 20 || u.CacheWrite1h != hour-zeroSplitBefore1h {
-				t.Errorf("client writes: %d/hour%d, want the last round's 20/hour%d", u.CacheWrite, u.CacheWrite1h, hour-zeroSplitBefore1h)
-			}
-			wantCacheLedger(t, hour)
-		})
-	}
 }
 
 func TestProbe1717BridgeTotalZeroSplit(t *testing.T) {

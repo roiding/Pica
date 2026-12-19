@@ -384,7 +384,7 @@ func TestWSLAntigravityRelayHook(t *testing.T) {
 	}
 	bashrc, zshrc := filepath.Join(dhome, ".bashrc"), filepath.Join(dhome, ".zshrc")
 	for _, p := range []string{bashrc, zshrc} {
-		if b := readFile(p); !strings.Contains(b, "# >>> magpie antigravity-relay >>>\n"+antigravityHookBlock("posix")+"\n# <<< magpie antigravity-relay <<<") {
+		if b := readFile(p); !strings.Contains(b, "# >>> pica antigravity-relay >>>\n"+antigravityHookBlock("posix")+"\n# <<< pica antigravity-relay <<<") {
 			t.Fatalf("%s:\n%s", p, b)
 		}
 	}

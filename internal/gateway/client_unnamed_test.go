@@ -47,7 +47,6 @@ func TestUnnamedClientNamed(t *testing.T) {
 		{name: "an agent under a key", ua: "codex_cli_rs/0.40.0", who: key("Laptop"), want: "codex"},
 		{name: "the agent's own token", auth: "Bearer " + TokenFor("alma"), who: key("Laptop"), want: "alma"},
 		{name: "the sharing key magpie made", who: access.Identity{KeyID: "lan", KeyName: "Magpie", Default: true}, want: "other"},
-		{name: "the browser extension's key", who: access.Identity{KeyID: "ext", KeyName: "Chrome", Browser: true}, want: "other"},
 		{name: "a key named as a known agent", who: key("Codex"), want: "other"},
 		{name: "a key named like a known agent", who: key("codex helper"), want: "other"},
 		{name: "a key named as a library", who: key("curl"), want: "other"},

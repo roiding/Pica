@@ -34,7 +34,6 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			// yes; one left out keeps the importing computer's
 			Skills  *bool
 			MCP     *bool
-			Memory  *bool // nil is yes
 			Usage   *bool // nil is yes: the usage history
 			SignIns bool  // the subscriptions' and plugins' sign-ins too
 			// MoveSignIns: with SignIns, the sign-ins that work on one
@@ -58,9 +57,6 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			b.Library = nil
 		}
 		b.Library = b.Library.Leaving(backup.LibraryOff(in.Skills, in.MCP)...)
-		if in.Memory != nil && !*in.Memory {
-			b.Memory = nil
-		}
 		if in.Usage == nil || *in.Usage {
 			if err := backup.WithUsage(&b); err != nil {
 				fail(rw, fmt.Errorf("the usage history couldn't be read, so no backup was made: %w", err))
@@ -123,7 +119,6 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			// yes; one left out keeps this computer's
 			Skills  *bool
 			MCP     *bool
-			Memory  *bool // nil is yes: merged with the memories here
 			Usage   *bool // nil is yes: merged with the usage history here
 			SignIns *bool // nil is yes: the backup's sign-ins, when it has them
 			// AgentFiles: nil is yes, the agents' own settings when the
@@ -150,7 +145,6 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 		parts.KeepKeysHere = true
 		parts.Agents = in.Agents
 		parts.Library = in.Library == nil || *in.Library
-		parts.Memory = in.Memory == nil || *in.Memory
 		parts.SignIns = in.SignIns == nil || *in.SignIns
 		parts.Usage = in.Usage == nil || *in.Usage
 		parts.AgentFiles = in.AgentFiles == nil || *in.AgentFiles

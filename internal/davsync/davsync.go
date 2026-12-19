@@ -42,7 +42,6 @@ import (
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lastgood"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memory"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/profile"
 	"github.com/yetone/magpie/internal/provider"
@@ -122,7 +121,7 @@ type Config struct {
 	// Providers, Settings and Profiles are whether each of those parts
 	// goes; nil, as in a setup made before they could be left out, is yes.
 	// A part left out stays as it is on each computer (jinpwng on X,
-	// #6428: only the library and memory synced, each computer keeping its
+	// #6428: only the library synced, each computer keeping its
 	// own providers, settings and models).
 	Providers *bool `json:"providers,omitempty"`
 	Settings  *bool `json:"settings,omitempty"`
@@ -137,10 +136,6 @@ type Config struct {
 	// library on Ubuntu and on Windows 11, each keeping its own servers).
 	Skills *bool `json:"skills,omitempty"`
 	MCP    *bool `json:"mcp,omitempty"`
-	// Memory is whether memory goes too (memory.Combine says how two
-	// computers' are merged); nil, as in a setup made before it could,
-	// is yes
-	Memory *bool `json:"memory,omitempty"`
 	// Usage is whether this computer shares its usage with the others
 	// syncing to the server, and sees theirs (#542)
 	Usage bool `json:"usage,omitempty"`
@@ -277,8 +272,6 @@ func (c Config) libOff() []string {
 	}
 	return backup.LibraryOff(c.Skills, c.MCP)
 }
-
-func (c Config) memoryOn() bool { return c.Memory == nil || *c.Memory }
 
 // yes is a part's choice, nil (a setup from before it could be made) yes.
 func yes(b *bool) bool { return b == nil || *b }
@@ -826,7 +819,6 @@ type View struct {
 	// (Config.Skills, MCP)
 	Skills    bool `json:"skills"`
 	MCP       bool `json:"mcp"`
-	Memory    bool `json:"memory"`
 	Providers bool `json:"providers"`
 	Settings  bool `json:"settings"`
 	Profiles  bool `json:"profiles"`
@@ -915,12 +907,12 @@ type CommitAs struct {
 func Status() View {
 	c, ok := Load()
 	if !ok {
-		return View{Keys: true, Agents: true, Library: true, Skills: true, MCP: true, Memory: true, Providers: true, Settings: true, Profiles: true, CommitDefault: commitDefault,
+		return View{Keys: true, Agents: true, Library: true, Skills: true, MCP: true, Providers: true, Settings: true, Profiles: true, CommitDefault: commitDefault,
 			Drive: GDriveAvailable()}
 	}
 	st := loadState()
 	v := View{On: true, URL: c.URL, User: c.User, PasswordSet: c.Password != "", PassphraseSet: c.Passphrase != "",
-		Keys: c.Keys, Agents: c.Agents, Library: c.library(), Memory: c.memoryOn(), Error: st.Error, Notice: st.Notice,
+		Keys: c.Keys, Agents: c.Agents, Library: c.library(), Error: st.Error, Notice: st.Notice,
 		Skills: yes(c.Skills), MCP: yes(c.MCP),
 		Providers: c.syncs("providers"), Settings: c.syncs("settings"), Profiles: c.syncs("profiles"),
 		Kind: strings.ToLower(c.Kind()), Endpoint: c.Endpoint, Region: c.Region, PathStyle: c.PathStyle, Branch: c.Branch,
@@ -1289,9 +1281,6 @@ func collect(c Config) (backup.Bundle, error) {
 	if !c.library() {
 		b.Library = nil
 	}
-	if !c.memoryOn() {
-		b.Memory = nil
-	}
 	if err == nil && c.SignIns {
 		if serr := backup.WithSignIns(&b); serr != nil {
 			return b, fmt.Errorf("the sign-ins couldn't be read: %w", serr)
@@ -1325,9 +1314,6 @@ func hashes(b backup.Bundle) map[string]string {
 		}
 	}
 	providers := []any{syncedProviders(b.Providers), b.Icons, b.Groups}
-	if b.Searches != nil && len(*b.Searches) > 0 { // as before them, without one
-		providers = append(providers, *b.Searches)
-	}
 	if len(b.Order) > 0 { // as before it, when never arranged
 		providers = append(providers, map[string][]string{"order": b.Order})
 	}
@@ -1388,9 +1374,6 @@ func hashes(b backup.Bundle) map[string]string {
 			out["signins"] = h([]any{signIns, b.SignIns.Stay, b.SignIns.Local, p})
 		}
 	}
-	if b.Memory != nil { // as before it, without it
-		out["memory"] = b.Memory.Hash()
-	}
 	if b.AgentFiles != nil { // as before them, without them
 		out[agentFilesPart] = h(*b.AgentFiles)
 	}
@@ -1413,7 +1396,7 @@ func syncedProviders(ps []provider.Provider) []provider.Provider {
 }
 
 // unset says whether b holds nothing of its own in part p: no provider,
-// routing group, proxy, search API or plugin, settings as a new magpie
+// routing group, proxy or plugin, settings as a new magpie
 // has them with no gateway key or account group, no profile, a library
 // with nothing in it (libraryUnset). A computer joining a folder whose
 // file's part is unset is joining a folder whose first writer had none
@@ -1430,7 +1413,7 @@ func unset(b backup.Bundle, p string) bool {
 		// the providers' pictures and their order name providers: with
 		// none, nothing of them is left to keep
 		return len(b.Providers) == 0 && len(b.Groups) == 0 && (b.Proxies == nil || len(*b.Proxies) == 0) &&
-			(b.Searches == nil || len(*b.Searches) == 0) && (b.Plugins == nil || len(*b.Plugins) == 0)
+			(b.Plugins == nil || len(*b.Plugins) == 0)
 	case "settings":
 		if b.GatewayKeys != nil && slices.ContainsFunc(*b.GatewayKeys, func(k access.Key) bool { return !k.LAN }) {
 			return false // the LAN key is each computer's own default one
@@ -1463,8 +1446,8 @@ func unset(b backup.Bundle, p string) bool {
 
 // libraryUnset says whether l has nothing the user put in it: no text,
 // server, skill, skill group, subagent, command, rule, hook, environment
-// variable, plugin, Claude plugin or billion-context file, memory left on
-// and no set of instructions but the default one. What is left out holds
+// variable, plugin, Claude plugin or billion-context file, and no set of
+// instructions but the default one. What is left out holds
 // nothing without those (the servers' icons, which agents the text goes
 // to) or says how the bundle was made (NoAgents, Without).
 // TestLibraryUnsetCountsEveryField fails on a field of library.Bundle
@@ -1479,7 +1462,7 @@ func libraryUnset(l *library.Bundle) bool {
 		return true
 	}
 	in := l.Instructions
-	return blank(l.Texts) && blank(l.Extra) && !in.NoMemory &&
+	return blank(l.Texts) && blank(l.Extra) &&
 		!slices.ContainsFunc(in.Sets, func(s library.InstrSet) bool { return s.ID != "" && s.ID != "default" || s.Name != "" || s.File != "" }) &&
 		len(l.MCP) == 0 && len(l.Skills) == 0 && lenOf(l.SkillGroups) == 0 &&
 		lenOf(l.Subagents) == 0 && lenOf(l.Commands) == 0 && lenOf(l.Rules) == 0 && lenOf(l.Hooks) == 0 &&
@@ -1539,19 +1522,7 @@ func take(to *backup.Bundle, from backup.Bundle, part string) {
 				}
 			}
 		}
-		searches := from.Searches
-		if searches != nil && !keys && (to.Keys || (to.ProvidersKeys != nil && *to.ProvidersKeys)) && to.Searches != nil { // the same for the search APIs
-			keys := map[string]provider.SearchAPI{}
-			for _, a := range *to.Searches {
-				keys[a.Vendor] = a
-			}
-			ss := slices.Clone(*searches)
-			for i, a := range ss {
-				ss[i].KeepKeysOf(keys[a.Vendor]) // those switched off too
-			}
-			searches = &ss
-		}
-		to.Providers, to.Icons, to.Groups, to.Searches, to.Order, to.GroupOrder = ps, from.Icons, from.Groups, searches, from.Order, from.GroupOrder
+		to.Providers, to.Icons, to.Groups, to.Order, to.GroupOrder = ps, from.Icons, from.Groups, from.Order, from.GroupOrder
 		to.Plugins = from.Plugins
 		if from.Proxies != nil { // the saved proxies the providers name, their passwords as the keys are
 			px := slices.Clone(*from.Proxies)
@@ -1709,10 +1680,7 @@ func bring(b backup.Bundle, part string, own map[string]bool) error {
 				}
 			}
 		}
-		if b.Searches == nil { // from a magpie before them: the ones here stay
-			return nil
-		}
-		return provider.MirrorSearchAPIs(*b.Searches)
+		return nil
 	case "settings":
 		_, err := backup.Restore(b, backup.Parts{Settings: true})
 		return err
@@ -2444,29 +2412,10 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 		}
 		parked = offers(c, merged.SignIns)
 	}
-	// memory, when it goes: merged memory by memory (memory.Combine),
-	// what the server has put in here, and both sides' going up
-	if c.memoryOn() && (local.Memory != nil || remote.Memory != nil) {
-		merged.Memory = memory.Combine(local.Memory, remote.Memory)
-		changed, err := memory.Put(remote.Memory)
-		if err != nil {
-			return fmt.Errorf("bringing in memory: %w", err)
-		}
-		if changed {
-			// the agents' instructions given what came, as after a change
-			// the user made to memory
-			if _, err := library.PublishMemory(false); err != nil {
-				log.Printf("sync: memory digest: %v", err)
-			}
-			if local, err = collect(c); err != nil {
-				return err
-			}
-		}
-	}
 	now := hashesOwn(local, afterW)
 	M, pending := hashesOwn(merged, afterW), map[string]string{}
-	for _, p := range append(slices.Clone(Parts), "signins", "memory", agentFilesPart) {
-		if _, ok := now[p]; !ok && (p == "signins" || p == "memory" || p == agentFilesPart) {
+	for _, p := range append(slices.Clone(Parts), "signins", agentFilesPart) {
+		if _, ok := now[p]; !ok && (p == "signins" || p == agentFilesPart) {
 			continue
 		}
 		pending[p] = now[p]

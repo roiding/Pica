@@ -420,9 +420,9 @@ body.window .top.inrow .actions { margin-left: 0; }
 .top.cramped .seg button { padding: 0 8px; }
 .top.crowded .seg button { padding: 0 6px; font-size: 12px; }
 .top.crowded .brand { display: none; }
-/* Artifacts too: a tab of its own only in the sidebar, and Library's head
+/* Routing groups: a tab of its own only in the sidebar, and Routing's head
    the way to it in the header's row (markNav) */
-body:not(.side-nav) #nav button:is([data-view="groups"], [data-view="artifacts"]), body.side-nav :is(.rt-togroups, .lib-toart) { display: none; }
+body:not(.side-nav) #nav button[data-view="groups"], body.side-nav .rt-togroups { display: none; }
 .top.packed .seg button { padding: 0 3px; font-size: 11.5px; }
 /* and when even that doesn't fit, the tabs scroll sideways rather than push the page wider */
 .top.packed .seg { min-width: 0; flex: 0 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -447,7 +447,7 @@ body:not(.side-nav) #nav button:is([data-view="groups"], [data-view="artifacts"]
     background: var(--frost, color-mix(in srgb, var(--bg) 86%, transparent));
     -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px);
   }
-  body.web:not(.panel) .top #nav > :is(.thumb, .tb-over), body.web:not(.side-nav, .panel) .top #nav > :is([data-view="groups"], [data-view="artifacts"]) { display: none; }
+  body.web:not(.panel) .top #nav > :is(.thumb, .tb-over), body.web:not(.side-nav, .panel) .top #nav > [data-view="groups"] { display: none; }
   body.web:not(.panel) .top #nav > button {
     flex: 1 1 0; min-width: 0; height: 50px; padding: 5px 2px 3px; border-radius: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -773,9 +773,7 @@ body:not(.side-nav) .side-toggle .st-pane { opacity: 0; }
 .nav-morph .top .actions { view-transition-name: actions; }
 .nav-morph .view:not([hidden]) { view-transition-name: page; }
 .nav-morph #nav button[data-view="agents"] { view-transition-name: nav-agents; }
-.nav-morph #nav button[data-view="sessions"] { view-transition-name: nav-sessions; }
 .nav-morph #nav button[data-view="library"] { view-transition-name: nav-library; }
-.nav-morph #nav button[data-view="artifacts"] { view-transition-name: nav-artifacts; }
 .nav-morph #nav button[data-view="providers"] { view-transition-name: nav-providers; }
 .nav-morph #nav button[data-view="routing"] { view-transition-name: nav-routing; }
 .nav-morph #nav button[data-view="groups"] { view-transition-name: nav-groups; }
@@ -835,7 +833,7 @@ body.window .view { padding: var(--ring-room) max(0px, calc(16px - var(--bar, 0p
    stretch them alone edge to edge while the others sit in the middle (面条 on
    Discord): their tables and charts lay out by the room they get. Masking
    too, which stretched alone (refeccd on Discord) */
-body.window :is(#view-agents, #view-sessions, #view-providers, #view-routing, #view-groups, #view-gallery, #view-gateway, #view-usage, #view-masking, #view-library, #view-artifacts, #view-plugins, #view-settings) { padding-left: max(16px, calc(50% - 600px)); padding-right: max(0px, calc(max(16px, calc(50% - 600px)) - var(--bar, 0px))); }
+body.window :is(#view-agents, #view-providers, #view-routing, #view-groups, #view-gallery, #view-gateway, #view-usage, #view-masking, #view-library, #view-plugins, #view-settings) { padding-left: max(16px, calc(50% - 600px)); padding-right: max(0px, calc(max(16px, calc(50% - 600px)) - var(--bar, 0px))); }
 /* a view takes focus (tabIndex -1) only so the keys scroll it after a click;
    a ring round the whole list there marks nothing a reader can act on (#1601) */
 .view:focus { outline: none; }
@@ -2048,12 +2046,6 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .led-hscroll::-webkit-scrollbar-thumb { background: var(--faint); border: 2px solid transparent; border-radius: 10px; background-clip: padding-box; }
 .led-hscroll::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 .led-hscroll::-webkit-scrollbar-button, .led-hscroll::-webkit-scrollbar-corner { display: none; }
-.reads-note { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.reads-note p { margin: 0; }
-.reads-later { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 9px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.reads-later[hidden] { display: none; }
-.reads-later p { margin: 0; flex: 1 1 260px; min-width: 0; color: var(--muted); line-height: 1.45; }
-.reads-later-acts { display: flex; gap: 4px; margin-left: auto; }
 .led-none { padding: 18px 16px; color: var(--muted); text-align: center; line-height: 1.5; }
 .led-sk { padding: 11px 14px; }
 .led-sk + .led-sk { border-top: 1px solid var(--line-2); }
@@ -2128,10 +2120,7 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .led .source-badges .src.src-long { flex: 0 100000 auto; min-width: 4em; }
 .led .source-badges .src.src-long:first-child { flex-shrink: 1; }
 .led .src-t { min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
-.led .src.official::before { flex: none; }
 .led .src { --badge-ink: var(--tk-v); --badge-bg: color-mix(in srgb, var(--badge-ink) 10%, var(--card)); display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: calc(550 + var(--ui-shift, 0)); line-height: 16px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--badge-ink) 19%, transparent); border-radius: 5px; color: var(--badge-ink); background: var(--badge-bg); vertical-align: 1px; }
-.led .src.official { --badge-ink: var(--tk-s); --badge-bg: color-mix(in srgb, var(--badge-ink) 7%, var(--card)); font-size: 9px; font-weight: calc(650 + var(--ui-shift, 0)); letter-spacing: .035em; }
-.led .src.official::before { content: ""; width: 6px; height: 3.5px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(-45deg); }
 .led .src.access-api { --badge-ink: var(--tk-f); }
 .led .src.access-subscription { --badge-ink: var(--tk-k); }
 .led .src.proto { --badge-ink: var(--muted); font-weight: calc(500 + var(--ui-shift, 0)); }
@@ -2397,10 +2386,6 @@ details.cx-part[open] > summary .cx-h { margin-bottom: 2px; }
 /* apart: Safari before 15.4 drops a whole selector list with :focus-visible in it */
 .row.sess.sess-link:focus-visible .sess-go { color: var(--fg-2); }
 .sess-all { flex: none; white-space: nowrap; }
-.sess-resume { flex: none; height: 24px; padding: 0 10px; border-radius: 7px; border: 0; background: var(--pill); color: var(--fg); font-size: 11.5px; font-weight: calc(500 + var(--ui-shift, 0)); white-space: nowrap; }
-.sess-resume:hover { background: var(--pill-hover); }
-.sess-resume.done { background: var(--green-soft); color: var(--green); }
-.sess-term { flex: none; }
 .sess-detail { display: flex; flex-direction: column; gap: 5px; padding: 2px 12px 11px 38px; font-size: 11.5px; user-select: text; -webkit-user-select: text; }
 .sess-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sess-line .k { flex: 0 0 64px; color: var(--muted); }
@@ -2435,11 +2420,10 @@ body.panel .view { padding-top: var(--ring-room); }
 .ptabs button.on { color: var(--mark); font-weight: calc(550 + var(--ui-shift, 0)); }
 .ptabs button[hidden] { display: none; }
 .ptabs em { font-style: normal; font-weight: calc(400 + var(--ui-shift, 0)); color: var(--faint); font-variant-numeric: tabular-nums; }
-body.panel[data-ptab="usage"] :is(#agents, #panelArt, #panelRouting, #panelUsage),
-body.panel[data-ptab="stats"] :is(#agents, #panelArt, #panelRouting, #panelQuota),
-body.panel[data-ptab="routing"] :is(#agents, #panelArt, #panelQuota, #panelUsage),
-body.panel[data-ptab="art"] :is(#agents, #panelQuota, #panelRouting, #panelUsage),
-body.panel[data-ptab="agents"] :is(#panelArt, #panelQuota, #panelRouting, #panelUsage) { display: none; }
+body.panel[data-ptab="usage"] :is(#agents, #panelRouting, #panelUsage),
+body.panel[data-ptab="stats"] :is(#agents, #panelRouting, #panelQuota),
+body.panel[data-ptab="routing"] :is(#agents, #panelQuota, #panelUsage),
+body.panel[data-ptab="agents"] :is(#panelQuota, #panelRouting, #panelUsage) { display: none; }
 
 /* ---- the panel's agents: one quiet line each, opened in place ------------ */
 /* icon · name · model · effort · chevron, the last three in columns of their
@@ -3438,7 +3422,6 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
    plugin wrote them, cut short rather than pushing the row wider */
 .badge.mtag { text-transform: none; letter-spacing: 0; max-width: 16em; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .badge.mkey { background: var(--pill); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); font-weight: calc(500 + var(--ui-shift, 0)); letter-spacing: 0; text-transform: none; max-width: 14em; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.badge.wsl { background: var(--pill); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); letter-spacing: .02em; text-transform: none; }
 /* how a provider bills, plan or pay as you go (EV_John_Liu on X): grey, a fact */
 .badge.bill { background: var(--pill); color: var(--muted); letter-spacing: .02em; text-transform: none; }
 /* a provider's budgets (#1410, budget.js): used/limit, red once one is spent */
@@ -4414,19 +4397,6 @@ body:not(.side-nav) #addSheet > .row-head.stuck::before { opacity: 1; box-shadow
 .proxy-advanced textarea.proxy-key:focus { border-color: var(--accent); }
 .proxy-hostkey { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .proxy-hostkey .sub { min-width: 0; overflow-wrap: anywhere; font: var(--code-style, normal) var(--code-weight, 400) 11.5px/1.45 var(--code-font, var(--code)); font-stretch: var(--code-stretch, 100%); }
-/* a failover group's form: its proxies in the order they are tried, each
-   taken by its grip (drawn with the pointer on it) or Alt+arrows */
-.proxy-form .proxy-members { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; }
-.proxy-member { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 4px 0 10px; border-radius: 8px; cursor: var(--grab); user-select: none; -webkit-user-select: none; }
-.proxy-member .grip { flex: none; width: 6px; height: 11px; margin-right: -4px; background: radial-gradient(circle, var(--muted) .9px, transparent 1.2px) 0 0 / 3px 3.75px; opacity: 0; transition: opacity .15s ease; }
-.proxy-member:is(:hover, .dragging, :focus-visible) .grip { opacity: 1; }
-@media (hover: none) { .proxy-member .grip { opacity: 1; } }
-.proxy-member .ix { flex: none; min-width: 16px; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
-.proxy-member .n { flex: 1 1 auto; min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
-.proxy-members.sorting .proxy-member { transition: transform .22s cubic-bezier(.23, 1, .32, 1); cursor: var(--grabbing); }
-.proxy-members .proxy-member.dragging { position: relative; z-index: 2; transition: none; background: var(--pop-bg); box-shadow: 0 6px 18px rgba(20, 22, 30, .12), 0 0 0 1px var(--line); }
-.proxy-form .proxy-group-add { flex: none; }
-@media (prefers-reduced-motion: reduce) { .proxy-members.sorting .proxy-member { transition: none; } }
 .editor :is(input.concurrency, input.queue-limit, input.queue-wait, input.first-token)[type] { width: 12em; max-width: 100%; }
 .editor input[type="number"] { -moz-appearance: textfield; }
 .editor input[type="number"]::-webkit-inner-spin-button, .editor input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -5939,58 +5909,11 @@ body.panel .modal { padding: 16px 12px; }
 @media (prefers-reduced-motion: reduce) {
   .accts.sorting > [data-account-id], #agents.sorting > .row, .subscription-usage.sorting > .subscription-card, .subscription-remote.sorting > .subscription-bound, .pq-alist.sorting > .pq-arow, .drag-slot { transition: none; }
 }
-/* the show while the session files are indexed: the words on the left, a
-   field of dots that light up as the files land on the right, a hairline
-   along the foot. The hero holds its own layout (:has) whatever the class,
-   which another watch's stop may take off. */
-.stats.indexing { display: block; background: var(--card); }
-.sess-indexing { position: relative; display: grid; grid-template-columns: minmax(250px, 34%) 1fr; align-items: center; gap: 8px; min-height: 164px; padding: 0 0 0 26px; overflow: hidden; }
-.si-words { position: relative; z-index: 1; display: grid; gap: 4px; min-width: 0; padding: 22px 0; }
-.si-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: calc(600 + var(--ui-shift, 0)); color: var(--fg); }
-.si-title { white-space: nowrap; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; }
-.si-spin { width: 12px; height: 12px; border-radius: 50%; flex: none; background: conic-gradient(from 0deg, transparent 0 8%, var(--accent) 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.5px)); animation: si-spin .9s linear infinite; }
-@keyframes si-spin { to { transform: rotate(1turn); } }
-.sess-indexing.done .si-spin { animation: none; background: var(--accent); }
-.si-pct { display: flex; align-items: baseline; gap: 2px; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1; }
-.si-pct b { font-size: 38px; font-weight: calc(600 + var(--ui-shift, 0)); letter-spacing: -.035em; color: var(--fg); }
-.si-pct span { font-size: 15px; font-weight: calc(500 + var(--ui-shift, 0)); color: var(--muted); }
-.sess-indexing:not(.known) .si-pct { display: none; }
-.si-line { margin-top: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; }
-.si-tip { font-size: 11.5px; color: var(--faint, var(--muted)); white-space: nowrap; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; }
-.si-tip.in { animation: si-tip .3s var(--ease-out); }
-@keyframes si-tip { from { opacity: 0; transform: translateY(3px); } }
-.si-field { position: relative; align-self: stretch; min-width: 0;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 94%, transparent); }
-.si-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.si-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.si-bar i { position: absolute; inset: 0 auto 0 0; width: 22%; background: linear-gradient(90deg, transparent, var(--accent));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
-  animation: si-sweep 2.2s cubic-bezier(.5, 0, .3, 1) infinite; }
-@keyframes si-sweep { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
-.sess-indexing.known .si-bar i { animation: none; transform: none; transition: width .5s ease-out; background: var(--accent); }
-@container (max-width: 560px) {
-  .sess-indexing { display: block; padding: 0 20px; }
-  .si-field { position: absolute; inset: 0; opacity: .4; -webkit-mask-image: none; mask-image: none; }
-}
-/* Safari before 16 (macOS 12's, #220) has no container queries: the window's width instead */
-@supports not (container-type: inline-size) {
-  @media (max-width: 620px) {
-    .sess-indexing { display: block; padding: 0 20px; }
-    .si-field { position: absolute; inset: 0; opacity: .4; -webkit-mask-image: none; mask-image: none; }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .si-spin, .si-tip.in, .si-bar i { animation: none; }
-  .si-spin { background: conic-gradient(var(--accent) 0 70%, color-mix(in srgb, var(--accent) 20%, transparent) 0); }
-  .sess-indexing:not(.known) .si-bar i { width: 100%; opacity: .35; }
-}
 /* Safari before 16.2 (macOS 12's, #220) has no color-mix(): a declaration
    with one is dropped, and where nothing else is under it the page would go
    clear. The panel's paint (which tintPanel hands the system), and the
    floating status, take a plain colour there instead. */
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
-  .led .src, .led .src.official { --badge-bg: var(--card); border-color: var(--line); }
   body.panel { --panel-tint: var(--bg); }
   .status.ok, .status.err, .status.warn { background: var(--bg); }
   .status.lift { background: var(--card); }
@@ -6197,6 +6120,9 @@ body.window .row.agent.gone > .ag-conn { margin-left: auto; }
 /* 「接入」 in the window: a row says whether the agent goes through magpie —
    a line under its name, a link that opens it, its switch */
 .ag-lead { margin: 0 2px 12px; font-size: 12.5px; color: var(--fg-2); }
+.ag-foreign { margin: 0 0 12px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); border-radius: 8px; background: var(--amber-soft); color: var(--fg); font-size: 12px; line-height: 1.5; }
+.ag-foreign > b { display: block; margin-bottom: 3px; color: var(--amber); }
+.ag-foreign > div { overflow-wrap: anywhere; }
 /* a magpie of another version serving the gateway (plugins/gateway gatewaySkewLine) */
 .gw-skew { margin: 0 0 12px; }
 .gw-skew .gw-skew-err { color: var(--fg-2); }

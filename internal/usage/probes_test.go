@@ -55,8 +55,8 @@ func TestProbeRowsListedNotCounted(t *testing.T) {
 	if len(test.Error) > 504 || !strings.HasSuffix(test.Error, "…") || !strings.HasPrefix(test.Error, "页") {
 		t.Fatalf("error not clipped at a character: %d bytes", len(test.Error))
 	}
-	if page.Sum.Calls != 1 || page.Sum.Errors != 0 || page.Through.Calls != 1 || page.Direct.Calls != 0 || page.Reported.Calls != 0 {
-		t.Fatalf("sum %+v through %+v direct %+v", page.Sum, page.Through, page.Direct)
+	if page.Sum.Calls != 1 || page.Sum.Errors != 0 || page.Through.Calls != 1 || page.Reported.Calls != 0 {
+		t.Fatalf("sum %+v through %+v reported %+v", page.Sum, page.Through, page.Reported)
 	}
 	for dim, shares := range page.By {
 		for _, s := range shares {
@@ -171,7 +171,7 @@ func TestProbeChunkLetGoAtRest(t *testing.T) {
 	rows := probeRows{}
 	rows.add(Record{Time: at, Agent: "magpie", Provider: "p", Host: "api.example.com", Status: 500, Source: SourceProbe}, 0)
 	blocks := rows.done()
-	for name, release := range map[string]func(){"ReleaseScratch": ReleaseScratch, "ReleaseMatchScratch": ReleaseMatchScratch} {
+	for name, release := range map[string]func(){"ReleaseScratch": ReleaseScratch} {
 		probeChunk(blocks, at, provider.Renames{}, nil)
 		release()
 		probeMemo.Lock()

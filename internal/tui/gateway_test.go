@@ -34,7 +34,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 // and lets go as it quits (gnayiab on X: ECONNREFUSED in WSL with only
 // magpie tui).
 func TestTUIServesTheGatewayWhenNoneDoes(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", freeAddr(t))
+	t.Setenv("PICA_ADDR", freeAddr(t))
 	if gateway.Running() {
 		t.Fatal("a gateway answers before the terminal started")
 	}
@@ -58,7 +58,7 @@ func TestTUIServesTheGatewayWhenNoneDoes(t *testing.T) {
 // A magpie that has the gateway keeps it; the terminal takes it up once
 // that one is gone.
 func TestTUILeavesTheGatewayToAnotherAndTakesItUp(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", freeAddr(t))
+	t.Setenv("PICA_ADDR", freeAddr(t))
 	old := gatewayWatch
 	gatewayWatch = 100 * time.Millisecond
 	defer func() { gatewayWatch = old }()

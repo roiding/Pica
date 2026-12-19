@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,13 +30,13 @@ func TestDaemonCmd(t *testing.T) {
 	daemonWait = 0
 	t.Cleanup(func() { daemonWait = prev })
 	out, err := runOut(t, "daemon")
-	if err != nil || !strings.Contains(out, "isn't installed") || !strings.Contains(out, "magpie daemon install") {
+	if err != nil || !strings.Contains(out, "isn't installed") || !strings.Contains(out, "pica daemon install") {
 		t.Errorf("status: %q, %v", out, err)
 	}
 	if _, err := runOut(t, "daemon", "start"); err == nil || !strings.Contains(err.Error(), "isn't installed") {
 		t.Errorf("start: %v", err)
 	}
-	if _, err := runOut(t, "daemon", "bogus"); err == nil || !strings.Contains(err.Error(), "usage: magpie daemon") {
+	if _, err := runOut(t, "daemon", "bogus"); err == nil || !strings.Contains(err.Error(), "usage: pica daemon") {
 		t.Errorf("bogus: %v", err)
 	}
 	if _, err := runOut(t, "daemon", "install"); err == nil || !strings.Contains(err.Error(), "go run") {
@@ -51,6 +52,11 @@ func TestDaemonCmd(t *testing.T) {
 // every interface, --addr where told; a command that says nothing of it
 // leaves it as it is, and one that contradicts itself is refused.
 func TestParseDaemon(t *testing.T) {
+	_, port, err := net.SplitHostPort(webAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loopback, lanAddr := "127.0.0.1:"+port, "0.0.0.0:"+port
 	for _, c := range []struct {
 		args    []string
 		cmd     string
@@ -59,9 +65,9 @@ func TestParseDaemon(t *testing.T) {
 	}{
 		{nil, "status", daemonWeb{}, ""},
 		{[]string{"install"}, "install", daemonWeb{}, ""},
-		{[]string{"install", "--web"}, "install", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
-		{[]string{"install", "--web", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
-		{[]string{"install", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
+		{[]string{"install", "--web"}, "install", daemonWeb{true, true, loopback}, ""},
+		{[]string{"install", "--web", "--lan"}, "install", daemonWeb{true, true, lanAddr}, ""},
+		{[]string{"install", "--lan"}, "install", daemonWeb{true, true, lanAddr}, ""},
 		{[]string{"install", "--addr", "10.0.0.5:8080"}, "install", daemonWeb{true, true, "10.0.0.5:8080"}, ""},
 		{[]string{"install", "--web", "--addr=[::1]:3431", "--lan"}, "install", daemonWeb{true, true, "[::1]:3431"}, ""},
 		{[]string{"install", "--no-web"}, "install", daemonWeb{true, false, ""}, ""},
@@ -72,9 +78,9 @@ func TestParseDaemon(t *testing.T) {
 		{[]string{"install", "--bogus"}, "", daemonWeb{}, "unknown"},
 		{[]string{"web"}, "web", daemonWeb{}, ""},
 		{[]string{"web", "status"}, "web", daemonWeb{}, ""},
-		{[]string{"web", "on"}, "web", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
-		{[]string{"web", "on", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
-		{[]string{"web", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
+		{[]string{"web", "on"}, "web", daemonWeb{true, true, loopback}, ""},
+		{[]string{"web", "on", "--lan"}, "web", daemonWeb{true, true, lanAddr}, ""},
+		{[]string{"web", "--lan"}, "web", daemonWeb{true, true, lanAddr}, ""},
 		{[]string{"web", "off"}, "web", daemonWeb{true, false, ""}, ""},
 		{[]string{"web", "off", "--lan"}, "", daemonWeb{}, "served"},
 		{[]string{"web", "maybe"}, "", daemonWeb{}, "usage"},
@@ -139,13 +145,13 @@ func TestDaemonStatusPrintsPage(t *testing.T) {
 		testenv.Program(t, filepath.Join(dir, name), "#!/bin/sh\nexit 0\n")
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:1") // no gateway answers
+	t.Setenv("PICA_ADDR", "127.0.0.1:1") // no gateway answers
 	const key = "0123456789abcdef0123456789abcdef"
-	file := filepath.Join(home, ".config", "systemd", "user", "magpie.service")
-	text := "ExecStart=\"/usr/bin/magpie\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"MAGPIE_WEB_KEY=" + key + "\"\n"
+	file := filepath.Join(home, ".config", "systemd", "user", "pica.service")
+	text := "ExecStart=\"/usr/bin/pica\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"MAGPIE_WEB_KEY=" + key + "\"\n"
 	if runtime.GOOS == "darwin" {
-		file = filepath.Join(home, "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
-		text = "<array><string>/usr/bin/magpie</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>\n"
+		file = filepath.Join(home, "Library", "LaunchAgents", "com.roiding.pica.serve.plist")
+		text = "<array><string>/usr/bin/pica</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>\n"
 	}
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {

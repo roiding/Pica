@@ -55,7 +55,6 @@ func TestRequestCallKindFallbacks(t *testing.T) {
 			for _, tc := range []struct{ name, header, value, want string }{
 				{"ordinary", "", "", ""},
 				{"reserve", "x-openai-codex-luna-reserve", "1", "luna_reserve"},
-				{"search", "User-Agent", SearchAgent, "web_search"},
 				{"memory", "x-openai-memgen-request", "1", "memgen"},
 				{"subagent", "x-openai-subagent", "review", "review"},
 			} {

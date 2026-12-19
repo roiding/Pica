@@ -6,19 +6,20 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
-// A plugin link, magpie://plugin?name=<package or github:owner/repo>, opens
+// A plugin link, pica://plugin?name=<package or github:owner/repo>, opens
 // the window's Plugins page on that plugin's sheet: what it is, who published
 // it and its README, with Install for the reader to press. Nothing is
 // installed by the link itself. A plugin's own page asks the same of the
 // window by magpie.openPlugin(name) (pagebridge.js).
 
-// IsLink is whether link is a magpie://plugin link, well formed or not.
+// IsLink is whether link is a pica://plugin link, well formed or not.
 func IsLink(link string) bool {
 	u, err := url.Parse(strings.TrimSpace(link))
-	return err == nil && strings.EqualFold(u.Scheme, "magpie") && linkAction(u) == "plugin"
+	return err == nil && appscheme.Is(u.Scheme) && linkAction(u) == "plugin"
 }
 
 func linkAction(u *url.URL) string {
@@ -29,17 +30,17 @@ func linkAction(u *url.URL) string {
 	return strings.ToLower(strings.Trim(u.Opaque+u.Path, "/"))
 }
 
-// ParseLink is the plugin a magpie://plugin link names: an npm package's
+// ParseLink is the plugin a pica://plugin link names: an npm package's
 // name or github:owner/repo. No version, ref, path, other git host or URL,
 // which a link from a web page has no business choosing for the reader.
 func ParseLink(link string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || !strings.EqualFold(u.Scheme, "magpie") || linkAction(u) != "plugin" {
-		return "", errors.New("not a magpie://plugin link")
+	if err != nil || !appscheme.Is(u.Scheme) || linkAction(u) != "plugin" {
+		return "", errors.New("not a pica://plugin link")
 	}
 	name := u.Query().Get("name")
 	if name == "" {
-		return "", errors.New("magpie://plugin links name a plugin: magpie://plugin?name=<npm package or github:owner/repo>")
+		return "", errors.New("pica://plugin links name a plugin: pica://plugin?name=<npm package or github:owner/repo>")
 	}
 	if !LinkName(name) {
 		return "", fmt.Errorf("%q is not an npm package's name or github:owner/repo", name)

@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // Every page of the window keeps to one width, centred, on a large screen:
-// Routing, Usage and Sessions too, not stretched edge to edge while Agents,
-// Providers and Settings sit in the middle (面条 on Discord, after #860). A
+// Routing and Usage too, not stretched edge to edge while Agents, Providers
+// and Settings sit in the middle (面条 on Discord, after #860). A
 // narrow window keeps every page's 16px gutter. Masking too, which a
 // maximised window stretched edge to edge while the rest kept to the
 // middle (refeccd on Discord): the pages are the sidebar's own, so a page
@@ -73,7 +73,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.waitForFunction((v) => !document.querySelector(`#view-${v}`).hidden, v);
           got[v] = await box(page, v);
         }
-        assert.ok(["sessions", "routing", "usage", "masking", "agents", "settings"].every((v) => got[v]), `the pages reached: ${Object.keys(got)}`);
+        assert.ok(["routing", "usage", "masking", "agents", "settings"].every((v) => got[v]), `the pages reached: ${Object.keys(got)}`);
         const ref = got.agents;
         for (const [v, b] of Object.entries(got)) {
           if (width >= 1600) {

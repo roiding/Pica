@@ -49,8 +49,8 @@ import (
 )
 
 // DefaultAddr is where the gateway listens unless Settings' port or
-// MAGPIE_ADDR says otherwise.
-const DefaultAddr = "127.0.0.1:3425"
+// PICA_ADDR says otherwise.
+const DefaultAddr = "127.0.0.1:4425"
 
 // Token is the bearer token agents are told to use. The gateway only
 // listens on loopback and accepts anything, but agents insist on one.
@@ -495,15 +495,15 @@ func switchedOff(p provider.Provider, model string) string {
 // Version is set by main.
 var Version = "dev"
 
-// Addr is the listen address: MAGPIE_ADDR, else Settings' port on
+// Addr is the listen address: PICA_ADDR, else Settings' port on
 // loopback (settings.GatewayAddr).
 func Addr() string { return settings.GatewayAddr() }
 
-// SavedURL is URL by Settings alone, MAGPIE_ADDR left aside: where the
+// SavedURL is URL by Settings alone, PICA_ADDR left aside: where the
 // installed magpie, whose settings these are, is reached.
 func SavedURL() string { return "http://" + settings.SavedAddr() }
 
-// URL is the base URL agents use, e.g. http://127.0.0.1:3425: a gateway
+// URL is the base URL agents use, e.g. http://127.0.0.1:4425: a gateway
 // listening on every interface is reached here on loopback.
 func URL() string {
 	a := Addr()
@@ -739,9 +739,7 @@ type Server struct {
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
 	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore imageMCPStore
-	// browser is the Magpie Browser extensions connected (browser.go)
-	browser      browserRelay
+	imageStore   imageMCPStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -785,10 +783,6 @@ type Server struct {
 	// front is Front's handler, built once
 	frontOnce sync.Once
 	front     http.Handler
-	// signedIn is the artifact runtime ServeArtifactSignedIn serves,
-	// built once
-	signedInOnce sync.Once
-	signedIn     http.Handler
 	// handedOff: another magpie serves the port now, and this one's end
 	// waits for its requests in flight to finish (handover.go)
 	handedOff atomic.Bool
@@ -810,18 +804,6 @@ type Server struct {
 	realtimes realtimeSessions
 	// what it serves other computers TLS with, nil without (tls.go)
 	tls *tlsServer
-	// the images described for models that can't see them (vision.go);
-	// completed inline descriptions also survive a restart (vision_cache.go)
-	sightMu        sync.Mutex
-	sights         map[string]*sight
-	sightOrder     []string
-	sightFile      string
-	sightDiskLines int
-	// inline descriptions that may still have to save, from their creation
-	// until see has saved or given up; a shutdown lets the count reach zero
-	sightSaveMu    sync.Mutex
-	sightSaving    int
-	sightSavesIdle chan struct{} // closed while none may save
 	// blind are the models that turned an image away while this server
 	// ran, by "<provider>/<model>" (refuseSight): kept for the run alone,
 	// so a vendor that adds sight is asked again after a restart
@@ -881,9 +863,7 @@ func New() *Server {
 		subscription:  newSubscriptionBridge(),
 		sessionsSaved: make(chan struct{}),
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
-		sightFile:     sightsPath(),
 	}
-	s.loadSights()
 	return s
 }
 
@@ -1065,7 +1045,6 @@ var WhileServing []func(context.Context)
 // serving, which is fine for the caller to ignore.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	migrateLANKeyBestEffort()
-	ScopeOwnBrowserKey()
 	cfg, err := serverTLS()
 	if err != nil {
 		return err
@@ -1213,9 +1192,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		bg.Go("usage.KeepOutsideCallsRead", func() { usage.KeepOutsideCallsRead(ctx) })
 		// and moves the built-in subscriptions being retired onto their plugins
 		bg.Go("provider.KeepRetiringMoved", func() { provider.KeepRetiringMoved(ctx) })
-		// and makes a signed-in plugin's search API the web search's while
-		// none was ever set up (#7632)
-		bg.Go("provider.KeepSearchAdopted", func() { provider.KeepSearchAdopted(ctx) })
 		// and looks up which region the Claude accounts' way out to the
 		// internet is in, through each of their proxies (internal/egress)
 		bg.Go("egress.Keep", func() { egress.Keep(ctx, provider.ClaudeProxies) })
@@ -1284,12 +1260,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		go func() { defer close(sockets); s.sockets.drain(c); s.realtimes.wait(c) }()
 		s.shutdownServer(srv, c)
 		<-sockets
-		// An inline description may still have to save after its request
-		// ended, or was canceled: wait for every such description to save or
-		// give up, rather than have the next start describe the images again.
-		if !s.waitSightSaves(c) {
-			log.Printf("gateway: ending before image descriptions could all be saved; the next start may describe them again")
-		}
 		s.subscription.abortAll()
 		close(s.sessionsSaved)
 		provider.FlushServed() // what answered last, kept for the next start and the CLI
@@ -1356,28 +1326,6 @@ func (s *Server) Handler() http.Handler {
 	// caller the gateway is shared with isn't told how it was routed
 	// (routingUntold)
 	return socketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux))))))))))))))))))
-}
-
-// artifactAPIRoutes are an artifact page's runtime (its _api), which
-// routes serves to this computer's browser and ServeArtifactSignedIn to
-// one signed in to magpie web.
-func (s *Server) artifactAPIRoutes(mux interface {
-	HandleFunc(string, func(http.ResponseWriter, *http.Request))
-}) {
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"db", s.artifactDB)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"events", s.artifactEvents)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"live", s.artifactLive)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"publish", s.artifactPublish)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"meta", s.artifactMeta)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"upload", s.artifactUpload)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"assets", s.artifactAssets)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"sample", s.artifactSample)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"comments", s.artifactComments)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"tts", s.artifactTTS)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"dictation", s.artifactDictation)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"mcp", s.artifactMCP)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"files", s.artifactFiles)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"shell", s.artifactShellEvents)
 }
 
 // routes are the client APIs, each by its pattern: readOnlyGuard reads
@@ -1545,22 +1493,8 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
-	mux.HandleFunc(SearchMCPPath, s.searchMCP)
-	mux.HandleFunc(VisionMCPPath, s.visionMCP)
-	mux.HandleFunc(MemoryMCPPath, s.memoryMCP)
-	mux.HandleFunc(SessionsMCPPath, s.sessionsMCP)
 	mux.HandleFunc(SettingsMCPPath, s.settingsMCP)
-	mux.HandleFunc(MailboxMCPPath, s.mailboxMCP)
-	mux.HandleFunc(ArtifactsMCPPath, s.artifactsMCP)
-	// an artifact's page and files, in a sandbox of their own (artifacts_mcp.go)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}", s.artifactPage)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/{path...}", s.artifactPage)
-	s.artifactAPIRoutes(mux)
-	mux.HandleFunc("GET "+artifactBlobPath+"{id}", s.artifactBlob)
 	mux.HandleFunc(ImageMCPPath, s.imageMCP)
-	mux.HandleFunc(BrowserMCPPath, s.browserMCP)
-	mux.HandleFunc("GET "+BrowserExtensionPath, s.browserExtension)
-	mux.HandleFunc("GET "+BrowserStatusPath, s.browserStatus)
 	mux.HandleFunc(ImageMCPFiles+"{name}", s.imageMCPFile)
 	mux.HandleFunc(ToolsMCPPath, s.toolsMCP)
 	mux.HandleFunc(ToolsMCPOne+"{plugin}", s.toolsMCPOne)
@@ -1601,7 +1535,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SettingsMCPPath, ImageMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -1635,7 +1569,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 // for an agent choosing where to send its work (magpie quota --json is the
 // same). It names the accounts and their balances, so it answers this
 // machine, and another only with an enabled gateway key, which lanGuard
-// asks of it while the gateway is shared or MAGPIE_ADDR puts it on the
+// asks of it while the gateway is shared or PICA_ADDR puts it on the
 // network. A key held to a budget, models or accounts is someone else's
 // to use and is told none of it (refuseHeld), as are quotasHistory,
 // quotaCards, quotaCardsRefresh and concurrency; one its owner lets be
@@ -2548,9 +2482,7 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			data = scienceModels(shown)
 		} else {
 			labels := provider.LabelsFor(agent, shown)
-			// for another magpie: how it searches the web for each model
 			magpie := r.Header.Get(provider.DrawersHeader) != ""
-			searches := magpie && canSearch()
 			// for another magpie, what each model costs here, so its usage
 			// there is counted at the same price: told only to this computer
 			// and to one this magpie is shared with by a gateway key, as the
@@ -2651,7 +2583,7 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if magpie {
-					if how := webSearchOf(e, searches); how != "" {
+					if how := webSearchOf(e); how != "" {
 						m["web_search"] = how
 					}
 					// the magpies it goes through, this one last, so a
@@ -3568,11 +3500,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// for the ledger row to read (#4456)
 	r = r.WithContext(s.countBytes(r.Context()))
 	defer func() { watched.end(call, time.Since(start).Milliseconds()) }()
-	switch call.Kind {
-	case "web_search":
+	if call.Kind == "web_search" {
 		call.For = searchFor(r.Context())
-	case "vision":
-		call.For = describedFor(r.Context())
 	}
 	usage.Saw(agent)
 	finishCapture := func() {
@@ -4134,50 +4063,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		_, imageInput = provider.ApplyImage(p.ID, model, false, known)
 	}
-	// Unless a model that sees describes them to it (vision.go).
-	seeing := sync.OnceValues(func() (string, bool) {
-		if describing(r.Context()) {
-			return "", false
-		}
-		return seer()
-	})
-	// a model its list says nothing of is text-only to a describer, as
-	// agents are told: while one describes images they are told every
-	// model takes them, and send the images on to be described
-	//
-	// One that turned an image away since magpie started is text-only
-	// whatever its list or models.dev says, with a model to describe the
-	// image: the model picked is given the description, not left to fail
-	// over to the same model at another provider that sees (xyenon)
-	//
-	// The image is looked for first: most requests have none, and a look
-	// for one is a scan of the body, while blindTo's look at the model
-	// built its provider's whole exposed list (~28 KB on every request to
-	// a provider of 20 picks it doesn't list).
-	unknownSight := false
-	if !isGroup && (imageInput == nil || *imageInput) && hasImage(from, body) && s.blindTo(p.ID, model, imageInput) {
-		if _, ok := seeing(); ok {
-			no := false
-			imageInput, unknownSight = &no, imageInput == nil && !s.sightRefused(p.ID, model)
-		}
-	}
 	if imageInput != nil && !*imageInput {
 		var currentImage bool
-		if see, ok := seeing(); ok && hasImage(from, body) {
-			seen, err := s.seenBody(withDescribeFor(r.Context(), call.Agent, call.Model, sessionOf(r.Header), unknownSight), from, body, see)
-			if err != nil {
-				call.Status, call.Error = 502, "image not described"
-				if r.Context().Err() != nil {
-					call.Status, call.Error = canceled(r.Context())
-				}
-				writeError(w, from, 502, fmt.Sprintf("model %q can't see images, and %s couldn't describe the image for it: %v%s%s", call.Model, see, err, missingSeerNote(), autoSeerNote(see)))
-				turnedAway()
-				return
-			}
-			body = seen
-		} else {
-			body, currentImage = textOnlyBody(from, body)
-		}
+		body, currentImage = textOnlyBody(from, body)
 		if req, err := parse(from, body); err == nil && !currentImage {
 			for _, msg := range req.Messages {
 				if slices.ContainsFunc(msg.Parts, func(part Part) bool { return part.Kind == Image }) {
@@ -4192,7 +4080,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if isGroup {
 				group = g.Name
 			}
-			writeError(w, from, 400, fmt.Sprintf("model %q does not support image input%s%s", call.Model, textOnlyNote(p, model, group), noSeerNote()))
+			writeError(w, from, 400, fmt.Sprintf("model %q does not support image input%s", call.Model, textOnlyNote(p, model, group)))
 			turnedAway()
 			return
 		}
@@ -4570,42 +4458,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			effort, wanted = n.Rule.Pick, n.Rule.Wanted
 		}
 	}
-	// A vision rule may choose a vision model even when the group has
-	// text-only fallbacks. A failure must not send a current user image to
-	// one of them. Historical images and tool results are omitted per
-	// candidate below, so a text-only fallback can still answer those.
-	// With a model to describe them, a text-only member is given the images
-	// described instead.
-	// Described only when such a member is tried: a rule that sends the
-	// images to a model that sees asks for no description.
-	var seenGroup func() ([]byte, error)
-	// groupUnknown is whether the member the images are first described
-	// for is counted text-only for knowing nothing of it (CallFor.Unknown)
-	groupUnknown := false
-	if isGroup && provider.HeldSettings().Vision != "off" && hasImage(from, body) {
-		if see, ok := seeing(); ok {
-			seenGroup = sync.OnceValues(func() ([]byte, error) {
-				return s.seenBody(withDescribeFor(r.Context(), call.Agent, call.Model, sessionOf(r.Header), groupUnknown), from, body, see)
-			})
-		}
-	}
-	if isGroup && seenGroup == nil {
-		// without a model to describe it, a new image goes only to the
-		// members that see it (#756) — to members magpie knows nothing
-		// of when none is known to see, as a model of its own would be
-		// sent it. With one, the members keep their order, a text-only
-		// one given it described.
+	if isGroup {
+		// A new image goes only to members known to see it; historical
+		// images and tool results are omitted per candidate below.
 		if _, currentImage := textOnlyBody(from, body); currentImage {
 			var sees, unknown []candidate
 			var seesAt, unknownAt []Weighed
 			for i, c := range cands {
 				in := membersImageInput([]provider.Member{{Provider: c.p, Model: c.model}})
 				switch {
-				case !s.blindTo(c.p.ID, c.model, in):
+				case in == nil || *in:
 					sees, seesAt = append(sees, c), append(seesAt, pl.order[i])
-				case in == nil && !s.sightRefused(c.p.ID, c.model):
-					// one that has turned an image away is known not
-					// to see, whatever its list says (aaron0x10 on X)
+				default:
 					unknown, unknownAt = append(unknown, c), append(unknownAt, pl.order[i])
 				}
 			}
@@ -4615,7 +4479,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 			if len(cands) == 0 {
 				call.Status, call.Error = 400, "model does not support image input"
-				writeError(w, from, 400, fmt.Sprintf("model %q does not support image input%s%s", call.Model, textOnlyNote(p, model, g.Name), noSeerNote()))
+				writeError(w, from, 400, fmt.Sprintf("model %q does not support image input%s", call.Model, textOnlyNote(p, model, g.Name)))
 				turnedAway()
 				return
 			}
@@ -4902,37 +4766,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 	}()
-	// the group's reviewer (provider.Group.Review, review.go): another
-	// member's answer is held for it to read while one of its candidates
-	// is left, and a turn whose answer it sent back goes to it first
-	reviewer, reviewKey, reviewTurnN, reviewOpen := "", "", 0, ""
-	reviewAnswer, reviewStalled := false, false
-	var reviewReq *Request
-	if isGroup && g.Review != "" && !wantWhole && reviews(from) && !ownReview(r) {
-		reviewReq = ruleReq
-		if reviewReq == nil {
-			reviewReq, _ = parse(from, body)
-		}
-		if reviewReq != nil {
-			key := ruleKey(g, r.Header, reviewReq)
-			turn, _, at := turnBegun(reviewReq)
-			open := turnOpening(reviewReq, at)
-			t := reviewedOf(key, turn, open, time.Now())
-			if t.redo {
-				cands = reviewerFirst(cands, 0, g.Review)
-			} else {
-				// only a turn of work is reviewed, and a turn once: an
-				// answer to a question streams as it comes. A turn of
-				// many steps is checked once for a stall, its next
-				// reply held whole whatever it is
-				reviewAnswer = turnResults(reviewReq, at) >= reviewLeast && !t.answer
-				reviewStalled = turnRounds(reviewReq, at) >= reviewStall && !t.stall
-			}
-			if reviewAnswer || reviewStalled {
-				reviewer, reviewKey, reviewTurnN, reviewOpen = g.Review, key, turn, open
-			}
-		}
-	}
 	// the ask of a model resting after slow starts this request holds
 	// (takeSlowAsk), given back as another candidate is asked or the
 	// request ends
@@ -5346,9 +5179,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// asked again, of it or of the next candidate. Only a stream the
 		// agent has the headers of already is held, to be told in it
 		pass := c.p.PassesErrors()
-		// an answer of a member the group's reviewer reads is held whole
-		// for it (review.go)
-		reviewed := !pass && reviewsAfter(cands, i, reviewer)
 		// a member of a group in the group is timed by the innermost
 		// group that sets a FirstToken (#2246), else by the group asked
 		// for, which follows the default for every group when it sets none
@@ -5369,12 +5199,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		lastCut := firstToken > 0 && last && streams && !pass && !lastCutDone &&
 			(!isGroup || groupBudget-time.Since(walkBegan) >= time.Duration(firstToken)*time.Second)
 		hw := newHoldWriter(w, kept.sent || !pass && (!last || lastCut || len(briefLeft) > 0 || len(strictLeft) > 0 || again < max(lastRetries, rateRetries) || other != nil || autoPicks(c) && repicked < 2 ||
-			patience > 0 && rounds < replanRounds && (waitFrom.IsZero() || time.Since(waitFrom) < patience) || wantWhole || reviewed))
+			patience > 0 && rounds < replanRounds && (waitFrom.IsZero() || time.Since(waitFrom) < patience) || wantWhole))
 		// a compaction's summary is held to its end, for a cut or an
 		// error halfway to go to the next candidate (#2274)
-		hw.wantWhole = (wantWhole || reviewed) && !pass
-		hw.review = reviewed
-		hw.reviewCalls = reviewed && reviewStalled
+		hw.wantWhole = wantWhole && !pass
 		// a group member's reply that said nothing at all goes to the
 		// next member while one is left (emptyEnded, #6712); the last
 		// one's goes as it came
@@ -5413,7 +5241,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// the last of a strict conversation's own isn't, for a refusal,
 		// while Strict left others out (strictLeft)
 		refusedLast := last && len(strictLeft) == 0
-		if !pass && handsOver(streams, refusedLast || noRetell && len(otherThanClaudeAccounts(cands[i+1:])) == 0, wantWhole || reviewed, from, refusals) {
+		if !pass && handsOver(streams, refusedLast || noRetell && len(otherThanClaudeAccounts(cands[i+1:])) == 0, wantWhole, from, refusals) {
 			// reasoning that went through as it came, and a refusal after
 			// it with nothing yet said: the next candidate answers in the
 			// same stream (refusalHandover; yhwangl on X)
@@ -5475,37 +5303,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		if isGroup {
 			in := membersImageInput([]provider.Member{{Provider: c.p, Model: c.model}})
-			if seenGroup != nil && s.blindTo(c.p.ID, c.model, in) {
-				groupUnknown = in == nil
-				b, err := seenGroup()
-				if err != nil {
-					// only an image of the latest turn fails to be described
-					call.Error = "image not described"
-					if !last {
-						skipped = append(skipped, c.label()+": "+call.Error)
-						continue
-					}
-					see, _ := seeing()
-					call.Status = 502
-					if r.Context().Err() != nil {
-						call.Status, call.Error = canceled(r.Context())
-					}
-					failTo(w, kept, from, call.Status, fmt.Sprintf("model %q can't see images, and %s couldn't describe the image for it: %v%s%s", c.p.ID+"/"+c.model, see, err, missingSeerNote(), autoSeerNote(see)))
-					break
-				}
-				attemptBody = b
-			} else if in != nil && !*in {
+			if in != nil && !*in {
 				attemptBody, _ = textOnlyBody(from, body) // omit images in prior turns and tool results
 			}
-		}
-		if s.sightRefused(c.p.ID, c.model) && hasImage(from, attemptBody) {
-			// one that turned an image away, with nothing to describe it
-			// (else it was described above), is given its tool results'
-			// and earlier turns' images omitted, as one its list says is
-			// text-only is: a Codex session's screenshot in the history
-			// had every later turn refused (aaron0x10 on X). A new image
-			// stays, for it to turn away and the next to be asked
-			attemptBody, _ = textOnlyBody(from, attemptBody)
 		}
 		// sightBody is the try's images where the client put them, before
 		// a tool's are moved into a user turn: a moved one is the tool's
@@ -6102,38 +5902,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				hw.failure, hw.failMsg, outgrew = http.StatusBadRequest, msg, true
 			}
 		}
-		reviewedAs := ""
-		if hw.review && !hw.passing && hw.failure == 0 && hw.code() >= 200 && hw.code() < 300 && r.Context().Err() == nil {
-			// an answer that ends the turn, held whole: the reviewer reads
-			// it before the agent has it. Or the next step of a long
-			// turn's work, read for a stall
-			var ask *Request
-			what, sentBack := "", ""
-			said, final := finalAnswer(from, hw.held.Bytes())
-			switch {
-			case final && reviewAnswer:
-				ask, what, sentBack = reviewFor(reviewReq, said, reviewRoom(cands, reviewer)), reviewedAnswer, reviewRedo
-			case reviewStalled:
-				if step, ok := stepOf(from, hw.held.Bytes()); ok {
-					ask, what, sentBack = stallFor(reviewReq, step, reviewRoom(cands, reviewer)), reviewedStall, reviewStuck
-				}
-			}
-			if ask != nil {
-				redo, why, err := s.review(r, ask, reviewer)
-				switch {
-				case err != nil:
-					// not counted: a later reply of the turn is read
-					reviewedAs = "unreviewed"
-				case redo:
-					reviewedAs = "redo"
-					hw.failure, hw.failMsg = http.StatusBadGateway, sentBack+": "+why
-					noteReviewed(reviewKey, reviewTurnN, reviewOpen, what, true, time.Now())
-				default:
-					reviewedAs = "approved"
-					noteReviewed(reviewKey, reviewTurnN, reviewOpen, what, false, time.Now())
-				}
-			}
-		}
 		if hw.failure != 0 { // the stream failed before any of it was sent
 			call.Status, call.Error = hw.failure, nameOnce(c.p, hw.failMsg)
 			if hw.turnedAway {
@@ -6327,7 +6095,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			i--
 			continue
 		}
-		try.Reviewed = reviewedAs
 		watched.attempt(call, try, c.p.ID, sent, hw, capture)
 		// its vendor said it is overloaded (vendorOverloaded): it rests,
 		// longer each time (restOverload), and is asked no more than
@@ -6340,20 +6107,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			overAsked[c.restID()]++
 		}
 		overSpent := heldOver || overTry && overAsked[c.restID()] >= overloadAsks
-		if reviewedAs == "redo" {
-			// the reviewer sent the answer back: it answers in its place,
-			// its candidates next, and the rest of the turn goes to it
-			// first. Nobody rests: the answer was the model's, not the
-			// account's
-			if other == nil {
-				other = &Try{Status: call.Status, Error: call.Error, errType: call.Usage.ErrType}
-			}
-			cands = reviewerFirst(cands, i+1, reviewer)
-			try.Fail = failOther
-			s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
-			skipped = append(skipped, c.label()+": "+call.Error)
-			continue
-		}
 		if hw.stream && hw.failure != 0 && !hw.passing && !hw.refused && !c.p.PassesErrors() &&
 			streamEffortRefused(hw.failure, hw.errBody(), wentAt) && !s.turnedAway(c.p, c.model, wentAt, call.To) {
 			// A refusal of none can be an error event inside a 200 stream
@@ -6501,41 +6254,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 			i--
 			continue
-		}
-		if !hw.passing && !s.sightRefused(c.p.ID, c.model) && imageRefused(hw.code(), hw.errBody()) && hasImage(from, attemptBody) {
-			// the model turned the image away, its list or models.dev
-			// having said it sees: it is text-only from now on (blindTo),
-			// and with a model to describe images it is asked again with
-			// them described, before any other candidate — the user picked
-			// this one, and the Image recognition model is what they set
-			// for it. A pick of DeepSeek-V4.1-Flash at a relay serving it
-			// text-only went on to the same model at another provider
-			// (xyenon). With nothing to describe them it goes on as
-			// before, to a candidate that may see.
-			s.refuseSight(c.p.ID, c.model)
-			if isGroup && seenGroup != nil {
-				try.Fail = failSight
-				s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
-				i--
-				continue
-			}
-			if see, ok := seeing(); ok && !isGroup {
-				if seen, err := s.seenBody(withDescribeFor(r.Context(), call.Agent, call.Model, sessionOf(r.Header), false), from, body, see); err == nil {
-					body = seen
-					try.Fail = failSight
-					s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
-					i--
-					continue
-				}
-			} else if _, current := textOnlyBody(from, sightBody); !current {
-				// nothing describes them, and the images are a tool's or
-				// an earlier turn's: it is asked again with them omitted
-				// (sightRefused above), keeping its place (aaron0x10 on X)
-				try.Fail = failSight
-				s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
-				i--
-				continue
-			}
 		}
 		if !floored && !hw.passing && hw.code() == 400 {
 			// asked for fewer tokens than this provider answers with (#64)
@@ -6821,14 +6539,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			continue
 		}
 		if !last && !hw.passing && !hw.refused && imageRefused(hw.code(), hw.errBody()) && hasImage(from, attemptBody) {
-			// the model can't take the image it was sent, and nothing
-			// describes it (else it was asked again above): a 400 over
-			// the image, not the request, so the next candidate, which may
-			// see, is asked, and this one doesn't rest (it isn't retryable).
-			// CatPaw's text-only prompt refused a Codex screenshot, and the
-			// group ended there (aaron0x10 on X). Its other accounts hold
-			// the same model and aren't sent it; refuseSight keeps it from
-			// the next turn's new images (#756's pick)
+			// The model can't take the image it was sent: try a candidate
+			// that can, without resting this text-only model.
 			if other == nil {
 				other = &Try{Status: call.Status, Error: call.Error, errType: call.Usage.ErrType}
 			}
@@ -7939,31 +7651,10 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	if relay && from != provider.Anthropic && p.OnMessages(model) && slices.Contains(s.usable(p, model), provider.Anthropic) {
 		relay = false
 	}
-	// a web search offered is done by the provider, or by magpie for it,
-	// which a relayed request can't. The request is translated on the
-	// client's own API all the same, not on Chat: Codex offers web_search
-	// on every turn, and on a provider serving Responses each went out as
-	// Chat (#997, Xiaomi MiMo)
 	ownAPI := false
-	// except a subagent's task its lead sealed (#1109): only the server
-	// that sealed it reads it, and a translation would drop it; and Codex's
-	// turn to a relay that takes it as Codex sent it (codexAsSent): the
-	// translation merged the developer message into instructions, sent
-	// apply_patch as a function, left web_search out and added
-	// max_output_tokens, the shape such a relay turns away (maralica on
-	// Discord). Its web_search goes to the relay as sent.
-	if relay && searchedForIt(r.Context(), p, from, model, body) && !(sealed || codexAsSent(p, r.Header)) {
-		relay, ownAPI = false, true
-	}
 	// Claude Code's advisor, which magpie runs for a model whose upstream
 	// can't (advisor_serve.go): a relay would leave it out (advisorTools)
 	if relay && advisedHere(r, p, from, from, model, body, wiresOf(r.Context())) {
-		relay, ownAPI = false, true
-	}
-	// DeepSeek's own Anthropic API search turns that can't swap to native web
-	// tools (client tools present or thinking off) leave relay so searchReply
-	// can offer web_fetch backed solely by DeepSeek's Fetch API (search_deepseek.go)
-	if relay && s.deepseekFetchRelay(r.Context(), p, from, model, provider.UpstreamNameIn(wiresOf(r.Context()), p.ID, model), body) {
 		relay, ownAPI = false, true
 	}
 	// Copilot seals an argument the tools mark "encrypted" (spawn_agent's
@@ -8076,14 +7767,6 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	}
 	if relay {
 		call.To = from
-		// a web search magpie ran for the model, replayed to a provider
-		// that runs none: left out, as a translation leaves it, since the
-		// provider's own chat form answers it with nothing (withoutSearchCalls).
-		// A relay Codex's turns go to as sent, and a native compaction,
-		// keep what Codex sent.
-		if from == provider.Responses && !keep && !searchesModel(p, from, model) && !codexAsSent(p, r.Header) {
-			body = withoutSearchCalls(body)
-		}
 		status, msg, done := s.passthrough(w, r, p, from, model, body, &call.Usage)
 		if done {
 			return status, msg
@@ -8781,7 +8464,6 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		req.Header.Set("User-Agent", magpieUA())
 		passOnCaller(ctx, req)
 		passOnUA(req, ua)
-		markSearching(ctx, req)
 		if err := passOnHold(ctx, req, p); err != nil {
 			return nil, err
 		}
@@ -9066,6 +8748,16 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// (plugin_as_sent.go)
 		return s.relayAsSent(w, r, p, proto, model, a, u)
 	}
+	// A passthrough upstream answers a web-search request only when this
+	// provider and model search on this API. Fail before sending it rather
+	// than quietly returning an answer without web results.
+	if searchAsked(proto, body) {
+		req, err := parseRequest(proto, body, false, false)
+		if err != nil || !searchesFor(p, proto, model, req) {
+			msg = fmt.Sprintf("model %q does not support web search on this provider", model)
+			return writeError(w, proto, 400, msg), msg, true
+		}
+	}
 	// the headers the user gave the model, on p's requests for it
 	r = r.WithContext(provider.WithModel(r.Context(), p.ID, model))
 	// the reply limit the client named, read before the body is rewritten:
@@ -9112,12 +8804,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// asked streamed, so a proxy in front of it (a Cloudflare Tunnel's 524
 	// at about 100s) sees the remote's keepalives while the model is
 	// quiet, and the stream gathered into the body (gatherMessages, #8484).
-	// So is magpie's searcher (searching, search.go's searchWith): a relay
-	// that only streams wrote its search's server_tool_use and
-	// web_search_tool_result blocks into a stream alone, and answered
-	// stream:false with the text, so the pages found were lost (#8772);
-	// others turn stream:false away or answer it with nothing
-	wholeMessages := proto == provider.Anthropic && (p.IsRemoteMagpie() || searching(r.Context())) && !streamOf(body)
+	wholeMessages := proto == provider.Anthropic && p.IsRemoteMagpie() && !streamOf(body)
 	if wholeMessages {
 		body = withFields(body, map[string]any{"stream": true})
 	}
@@ -11096,6 +10783,9 @@ func (s *Server) usable(p provider.Provider, model string) []provider.Protocol {
 // served on this one, the request is built again for the next endpoint it
 // speaks, and the model is remembered there.
 func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to provider.Protocol, req *Request, model string, in http.Header) (*http.Response, provider.Protocol, error) {
+	if req.WebSearch && !searchesFor(p, to, model, req) {
+		return nil, to, errSearchUnsupported
+	}
 	// the headers the user gave the model, on p's requests for it
 	ctx = provider.WithModel(ctx, p.ID, model)
 	if req.ThinkOff && req.Effort != "none" && slices.Contains(p.Efforts(model), "none") {
@@ -11127,7 +10817,6 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 	// the names in force, read once however many endpoints the request is
 	// built for below
 	wires := wiresOf(ctx)
-	web := req.WebSearch
 	// the cache key was left out to see if it was what the upstream refused
 	dropped := false
 	// the conversation's cache key given a provider that may need one when
@@ -11174,10 +10863,6 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			req, _ = requiredFilledReq(req)
 		}
 		// only a provider that searches by itself is asked to
-		if want := web && searchesFor(p, to, model, req); want != req.WebSearch {
-			r := *req
-			r.WebSearch, req = want, &r
-		}
 		if ownKey != "" {
 			// only Chat and Responses carry it
 			want := ""
@@ -12562,14 +12247,6 @@ var cacheControlField = []byte("cache_control")
 // other request is one bytes.Contains away from this, a scan next to the
 // parse of the same body.
 func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byte, advised bool) (*Request, error) {
-	if from == provider.Responses && oneCallARound(p) {
-		// the searches magpie ran for agy-cli's model are left out: put
-		// back as a call and its result (searchRoundsBack), a result
-		// last in the history was read as the answer to a call agy-cli
-		// holds live, and no call of its has a ws_… id, so the next turn
-		// was refused 409 (#7264)
-		body = withoutSearchCalls(body)
-	}
 	keepServer := from == provider.Anthropic && isDeepSeekOwnAnthropic(p, to)
 	if keepServer {
 		body = deepseekReplayedCardsOut(p, to, body)
@@ -12621,34 +12298,34 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		request.Advisor = advisorNamed(r, request.Advisor)
 	}
 	upstream := provider.UpstreamNameIn(wiresOf(r.Context()), p.ID, model)
-	if request.WebSearch && !magpieSearches(r.Context(), p) {
-		// an API on which the provider searches by itself comes first;
-		// without one, its model is given magpie's search. A searcher
-		// asked for another model goes there too: on its first API
-		// (DeepSeek's Chat) it had no search tool and answered from
-		// nothing (#669). When DeepSeek's NativeFetch is on, prefer its
-		// Anthropic API if usable so both native web tools and DeepSeek
-		// Fetch API apply.
+	if request.WebSearch {
+		// Native search only. Prefer an API on which this provider searches
+		// by itself; if none does, fail rather than quietly dropping search.
+		// DeepSeek's Fetch is useful beside its native tools, so keep the
+		// Anthropic preference when those tools apply.
 		usable := s.usable(p, model)
+		native := ""
 		if p.NativeFetch && slices.Contains(usable, provider.Anthropic) && deepseekWebToolsModel(p, provider.Anthropic, upstream) {
-			if from == provider.Responses && to == provider.Responses {
-				request, err = parseTranslated(p, from, provider.Anthropic, body, advised)
-				if err != nil {
-					return writeError(w, from, 400, err.Error()), err.Error()
-				}
-			}
-			to = provider.Anthropic
+			native = string(provider.Anthropic)
 		} else {
 			for _, t := range usable {
 				if searchesFor(p, t, model, request) {
-					if from == provider.Responses && (to == provider.Responses) != (t == provider.Responses) {
-						request, err = parseTranslated(p, from, t, body, advised)
-						if err != nil {
-							return writeError(w, from, 400, err.Error()), err.Error()
-						}
-					}
-					to = t
+					native = string(t)
 					break
+				}
+			}
+		}
+		if native == "" || !searchesFor(p, provider.Protocol(native), model, request) {
+			msg := fmt.Sprintf("model %q does not support web search on this provider", model)
+			return writeError(w, from, 400, msg), msg
+		}
+		nativeProto := provider.Protocol(native)
+		if nativeProto != to {
+			to = nativeProto
+			if from == provider.Responses {
+				request, err = parseTranslated(p, from, to, body, advised)
+				if err != nil {
+					return writeError(w, from, 400, err.Error()), err.Error()
 				}
 			}
 		}
@@ -12680,24 +12357,12 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		zenPrompt(request, p, model)
 		request.openCodeOut = p.OpenCodeOutput(model)
 	}
-	search := request.WebSearch && !searching(r.Context()) && canSearchFor(p) && (!searchesFor(p, to, model, request) || magpieSearches(r.Context(), p))
-	var fetchFn fetchRoundFunc
-	if s.deepseekFetches(r.Context(), p, from, to, model, upstream, request, body, search) {
-		who := access.Caller(r.Context())
-		fetchFn = func(ctx context.Context, a fetchArgs) (string, error) {
-			return s.runDeepSeekFetch(ctx, p, who, a)
-		}
-	}
-	if search || fetchFn != nil || request.Advisor != "" {
+	if request.Advisor != "" {
 		ask := antigravityRound(w, p, s.askTranslated(p, to, model, r.Header, w.Header()))
 		if zen != nil {
 			ask = zenRound(zen.z, ask)
 		}
-		if search {
-			// a Kimi Code plan's own searches stay on it
-			r = r.WithContext(searchingOn(r.Context(), p))
-		}
-		return s.searchReplyWith(w, r, from, p, request, u, ask, search, fetchFn)
+		return s.advisorReply(w, r, from, p, request, u, ask, nil)
 	}
 	if msg := unportableVideo(to, request); msg != "" {
 		// told, not left out for the model to answer the words alone (#6135)

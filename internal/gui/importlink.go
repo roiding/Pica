@@ -10,13 +10,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/groupshare"
 	"github.com/yetone/magpie/internal/libshare"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// An import link (magpie://import?…, see provider.ParseImport) is parsed
+// An import link (pica://import?…, see provider.ParseImport) is parsed
 // here, parked under a random id, and the window opens on the Providers tab
 // with that id; the page fetches it once and asks the user before saving
 // anything.
@@ -68,7 +69,7 @@ var pluginLinks = struct {
 
 const pluginLinkGap = 2 * time.Second
 
-// pluginView is the window's address for a magpie://plugin link: Plugins,
+// pluginView is the window's address for a pica://plugin link: Plugins,
 // with the package's sheet open over it (plugins.js). ok is false for a
 // link that names no package (stashImport says why) or one that came too
 // soon after the last.
@@ -87,7 +88,7 @@ func pluginView(link string, now time.Time) (view string, ok bool) {
 }
 
 // groupView is the window's address for a link to a routing group shared
-// on usemagpie.ai (magpie://group?id=…, the Open in magpie of its page):
+// on usemagpie.ai (pica://group?id=…, the Open in pica of its page):
 // Routing, with its import preview over it (routing's client.js). ok is
 // false for any other link, and, opening nothing, for one that came too
 // soon after the last, as pluginView.
@@ -109,8 +110,8 @@ func groupView(link string, now time.Time) (view string, ok bool) {
 }
 
 // libView is the window's address for a link to a rule or a set of
-// instructions shared on usemagpie.ai (magpie://rule?id=…,
-// magpie://instructions?id=…, the Open in magpie of its page): the
+// instructions shared on usemagpie.ai (pica://rule?id=…,
+// pica://instructions?id=…, the Open in pica of its page): the
 // Library's tab of that kind with its market open on the item (the
 // library's client.js). ok is false for any other link, and, opening
 // nothing, for one that came too soon after the last, as pluginView.
@@ -131,28 +132,28 @@ func libView(link string, now time.Time) (view string, ok bool) {
 	return "library&libshared=" + kind + ":" + id, true
 }
 
-// isLibLink reports whether link is a magpie://rule or
-// magpie://instructions link, one that names an item or not.
+// isLibLink reports whether link is a pica://rule or
+// pica://instructions link, one that names an item or not.
 func isLibLink(link string) bool {
 	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || !strings.EqualFold(u.Scheme, provider.Scheme) {
+	if err != nil || !appscheme.Is(u.Scheme) {
 		return false
 	}
 	host := strings.ToLower(u.Host + strings.Trim(u.Opaque+u.Path, "/"))
 	return host == "rule" || host == "instructions"
 }
 
-// isGroupLink reports whether link is a magpie://group link, one that
+// isGroupLink reports whether link is a pica://group link, one that
 // names a group or not.
 func isGroupLink(link string) bool {
 	u, err := url.Parse(strings.TrimSpace(link))
-	return err == nil && strings.EqualFold(u.Scheme, provider.Scheme) && strings.EqualFold(u.Host+strings.Trim(u.Opaque+u.Path, "/"), "group")
+	return err == nil && appscheme.Is(u.Scheme) && strings.EqualFold(u.Host+strings.Trim(u.Opaque+u.Path, "/"), "group")
 }
 
 // ImportLink is the link among a launch's arguments, if any.
 func ImportLink(args []string) string {
 	for _, a := range args {
-		if strings.HasPrefix(strings.ToLower(a), provider.Scheme+":") {
+		if appscheme.HasPrefix(a) {
 			return a
 		}
 	}

@@ -44,7 +44,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // FeedKeep is how long a tombstone is kept, and so how long a client may be
@@ -184,6 +183,9 @@ func feedAgent(r *Row) string {
 // its record says that nobody mends. Not the model, provider or agent names
 // (renamed by the user), not a token count, status or cost.
 func feedKey(r *Row) string {
+	if r.Source == "log" {
+		return ""
+	}
 	var b strings.Builder
 	w := func(s ...string) {
 		for _, x := range s {
@@ -192,12 +194,7 @@ func feedKey(r *Row) string {
 		}
 	}
 	n := func(i int64) string { return strconv.FormatInt(i, 10) }
-	if r.Source == "log" {
-		// read from an agent's own file: when, whose, and the ids it gave
-		w("n", feedAgent(r), n(r.Time.UnixNano()), r.Session, r.Subagent, r.RequestID, r.ResponseID, r.MessageID)
-	} else {
-		w("g", r.Computer, r.Source, feedAgent(r), n(r.Time.UnixNano()), n(r.RouteID), r.Operation, r.Session, n(r.Millis), r.Endpoint, r.RequestID, r.ResponseID, r.Via)
-	}
+	w("g", r.Computer, r.Source, feedAgent(r), n(r.Time.UnixNano()), n(r.RouteID), r.Operation, r.Session, n(r.Millis), r.Endpoint, r.RequestID, r.ResponseID, r.Via)
 	return b.String()
 }
 
@@ -470,14 +467,10 @@ func feedParse(c string) (epoch string, seq int64, fp string, ok bool) {
 	return parts[0], seq, parts[2], true
 }
 
-// feedState is what the ledger is read from now (the gateway's log, the
-// session files, other computers' days, the settings and names they are
-// read under; readRequestState), and false when a reader of the tests
-// stands in for the session files, which it doesn't know.
+// feedState is what the ledger is read from now (the gateway's log, other
+// computers' days, and the settings and names they are read under;
+// readRequestState), and false when injected calls stand in for reports.
 func feedState() (requestState, bool) {
-	if LogCalls != nil {
-		return requestState{}, false
-	}
 	return readRequestState(Clock()), true
 }
 
@@ -519,7 +512,6 @@ func feedRefresh(follows int64, st requestState, stated bool, need int64) (map[s
 		}
 	}
 	var rows []Row
-	var logs []sessions.Call
 	if from != feedNone {
 		since, recsSince := time.Time{}, time.Time{}
 		if from != feedAll {
@@ -533,12 +525,7 @@ func feedRefresh(follows int64, st requestState, stated bool, need int64) (map[s
 		}
 		var recs []Record
 		snapshot.visit(recsSince, func(r Record) { recs = append(recs, r) })
-		reader := LogCalls
-		if reader == nil {
-			reader = sessions.Calls
-		}
-		logs = reader(since)
-		rows, _, _, _ = ledgerWithShared(since, time.Time{}, Filter{}, recs, logs, sharedRecords(since))
+		rows, _, _, _ = ledgerWithShared(since, time.Time{}, Filter{}, recs, sharedRecords(since))
 	}
 	byID := make(map[string]*Row, len(rows))
 	seen := map[string]int{}
@@ -612,7 +599,7 @@ func feedRefresh(follows int64, st requestState, stated bool, need int64) (map[s
 	case !stated:
 		feed.base = nil
 	case ch.whole:
-		feed.base = feedBaseOf(st, logs, rows)
+		feed.base = feedBaseOf(st, rows)
 	default:
 		feed.base.moveTo(st, ch)
 		feed.base.noteActors(rows, from)

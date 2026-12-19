@@ -2,8 +2,7 @@ package tui
 
 // The pages beside the agents: providers (keys, models, balances) and
 // usage — what the app's Providers and Usage views do, in the terminal.
-// Routing is in routing.go, sessions in sessions.go, the library in
-// library.go.
+// Routing is in routing.go, the library in library.go.
 
 import (
 	"cmp"
@@ -36,11 +35,10 @@ const (
 	pageProviders
 	pageGroups
 	pageUsage
-	pageSessions
 	pageLibrary
 )
 
-var pageNames = []string{"agents", "providers", "routing", "usage", "sessions", "library"}
+var pageNames = []string{"agents", "providers", "routing", "usage", "library"}
 
 // ask is a line to type: a key, a family, a group's name.
 type ask struct {
@@ -1592,7 +1590,7 @@ func (m model) updateUsage(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	default:
 		return m, nil
 	}
-	m.sum, m.direct = usage.Summaries(m.period)
+	m.sum = usage.Summarize(m.period)
 	return m, nil
 }
 
@@ -1747,8 +1745,7 @@ func (m model) viewUsage() string {
 	if len(ql) > 0 {
 		b.WriteString("\n")
 	}
-	d := m.direct
-	if s.Calls == 0 && d.Calls == 0 {
+	if s.Calls == 0 {
 		b.WriteString(pad + "  " + sMuted.Render(tr("no calls in this time · route an agent through magpie and its usage shows up here")))
 		return b.String()
 	}
@@ -1757,25 +1754,12 @@ func (m model) viewUsage() string {
 		names[a.ID] = a.Name
 	}
 	room := max(2, (m.h-16-len(ql))/2)
-	if s.Calls > 0 && d.Calls > 0 {
-		room = max(2, room/2)
-	}
-	if s.Calls == 0 {
-		b.WriteString(pad + "  " + sMuted.Render(tr("no calls through magpie in this time")) + "\n\n")
-	} else {
-		m.usageBlock(&b, s, room, names)
-	}
-	// the calls the agents made on their own, as the app's Requests tab
-	// counts them beside the gateway's (Kumo31 on Discord)
-	if d.Calls > 0 {
-		b.WriteString(pad + "  " + sFaint.Render(tr("not through magpie · the agents' own requests, read from their session files")) + "\n")
-		m.usageBlock(&b, d, room, names)
-	}
+	m.usageBlock(&b, s, room, names)
 	return strings.TrimRight(b.String(), "\n")
 }
 
 // usageBlock is one summary's totals, timeline and agents' and models'
-// tables, the gateway's or the agents' own calls.
+// tables.
 func (m model) usageBlock(b *strings.Builder, s usage.Summary, room int, names map[string]string) {
 	line := sName.Render(trf("%s tokens", fmtTokens(s.Tokens()))) + sMuted.Render(" · "+trf("%d call%s", s.Calls, plural(s.Calls))+" · ") + sOK.Render(fmtCost(s.Totals))
 	if s.Unpriced > 0 { // calls with no known price, not in the cost (#1856)
@@ -1845,7 +1829,7 @@ func (m model) usageBlock(b *strings.Builder, s usage.Summary, room int, names m
 	})
 	table(tr("models"), s.Models, func(g usage.Group) string {
 		if g.Provider == usage.UnknownProvider {
-			return g.PickedName() // a session file's call whose provider isn't known
+			return g.PickedName() // a call whose provider isn't known
 		}
 		return g.ID
 	})

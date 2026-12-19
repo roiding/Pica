@@ -37,8 +37,7 @@ function serve(lang) {
     if (url.pathname === "/api/state") return json(state);
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: allDays[0].date, to: iso(to), days: allDays, agents: { claude: "Claude Code" } });
     if (url.pathname === "/api/sessions/overview") {
       return json({ count: 40, median: 120000, p90: 880000, days: allDays.map((d) => d.usage.length ? 2 : 0), top: { tokens: [], cost: [], active: [] },

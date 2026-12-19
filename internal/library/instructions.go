@@ -18,7 +18,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/memory"
 )
 
 // The part of an agent's instructions file magpie writes sits between
@@ -273,8 +272,7 @@ func writeText(path, text string) error {
 
 // wanted is what magpie writes into the agent's file: the text of each
 // set on for it, in the list's order, the agent's own additions after
-// them (extraFor: a twin's, when it has none), and memory's published
-// digest for it last; "" for nothing.
+// them (extraFor: a twin's, when it has none); "" for nothing.
 func (l *Library) wanted(agent string, all []*Target) string {
 	if !slices.Contains(l.Instructions.Agents, agent) {
 		return ""
@@ -286,7 +284,7 @@ func (l *Library) wanted(agent string, all []*Target) string {
 		}
 	}
 	parts := []string{}
-	for _, s := range append(texts, l.extraFor(agent, all), l.memoryDigest(agent)) {
+	for _, s := range append(texts, l.extraFor(agent, all)) {
 		if s != "" {
 			parts = append(parts, s)
 		}
@@ -338,100 +336,6 @@ func (l *Library) setPaths(agent string) []string {
 		}
 	}
 	return out
-}
-
-// memoryDigest is memory's published digest for the agent, "" when
-// NoMemory, or memory can't be read (syncInstructions writes nothing
-// then: unknown, not empty).
-func (l *Library) memoryDigest(id string) string {
-	if l.Instructions.NoMemory {
-		return ""
-	}
-	d, _ := memory.Digest(memoryAgent(id))
-	return d
-}
-
-// memoryAgent is the agent an agent's memories are kept under: its id
-// without where it runs (claude@wsl:Ubuntu is claude), as the gateway
-// names the agents that save them.
-func memoryAgent(id string) string {
-	a, _, _ := strings.Cut(id, "@")
-	return a
-}
-
-// PublishMemory makes what memory holds now the digest the agents are
-// given (memory.Publish) and, when it changed, writes the instructions
-// into them again: a change the user made to memory. due publishes only
-// when the last was a day ago (memory.PublishDue), for what agents saved
-// meanwhile. nil, nil when nothing changed.
-func PublishMemory(due bool) (*Result, error) {
-	publish := memory.Publish
-	if due {
-		publish = memory.PublishDue
-	}
-	changed, err := publish()
-	if err != nil || !changed {
-		return nil, err
-	}
-	return syncPublishedMemory()
-}
-
-// SetMemoryDigestOmitWhy sets whether published memory digests omit
-// "(why: ...)" rationale suffixes (keeping each memory's Why stored) and
-// rewrites ticked agents' instructions when the digest changes (#7780).
-func SetMemoryDigestOmitWhy(omit bool) (*Result, error) {
-	changed, err := memory.SetDigestOmitWhy(omit)
-	if err != nil || !changed {
-		return nil, err
-	}
-	return syncPublishedMemory()
-}
-
-func syncPublishedMemory() (*Result, error) {
-	mu.Lock()
-	defer mu.Unlock()
-	l, err := load()
-	if err != nil {
-		return nil, err
-	}
-	res := &Result{Changed: []string{}, Problems: []Problem{}}
-	if len(l.Instructions.Agents) == 0 || l.Instructions.NoMemory {
-		return res, nil
-	}
-	b := l.kept
-	if b == nil {
-		b = newBackups()
-	}
-	all := Targets()
-	for _, t := range all {
-		l.syncInstructions(t, all, b, res, true)
-	}
-	res.Backup = b.dir
-	if b.dir != "" {
-		pruneBackups()
-	}
-	return res, l.save()
-}
-
-// MemoryInInstructions is whether the agents ticked for instructions are
-// given memory's digest, and those agents.
-func MemoryInInstructions() (bool, []string, error) {
-	mu.Lock()
-	defer mu.Unlock()
-	l, err := load()
-	if err != nil {
-		return false, nil, err
-	}
-	return !l.Instructions.NoMemory, append([]string{}, l.Instructions.Agents...), nil
-}
-
-// SetMemoryInInstructions gives the agents ticked for instructions
-// memory's digest, or takes it out of them, at once.
-func SetMemoryInInstructions(on bool) (*Result, error) {
-	return changeInstructions(func(l *Library) error {
-		l.Instructions.NoMemory = !on
-		return nil
-	})
 }
 
 // split takes a file apart: what is before magpie's part, magpie's part,
@@ -486,11 +390,9 @@ func own(file string) string {
 }
 
 // markersOut is text with magpie's own begin and end lines made inert, so
-// they can't end its part early. The part holds memory's digest, which an
-// agent, a remote Memory key or a distilled conversation writes: an end
-// line in a memory left the text after it outside magpie's part, read as
-// the user's own instructions, kept after the memory was forgotten, and
-// written again after it on every sync. wanted applies it too, so the
+// they can't end its part early. An end line left the text after it
+// outside magpie's part, read as the user's own instructions, and written
+// again after it on every sync. wanted applies it too, so the
 // part in the file is the text magpie compares it with, not an edit.
 func markersOut(text string) string {
 	return strings.ReplaceAll(text, "<!-- magpie:", "<!-- magpie :")
@@ -582,12 +484,6 @@ func (l *Library) syncInstructions(t *Target, all []*Target, b *backups, res *Re
 		for _, p := range paths {
 			if err := unreadable(p); err != nil {
 				res.fail(id, "instructions", err)
-				return
-			}
-		}
-		if !l.Instructions.NoMemory {
-			if _, err := memory.Digest(memoryAgent(id)); err != nil {
-				res.fail(id, "instructions", fmt.Errorf("memory: %w", err))
 				return
 			}
 		}
@@ -1430,7 +1326,7 @@ func SyncLinked() (*Result, error) {
 	return changeInstructions(func(*Library) error { return nil })
 }
 
-// KeepLinked runs SyncLinked, Woken and a due PublishMemory every
+// KeepLinked runs SyncLinked and Woken every
 // interval, until ctx ends:
 // the app's backend, which ends once it has handed the gateway to the
 // new version (gui/handover.go). Before, it ran for as long as the
@@ -1469,14 +1365,6 @@ func KeepLinked(ctx context.Context, interval time.Duration) {
 		// the models a Remote magpie's agents are on, for the agents
 		// here still on them (agent/remote_picks.go)
 		agent.FollowRemotePicks(ctx)
-		// once a day, what agents saved to memory meanwhile
-		if res, err := PublishMemory(true); err != nil {
-			log.Println("library: memory:", err)
-		} else if res != nil {
-			for _, p := range res.Problems {
-				log.Println("library: memory:", p.Agent, p.What, p.Error)
-			}
-		}
 		select {
 		case <-ctx.Done():
 		case <-t.C:

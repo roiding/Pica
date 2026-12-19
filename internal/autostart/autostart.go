@@ -1,8 +1,8 @@
-// Package autostart opens magpie when the user logs in, in the tray with
+// Package autostart opens Pica when the user logs in, in the tray with
 // no window, so the gateway every agent is pointed at is there from the
 // start. Whether it does is the system's own record — a launch agent on
 // the Mac, a Run value on Windows, an autostart entry on Linux — not a
-// setting of magpie's, so it can't say one thing while the system does
+// setting of Pica's, so it can't say one thing while the system does
 // another.
 package autostart
 
@@ -16,14 +16,14 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 )
 
-// Arg is what magpie is started with at login: the tray, no window.
+// Arg is what Pica is started with at login: the tray, no window.
 const Arg = "tray"
 
-// State is whether magpie opens at login, as the system will act on it.
+// State is whether Pica opens at login, as the system will act on it.
 type State string
 
 const (
-	// Off: no record, so nothing opens magpie at login.
+	// Off: no record, so nothing opens Pica at login.
 	Off State = "off"
 	// On: the record is there, and nothing the system says holds it back.
 	On State = "on"
@@ -38,7 +38,7 @@ const (
 // that NeedsAllowing is allowed again.
 const LoginItemsURL = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
 
-// Enabled reports whether magpie opens at login. A system that can't be
+// Enabled reports whether Pica opens at login. A system that can't be
 // asked, or that answers something else, is not taken for a no: the
 // record's own word stands (On).
 func Enabled() State {
@@ -51,9 +51,9 @@ func Enabled() State {
 	return On
 }
 
-// Set has magpie open at login, or not, as this copy of it; on Linux,
-// where a package's own autostart entry starts magpie, as that package's.
-// A copy with no GUI (magpie-cli) names the app it goes with, since the
+// Set has Pica open at login, or not, as this copy of it; on Linux,
+// where a package's own autostart entry starts Pica, as that package's.
+// A copy with no GUI (pica-cli) names the app it goes with, since the
 // record opens the tray, which it has none of; with no app to name, it
 // says so and writes nothing.
 func Set(on bool) error {
@@ -67,12 +67,12 @@ func Set(on bool) error {
 	return enable(exe)
 }
 
-// ErrNoApp: `magpie autostart on` from a copy with no GUI, with no magpie
+// ErrNoApp: `pica autostart on` from a copy with no GUI, with no Pica
 // app found to open at login in its place.
-var ErrNoApp = errors.New("this magpie has no GUI, so it can't open in the tray at login, and no magpie app was found to open instead: install the magpie app, then turn on Open at login in its Settings")
+var ErrNoApp = errors.New("this Pica has no GUI, so it can't open in the tray at login, and no Pica app was found to open instead: install Pica, then turn on Open at login in its Settings")
 
 // atLogin is what opens at login: this program when it has a GUI. A build
-// without one (magpie-cli, #5308) exits at once when started with Arg,
+// without one (pica-cli, #5308) exits at once when started with Arg,
 // so the record names the app it goes with (appFor), or none is written.
 // Android's record starts `serve`, which needs no GUI.
 func atLogin() (string, error) {
@@ -89,7 +89,7 @@ func atLogin() (string, error) {
 // executable is this program's path; a var for the tests.
 var executable = os.Executable
 
-// Refresh brings the system's record up to date when magpie opens at
+// Refresh brings the system's record up to date when Pica opens at
 // login, for a record an older version wrote; it never turns it on.
 func Refresh() error { return refresh() }
 
@@ -114,12 +114,12 @@ func self() (string, error) {
 	// a Mac app opened where it was downloaded runs from a copy the system
 	// makes somewhere random, gone at the next login
 	if strings.Contains(exe, "/AppTranslocation/") {
-		return "", errors.New("move magpie to Applications first, then turn this on")
+		return "", errors.New("move Pica to Applications first, then turn this on")
 	}
 	return exe, nil
 }
 
-// Repoint has the record that opens magpie at login open to instead, when
+// Repoint has the record that opens Pica at login open to instead, when
 // it opens from: the Windows app installed itself from where it was
 // downloaded (update.Settle). Nothing else in it changes, so a record the
 // user switched off in Task Manager stays off, and none is made when there

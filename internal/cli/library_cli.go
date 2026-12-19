@@ -13,7 +13,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/memory"
 )
 
 const libraryUsage = `magpie library                     what the library gives each agent: instructions, MCP servers, skills
@@ -25,8 +24,6 @@ const libraryUsage = `magpie library                     what the library gives 
   magpie library instructions extra <agent> [--json]   what that agent gets besides them
   magpie library instructions extra <agent> <text…>|--file <f>|-|none   set it ("" or none takes it out; a text
                                      with a word starting with - goes after --); agents reading one file share it
-  magpie library instructions memory [on|off]   whether memory's summary goes into the instructions too
-  magpie library instructions memory why [on|off]   whether that summary gives each memory's why
   magpie library mcp add <name> <url | command args…> [agents=a,b…] [header=K=V…] [env=K=V…] [timeout=SECS] [call-timeout=SECS] [idle=SECS|never] [--local]
                                      header= is for a URL, env= for a command; the program's own words go after --
   magpie library mcp set <name> header=K=V | header-=K | env=K=V | env-=K | timeout=SECS | call-timeout=SECS | idle=SECS|never   change one setting of a server
@@ -117,8 +114,6 @@ func libraryCmd(args []string) error {
 		switch rest[0] {
 		case "extra":
 			return instrExtraCmd(rest[1:])
-		case "memory":
-			return instrMemoryCmd(rest[1:])
 		}
 		switch {
 		case rest[0] == "set" && len(rest) == 2:
@@ -1187,84 +1182,4 @@ func listInstrExtra(v *library.InstructionsView, asJSON bool) error {
 		fmt.Println(" ", strings.ReplaceAll(r.Extra, "\n", "\n  "))
 	}
 	return nil
-}
-
-// instrMemoryCmd is magpie library instructions memory …: whether
-// memory's summary goes into the instructions, and whether it gives each
-// memory's why, as the Memory page's switches (POST /api/memory/digest).
-func instrMemoryCmd(args []string) error {
-	why := len(args) > 0 && args[0] == "why"
-	if why {
-		args = args[1:]
-	}
-	if len(args) > 1 || len(args) == 1 && args[0] != "on" && args[0] != "off" {
-		return libraryUsageErr()
-	}
-	if len(args) == 0 {
-		on, agents, err := library.MemoryInInstructions()
-		if err != nil {
-			return err
-		}
-		omit, err := memory.DigestOmitWhy()
-		if err != nil {
-			return err
-		}
-		if why {
-			fmt.Println("each memory's why:", onOff(!omit))
-			return nil
-		}
-		fmt.Println("memory's summary in the instructions:", onOff(on))
-		if len(agents) == 0 {
-			fmt.Println(muted.Render("  no agent is switched on for instructions · magpie library instructions agents <a,b…>"))
-		} else {
-			fmt.Println(muted.Render("  for " + strings.Join(agents, ", ")))
-		}
-		fmt.Println(muted.Render("  each memory's why: " + onOff(!omit)))
-		return nil
-	}
-	on := args[0] == "on"
-	var res *library.Result
-	var err error
-	if why {
-		res, err = library.SetMemoryDigestOmitWhy(!on)
-	} else {
-		res, err = library.SetMemoryInInstructions(on)
-		if err == nil && on {
-			// the summary the agents get is the one last published: one
-			// never published yet is published now
-			var r2 *library.Result
-			if r2, err = library.PublishMemory(false); r2 != nil {
-				res = mergeResults(res, r2)
-			}
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if why {
-		fmt.Println(green.Render("✓"), "each memory's why:", onOff(on))
-	} else {
-		fmt.Println(green.Render("✓"), "memory's summary in the instructions:", onOff(on))
-	}
-	return printInstrResult(res)
-}
-
-func mergeResults(a, b *library.Result) *library.Result {
-	if a == nil {
-		return b
-	}
-	for _, c := range b.Changed {
-		if !slices.Contains(a.Changed, c) {
-			a.Changed = append(a.Changed, c)
-		}
-	}
-	a.Problems = append(a.Problems, b.Problems...)
-	return a
-}
-
-func onOff(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
 }

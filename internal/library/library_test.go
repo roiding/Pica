@@ -110,6 +110,35 @@ func sandbox(t *testing.T) string {
 	return h
 }
 
+// fakeChildEnv is the environment of a test binary started again as a fake
+// MCP server with its own HOME. The parent's sandbox marker is for the outer
+// test process: a child whose HOME is a per-test folder is a fixture, not
+// the sandbox's home, and testenv rejects the mismatch. Drop the marker and
+// the path variables the child's own fixture replaces.
+func fakeChildEnv(extra map[string]string) []string {
+	out := map[string]string{}
+	for _, e := range os.Environ() {
+		if k, v, ok := strings.Cut(e, "="); ok {
+			out[k] = v
+		}
+	}
+	for _, k := range []string{
+		testenv.Marker,
+		"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS",
+		"XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA",
+	} {
+		delete(out, k)
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	env := make([]string, 0, len(out))
+	for _, k := range slices.Sorted(maps.Keys(out)) {
+		env = append(env, k+"="+out[k])
+	}
+	return env
+}
+
 func write(t *testing.T, p, s string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

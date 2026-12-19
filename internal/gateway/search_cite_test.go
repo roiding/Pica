@@ -1,17 +1,11 @@
 package gateway
 
 import (
-	"context"
 	"encoding/json"
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
-
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // citedBlock is a text block of an Anthropic reply, with its citations.
@@ -77,102 +71,58 @@ func textBlocksOf(t *testing.T, body string, stream bool) ([]citedBlock, []strin
 	return blocks, types
 }
 
-// The pages a search magpie ran found are cited in the answer's text as
-// Anthropic's own web search cites them (H20 on Discord: text blocks came
-// back with no citations): each line naming a page's URL is a text block
-// whose citations are web_search_result_location entries, the lines
-// between them a block with none, streamed or not.
+// The pages a search found are cited in the answer's text as Anthropic's
+// own web search cites them (H20 on Discord: text blocks came back with no
+// citations): each line naming a page's URL is a text block whose citations
+// are web_search_result_location entries, the lines between them a block
+// with none, streamed or not.
 func TestSearchCitedAsAnthropics(t *testing.T) {
-	var mu sync.Mutex
-	rounds := 0
-	search := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"claude-haiku-4-5"}]}`)
-		case "/v1/messages":
-			// Anthropic's reply, its text citing a page as it does
-			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"id":"s","type":"message","role":"assistant","model":"claude-haiku-4-5","content":[
-				{"type":"server_tool_use","id":"srv","name":"web_search","input":{"query":"go"}},
-				{"type":"web_search_tool_result","tool_use_id":"srv","content":[
-					{"type":"web_search_result","title":"Go downloads","url":"https://go.dev/dl/","encrypted_content":"EqoBCkYIBxgC","page_age":"1 day ago"},
-					{"type":"web_search_result","title":"Release History","url":"https://go.dev/doc/devel/release","encrypted_content":"EqoBCkYIBxgD"}]},
-				{"type":"text","text":"The latest Go is 1.27.1.","citations":[{"type":"web_search_result_location","url":"https://go.dev/dl/","title":"Go downloads","encrypted_index":"Eo8BCioIBxgC","cited_text":"go1.27.1 (released 2026-10-01) includes security fixes."}]}],
-				"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":5}}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer search.Close()
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.ReadAll(r.Body)
-		mu.Lock()
-		rounds++
-		n := rounds
-		mu.Unlock()
-		w.Header().Set("Content-Type", "text/event-stream")
-		if n%2 == 1 {
-			io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":"Let me check."}}]}`,
-				`data: {"id":"c","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"latest go\"}"}}]}}]}`,
-				`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":7}}`,
-				`data: [DONE]`))
-			return
-		}
-		// the answer, an address cut across chunks, one line naming a
-		// page the search didn't find
-		io.WriteString(w, sse(`data: {"id":"d","choices":[{"index":0,"delta":{"role":"assistant","content":"Go 1.27.1 is out ([Go downloads](https://go.d"}}]}`,
-			`data: {"id":"d","choices":[{"index":0,"delta":{"content":"ev/dl/)).\nIt fixes bugs; see https://example.com/notes.\n\n- History: https://go.dev/doc/devel/release"}}]}`,
-			`data: {"id":"d","choices":[{"index":0,"delta":{"content":"。"}}]}`,
-			`data: {"id":"d","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`,
-			`data: [DONE]`))
-	}))
-	defer model.Close()
-
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	setHome(t, t.TempDir())
-	hosts := searchHosts[provider.Anthropic]
-	searchHosts[provider.Anthropic] = append(hosts, provider.HostOf(search.URL))
-	defer func() { searchHosts[provider.Anthropic] = hosts }()
-	for _, p := range []provider.Provider{
-		{ID: "srch", Name: "Search", Key: "k", Anthropic: search.URL},
-		{ID: "deep", Name: "Deep", Key: "k", Chat: model.URL, Models: []string{"deepseek-v4.1-flash"}},
-	} {
-		if err := provider.Save(p); err != nil {
-			t.Fatal(err)
-		}
+	hits := []Hit{
+		{Title: "Go downloads", URL: "https://go.dev/dl/", PageAge: "1 day ago",
+			Cited: "go1.27.1 (released 2026-10-01) includes security fixes."},
+		{Title: "Release History", URL: "https://go.dev/doc/devel/release"},
 	}
-	p, _ := provider.Find("srch")
-	if _, err := p.Fetch(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
 	dl := map[string]any{"type": "web_search_result_location", "url": "https://go.dev/dl/", "title": "Go downloads",
 		"encrypted_index": "", "cited_text": "go1.27.1 (released 2026-10-01) includes security fixes."}
 	release := map[string]any{"type": "web_search_result_location", "url": "https://go.dev/doc/devel/release", "title": "Release History",
 		"encrypted_index": "", "cited_text": ""}
 	want := []citedBlock{
 		{Text: "Let me check."},
-		{Text: "\n\nGo 1.27.1 is out ([Go downloads](https://go.dev/dl/)).\n", Citations: []map[string]any{dl}},
+		{Text: "Go 1.27.1 is out ([Go downloads](https://go.dev/dl/)).\n", Citations: []map[string]any{dl}},
 		{Text: "It fixes bugs; see https://example.com/notes.\n"},
 		{Text: "\n- History: https://go.dev/doc/devel/release。", Citations: []map[string]any{release}},
 	}
+	chunks := []string{
+		"Go 1.27.1 is out ([Go downloads](https://go.d",
+		"ev/dl/)).\nIt fixes bugs; see https://example.com/notes.\n\n- History: https://go.dev/doc/devel/release",
+		"。",
+	}
 	for _, stream := range []bool{true, false} {
 		t.Run(map[bool]string{true: "stream", false: "body"}[stream], func(t *testing.T) {
-			body := `{"model":"deep/deepseek-v4.1-flash","max_tokens":1000,"stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,
-				"messages":[{"role":"user","content":"What is the latest Go?"}],
-				"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
-			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
-			if rec.Code != 200 {
-				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			var raw string
+			if stream {
+				rec := httptest.NewRecorder()
+				e := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
+				e.event(Event{Kind: KText, Text: "Let me check."})
+				e.event(Event{Kind: KSearch, Text: "latest go", Hits: hits})
+				for _, c := range chunks {
+					e.event(Event{Kind: KText, Text: c})
+				}
+				e.finish()
+				raw = rec.Body.String()
+			} else {
+				raw = string(renderAnthropic(Result{Parts: []Part{
+					{Kind: Text, Text: "Let me check."},
+					{Kind: Search, Text: "latest go", Hits: hits},
+					{Kind: Text, Text: strings.Join(chunks, "")},
+				}}, "m"))
 			}
-			blocks, types := textBlocksOf(t, rec.Body.String(), stream)
+			blocks, types := textBlocksOf(t, raw, stream)
 			if !reflect.DeepEqual(types, []string{"text", "server_tool_use", "web_search_tool_result", "text", "text", "text"}) {
-				t.Fatalf("blocks %v\n%s", types, rec.Body.String())
+				t.Fatalf("blocks %v\n%s", types, raw)
 			}
 			if !reflect.DeepEqual(blocks, want) {
-				t.Fatalf("text blocks\n got %#v\nwant %#v\n%s", blocks, want, rec.Body.String())
+				t.Fatalf("text blocks\n got %#v\nwant %#v\n%s", blocks, want, raw)
 			}
 		})
 	}

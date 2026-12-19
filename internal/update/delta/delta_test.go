@@ -127,7 +127,7 @@ func writeApp(t *testing.T, app string, links bool) {
 		mode fs.FileMode
 	}{
 		"Contents/Info.plist":                          {"<plist/>", 0o644},
-		"Contents/MacOS/magpie":                        {"#!/bin/sh\nexit 0\n", 0o755},
+		"Contents/MacOS/pica":                          {"#!/bin/sh\nexit 0\n", 0o755},
 		"Contents/Resources/a/b/c.txt":                 {"deep", 0o644},
 		"Contents/_CodeSignature/CodeResources":        {"sig", 0o644},
 		"Contents/Resources/empty":                     {"", 0o644},
@@ -161,13 +161,13 @@ func writeApp(t *testing.T, app string, links bool) {
 func TestTreeRoundTrip(t *testing.T) {
 	links := runtime.GOOS != "windows"
 	root := t.TempDir()
-	app := filepath.Join(root, "magpie.app")
+	app := filepath.Join(root, "pica.app")
 	writeApp(t, app, links)
 	tr, err := TreeOf(app)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := filepath.Join(root, "again", "magpie.app")
+	again := filepath.Join(root, "again", "pica.app")
 	if err := os.MkdirAll(filepath.Dir(again), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestTreeRoundTrip(t *testing.T) {
 		t.Errorf("c.txt: %q", b)
 	}
 	if runtime.GOOS != "windows" {
-		fi, err := os.Stat(filepath.Join(again, "Contents", "MacOS", "magpie"))
+		fi, err := os.Stat(filepath.Join(again, "Contents", "MacOS", "pica"))
 		if err != nil || fi.Mode().Perm() != 0o755 {
 			t.Errorf("the program unpacked as %v, %v", fi, err)
 		}
@@ -213,13 +213,13 @@ func TestTreeRoundTrip(t *testing.T) {
 func TestTreeOfZipIsTheApps(t *testing.T) {
 	links := runtime.GOOS != "windows"
 	root := t.TempDir()
-	app := filepath.Join(root, "magpie.app")
+	app := filepath.Join(root, "pica.app")
 	writeApp(t, app, links)
 	want, err := TreeOf(app)
 	if err != nil {
 		t.Fatal(err)
 	}
-	zp := filepath.Join(root, "magpie.zip")
+	zp := filepath.Join(root, "pica.zip")
 	f, err := os.Create(zp)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +309,7 @@ func TestUnpackStaysInItsFolder(t *testing.T) {
 	}
 	for name, tr := range cases {
 		root := t.TempDir()
-		dir := filepath.Join(root, "in", "magpie.app")
+		dir := filepath.Join(root, "in", "pica.app")
 		os.MkdirAll(filepath.Dir(dir), 0o755)
 		if err := Unpack(bytes.NewReader(tr), dir); err == nil {
 			t.Errorf("%s: unpacked", name)

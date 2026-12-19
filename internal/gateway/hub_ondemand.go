@@ -220,8 +220,8 @@ func hubOnDemandSpecs(where string, ss []HubServer) []any {
 // An agent that defers MCP tools behind a search of its own shows its
 // model only a line for each server, so an ask that doesn't name a tool
 // goes to whatever it declares instead: Pi 1.6 with archify drew an
-// architecture as a skill's diagram, never seeing publish_artifact
-// (owner, 11-24). A tool whose _meta says it is always loaded is declared
+// architecture as a skill's diagram, never seeing the server's tools.
+// A tool whose _meta says it is always loaded is declared
 // whole: Claude Code reads "anthropic/alwaysLoad" (2.x: "never deferred
 // behind tool search"), Antigravity "antigravity/alwaysLoad"; the hub
 // keeps it listed beside find_tools and call_tool, and Pi, which reads no

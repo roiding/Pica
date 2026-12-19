@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -32,8 +33,8 @@ const forgotMarker = "launchservices-forgot-staging"
 
 // ForgetOldStaging has LaunchServices forget the apps updates before
 // #3965 left on its list: the new version unpacked as
-// .magpie-update/app/magpie.app and the old one moved aside to
-// .magpie-update/old.app, beside bundle or in magpie's cache. Their
+// .pica-update/app/Pica.app and the old one moved aside to
+// .pica-update/old.app, beside bundle or in magpie's cache. Their
 // folders are gone, but Spotlight listed each as another magpie. It runs
 // once, and nothing waits on it.
 func ForgetOldStaging(bundle string) {
@@ -41,16 +42,21 @@ func ForgetOldStaging(bundle string) {
 		return
 	}
 	marker := filepath.Join(appdir.Cache(), forgotMarker)
-	if _, err := os.Stat(marker); err == nil {
-		return
-	}
-	dirs := []string{filepath.Join(filepath.Dir(bundle), ".magpie-update")}
+	dirs := []string{filepath.Join(filepath.Dir(bundle), ".pica-update")}
 	if cache, err := appdir.SystemCache(); err == nil {
 		dirs = append(dirs, filepath.Join(cache, "update"))
 	}
+	// Only forget bundles that are already gone. An installed Magpie, or
+	// its staging folder beside Pica, is never touched.
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
 	for _, d := range dirs {
-		unregister(filepath.Join(d, "app", "magpie.app"))
-		unregister(filepath.Join(d, "old.app"))
+		for _, app := range []string{filepath.Join(d, "app", "Pica.app"), filepath.Join(d, "old.app")} {
+			if _, err := os.Lstat(app); errors.Is(err, os.ErrNotExist) {
+				unregister(app)
+			}
+		}
 	}
 	os.MkdirAll(filepath.Dir(marker), 0o755)
 	os.WriteFile(marker, nil, 0o644)

@@ -33,7 +33,7 @@ import (
 // recognition's (JonahFu on X): Magpie Image (internal/imagemcp) is a stdio
 // server the Library gives an agent on this computer, which a gateway in
 // Docker, or an agent on another computer, has none of. Streamable HTTP at
-// ImageMCPPath, served and guarded as VisionMCPPath is (serveMCP), with
+// ImageMCPPath, served and guarded as magpie's own MCP routes are (serveMCP), with
 // Magpie Image's tools and arguments (ImageToolProps, VideoToolProps)
 // but where to save: the gateway can't write into the agent's project, so
 // an image comes back in the answer, as MCP image content, and at a URL

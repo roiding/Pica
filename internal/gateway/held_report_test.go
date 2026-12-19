@@ -20,12 +20,12 @@ import (
 func TestUnroutedHeldReportSaved(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	unroutedLimits(t, 50*time.Millisecond, time.Second)
-	s, _ := slowEyed(t, 0)
-	heldSight(t, s)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
+	_, release := heldBeforeRouting(t)
 	// #4300: the client reads the 504, which says Connection: close, and
-	// closes; its request's context ends, and the description it was
+	// closes; its request's context ends, and the middleware wait it was
 	// held in lets go. Held here until it has, the report still says
 	// what held it.
 	hook := func(u *unroutedHold) {
@@ -35,9 +35,10 @@ func TestUnroutedHeldReportSaved(t *testing.T) {
 			t.Error("the request's context didn't end once its client had the 504")
 			return
 		}
+		release()
 		for deadline := time.Now().Add(10 * time.Second); strings.Contains(u.waitsSaid(), "(under way)"); time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {
-				t.Error("the description wait didn't end with its request's context")
+				t.Error("the JS middleware wait didn't end with its request's context")
 				return
 			}
 		}
@@ -46,7 +47,7 @@ func TestUnroutedHeldReportSaved(t *testing.T) {
 	t.Cleanup(func() { heldAnswered.Store(nil) })
 
 	const secret = "hunter2-held-report-secret"
-	body := strings.Replace(pastedImage, `"text":"read"`, `"text":"`+secret+`"`, 1)
+	body := `{"model":"probe/text","messages":[{"role":"user","content":"` + secret + `"}]}`
 	c := &http.Client{Timeout: 20 * time.Second}
 	resp, err := c.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(body))
 	if err != nil {
@@ -62,31 +63,30 @@ func TestUnroutedHeldReportSaved(t *testing.T) {
 	}
 
 	// the 504 goes first, and the report is saved as it is answered
-	var rs []Route
+	var held string
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		rs = routesOf(s, "probe/text")
-		if len(rs) == 1 && rs[0].Held != "" {
+		for _, r := range routesOf(s, "probe/text") {
+			if r.Held != "" {
+				held = r.Held
+			}
+		}
+		if held != "" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the held request's route names no report: %d routes, held %q", len(rs), func() string {
-				if len(rs) > 0 {
-					return rs[0].Held
-				}
-				return ""
-			}())
+			t.Fatalf("the held request's route names no report: %+v", routesOf(s, "probe/text"))
 		}
 	}
-	text, err := HeldReport(rs[0].Held)
+	text, err := HeldReport(held)
 	if err != nil {
-		t.Fatalf("its report %q: %v", rs[0].Held, err)
+		t.Fatalf("its report %q: %v", held, err)
 	}
-	for _, want := range []string{"POST /v1/chat/completions", "probe/text", "image description", "(under way)", "body room:", "goroutine profile:"} {
+	for _, want := range []string{"POST /v1/chat/completions", "probe/text", "JS middleware", "(under way)", "body room:", "goroutine profile:"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the report doesn't say %q:\n%.2000s", want, text)
 		}
 	}
-	if strings.Contains(text, secret) || strings.Contains(text, "aGVsbG8=") {
+	if strings.Contains(text, secret) {
 		t.Errorf("the report holds the request's content:\n%.2000s", text)
 	}
 	if fi, err := os.Stat(HeldDir()); err != nil || fi.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {

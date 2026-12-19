@@ -41,7 +41,7 @@ func filesWith(home, s string) []string {
 // URL on the new port, none keeps the old one, and each is still connected
 // with nothing off.
 func TestPortMovesEveryAgent(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
@@ -149,7 +149,7 @@ func containsAgent(as []*Agent, id string) bool {
 // the move writes its base URL on the new port and keeps the model it was
 // on, rather than putting it on one of magpie's.
 func TestPortMovesJoinedCodex(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, read := codexHome(t, `{"auth_mode":"chatgpt","tokens":{"access_token":"at","refresh_token":"rt","id_token":"x.e30.x","account_id":"acc"}}`, "model = \"gpt-5.1\"\n")
 	setPort(t, 3591)
 	cx := codex(home)
@@ -177,7 +177,7 @@ func TestPortMovesJoinedCodex(t *testing.T) {
 // An agent taken off magpie before the port moved is left as it is: it is
 // the user's to set again, not the move's.
 func TestPortLeavesAnUnwiredAgent(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, read := codexHome(t, "", "")
 	setPort(t, 3591)
 	cx := codex(home)
@@ -201,7 +201,7 @@ func TestPortLeavesAnUnwiredAgent(t *testing.T) {
 func TestDriftInstalledMagpieOnItsPort(t *testing.T) {
 	home, _ := codexHome(t, "", "")
 	setPort(t, 3591)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3426")
 	cx := codex(home)
 	if err := cx.Apply("model", "fake/m1"); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestDriftInstalledMagpieOnItsPort(t *testing.T) {
 // off: its own endpoint and token, not magpie's at the old port, which
 // setting it again there would otherwise have noted as its own.
 func TestPortKeepsWhatAnAgentHadBefore(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }

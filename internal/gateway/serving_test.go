@@ -35,13 +35,13 @@ func TestServingWorkWaitsForTheOtherMagpie(t *testing.T) {
 	}}, oldWork...)
 	t.Cleanup(func() { WhileServing = oldWork })
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	old := New()
 	stopOld, oldDone := listening(t, old)
 	defer stopOld()
 	waitFor(t, "the first gateway's work to begin", func() bool { return began.Load() == 1 })
 
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	next := New()
 	stopNext, nextDone := listening(t, next)
 	defer stopNext()

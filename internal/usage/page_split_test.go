@@ -4,21 +4,32 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 	"unique"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
+
+// sharedTestCall is one gateway call another computer synced here.
+func sharedTestCall(at time.Time, input int) SharedCall {
+	return SharedCall{Record: Record{Time: at, Agent: "codex", Provider: "openai", Model: "m", Input: input, Output: 10, Status: 200}}
+}
+
+// keepSharedTestDay writes a shared day another computer synced here.
+func keepSharedTestDay(t *testing.T, computer, day string, calls ...SharedCall) string {
+	t.Helper()
+	if err := KeepShared(SharedDay{Computer: computer, Name: computer, Day: day, Calls: calls}); err != nil {
+		t.Fatal(err)
+	}
+	return sharedFile(computer, day)
+}
 
 // A page's cells before the last days are kept in page-v1.json: a start
 // pairs only the recent chunks for a page of the newest rows, and builds
 // the page a pairing of every chunk does. A page of older rows, a
-// settled file changed, or no file, pairs them all.
+// settled shared day changed, or no file, pairs them all.
 func TestPageSettledFromDisk(t *testing.T) {
-	now, settled, paired, restart := pageHistory(t)
+	_, settled, paired, restart := pageHistory(t)
 	first := QueryPage(All, Filter{}, 0, 1)
 	if len(*paired) != 1 || len(first.Rows) != 1 || first.Total != 5 {
 		t.Fatalf("first page: pairings %v, %d rows of %d", *paired, len(first.Rows), first.Total)
@@ -48,11 +59,22 @@ func TestPageSettledFromDisk(t *testing.T) {
 	restart()
 	os.Remove(pageDiskPath())
 	QueryPage(All, Filter{}, 0, 1)
-	writeCodexCall(t, settled, "b", "sb", `"vscode"`, "resp-b", "m", "low", now.AddDate(0, 0, -20).Add(-time.Hour), 1001, 10)
+	var day SharedDay
+	b, err := os.ReadFile(settled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &day); err != nil {
+		t.Fatal(err)
+	}
+	day.Calls[0].Input = 1001
+	if err := KeepShared(day); err != nil {
+		t.Fatal(err)
+	}
 	restart()
 	changed := QueryPage(All, Filter{}, 0, 1)
 	if (*paired)[len(*paired)-1] < all {
-		t.Fatalf("a settled file changed, paired %d of %d", (*paired)[len(*paired)-1], all)
+		t.Fatalf("a settled shared day changed, paired %d of %d", (*paired)[len(*paired)-1], all)
 	}
 	restart()
 	if again := QueryPage(All, Filter{}, 0, 1); (*paired)[len(*paired)-1] >= all || !reflect.DeepEqual(again, changed) {
@@ -61,28 +83,27 @@ func TestPageSettledFromDisk(t *testing.T) {
 	restart()
 	os.Remove(pageDiskPath())
 	if cold := QueryPage(All, Filter{}, 0, 1); !reflect.DeepEqual(cold, changed) {
-		t.Fatalf("after a settled file changed %+v, cold %+v", changed, cold)
+		t.Fatalf("after a settled shared day changed %+v, cold %+v", changed, cold)
 	}
 }
 
-// pageHistory writes five Codex calls 40, 20, 10, 5 and 0 days back, each
-// with its gateway call, and counts the chunks each page's pairing pairs.
-// settled is the 20-day call's file; restart drops what a start doesn't
-// have.
+// pageHistory writes five calls 40, 20, 10, 5 and 0 days back: the older
+// four in other computers' shared days and the newest through this
+// computer's gateway, and counts the chunks each page's pairing pairs.
+// settled is the 20-day shared day; restart drops what a start doesn't have.
 func pageHistory(t *testing.T) (now time.Time, settled string, paired *[]int, restart func()) {
 	pairAtOnce(t)
 	pageHome(t)
 	now = holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	for i, days := range []int{40, 20, 10, 5, 0} {
-		id := string(rune('a' + i))
+	for i, days := range []int{40, 20, 10, 5} {
 		at := now.AddDate(0, 0, -days).Add(-time.Hour)
-		path := filepath.Join(sessions.CodexDir(), "sessions", at.Format("2006/01/02"), "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl")
-		writeCodexCall(t, path, id, "s"+id, `"vscode"`, "resp-"+id, "m", "low", at, 100+i, 10)
+		path := keepSharedTestDay(t, fmt.Sprintf("a1b2c3d%d", i), at.Local().Format(time.DateOnly), sharedTestCall(at, 100+i))
 		if days == 20 {
 			settled = path
 		}
-		Append(Record{Time: at.Add(time.Minute), Agent: "codex", Provider: "openai", Model: "m", Input: 100 + i, Output: 10, Status: 200, ResponseID: "resp-" + id, Session: "s" + id})
 	}
+	at := now.AddDate(0, 0, 0).Add(-time.Hour)
+	Append(Record{Time: at.Add(time.Minute), Agent: "codex", Provider: "openai", Model: "m", Input: 104, Output: 10, Status: 200, ResponseID: "resp-z", Session: "sz"})
 	paired = &[]int{}
 	pageSplitting = func(n int) { *paired = append(*paired, n) }
 	t.Cleanup(func() { pageSplitting = nil })

@@ -76,8 +76,8 @@ type logDiskProbe struct {
 
 // logDiskRead is the file's snapshot of the log at path, when the log's
 // first bytes are still the ones it was written of. Where the system maps
-// the file, the blocks are of its pages, as requests-v1.bin's are
-// (diskMapping): read into the heap, a 240k-call history's 7 MB of them
+// the file, the blocks are of its pages (diskMapping): read into the heap,
+// a 240k-call history's 7 MB of them
 // stayed there for good, and the collector let the heap grow by as much
 // again (#2278).
 func logDiskRead(path string, size int64) *logDisk {

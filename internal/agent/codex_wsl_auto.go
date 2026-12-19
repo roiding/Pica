@@ -38,6 +38,9 @@ func ConnectCodexTwins() {
 	if win == nil || !win.Wired() {
 		return
 	}
+	if foreignOwner(win) != nil {
+		return
+	}
 	for _, d := range wslDistros() {
 		k := wslKindOf("codex")
 		if !d.Running || !k.found(d) {

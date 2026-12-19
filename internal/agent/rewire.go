@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yetone/magpie/internal/browserext"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -22,7 +21,7 @@ import (
 func OnGateway() []*Agent {
 	var out []*Agent
 	for _, a := range All() {
-		if len(a.Fields) == 0 || !a.Wired() {
+		if len(a.Fields) == 0 || !a.Wired() || foreignOwner(a) != nil {
 			continue
 		}
 		if d := a.Drift(); d != nil && d.Kind == "unwired" {
@@ -90,7 +89,6 @@ func SetKeyHere(on bool) (rekeyed, err error) {
 		return nil, err
 	}
 	_, rekeyed = RekeyHere(as)
-	browserext.Refresh(gateway.URL(), gateway.ExtensionKeyHere())
 	return rekeyed, nil
 }
 
@@ -114,6 +112,11 @@ func RekeyHere(as []*Agent) (moved []string, err error) {
 // magpie, and says the names of those it set and what one failed with.
 func setAgain(as []*Agent) (moved []string, errs []error) {
 	for _, a := range as {
+		if foreign := foreignOwner(a); foreign != nil {
+			warnForeign(a)
+			errs = append(errs, fmt.Errorf("%s: %w", a.Name, foreign))
+			continue
+		}
 		// set again on the old URL, an agent reads as not routed through
 		// magpie yet, and its set notes the old URL, magpie's token and
 		// model as what it had before magpie: what it really had is kept,
@@ -133,7 +136,7 @@ func setAgain(as []*Agent) (moved []string, errs []error) {
 			continue
 		}
 		if a.Sync != nil {
-			_ = a.Sync()
+			_ = a.syncOwned()
 		}
 		moved = append(moved, a.Name)
 	}
@@ -155,7 +158,10 @@ func joinErrs(errs []error) (err error) {
 // joined again, any other's fields set again.
 func reset(a *Agent) error {
 	if a.Native != nil {
-		return a.Native.Connect()
+		if err := a.Reapply(); err != nil {
+			return err
+		}
+		return nil
 	}
 	if a.Join != nil && a.Joined != nil && a.Joined() {
 		ok, err := a.Join()

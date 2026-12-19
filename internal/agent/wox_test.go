@@ -187,27 +187,26 @@ func TestWoxProvider(t *testing.T) {
 // Disconnect gives it back as it was.
 func TestWoxUsersOwnMagpie(t *testing.T) {
 	home := syncHome(t)
+	t.Setenv("PICA_ADDR", "127.0.0.1:3425")
 	dir := filepath.Join(home, ".wox", "wox-user")
 	a := wox(home)
 	f := a.Field("provider")
 
 	// Wox's blank Host and key are its defaults, magpie's own
-	if gateway.URL() == "http://127.0.0.1:3425" {
-		path := woxMake(t, dir, `[{"Name":"magpie","Alias":"","ApiKey":"","Host":""}]`)
-		if f.Get() != magpieID {
-			t.Fatal("Wox's default magpie provider not read as connected")
-		}
-		if err := f.Set(magpieID); err != nil {
-			t.Fatal(err)
-		}
-		if got := woxList(t, path); got != `[{"Name":"magpie","Alias":"","ApiKey":"","Host":""}]` {
-			t.Fatalf("Connect wrote over Wox's defaults: %s", got)
-		}
-		os.Remove(path)
+	path := woxMake(t, dir, `[{"Name":"magpie","Alias":"","ApiKey":"","Host":""}]`)
+	if f.Get() != magpieID {
+		t.Fatal("Wox's default magpie provider not read as connected")
 	}
+	if err := f.Set(magpieID); err != nil {
+		t.Fatal(err)
+	}
+	if got := woxList(t, path); got != `[{"Name":"magpie","Alias":"","ApiKey":"","Host":""}]` {
+		t.Fatalf("Connect wrote over Wox's defaults: %s", got)
+	}
+	os.Remove(path)
 
 	theirs := `[{"Name":"magpie","Alias":"","ApiKey":"theirs","Host":"http://10.0.0.2:3425/v1","ReasoningEffort":"low"},{"Name":"magpie","Alias":"lan","ApiKey":"x","Host":"http://10.0.0.3:3425/v1"}]`
-	path := woxMake(t, dir, theirs)
+	path = woxMake(t, dir, theirs)
 	if f.Get() != "" {
 		t.Fatal("a magpie provider elsewhere read as connected")
 	}

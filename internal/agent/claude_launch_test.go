@@ -107,7 +107,7 @@ func TestClaudeLaunchFileTakesTheSharedKey(t *testing.T) {
 	if _, err := ClaudeLaunch(home); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", "172.23.80.1:3425")
+	t.Setenv("PICA_ADDR", "172.23.80.1:4425")
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestClaudeLaunchFileTakesTheSharedKey(t *testing.T) {
 	if _, err := ClaudeLaunch(home); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := edit.GetJSON(launch, "env.ANTHROPIC_BASE_URL"); v != "http://172.23.80.1:3425" {
+	if v, _ := edit.GetJSON(launch, "env.ANTHROPIC_BASE_URL"); v != "http://172.23.80.1:4425" {
 		t.Fatalf("launch file's base URL %q after the gateway moved:\n%s", v, readFile(launch))
 	}
 	if v, _ := edit.GetJSON(launch, "env.ANTHROPIC_AUTH_TOKEN"); v != lan {

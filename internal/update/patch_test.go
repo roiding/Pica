@@ -114,11 +114,11 @@ type binaryRelease struct {
 
 func newBinaryRelease(t *testing.T) *binaryRelease {
 	t.Helper()
-	b := &binaryRelease{f: newFiles(t), name: "magpie-linux-amd64"}
+	b := &binaryRelease{f: newFiles(t), name: "pica-linux-amd64"}
 	b.old = noise(1, 512<<10)
 	b.target = append(append(bytes.Clone(b.old[:100<<10]), noise(2, 3000)...), b.old[120<<10:]...)
 	dir := t.TempDir()
-	b.exe = filepath.Join(dir, "magpie")
+	b.exe = filepath.Join(dir, "pica")
 	if err := os.WriteFile(b.exe, b.old, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestReleaseWithoutPatches(t *testing.T) {
 	}
 }
 
-// An update another magpie pushed is the whole file, and nothing is
+// An update another pica pushed is the whole file, and nothing is
 // fetched for it.
 func TestPushedUpdateTakesNoPatch(t *testing.T) {
 	b := newBinaryRelease(t)
@@ -302,9 +302,9 @@ func TestAppUpdateTakesThePatch(t *testing.T) {
 		root := t.TempDir()
 		f := newFiles(t)
 		src := filepath.Join(root, "src")
-		fakeApp(t, filepath.Join(src, "magpie.app"), "2.0")
+		fakeApp(t, filepath.Join(src, "Pica.app"), "2.0")
 		zip := filepath.Join(root, "a.zip")
-		cmd := exec.Command("ditto", "-c", "-k", "--keepParent", "magpie.app", zip)
+		cmd := exec.Command("ditto", "-c", "-k", "--norsrc", "--noextattr", "--keepParent", "Pica.app", zip)
 		cmd.Dir = src
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("ditto: %v: %s", err, b)
@@ -313,7 +313,7 @@ func TestAppUpdateTakesThePatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bundle := filepath.Join(root, "Applications", "magpie.app")
+		bundle := filepath.Join(root, "Applications", "Pica.app")
 		fakeApp(t, bundle, "1.0")
 		rel := &Release{Version: "2.0", Assets: map[string]Asset{}}
 		f.put(rel, AppAsset(), zb)
@@ -378,13 +378,13 @@ func TestPatchedAppSignatureChecked(t *testing.T) {
 	stubUnregister(t)
 	root := t.TempDir()
 	f := newFiles(t)
-	src := filepath.Join(root, "src", "magpie.app")
+	src := filepath.Join(root, "src", "Pica.app")
 	fakeApp(t, src, "2.0")
 	// changed after it was signed
-	if err := os.WriteFile(filepath.Join(src, "Contents", "MacOS", "magpie"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "Contents", "MacOS", "pica"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bundle := filepath.Join(root, "Applications", "magpie.app")
+	bundle := filepath.Join(root, "Applications", "Pica.app")
 	fakeApp(t, bundle, "1.0")
 	rel := &Release{Version: "2.0", Assets: map[string]Asset{}}
 	f.put(rel, AppAsset(), []byte("the zip"))

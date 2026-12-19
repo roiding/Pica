@@ -132,7 +132,6 @@ func serveVideo(s *Server, path, body string) *httptest.ResponseRecorder {
 // (#6135, #4101). Where it can't be carried, the client is told.
 func TestVideoReachesEveryAPI(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	anth, anthUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "anth", Name: "Anth", Anthropic: anthUp.URL, Key: "k", Models: []string{"v", "t", "u"}}, anthUp.URL)
 	chat, chatUp := videoUp(t)
@@ -196,7 +195,6 @@ func TestVideoReachesEveryAPI(t *testing.T) {
 // model that takes none (#6135).
 func TestVideoForAModelThatTakesNone(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	anth, anthUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "anth", Name: "Anth", Anthropic: anthUp.URL, Key: "k", Models: []string{"v", "t", "u"}}, anthUp.URL)
 	chat, chatUp := videoUp(t)
@@ -238,7 +236,6 @@ func TestVideoForAModelThatTakesNone(t *testing.T) {
 // video only to the members that take one (#2898, #6135).
 func TestGroupVideoGoesToMembersThatTakeIt(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	anth, anthUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "anth", Name: "Anth", Anthropic: anthUp.URL, Key: "k", Models: []string{"v", "t", "u"}}, anthUp.URL)
 	if err := provider.SaveGroup(provider.Group{Name: "Mixed", Members: []string{"anth/t", "anth/v"}, Routing: provider.Ordered}); err != nil {

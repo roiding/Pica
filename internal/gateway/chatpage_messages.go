@@ -23,10 +23,9 @@ import (
 // Messages API with two server tools of DeepSeek's: deepseek_web_search
 // and deepseek_read_url, whose calls and results it shows in its own
 // shapes (its parseEvent.ts). chatMessages answers it with any of magpie's
-// models: the search is Anthropic's web_search tool, which magpie runs for
-// a model that can't search (searchRounds), and the link reading a tool of
-// the request's own, read_url, which is run here with magpie's web_fetch
-// (fetchPage) and its result handed back to the model, round after round,
+// models: the link reading a tool of the request's own, read_url, is run
+// here with magpie's fetch (fetchPage) and its result handed back to the
+// model, round after round,
 // as one reply to the page. With an image model to draw with
 // (chatDraws), the model is given generate_image too, which is drawn
 // here the way the image MCP server draws (imageDraw), and the image is
@@ -700,7 +699,7 @@ func (t *chatTurn) read(c chatPageCall) map[string]any {
 		return failed(refused.Error())
 	}
 	defer release()
-	title, text, final, err := t.s.readPage(netproxy.With(t.r.Context(), ""), u)
+	title, text, final, err := fetchPage(netproxy.With(t.r.Context(), ""), u)
 	if err != nil {
 		return failed("couldn't read " + u.Redacted() + ": " + err.Error())
 	}

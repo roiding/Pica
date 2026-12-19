@@ -13,20 +13,21 @@ import (
 	"time"
 )
 
-// heldInstance is the open lock file of the magpie that holds its
+// heldInstance is the open lock file of the Pica that holds its
 // instance; it stays open, so locked, until this process ends.
 var heldInstance *os.File
 
 // heldPath is the lock heldInstance holds.
 var heldPath string
 
-// instanceLock is where the magpie running exe on the config in dir holds
-// its lock. A copy elsewhere (the owner's magpie-dev) has its own, but
-// every installed magpie — a magpie.app wherever it is, or Homebrew's,
+// instanceLock is where the Pica running exe on the config in dir holds
+// its lock. A copy elsewhere (the owner's pica-dev) has its own, but
+// every installed Pica — a Pica.app wherever it is, or Homebrew's,
 // whose path has its version in it — shares one: the Mac reopening the
 // copy the user ran after a shutdown while Open at login starts the one
 // it was turned on for, or a copy run translocated from Downloads, put
-// two birds in the menu bar (inaction on Discord).
+// two icons in the menu bar. Magpie's installed copies never share this
+// lock.
 func instanceLock(dir, exe string) string {
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
@@ -35,16 +36,30 @@ func instanceLock(dir, exe string) string {
 		exe = "installed"
 	}
 	sum := sha256.Sum256([]byte(dir + "\x00" + exe))
-	return filepath.Join(dir, "app-"+hex.EncodeToString(sum[:6])+".lock")
+	return filepath.Join(dir, "pica-app-"+hex.EncodeToString(sum[:6])+".lock")
 }
 
-// installedCopy is whether exe is an installed magpie: the program of an
+// installedCopy is whether exe is an installed Pica: the program of its
 // app bundle, Homebrew's, or a Nix or Guix package's (a new store path
-// each upgrade).
+// each upgrade). Magpie's paths are deliberately not matched.
 func installedCopy(exe string) bool {
-	exe = filepath.ToSlash(exe)
-	return strings.Contains(exe, ".app/Contents/MacOS/") || strings.Contains(exe, "/Cellar/magpie/") ||
-		strings.HasPrefix(exe, "/nix/store/") || strings.HasPrefix(exe, "/gnu/store/")
+	exe = strings.ToLower(filepath.ToSlash(filepath.Clean(exe)))
+	if strings.Contains(exe, "/pica.app/contents/macos/") || strings.Contains(exe, "/cellar/pica/") {
+		return true
+	}
+	for _, root := range []string{"/nix/store/", "/gnu/store/"} {
+		rest, ok := strings.CutPrefix(exe, root)
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, "/")
+		for _, part := range strings.Split(name, "-") {
+			if part == "pica" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // holdInstance takes the lock at path for this process, or reports that

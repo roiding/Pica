@@ -275,11 +275,6 @@ func revealable(v *library.View) []string {
 
 func libraryRoutes(mux *http.ServeMux, w Windows) {
 	libShareRoutes(mux)
-	browserRoutes(mux, w)
-	memoryRoutes(mux)
-	memoryDistillRoutes(mux)
-	memoryClaudeMemRoutes(mux)
-	memorySemanticRoutes(mux)
 	mux.HandleFunc("GET /api/library", func(rw http.ResponseWriter, r *http.Request) {
 		v, err := libraryRead(nil, r.URL.Query().Get("glance") == "1")
 		if err != nil {

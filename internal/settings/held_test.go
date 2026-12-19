@@ -41,10 +41,10 @@ func TestHeldSettingsAreNotWhatAWriteIsMadeFrom(t *testing.T) {
 	if Load().Theme != "light" {
 		t.Fatal("not held: the test no longer holds what it is about")
 	}
-	if err := SetGatewayConversations(true); err != nil {
+	if err := SetMCPTelemetry(true); err != nil {
 		t.Fatal(err)
 	}
-	if got := Load(); got.Theme != "dark" || !got.GatewayConversations {
-		t.Fatalf("theme %q, recording %v: the other save was written over", got.Theme, got.GatewayConversations)
+	if got := Load(); got.Theme != "dark" || !got.MCPTelemetry {
+		t.Fatalf("theme %q, telemetry %v: the other save was written over", got.Theme, got.MCPTelemetry)
 	}
 }

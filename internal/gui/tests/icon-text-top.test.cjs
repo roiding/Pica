@@ -48,7 +48,6 @@ const KILO = "@magpie-community/agent-kilo";
 const HUB = "@magpie-community/opencode-providers-hub";
 const NOTES = "@magpie-community/notes-tools";
 const hubSubs = ["OpenRouter", "Groq", "Cerebras", "Together", "Fireworks", "DeepInfra", "Mistral", "Hyperbolic", "Novita", "SambaNova", "Nebius", "Chutes"];
-const ago = (m) => new Date(Date.now() - m * 60e3).toISOString();
 
 function server(lang) {
   const listings = [
@@ -95,13 +94,6 @@ function server(lang) {
   ];
   const partners = [{ id: "kimi-p", name: "Kimi Code", icon: "file:logo.svg", kind: "partner", sponsored: true, notes: { en: "One plan, every agent shares it", zh: "一份订阅，所有 agent 共享额度", ja: "ひとつのプランを全エージェントで" }, chat: "https://api.kimi.example.com/v1" }];
   const presets = [{ id: "openai", name: "OpenAI", icon: "file:logo.svg", kind: "vendor", chat: "https://api.openai.example.com/v1" }];
-  const sessions = {
-    agents: [{ agent: "claude", count: 2, deletable: true, name: "Claude Code", icon: "file:logo.svg" }], agent: "claude", terminal: false, trashDir: "~/x/trash/sessions", trash: [],
-    sessions: [
-      { agent: "claude", id: "s1", cwd: "/work/app", title: "fix the build", start: ago(90), last: ago(60), resume: "cd /work/app && claude --resume s1", path: "~/.claude/projects/-work-app/s1.jsonl", size: 2048, messages: 4, files: 1, deletable: true },
-      { agent: "claude", id: "s2", cwd: "/work/a-rather-long-project-folder-name", title: "Find why the release workflow's notarisation step times out on the second try, and make it retry with the right credentials", start: ago(300), last: ago(200), resume: "claude --resume s2", path: "~/.claude/projects/-work-b/s2.jsonl", size: 8192, messages: 40, files: 6, deletable: true },
-    ],
-  };
   return async (route) => {
     const url = new URL(route.request().url());
     const json = (data) => route.fulfill({ json: data });
@@ -119,10 +111,8 @@ function server(lang) {
     if (url.pathname === "/api/usage") return json({ calls: 7, errors: 0, input: 23100, output: 859, cache_read: 0, cache_write: 0, reasoning: 0, cost: 0.004, unpriced: 0, accounts, callerKeys: [], agents, models, series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
     if (url.pathname === "/api/library") return json(lib);
     if (url.pathname === "/api/library/mcp/check") return json({ servers: {} });
-    if (url.pathname === "/api/sessions/manage") return json(sessions);
-    if (url.pathname === "/api/sessions/progress") return json({ indexing: false });
     if (url.pathname === "/api/plugins") return json(pstate);
-    if (url.pathname === "/api/plugins/builtin") return json([{ id: "sessions", name: "Sessions", sub: "Every agent's past sessions, searchable", on: true }, { id: "library", name: "Library", sub: "Skills and MCP servers, given to every agent", on: true }]);
+    if (url.pathname === "/api/plugins/builtin") return json([{ id: "library", name: "Library", sub: "Skills and MCP servers, given to every agent", on: true }]);
     if (url.pathname === "/api/plugins/listings") return json({ listings });
     if (url.pathname === "/api/plugins/market") return json({ listings, state: pstate });
     if (url.pathname === "/api/plugins/counts") return json({ plugins: { [RIVER]: { users: 3, likes: 2 }, [KILO]: { users: 2500, likes: 6 } }, liked: [] });
@@ -275,7 +265,6 @@ const PAGES = [
   ["plugins discover", "/?view=plugins", `#view-plugins .pm-card[data-pkg="${HUB}"]`, (page) => page.locator(":is(.lib-tabs .opt, .nav-s):visible").nth(1).click()],
   ["plugins installed", "/?view=plugins", "#view-plugins .pm-row >> nth=3", (page) => page.locator(":is(.lib-tabs .opt, .nav-s):visible").nth(2).click()],
   ["library", "/?view=library", "#view-library .lib-body .row-head"],
-  ["sessions", "/?view=sessions", "#view-sessions .row"],
   ["usage", "/?view=usage", "#usageAccounts .row.stat"],
   ["settings", "/?view=settings", "#view-settings .row"],
   ["panel", "/?mode=panel", "#agents .row", null, 440],

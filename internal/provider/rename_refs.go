@@ -14,7 +14,7 @@ import (
 // models turned off, the tray's and the Usage page's cards, an agent's
 // windows, a relay's check-in, and outside this package, the gateway
 // keys' models and accounts (access), the memory reader's model
-// (memdistill) and the automatic picks held (gateway). A ref left on the old id still routes
+// and the automatic picks held (gateway). A ref left on the old id still routes
 // (Resolve falls back to Was), but every place that compares ids missed
 // it: the picker showed the pick gone, a disabled model came back on,
 // and a key held to the provider's accounts let every account through.
@@ -133,8 +133,6 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 		changed = true
 	}
 	// a searcher is a provider alone too
-	one(&s.Searcher, ref(true))
-	list(&s.SearcherThen, ref(true))
 	// an exact id or a glob, against "<provider>/<model>" and the bare
 	// model's id: only a provider's prefix is the provider's
 	list(&s.DisabledModels, ref(false))
@@ -226,7 +224,7 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 func mapJobModels(s *settings.Settings, move func(string) string) bool {
 	changed := false
 	for _, p := range []*string{
-		&s.Vision, &s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech, &s.RedactRouteTo,
+		&s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech, &s.RedactRouteTo,
 		&s.CodexTitles, &s.CodexDescriptions, &s.CodexPredictions, &s.CodexSuggestions,
 		&s.CodexAutoReview, &s.CodexImages, &s.CodexSubagentModel, &s.CodexCompactModel,
 		&s.AgySubagentModel, &s.DesktopSubagentModel, &s.DshCompactModel,

@@ -3,10 +3,10 @@
 // Discord: the Usage page should say the credits spent by model, agent and
 // session). Each reply says it as usage.credit, the figure WorkBuddy's own
 // app shows on a reply as "Credits Consumed"; magpie keeps it on the row and
-// the Usage page's ranking says the sum on its line of numbers, the
-// Sessions page on the line of where magpie routed the session. A group no
-// reply said credits for says none, not 0. Every language, Chromium and
-// WebKit; no backend, the API is faked.
+// the Usage page's ranking says the sum on its line of numbers, and Usage ›
+// Sessions' routed line says it too. A group no reply said credits for says
+// none, not 0. Every language, Chromium and WebKit; no backend, the API is
+// faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -47,7 +47,6 @@ const SESSION = {
   agent: "codex", id: "c-1", cwd: "/work/tool", title: "port the parser", start: at(30), last: at(5), name: "Codex", icon: "openai",
   models: [{ model: "gemini-3.5-flash", input: 630, output: 840, cache_read: 0, cache_write: 0, cost: 0, priced: false }],
   input: 630, output: 840, cache_read: 0, cache_write: 0, cost: 0, unpriced: 70,
-  resume: "cd /work/tool && codex resume c-1", path: "~/.codex/x/c-1.jsonl",
   via: [{ provider: "workbuddy-ai", model: "gemini-3.5-flash", calls: 70, tokens: 1470, credits: 0.7000000000000005, credited: 70 }, { provider: "zai", model: "glm-5.2", calls: 3, tokens: 10 }],
 };
 
@@ -70,11 +69,8 @@ function server(lang, usage = EMPTY) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json(usage);
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], models: [], gateway: { running: false } });
-    if (url.pathname === "/api/sessions") return json({ sessions: [SESSION], terminal: true, dirs: ["~/.codex/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [SESSION] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
-    if (url.pathname === "/api/sessions/manage") {
-      return json({ agents: [{ agent: "codex", count: 1, deletable: true, name: "Codex", icon: "openai" }], agent: "codex", sessions: [{ ...SESSION, size: 4096, messages: 6, files: 1, deletable: true }], terminal: true, trash: [], trashDir: "~/magpie/trash/sessions" });
-    }
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
@@ -188,18 +184,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(fits, "the ranking's line fits a 420px window");
         await p.setViewportSize({ width: 1100, height: 800 });
 
-        // the Sessions page: the routed line of the session says them
-        await p.goto("http://magpie.test/?view=sessions");
-        const view = p.locator("#view-sessions");
-        const r = view.locator('.row.sm-sess[data-id="c-1"]');
-        await r.waitFor();
-        await r.click();
-        const det = view.locator(".sm-item.open .sess-detail");
-        await det.waitFor();
-        const text = await det.innerText();
-        assert(text.includes("workbuddy-ai/gemini-3.5-flash") && text.includes(gem), "the session's details: " + text);
-        const glm = text.split("\n").find((l) => l.includes("zai/glm-5.2")) || "";
-        assert(glm && !word.test(glm), "the route no reply said credits for: " + glm);
         if (process.env.ARTIFACT_DIR) {
           await fs.mkdir(process.env.ARTIFACT_DIR, { recursive: true });
           await p.screenshot({ path: path.join(process.env.ARTIFACT_DIR, `${engine}-${lang}-plan-credits.png`) });

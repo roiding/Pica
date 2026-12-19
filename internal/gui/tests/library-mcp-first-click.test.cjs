@@ -1,5 +1,5 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// refeccd on Discord: Library > MCP servers > magpie-web-search > Edit, the
+// refeccd on Discord: Library > MCP servers > an existing server > Edit, the
 // Form | JSON switch: the first click changed the text size but not the
 // view; it took a second click. A trackpad's tap lifts a few pixels from
 // where it came down: here a press near the top of the option that slides 8px
@@ -26,7 +26,7 @@ function server(lang, web) {
     dir: `${HOME}/.magpie/library`, backups: `${HOME}/.magpie/backups`, home: HOME,
     agents: ["claude:Claude Code","codex:Codex","gemini:Gemini CLI","cursor:Cursor","opencode:OpenCode","kimi:Kimi Code","droid:Droid","amp:Amp","qwen:Qwen Code","crush:Crush","pi:Pi","zed:Zed","trae:Trae","iflow:iFlow","goose:Goose","cline:Cline","roo:Roo","kilo:Kilo","aider:Aider","warp:Warp"].map((x) => agent(...x.split(":"))), mcpHub: true, hubPath: "/mcp",
     instructions: { agents: [], sets: [] }, foundServers: [], projects: [], foundSkills: [], skills: [],
-    servers: [{ name: "magpie-web-search", transport: "stdio", command: "/Applications/magpie.app/Contents/MacOS/magpie", args: ["mcp", "search"], env: {}, icon: "https://usemagpie.ai/favicon.png", agents: ["claude", "codex", "gemini"] }],
+    servers: [{ name: "notes", transport: "stdio", command: "npx", args: ["notes-mcp"], env: {}, icon: "https://usemagpie.ai/favicon.png", agents: ["claude", "codex", "gemini"] }],
   };
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -67,7 +67,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.goto("http://magpie.test/");
           await page.locator('button[data-view="library"]').click();
           const ed = page.locator("#modal .lib-editor");
-          const name = page.locator("#view-library .lib-server .name", { hasText: "magpie-web-search" });
+          const name = page.locator("#view-library .lib-server .name", { hasText: "notes" });
           await reach(page, name);
           // at the name text: the row's router switch sits at its end
           await name.click({ position: { x: 4, y: 4 } });

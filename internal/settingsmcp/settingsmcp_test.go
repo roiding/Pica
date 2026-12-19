@@ -141,30 +141,15 @@ func TestSetSettingRoundTrip(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	out, err := call(t, setSettingTool, `{"key":"vision","value":"off"}`)
-	if err != nil || settings.Load().Vision != "off" || !strings.Contains(out, `"now": "off"`) {
-		t.Fatalf("%s %v, vision %q", out, err, settings.Load().Vision)
-	}
 	if _, err := call(t, setSettingTool, `{"key":"groupSink","value":"on"}`); err != nil || !settings.Load().GroupSink {
 		t.Fatalf("groupSink: %v", err)
 	}
 	if _, err := call(t, setSettingTool, `{"key":"imageTimeout","value":"5"}`); err != nil || settings.Load().ImageTimeout != 5 {
 		t.Fatalf("imageTimeout: %v %d", err, settings.Load().ImageTimeout)
 	}
-	// a list given as words between commas is the list; settings.Save
-	// then checks each searcher, as it does for the window
-	f, _ := settingsapi.Field("searcherThen")
-	if got, err := typed("searcherThen", f.Type, json.RawMessage(`"a, b"`)); err != nil || string(got) != `["a","b"]` {
-		t.Fatalf("searcherThen: %s %v", got, err)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"searcherThen","value":"a, b"}`); err == nil || len(settings.Load().SearcherThen) != 0 {
-		t.Fatalf("searchers no provider has were saved: %v", settings.Load().SearcherThen)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"vision","value":null}`); err != nil || settings.Load().Vision != "" {
-		t.Fatalf("reset: %v %q", err, settings.Load().Vision)
-	}
-	if _, err := call(t, setSettingTool, `{"key":"searcherThen","value":null}`); err != nil || len(settings.Load().SearcherThen) != 0 {
-		t.Fatalf("reset a list: %v %v", err, settings.Load().SearcherThen)
+	// a retired model pick is refused, and writes nothing
+	if _, err := call(t, setSettingTool, `{"key":"vision","value":"off"}`); err == nil {
+		t.Fatal("retired vision setting was saved")
 	}
 	if got := settings.Load(); got.Theme != "dark" || !got.GroupSink {
 		t.Fatalf("another setting moved: theme %q, groupSink %v", got.Theme, got.GroupSink)

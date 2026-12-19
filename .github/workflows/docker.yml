@@ -52,7 +52,7 @@ jobs:
             --cache-to type=gha,scope=${{ matrix.platform }},mode=max \
             -t magpie-smoke .
 
-          docker run -d --name smoke -v smoke-ci:/config -p 13425:3425 magpie-smoke
+          docker run -d --name smoke -v smoke-ci:/config -p 13425:4425 magpie-smoke
 
           READY=0
           for _ in $(seq 1 30); do

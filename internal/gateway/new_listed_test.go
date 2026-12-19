@@ -48,7 +48,7 @@ func TestServingFetchesAnAccountSignedInAfterStartup(t *testing.T) {
 	wasEvery := provider.NewListedEvery
 	provider.NewListedEvery = 20 * time.Millisecond
 	defer func() { provider.NewListedEvery = wasEvery }()
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
+	t.Setenv("PICA_ADDR", "127.0.0.1:0")
 	s := New()
 	stop, done := listening(t, s)
 	defer func() {

@@ -87,10 +87,6 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 		access.MigrateLegacyLANKeyBestEffort()
 		return gatewayKeyAdmin(out, args[1:])
 	}
-	if action == "memory" {
-		access.MigrateLegacyLANKeyBestEffort()
-		return gatewayKeyMemory(out, args[1:])
-	}
 	if action == "library" {
 		access.MigrateLegacyLANKeyBestEffort()
 		return gatewayKeyLibrary(out, args[1:])
@@ -1158,12 +1154,9 @@ func gatewayKeyRedact(out io.Writer, args []string) error {
 	return err
 }
 
-// accessWord is a key's access as the list says it: "browser" (Magpie
-// Browser's, access.Key.Browser), "read-only" or "full".
+// accessWord is a key's access as the list says it: "read-only" or
+// "full".
 func accessWord(k access.Key) string {
-	if k.Browser {
-		return "browser"
-	}
 	if k.ReadOnly {
 		return "read-only"
 	}
@@ -1198,9 +1191,7 @@ func gatewayKeyAccess(out io.Writer, args []string) error {
 		return fmt.Errorf("Key not found")
 	}
 	k := keys[i]
-	if k.Browser {
-		_, err = fmt.Fprintf(out, "%s: Magpie Browser's, it connects the extension and uses no model, MCP server, stats or write\n", k.Name)
-	} else if k.ReadOnly {
+	if k.ReadOnly {
 		_, err = fmt.Fprintf(out, "%s: read-only, it reads quotas and usage and uses no model, MCP server or write\n", k.Name)
 	} else {
 		_, err = fmt.Fprintf(out, "%s: full access, models and stats as its other limits let it\n", k.Name)
@@ -1286,47 +1277,6 @@ func gatewayKeyLibrary(out io.Writer, args []string) error {
 		_, err = fmt.Fprintf(out, "%s: may write the Library's instructions and skills (/v1/magpie/admin/library/) from this computer and, while magpie is shared, from other machines\n", k.Name)
 	default:
 		_, err = fmt.Fprintf(out, "%s: may not write the Library\n", k.Name)
-	}
-	return err
-}
-
-// gatewayKeyMemory shows or sets whether a key's agents on another
-// computer may use Magpie Memory (/mcp/magpie/memory and the hub's
-// magpie-memory), reading and saving what is known about this computer's
-// user (Niapyaya on X):
-//
-//	magpie gateway-key memory <id> [on | off]
-func gatewayKeyMemory(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key memory <id> [on | off]")
-	if len(args) == 0 || len(args) > 2 {
-		return usage
-	}
-	id := args[0]
-	if len(args) == 2 {
-		var on bool
-		switch strings.ToLower(args[1]) {
-		case "on":
-			on = true
-		case "off":
-		default:
-			return usage
-		}
-		if _, err := access.Update("memory-key", access.Change{Key: id, Memory: on}); err != nil {
-			return err
-		}
-	}
-	keys, err := access.List()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(keys, func(k access.Key) bool { return k.ID == id })
-	if i < 0 {
-		return fmt.Errorf("Key not found")
-	}
-	if k := keys[i]; k.Memory {
-		_, err = fmt.Fprintf(out, "%s: its agents on other computers may read and save Magpie Memory, and are given the Library's skills, while magpie is shared\n", k.Name)
-	} else {
-		_, err = fmt.Fprintf(out, "%s: Magpie Memory only for the agents on this computer\n", k.Name)
 	}
 	return err
 }

@@ -62,8 +62,9 @@ func fakeWSLCheck(t *testing.T, up ...string) *wslCheck {
 		w.mu.Unlock()
 		c.Err = nil
 		c.Path, c.Args = self, []string{self, "-test.run=^TestFakeMCPServer$"}
+		c.Env = fakeChildEnv(nil)
 		if mode != "" {
-			c.Path, c.Args = "/usr/bin/env", append([]string{"/usr/bin/env", fakeMode + "=" + mode}, c.Args...)
+			c.Env = append(c.Env, fakeMode+"="+mode)
 		}
 		return c
 	}

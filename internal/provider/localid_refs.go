@@ -42,8 +42,7 @@ func MovedModelRef(ref, from, to string) string {
 func moveModelJobRefs(s *settings.Settings, from, to string) {
 	move := func(ref string) string { return MovedModelRef(ref, from, to) }
 	mapJobModels(s, move)
-	s.Searcher = move(s.Searcher)
-	for _, list := range []*[]string{&s.SearcherThen, &s.DisabledModels} {
+	for _, list := range []*[]string{&s.DisabledModels} {
 		if moved, ok := MoveList(*list, move); ok {
 			*list = moved
 		}

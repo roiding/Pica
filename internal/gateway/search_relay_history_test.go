@@ -104,15 +104,3 @@ func TestSearchedThreadKeepsItsSearchesWhereTheProviderSearches(t *testing.T) {
 		t.Fatalf("the search was left out where the provider reads it: %q", *got)
 	}
 }
-
-func TestWithoutSearchCalls(t *testing.T) {
-	for _, b := range []string{`{"input":"hi"}`, `{"input":[{"type":"message","role":"user","content":"hi"}]}`, `not json "web_search_call"`} {
-		if got := string(withoutSearchCalls([]byte(b))); got != b {
-			t.Errorf("%s became %s", b, got)
-		}
-	}
-	got := string(withoutSearchCalls([]byte(`{"model":"m","input":[` + searchedHistory + `]}`)))
-	if strings.Contains(got, "web_search_call") || !strings.Contains(got, "Go 1.27.2") || !strings.Contains(got, "go.dev for the latest") {
-		t.Fatalf("%s", got)
-	}
-}

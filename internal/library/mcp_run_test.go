@@ -14,12 +14,14 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/agent"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // The fake server magpie runs for Codex: this test binary again, with
 // MAGPIE_FAKE_RUN naming a log it writes a line to for each start (its
 // pid and the client named in the initialize it was given).
 func TestFakeRunServer(t *testing.T) {
+	os.Unsetenv(testenv.Marker)
 	logf := os.Getenv("MAGPIE_FAKE_RUN")
 	if logf == "" {
 		t.Skip("run by the run tests")

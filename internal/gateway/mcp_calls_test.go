@@ -158,60 +158,8 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 	}
 }
 
-// A hub call's row names the Library server the tool is of and the agent
-// the hub is mounted for; its arguments are not kept.
-func TestMCPHubCallIsARequestRow(t *testing.T) {
-	fresh(t)
-	f := &fakeHub{on: true, tools: map[string][]HubTool{
-		"claude": {{Server: "github", Tool: "create_issue", Spec: hubSpec("create_issue")}, {Server: "fs", Tool: "read", Spec: hubSpec("read")}},
-	}}
-	f.call = func(_ context.Context, server, tool string) (json.RawMessage, error) {
-		if server == "fs" {
-			return nil, errors.New("fs is down")
-		}
-		return json.RawMessage(`{"content":[{"type":"text","text":"done"}]}`), nil
-	}
-	withHub(t, f)
-	h := lanGuard(New().Handler())
-	readMCP(t, hubPost(h, "claude", here, toolsCall("github__create_issue", `{"q":"secret-plum-title"}`)))
-	readMCP(t, hubPost(h, "claude", here, toolsCall("fs__read", `{"q":"x"}`)))
-	readMCP(t, hubPost(h, "claude", here, toolsList)) // not a call: no row
-	rows := mcpRows(t)
-	if len(rows) != 2 {
-		t.Fatalf("rows %+v", rows)
-	}
-	if r := rows[0]; r.Requested != "github__create_issue" || r.Host != "github" || r.Agent != "claude" || r.Error != "" || r.Provider != "" {
-		t.Fatalf("hub row %+v", r)
-	}
-	if r := rows[1]; r.Host != "fs" || !strings.Contains(r.Error, "fs is down") {
-		t.Fatalf("failed hub row %+v", r)
-	}
-	if _, text := loggedRows(t); strings.Contains(text, "secret-plum-title") {
-		t.Fatalf("arguments kept: %s", text)
-	}
-}
-
-// The web search server's call is a row of magpie-web-search.
-func TestMCPSearchCallIsARequestRow(t *testing.T) {
-	fresh(t)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
-	h := lanGuard(New().Handler())
-	readMCP(t, mcpPost(h, here, mcpSearchCall))
-	rows := mcpRows(t)
-	if len(rows) != 1 || rows[0].Requested != "web_search" || rows[0].Host != "magpie-web-search" || rows[0].Error != "" {
-		t.Fatalf("rows %+v", rows)
-	}
-	if _, text := loggedRows(t); strings.Contains(text, "latest go") {
-		t.Fatalf("the query was kept: %s", text)
-	}
-}
-
-// The Magpie Image server an agent runs reports each call it answered
-// (MCPCalledMethod): a row of its tool and model, at "stdio"; a tool not
-// Magpie Image's is turned away.
+// The image MCP server's stdio report records each supported tool, and
+// refuses a tool it doesn't own.
 func TestMCPCalledFromStdioIsARow(t *testing.T) {
 	s, _ := easeled(t)
 	h := lanGuard(s.Handler())
@@ -236,6 +184,39 @@ func TestMCPCalledFromStdioIsARow(t *testing.T) {
 	}
 	if r := rows[1]; r.Provider != "" || r.Error != "no model makes videos" {
 		t.Fatalf("failed row %+v", r)
+	}
+}
+
+// A hub call's row names the Library server the tool is of and the agent
+// the hub is mounted for; its arguments are not kept.
+func TestMCPHubCallIsARequestRow(t *testing.T) {
+	fresh(t)
+	f := &fakeHub{on: true, tools: map[string][]HubTool{
+		"claude": {{Server: "github", Tool: "create_issue", Spec: hubSpec("create_issue")}, {Server: "fs", Tool: "read", Spec: hubSpec("read")}},
+	}}
+	f.call = func(_ context.Context, server, tool string) (json.RawMessage, error) {
+		if server == "fs" {
+			return nil, errors.New("fs is down")
+		}
+		return json.RawMessage(`{"content":[{"type":"text","text":"done"}]}`), nil
+	}
+	withHub(t, f)
+	h := lanGuard(New().Handler())
+	readMCP(t, hubPost(h, "claude", here, toolsCall("github__create_issue", `{"q":"secret-plum-title"}`)))
+	readMCP(t, hubPost(h, "claude", here, toolsCall("fs__read", `{"q":"x"}`)))
+	readMCP(t, hubPost(h, "claude", here, toolsList))
+	rows := mcpRows(t)
+	if len(rows) != 2 {
+		t.Fatalf("rows %+v", rows)
+	}
+	if r := rows[0]; r.Requested != "github__create_issue" || r.Host != "github" || r.Agent != "claude" || r.Error != "" || r.Provider != "" {
+		t.Fatalf("hub row %+v", r)
+	}
+	if r := rows[1]; r.Host != "fs" || !strings.Contains(r.Error, "fs is down") {
+		t.Fatalf("failed hub row %+v", r)
+	}
+	if _, text := loggedRows(t); strings.Contains(text, "secret-plum-title") {
+		t.Fatalf("arguments kept: %s", text)
 	}
 }
 

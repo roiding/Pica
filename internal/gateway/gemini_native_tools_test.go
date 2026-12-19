@@ -15,7 +15,7 @@ import (
 // (daoche_wuzui on X: magpie's Gemini dropped URL context and Google
 // Search).
 func TestGeminiClientKeepsGoogleTools(t *testing.T) {
-	s, calls := aiStudio(t, nil)
+	s, calls := aiStudio(t)
 	code, _, raw, _ := request(t, s, "POST", "/v1beta/models/google/gemini-2.5-flash:generateContent", "application/json",
 		`{"contents":[{"role":"user","parts":[{"text":"who won euro 2024? see https://www.uefa.com/euro2024/"}]}],"tools":[{"googleSearch":{}},{"url_context":{}},{"codeExecution":{}}]}`)
 	if code != 200 {

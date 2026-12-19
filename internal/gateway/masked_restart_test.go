@@ -160,7 +160,7 @@ func restartTurnsChild(t *testing.T, spec string) {
 		t.Fatalf("bad spec %q", spec)
 	}
 	t.Setenv("XDG_CONFIG_HOME", parts[0])
-	t.Setenv("MAGPIE_ADDR", freeAddr(t))
+	t.Setenv("PICA_ADDR", freeAddr(t))
 	kind := parts[1]
 	s := New()
 	stop, done := listening(t, s)

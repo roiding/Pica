@@ -1,13 +1,18 @@
 package access
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -460,5 +465,109 @@ func TestRotateToOwnValue(t *testing.T) {
 	// a new key can't take a provider's key either
 	if _, err := Update("add-key", Change{Name: "Leak", Secret: "upstream-first-key"}); err == nil {
 		t.Fatal("add-key took a provider's key")
+	}
+}
+
+// Legacy keys carrying "browser": true from older Magpie stores or backups
+// stay disabled in Pica, keep their deprecated marker across writebacks,
+// and cannot be promoted or listed for model access.
+func TestLegacyBrowserKeyDisabled(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const roSecret = Prefix + "legacy-browser-ro"
+	const bareSecret = Prefix + "legacy-browser-bare"
+	raw := `[
+  {"id":"ext-ro","name":"Magpie Browser","secret":"` + roSecret + `","readOnly":true,"browser":true},
+  {"id":"ext-bare","name":"Magpie Browser Bare","secret":"` + bareSecret + `","browser":true,"admin":"any","library":"any","issues":true}
+]`
+	if err := os.MkdirAll(filepath.Dir(Path()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id     string
+		secret string
+	}{
+		{"ext-ro", roSecret},
+		{"ext-bare", bareSecret},
+	} {
+		if _, ok := Authenticate(tc.secret); ok {
+			t.Fatalf("%s authenticated", tc.id)
+		}
+		_, err := Check(tc.secret)
+		var refused *Refused
+		if !errors.As(err, &refused) {
+			t.Fatalf("%s Check err = %v, want *Refused", tc.id, err)
+		}
+		if On(tc.id) {
+			t.Fatalf("%s reported On", tc.id)
+		}
+		sum := sha256.Sum256([]byte(tc.secret))
+		if _, ok := ProveSecret(hex.EncodeToString(sum[:])); ok {
+			t.Fatalf("%s ProveSecret succeeded", tc.id)
+		}
+		if _, err := IssueKey(Issue{TTL: time.Hour, Issuer: tc.id}); err == nil {
+			t.Fatalf("%s issued a child key", tc.id)
+		}
+		for _, call := range []struct {
+			action string
+			in     Change
+		}{
+			{"access-key", Change{Key: tc.id}},
+			{"access-key", Change{Key: tc.id, ReadOnly: true}},
+			{"issuer-key", Change{Key: tc.id, Issues: true}},
+			{"admin-key", Change{Key: tc.id, Admin: AdminAny}},
+			{"library-key", Change{Key: tc.id, Library: AdminAny}},
+			{"on-key", Change{Key: tc.id}},
+			{"rotate-key", Change{Key: tc.id}},
+			{"copy-key", Change{Key: tc.id}},
+		} {
+			if _, err := Update(call.action, call.in); err == nil {
+				t.Fatalf("%s %s succeeded on legacy browser key", tc.id, call.action)
+			}
+		}
+	}
+
+	if pk, err := ProviderKeys("relay", nil); err != nil || len(pk) != 0 {
+		t.Fatalf("ProviderKeys = %+v, %v; want none", pk, err)
+	}
+
+	// Saving another key or restoring exported keys preserves "browser": true.
+	if _, err := Update("add-key", Change{Name: "Normal"}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := Export()
+	if err != nil || len(exported) != 3 || !exported[0].LegacyBrowser || !exported[1].LegacyBrowser || exported[2].LegacyBrowser {
+		t.Fatalf("Export = %+v, %v", exported, err)
+	}
+	if err := Restore(exported); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored []map[string]any
+	if err := json.Unmarshal(b, &stored); err != nil || len(stored) != 3 {
+		t.Fatalf("stored keys: %v\n%s", err, b)
+	}
+	if stored[0]["browser"] != true || stored[1]["browser"] != true {
+		t.Fatalf("browser marker lost after writeback:\n%s", b)
+	}
+	if _, ok := Authenticate(bareSecret); ok {
+		t.Fatal("legacy browser key authenticated after Restore")
+	}
+
+	// Reordering and removal remain available for cleanup.
+	pos := 0
+	if _, err := Update("move-key", Change{Key: "ext-bare", Index: &pos}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update("remove-key", Change{Key: "ext-bare"}); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := List(); err != nil || len(keys) != 2 || keys[0].ID != "ext-ro" {
+		t.Fatalf("List after cleanup = %+v, %v", keys, err)
 	}
 }

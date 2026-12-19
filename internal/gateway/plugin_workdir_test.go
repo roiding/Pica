@@ -44,6 +44,7 @@ func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 		io.WriteString(w, `data: {"id":"c","object":"chat.completion.chunk","model":"fake-1","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"},"finish_reason":null}]}`+"\n\n")
 		io.WriteString(w, `data: {"id":"c","object":"chat.completion.chunk","model":"fake-1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
+	servesSearches(t, pid)
 	// the agent's own request, sent unstreamed to the model named
 	asAgent := func(file, model string) string {
 		var b map[string]any

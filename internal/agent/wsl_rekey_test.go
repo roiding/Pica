@@ -17,7 +17,7 @@ import (
 // magpie-desktop). Rekey, run as sharing changes, gives it the sharing key,
 // and gateway.Token again once sharing is off.
 func TestRekeyGivesWSLAgentTheSharingKey(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "model = \"gpt-5.5\"\n")
 	probe := "home:/" + filepath.Base(home) + "\ndir:.codex\nroute:default via 172.23.80.1 dev eth0 proto kernel\nnet:nat\n"
 	fakeWSL(t, "Ubuntu\r\n", "Ubuntu\r\n", map[string]string{"Ubuntu": probe},
@@ -92,7 +92,7 @@ func TestRekeyGivesWSLAgentTheSharingKey(t *testing.T) {
 // Rekey leaves an agent on this machine's loopback as it is: its key
 // doesn't follow sharing.
 func TestRekeyLeavesLoopback(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	_, read := codexHome(t, "", "model = \"gpt-5.5\"\n")
 	var as []*Agent
 	for _, a := range All() {

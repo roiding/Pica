@@ -169,8 +169,7 @@ function fixture(lang, theme, events, options = {}) {
     // the MCP servers and tools a key may be held to: magpie's own, then
     // the Library's (wakaka on Discord)
     if (url.pathname === "/api/caller-keys/mcp") return json({ servers: [
-      { name: "magpie-web-search", title: "Magpie Web Search", tools: ["web_search", "web_fetch"], own: true },
-      { name: "magpie-browser", title: "Magpie Browser", tools: ["browser"], own: true },
+      { name: "magpie-image", title: "Magpie Image", tools: ["generate_image"], own: true },
       { name: "github", tools: ["create_issue", "search_code"] },
     ] });
     // the subscription accounts' windows a key's limit can follow (ljayic
@@ -189,6 +188,8 @@ function fixture(lang, theme, events, options = {}) {
         secret = body.secret?.trim() || "fixture-created-" + serial;
         secrets.set(id, secret);
         keys.push({ id, name: body.name, masked: body.secret ? "…" + secret.slice(-4) : "sk-magpie-key-…created" });
+      } else if (k && k.browser && !["remove-key", "move-key", "off-key"].includes(action)) {
+        return route.fulfill({ status: 400, json: { error: "This key was for the Magpie Browser extension, which Pica no longer uses; remove it instead" } });
       }
       if (action === "rename-key") k.name = body.name;
       if (action === "rotate-key") {
@@ -202,7 +203,6 @@ function fixture(lang, theme, events, options = {}) {
       if (action === "remove-key") keys = keys.filter((v) => v !== k);
       if (action === "on-key" || action === "off-key") k.off = action === "off-key";
       if (action === "admin-key") k.admin = body.admin || undefined;
-      if (action === "memory-key") k.memory = body.memory || undefined;
       if (action === "library-key") k.library = body.library || undefined;
       if (action === "limit-key") {
         // what a key has used is the fixture's; a new limit starts unused

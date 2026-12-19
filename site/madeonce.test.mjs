@@ -10,7 +10,6 @@ import { d1 } from "./d1stub.mjs";
 import { madeOnce, api as groupsAPI } from "./groups.js";
 import { api as libraryAPI } from "./libshares.js";
 import { prune as pluginsPrune } from "./pluginstats.js";
-import { schema as sharesSchema } from "./shares.js";
 
 // stalled is a database whose first batch never settles, as the setup
 // of a request that ended before it did
@@ -46,7 +45,6 @@ test("a request is answered when an earlier one's table setup never settled", as
     ["groups", (db) => groupsAPI(get("/api/groups?sort=hot&page=1"), { SHARES_DB: db }, ctx)],
     ["library", (db) => libraryAPI(get("/api/library/rules?sort=new"), { SHARES_DB: db }, ctx)],
     ["plugins", (db) => pluginsPrune({ PLUGINS: db }).then(() => new Response("ok"))],
-    ["shares", (db) => sharesSchema(db).then(() => new Response("ok"))],
   ];
   for (const [what, ask] of cases)
     await t.test(what, async () => {

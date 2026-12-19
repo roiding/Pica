@@ -3,8 +3,8 @@
 // 丰富、优雅、简洁): six figures with the sessions' median and p90 and the
 // projects' spread, the range as bars up to 100 days and a calendar past them, up to
 // a year, counted in tokens, cost, sessions or active time; the week by hour;
-// projects and models as bars that filter; and the top sessions, opened in
-// place from their files.
+// projects and models as bars that filter; and the top gateway sessions,
+// opened in place for their details.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -41,11 +41,10 @@ const top = (i, cwd) => ({
 const full = (key) => ({
   key, agent: "claude", name: "Claude Code", icon: "claude", id: key.split(":")[1], cwd: "/work/alpha", title: "Top session", start: back(1).toISOString(), last: to.toISOString(),
   input: 900000, output: 5000, cache_read: 0, cache_write: 0, cost: 12, priced: true, models: [{ model: "claude-opus-4", input: 900000, output: 5000, cost: 12, priced: true }],
-  resume: "claude --resume " + key.split(":")[1],
 });
 const sessions = [0, 1, 2].map((i) => ({ ...full("claude:s" + i), title: "Latest " + i }));
 
-function serve(lang, seen, ctl = {}) {
+function serve(lang, seen) {
   const state = { agents: [{ id: "claude", name: "Claude Code", path: "/test/settings.json", fields: [] }], profiles: [], settings: { lang, theme: "light" } };
   return async (route) => {
     const url = new URL(route.request().url());
@@ -54,11 +53,9 @@ function serve(lang, seen, ctl = {}) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json(state);
-    if (url.pathname === "/api/sessions/progress") return json(ctl.progress ? ctl.progress() : { indexing: false });
-    if (url.pathname === "/api/sessions") return json({ sessions, dirs: ["/test/sessions"] });
+    if (url.pathname === "/api/sessions") return json({ sessions });
     const n = +q.get("days") || allDays.length;
     const days = allDays.slice(-n);
-    if (url.pathname === "/api/sessions/stats" && ctl.delay) await new Promise((r) => setTimeout(r, ctl.delay));
     if (url.pathname === "/api/sessions/stats") return json({ from: days[0].date, to: iso(to), days, agents: { claude: "Claude Code", codex: "Codex" } });
     if (url.pathname === "/api/sessions/overview") {
       seen.push(q.toString());
@@ -100,9 +97,9 @@ function serve(lang, seen, ctl = {}) {
 
 const want = {
   en: { median: "median 120K · p90 880K", share: /\d+% in alpha/, busiest: /^Busiest at \S+ 09:00$/, detail: "Time", idLine: "Session ID", none: "Active time isn't kept by model.",
-    gwName: "(prompt not recorded)", gwSub: /^Gateway session · pi · deepseek-v4-pro · /, gwTip: /Record gateway conversations/ },
+    gwName: "(prompt not recorded)", gwSub: /^Gateway session · pi · deepseek-v4-pro · /, gwTip: /Seen only through the gateway\./ },
   zh: { median: "中位 120K · p90 880K", share: /alpha 占 \d+%/, busiest: /^最忙：\S+ 09:00$/, detail: "时间", idLine: "会话 ID", none: "活跃时长不按模型统计。",
-    gwName: "（未记录提示词）", gwSub: /^网关会话 · pi · deepseek-v4-pro · /, gwTip: /记录网关对话/ },
+    gwName: "（未记录提示词）", gwSub: /^网关会话 · pi · deepseek-v4-pro · /, gwTip: /仅通过网关看到。/ },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -113,9 +110,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);
-      const errors = [], seen = [], ctl = {};
+      const errors = [], seen = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.route("**/*", serve(lang, seen, ctl));
+      await page.route("**/*", serve(lang, seen));
       await page.addInitScript(() => { localStorage.setItem("magpie.usageTab", "sessions"); localStorage.setItem("magpie.sessRange", "all"); });
       t.after(async () => {
         if (process.env.ARTIFACT_DIR) {
@@ -326,32 +323,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(await q.isVisible());
         await q.press("Escape");
         await page.waitForFunction(() => document.querySelectorAll("#sessList .row.sess").length === 3);
-      });
-
-      await t.test("the indexing show: not for a catch-up read, once for a long one", async () => {
-        // how many times the show is put on the page
-        await page.evaluate(() => {
-          window.heroes = 0;
-          new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains("sess-indexing")) window.heroes++; })
-            .observe(document.querySelector("#sessStats"), { childList: true });
-        });
-        // a range picked while an agent writes: a few changed files read again
-        const started = Date.now();
-        ctl.delay = 450;
-        ctl.progress = () => ({ indexing: Date.now() - started < 400, files: 2, done: 1, bytes: 40000, read: 20000 });
-        await page.locator("#sessRange .opt").nth(1).click();
-        await page.waitForFunction(() => document.querySelectorAll("#sessChart .bars .bar").length === 7);
-        assert.equal(await page.evaluate(() => window.heroes), 0);
-        // a first index, a while long: shown once, up to its end, never again from nought
-        const at = Date.now();
-        ctl.delay = 2200;
-        ctl.progress = () => { const f = Math.min(1, (Date.now() - at) / 2000); return { indexing: f < 1, files: 300, done: Math.round(300 * f), bytes: 4e9, read: 4e9 * f }; };
-        await page.locator("#sessRange .opt").nth(4).click();
-        await page.locator("#sessStats .sess-indexing").waitFor();
-        await page.waitForFunction(() => document.querySelectorAll("#sessChart .sess-cal i").length === 200, null, { timeout: 8000 });
-        assert.equal(await page.evaluate(() => window.heroes), 1);
-        delete ctl.delay;
-        delete ctl.progress;
       });
 
       await t.test("nothing overflows, wide or narrow", async () => {

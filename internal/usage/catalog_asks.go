@@ -167,7 +167,7 @@ func answersSame(qs map[string]string) bool {
 
 // saveAsks writes the asks when some were noted since they were last
 // written. A cache written of rows names the asks they were made of, so
-// it is called before one is (toDisk and the rest): a file of rows whose
+// it is called before one is: a file of rows whose
 // asks were lost would keep their answers through a catalog that changes
 // them.
 func saveAsks() {

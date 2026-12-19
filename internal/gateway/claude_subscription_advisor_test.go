@@ -183,32 +183,6 @@ func TestClaudeTUIAdvisorHeldToTheCallersKey(t *testing.T) {
 	}
 }
 
-// The run's web search is asked as the client's request too: the
-// searcher's spend counts against the client's gateway key and its limits
-// hold it, never as the run's own MCP call, which carries no key.
-func TestClaudeRunSearchAskedAsTheCaller(t *testing.T) {
-	var asked []access.Identity
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
-		asked = append(asked, access.Caller(ctx))
-		return "found", nil, nil
-	}
-	b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
-	friend := access.Identity{KeyID: "friend", KeyName: "Friend", Limit: &access.Limit{Period: "day", Tokens: 700}}
-	q := &Request{Model: "claude/claude-sonnet-5-5"}
-	run.adviseOn(access.WithIdentity(context.Background(), friend), q, New().adviceRound)
-	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s","name":"web_search","arguments":{"query":"magpie"}}`))
-	r.SetPathValue("token", "run")
-	rec := httptest.NewRecorder()
-	b.mcpCall(rec, r)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "found") {
-		t.Fatalf("the search call was answered %d %s", rec.Code, rec.Body)
-	}
-	if len(asked) != 1 || asked[0].KeyID != "friend" || asked[0].Limit == nil {
-		t.Fatalf("the search was asked as %+v, not the client's key", asked)
-	}
-}
-
 // The advisor a Claude subscription's run calls is recorded in the
 // session of the client's request too, not in the run's own MCP call's,
 // which names none (JohnRee97129809 on X).
@@ -259,33 +233,6 @@ func TestClaudeTUIAdvisorBudgetExceedsOneMinute(t *testing.T) {
 	}
 	if hasDeadline && remaining <= time.Minute {
 		t.Fatalf("bridge advisor context capped at %s (<= 1m); slow reasoning advisors would be killed mid-reply", remaining.Round(time.Millisecond))
-	}
-}
-
-// A Claude subscription bridge web_search call is not cut off at 55 seconds
-// either: modelSearch already bounds each try at searchTimeout (2m) and the
-// whole search at searchWaitMost (5m).
-func TestClaudeRunSearchBudgetExceedsOneMinute(t *testing.T) {
-	var hasDeadline bool
-	var remaining time.Duration
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
-		if dl, ok := ctx.Deadline(); ok {
-			hasDeadline = true
-			remaining = time.Until(dl)
-		}
-		return "found", nil, nil
-	}
-	b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
-	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s_budget","name":"web_search","arguments":{"query":"magpie"}}`))
-	r.SetPathValue("token", "run")
-	rec := httptest.NewRecorder()
-	b.mcpCall(rec, r)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "found") {
-		t.Fatalf("the search call was answered %d %s", rec.Code, rec.Body)
-	}
-	if hasDeadline && remaining <= time.Minute {
-		t.Fatalf("bridge search context capped at %s (<= 1m), shorter than searchTimeout/searchWaitMost", remaining.Round(time.Millisecond))
 	}
 }
 
@@ -434,38 +381,4 @@ func TestClaudeAdvisorEndsWithATurnTakenBack(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the advisor call went on after the turn it was asked for was taken back")
 	}
-}
-
-// A run that ends ends the web search it was asking for: nothing waits
-// for its answer.
-func TestClaudeRunSearchEndsWithTheRun(t *testing.T) {
-	asked, ended := make(chan struct{}), make(chan error, 1)
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search", token: "run"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
-		close(asked)
-		<-ctx.Done()
-		ended <- ctx.Err()
-		return "", nil, ctx.Err()
-	}
-	b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
-	run.bridge = b
-	answered := make(chan struct{})
-	go func() {
-		defer close(answered)
-		r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s_end","name":"web_search","arguments":{"query":"magpie"}}`))
-		r.SetPathValue("token", "run")
-		b.mcpCall(httptest.NewRecorder(), r)
-	}()
-	select {
-	case <-asked:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the search was never asked")
-	}
-	run.finish()
-	select {
-	case <-ended:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the search went on after its run ended")
-	}
-	<-answered
 }

@@ -26,7 +26,7 @@ import (
 // no client could tell whose allowance a card was.
 func TestQuotaCardsNameTheirAccountPin(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
 	t.Cleanup(up.Close)
 	// alpha: two keys of one name, each its own balance; beta: one key

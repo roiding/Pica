@@ -19,7 +19,7 @@ const joinPw = "correct horse battery"
 func joinGateway(t *testing.T) (http.Handler, *time.Time) {
 	t.Helper()
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	newCaller(t)
 	if err := access.SetJoinPassword(joinPw); err != nil {
 		t.Fatal(err)

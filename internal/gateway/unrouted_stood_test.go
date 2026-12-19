@@ -48,7 +48,7 @@ func TestUnroutedStoodStillNotCountedUnknown(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, notCutOffLimit)
 	ran := stoodStillFor(t, stoodStillStall)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	sticks.Lock()
@@ -74,17 +74,17 @@ func TestUnroutedStoodStillNotCountedUnknown(t *testing.T) {
 }
 
 // The same for unroutedMost: a request in a known wait that counts
-// toward it (an image's description) while magpie stood still is
+// toward it (its JS middleware) while magpie stood still is
 // routed once the wait ends.
 func TestUnroutedStoodStillNotCountedMost(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, notCutOffLimit)
 	ran := stoodStillFor(t, stoodStillStall)
-	s, _ := slowEyed(t, 0)
-	release := heldSight(t, s)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
+	_, release := heldBeforeRouting(t)
 
-	got := posted(srv, strings.NewReader(pastedImage))
+	got := posted(srv, strings.NewReader(unroutedHi))
 	select {
 	case <-ran:
 	case r := <-got:
@@ -92,14 +92,14 @@ func TestUnroutedStoodStillNotCountedMost(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("unroutedMost's timer never fired")
 	}
-	release("a picture")
+	release()
 	select {
 	case r := <-got:
 		if r.err != nil || r.code != http.StatusOK {
 			t.Fatalf("a request held while magpie stood still was answered %d %q %v", r.code, r.body, r.err)
 		}
 	case <-time.After(20 * time.Second):
-		t.Fatal("the request was never answered once its description came")
+		t.Fatal("the request was never answered once its wait ended")
 	}
 }
 
@@ -111,7 +111,7 @@ func TestUnroutedReportSaysStoodStill(t *testing.T) {
 	unroutedLimits(t, 20*time.Millisecond, time.Hour)
 	unknownLimit(t, notCutOffLimit)
 	stoodStillFor(t, stoodStillStall)
-	s, _ := slowEyed(t, 0)
+	s, _ := probeGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	sticks.Lock()

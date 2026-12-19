@@ -13,10 +13,12 @@
 # has and exit. A backend that builds but never comes up leaves the old one
 # serving.
 #
-# make passes MAGPIE_ADDR, MAGPIE_DEV_UI, MAGPIE_DEV_BACKEND and
-# MAGPIE_DEV_CONTROL.
+# make passes PICA_ADDR, MAGPIE_DEV_UI, MAGPIE_DEV_BACKEND and
+# MAGPIE_DEV_CONTROL. PICA_ADDR defaults to the dev gateway when run by hand.
 set -u
 cd "$(dirname "$0")/.." || exit 1
+PICA_ADDR="${PICA_ADDR:-127.0.0.1:4426}"
+export PICA_ADDR
 
 shell='' backend='' watch='' fsw='' draining=''
 
@@ -30,7 +32,7 @@ listening() {
 	local i
 	for ((i = 0; i < 150; i++)); do
 		kill -0 "$1" 2>/dev/null || return 1
-		listens "$1" "${MAGPIE_ADDR##*:}" && listens "$1" "${MAGPIE_DEV_BACKEND##*:}" && return 0
+		listens "$1" "${PICA_ADDR##*:}" && listens "$1" "${MAGPIE_DEV_BACKEND##*:}" && return 0
 		sleep 0.2
 	done
 	return 1
@@ -88,7 +90,7 @@ start_backend
 start_shell
 exec 3< <(fswatch -r -e '/\.git/' -e '/site/' -e '/magpie-dev' "$PWD")
 fsw=$!
-echo "  magpie-dev · UI from internal/gui/assets, reload on save · Go changes restart the backend only · gateway $MAGPIE_ADDR"
+echo "  magpie-dev · UI from internal/gui/assets, reload on save · Go changes restart the backend only · gateway $PICA_ADDR"
 
 while read -r -u 3 path; do
 	relevant "$path" || continue

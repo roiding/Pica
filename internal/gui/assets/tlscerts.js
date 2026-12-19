@@ -132,7 +132,7 @@ function addressesRow(p, draft, remote) {
   box.rows = 2;
   box.spellcheck = false;
   box.value = draft.addresses.join("\n");
-  box.placeholder = remote ? "http://100.101.2.3:3425" : "https://backup.example.com/v1";
+  box.placeholder = remote ? "http://100.101.2.3:4425" : "https://backup.example.com/v1";
   box.onkeydown = (e) => e.stopPropagation();
   box.oninput = () => { draft.addresses = box.value.split(/[\s,]+/).filter(Boolean); };
   return field(t("Other addresses"), box, remote

@@ -69,6 +69,11 @@ func TestImportLink(t *testing.T) {
 	if ImportLink([]string{"MAGPIE://import?preset=x"}) == "" {
 		t.Fatal("missed an upper-case link")
 	}
+	for _, link := range []string{"pica://import?preset=x", "PICA://import?preset=x"} {
+		if got := ImportLink([]string{"/usr/bin/pica", link}); got != link {
+			t.Fatalf("ImportLink(%q) = %q", link, got)
+		}
+	}
 	// ccswitch:// is CC Switch's scheme, not magpie's
 	if ImportLink([]string{"ccswitch://v1/import?resource=provider&app=claude&name=x"}) != "" {
 		t.Fatal("took a CC Switch link")
@@ -98,10 +103,13 @@ func TestPluginLinkView(t *testing.T) {
 	if v, ok := pluginView("magpie://plugin?name=other", now.Add(pluginLinkGap/2)); !ok || v != "" {
 		t.Fatalf("a link soon after the last opened %q, %v; want nothing", v, ok)
 	}
-	if v, ok := pluginView("magpie://plugin?name=other", now.Add(pluginLinkGap)); !ok || v != "plugins&plugin=other" {
+	if v, ok := pluginView("pica://plugin?name=other", now.Add(pluginLinkGap)); !ok || v != "plugins&plugin=other" {
+		t.Fatalf("a pica:// plugin link after the gap: %q, %v", v, ok)
+	}
+	if v, ok := pluginView("magpie://plugin?name=other", now.Add(2*pluginLinkGap)); !ok || v != "plugins&plugin=other" {
 		t.Fatalf("a link after the gap: %q, %v", v, ok)
 	}
-	if v, ok := pluginView("magpie://plugin?name=github%3Amiaocell%2Fmagpie-doubao-work-auth", now.Add(2*pluginLinkGap)); !ok || v != "plugins&plugin=github%3Amiaocell%2Fmagpie-doubao-work-auth" {
+	if v, ok := pluginView("magpie://plugin?name=github%3Amiaocell%2Fmagpie-doubao-work-auth", now.Add(3*pluginLinkGap)); !ok || v != "plugins&plugin=github%3Amiaocell%2Fmagpie-doubao-work-auth" {
 		t.Fatalf("a github plugin link: %q, %v", v, ok)
 	}
 	if _, ok := pluginView("magpie://plugin?name=github%3Aowner%2Frepo%23main", now.Add(time.Hour)); ok {
@@ -142,22 +150,26 @@ func TestLibLinkView(t *testing.T) {
 	if !ok || view != "library&libshared=rules:abcdefgh2345" {
 		t.Fatalf("libView = %q, %v", view, ok)
 	}
-	if v, ok := libView("magpie://instructions?id=abcdefgh2345", now.Add(pluginLinkGap/2)); !ok || v != "" {
+	if v, ok := libView("pica://instructions?id=abcdefgh2345", now.Add(pluginLinkGap)); !ok || v != "library&libshared=instructions:abcdefgh2345" {
+		t.Fatalf("a pica:// link: %q, %v", v, ok)
+	}
+	if v, ok := libView("magpie://instructions?id=abcdefgh2345", now.Add(3*pluginLinkGap/2)); !ok || v != "" {
 		t.Fatalf("a link soon after the last opened %q, %v; want nothing", v, ok)
 	}
-	if v, ok := libView("MAGPIE://Instructions?id=abcdefgh2345", now.Add(pluginLinkGap)); !ok || v != "library&libshared=instructions:abcdefgh2345" {
+	if v, ok := libView("MAGPIE://Instructions?id=abcdefgh2345", now.Add(2*pluginLinkGap)); !ok || v != "library&libshared=instructions:abcdefgh2345" {
 		t.Fatalf("a link after the gap: %q, %v", v, ok)
 	}
 	later := now.Add(time.Hour)
 	for _, link := range []string{
 		"magpie://rule?id=ABC",                   // not an id
 		"magpie://rule?id=abcdefgh2345&x=1#frag", // ok: extra parts are ignored
+		"pica://rule?id=abcdefgh2345&x=1#frag",   // the new scheme, same link
 		"magpie://group?id=abcdefgh2345",         // the routing group's
 		"magpie://import?preset=deepseek",
 		"https://usemagpie.ai/r/abcdefgh2345", // a page, not a link the app is handed
 	} {
 		v, ok := libView(link, later)
-		want := link == "magpie://rule?id=abcdefgh2345&x=1#frag"
+		want := strings.HasSuffix(link, "rule?id=abcdefgh2345&x=1#frag")
 		if ok != want || (want && v != "library&libshared=rules:abcdefgh2345") {
 			t.Fatalf("libView(%q) = %q, %v", link, v, ok)
 		}

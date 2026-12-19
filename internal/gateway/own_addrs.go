@@ -9,7 +9,7 @@ import (
 
 // ownAddrsFresh is how long a read of this computer's addresses answers
 // for. Each request from an address that isn't loopback (a computer the
-// gateway is shared with, an agent calling the address MAGPIE_ADDR names)
+// gateway is shared with, an agent calling the address PICA_ADDR names)
 // asked the system for every interface's addresses again, once or more:
 // on macOS a dump of the routing table, ~5 ms of CPU a request, a third
 // of all a 2 MB request cost. An address added or dropped is seen within

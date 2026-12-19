@@ -113,7 +113,7 @@ func TestRemoteMagpieOffersItsTiers(t *testing.T) {
 	}
 
 	// a turn in Fast mode, as Codex sends it
-	ask := strings.Replace(codexFastAsk("priority"), `"model":"m1"`, `"model":"office/relay/gpt-6.1-sol"`, 1)
+	ask := `{"model":"office/relay/gpt-6.1-sol","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"service_tier":"priority"}`
 	code, body := post(t, "/v1/responses", ask)
 	if code != 200 {
 		t.Fatalf("%d: %s", code, body)

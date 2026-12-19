@@ -53,6 +53,7 @@ func nativeAsk(t *testing.T, model, body string) (int, string) {
 func TestNativeCompactionPassesTheTrigger(t *testing.T) {
 	f := &fake{t: t, reply: nativeSealedReply("gAAAAB-sealed-by-relay")}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Error("a relay's compaction reached OpenAI")
 		w.WriteHeader(400)
@@ -103,6 +104,7 @@ func TestNativeCompactionRefusalGoesBack(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400) })
 	nativeOn(t, "fake")
 	code, body := nativeAsk(t, "fake/m1", compactTurn)
@@ -120,11 +122,12 @@ func TestNativeCompactionRefusalGoesBack(t *testing.T) {
 func TestNativeCompactionStaysWithItsWriter(t *testing.T) {
 	f := &fake{t: t, reply: nativeSealedReply("gAAAAB-sealed-by-a")}
 	setup(t, provider.Responses, f)
+	servesSearches(t, "fake")
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400) })
 	g := &fake{t: t, reply: sse(`data: {"type":"response.completed","response":{"id":"resp_b","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`)}
 	up := httptest.NewServer(g)
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "other", Name: "Other", Key: "k2", Models: []string{"m1"}, Responses: up.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "other", Name: "Other", Key: "k2", Models: []string{"m1"}, Responses: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	nativeOn(t, "fake")
@@ -231,9 +234,9 @@ func TestNativeCompactionFallbackSealStaysWithItsWriter(t *testing.T) {
 		p provider.Provider
 		f *fake
 	}{
-		{provider.Provider{ID: "fa", Name: "FA", Key: "k", Models: []string{"m1"}, Fallback: []string{"fb/m1"}}, fa},
-		{provider.Provider{ID: "fb", Name: "FB", Key: "k", Models: []string{"m1"}}, fb},
-		{provider.Provider{ID: "other", Name: "Other", Key: "k", Models: []string{"m1"}}, other},
+		{provider.Provider{ID: "fa", Name: "FA", Key: "k", Models: []string{"m1"}, Fallback: []string{"fb/m1"}, Searches: true}, fa},
+		{provider.Provider{ID: "fb", Name: "FB", Key: "k", Models: []string{"m1"}, Searches: true}, fb},
+		{provider.Provider{ID: "other", Name: "Other", Key: "k", Models: []string{"m1"}, Searches: true}, other},
 	} {
 		up := httptest.NewServer(x.f)
 		t.Cleanup(up.Close)
@@ -880,6 +883,7 @@ func TestNativeCompactionTriggerThroughTheListedKeyThatCarriesIt(t *testing.T) {
 	p.Chat = up.URL + "/v1"
 	p.Responses = up.URL + "/v1"
 	p.Keys = []provider.KeyAccount{{Key: "kother"}}
+	p.Searches = true
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}

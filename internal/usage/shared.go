@@ -20,7 +20,6 @@ import (
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/lastgood"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // ThisComputer is the Filter.Computer of the calls made here.
@@ -42,8 +41,8 @@ type SharedDay struct {
 	Served []string `json:"served,omitempty"`
 }
 
-// SharedCall is a call as the ledger has it: Source "log" for one read from
-// an agent's session file.
+// SharedCall is a call as the ledger has it. Source "log" is a legacy row
+// from an agent's session file and is ignored by Pica's usage readers.
 type SharedCall struct {
 	Record
 	Source string `json:"source,omitempty"`
@@ -112,11 +111,7 @@ func ValidComputer(id string) bool { return validID(id) }
 // that computer, which counts it itself, and where the request archive
 // keeps a call is this computer's own.
 func OwnDays(since time.Time) map[string][]SharedCall {
-	reader := LogCalls
-	if reader == nil {
-		reader = sessions.Calls
-	}
-	rows, _, _, _ := ledgerWith(since, Filter{}, gatewayRecords(since.Add(-24*time.Hour)), reader(since))
+	rows, _, _, _ := ledgerWith(since, Filter{}, gatewayRecords(since.Add(-24*time.Hour)))
 	out := map[string][]SharedCall{}
 	for i := len(rows) - 1; i >= 0; i-- { // oldest first
 		r := rows[i]
@@ -291,6 +286,7 @@ func readShared(p string) (SharedDay, bool) {
 	if err != nil || json.Unmarshal(b, &d) != nil {
 		return d, false
 	}
+	d.Calls = slices.DeleteFunc(d.Calls, func(call SharedCall) bool { return call.Source == "log" })
 	return d, true
 }
 

@@ -15,9 +15,9 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 )
 
-// appPath is where Win+R and `start magpie` look magpie.exe up: the user's
+// appPath is where Win+R and `start pica` look pica.exe up: the user's
 // own, no administrator needed. A var so the test writes a key of its own.
-var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\magpie.exe`
+var appPath = `Software\Microsoft\Windows\CurrentVersion\App Paths\pica.exe`
 
 func registerAppPath(exe string) {
 	if k, _, err := registry.CreateKey(registry.CURRENT_USER, appPath, registry.SET_VALUE); err == nil {
@@ -28,24 +28,21 @@ func registerAppPath(exe string) {
 	registerUninstall(exe)
 }
 
-// uninstallKey is magpie's entry in Settings › Apps › Installed apps (and
+// uninstallKey is Pica's entry in Settings › Apps › Installed apps (and
 // Control Panel's Programs and Features), the user's own. With none,
-// Windows' own way to remove a program didn't list magpie, so it was
+// Windows' own way to remove a program didn't list Pica, so it was
 // deleted by hand, which runs no code: Codex kept openai_base_url on a
 // gateway that was gone (Jevik_AI on X). Its Uninstall runs magpie's own
 // (UninstallCommand), which puts every agent back first. Its name is
 // ProductCode, which winget matches packages by. Vars so the test writes
 // keys of its own.
-var (
-	uninstallKey       = uninstallRoot + ProductCode
-	legacyUninstallKey = uninstallRoot + LegacyProductCode
-)
+var uninstallKey = uninstallRoot + ProductCode
 
 const uninstallRoot = `Software\Microsoft\Windows\CurrentVersion\Uninstall\`
 
 // registerUninstall writes the entry for exe, at every start, so it
-// follows an exe that was moved, and moves magpie's entry from the name
-// it had before.
+// follows an exe that was moved. It writes only Pica's own entry and
+// never Magpie's.
 func registerUninstall(exe string) {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, uninstallKey, registry.SET_VALUE)
 	if err != nil {
@@ -58,7 +55,7 @@ func registerUninstall(exe string) {
 		"Publisher":       Publisher,
 		"InstallLocation": filepath.Dir(exe),
 		"UninstallString": UninstallCommand(exe),
-		"URLInfoAbout":    "https://usemagpie.ai",
+		"URLInfoAbout":    URLInfoAbout,
 	} {
 		if err := k.SetStringValue(name, v); err != nil {
 			return // the old entry stays until this one is whole
@@ -67,38 +64,12 @@ func registerUninstall(exe string) {
 	// Uninstall is the one button: there is nothing to modify or repair
 	_ = k.SetDWordValue("NoModify", 1)
 	_ = k.SetDWordValue("NoRepair", 1)
-	// The entry under the old name goes while it is magpie's. A
-	// newdee.Magpie installed by winget writes over that key, and magpie
-	// wrote over it again at its next start, so its version stayed beside
-	// magpie's uninstall: it goes too, since its uninstall is magpie's.
-	if own(legacyUninstallKey) {
-		_ = registry.DeleteKey(registry.CURRENT_USER, legacyUninstallKey)
-	}
 }
 
-// own reports whether the entry at key is magpie's (OwnUninstall).
-func own(key string) bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	v, _, err := k.GetStringValue("UninstallString")
-	return err == nil && OwnUninstall(v)
-}
-
-// unregisterUninstall takes the entry out while it is exe's, or its exe
-// is gone; another magpie's stays. One under the old name goes the same
-// way while it is magpie's, and another app's under it stays.
+// unregisterUninstall takes Pica's entry out while it is exe's, or its
+// exe is gone; another Pica's stays. Magpie's entry is never touched.
 func unregisterUninstall(exe string) error {
-	var errs []error
-	for _, key := range []string{uninstallKey, legacyUninstallKey} {
-		if key == legacyUninstallKey && !own(key) {
-			continue
-		}
-		errs = append(errs, unregisterEntry(key, exe))
-	}
-	return errors.Join(errs...)
+	return unregisterEntry(uninstallKey, exe)
 }
 
 // unregisterEntry deletes the entry at key unless it names another exe
@@ -113,7 +84,7 @@ func unregisterEntry(key, exe string) error {
 	v = strings.TrimSuffix(v, ",0")
 	if err == nil && v != "" && !strings.EqualFold(filepath.Clean(v), filepath.Clean(exe)) {
 		if _, err := os.Stat(v); err == nil {
-			return nil // another magpie's
+			return nil // another Pica's
 		}
 	}
 	return registry.DeleteKey(registry.CURRENT_USER, key)
@@ -215,7 +186,7 @@ func write(lnk, exe string) (bool, error) {
 	return true, nil
 }
 
-// unregisterAppPath takes magpie's App Paths entry out while it opens exe,
+// unregisterAppPath takes Pica's App Paths entry out while it opens exe,
 // or an exe that is gone, and its Installed apps entry the same way.
 func unregisterAppPath(exe string) error {
 	uerr := unregisterUninstall(exe)
@@ -227,7 +198,7 @@ func unregisterAppPath(exe string) error {
 	k.Close()
 	if err == nil && v != "" && !strings.EqualFold(filepath.Clean(v), filepath.Clean(exe)) {
 		if _, err := os.Stat(v); err == nil {
-			return uerr // another magpie's
+			return uerr // another Pica's
 		}
 	}
 	return errors.Join(uerr, registry.DeleteKey(registry.CURRENT_USER, appPath))

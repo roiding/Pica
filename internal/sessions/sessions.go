@@ -1280,8 +1280,7 @@ func distinctPaths(fs []file) []file {
 // Dirs are the folders the sessions are read from: Claude Code's and
 // Codex's, and the other agents' where they keep sessions on this computer.
 func Dirs() []string {
-	// gateway mode reads no folder here (OwnOff)
-	if ownOff() {
+	if !nativeReads() || ownOff() {
 		return nil
 	}
 	out := ClaudeDirs()
@@ -2295,7 +2294,6 @@ func Reset() {
 	forgetAgySummaries()
 	forgetThere()
 	forgetPIDesktopTitles()
-	gatewayIdentityTitles.Clear()
 	mu.Lock()
 	defer mu.Unlock()
 	saved()

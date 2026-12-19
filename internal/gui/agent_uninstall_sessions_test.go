@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,50 +16,24 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// haha1897 on X: an agent's CLI uninstalled from magpie takes its sessions
-// along when the user asks. Every session the Sessions page lists of the
-// agent goes to magpie's trash, those seen only through the gateway too;
-// another agent's stay, and Restore brings one back.
+// haha1897 on X: an agent's CLI uninstalled from magpie takes its gateway
+// sessions along when the user asks. Pica does not read native session
+// files, so another agent's gateway session stays.
 func TestTrashAgentSessions(t *testing.T) {
-	h := sandboxHome(t)
+	sandboxHome(t)
 	sessions.Reset()
 	t.Cleanup(sessions.Reset)
-	const a, b, gw = "3c9e1f2a-5b6d-4e7f-8a9b-0c1d2e3f4a5b", "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "gw-only-1"
-	clearedClaude(t, h, a)
-	clearedClaude(t, h, b)
+	const gw, other = "gw-only-1", "codex-gw-1"
 	then := time.Now().Add(-time.Hour)
 	usage.Append(usage.Record{Time: then, Agent: "claude", Session: gw, Provider: "deepseek", Model: "deepseek-flash", Input: 40, Output: 9, Status: 200})
-	usage.Append(usage.Record{Time: then, Agent: "codex", Session: "codex-gw-1", Provider: "deepseek", Model: "deepseek-flash", Input: 40, Output: 9, Status: 200})
-	mux := http.NewServeMux()
-	sessionManageRoutes(mux, folderOnly{})
-
-	if m := clearedView(t, mux, "claude"); len(m.Sessions) != 3 {
-		t.Fatalf("before: %+v", m)
-	}
+	usage.Append(usage.Record{Time: then, Agent: "codex", Session: other, Provider: "deepseek", Model: "deepseek-flash", Input: 40, Output: 9, Status: 200})
 	got := TrashAgentSessions("claude")
-	slices.Sort(got.Deleted)
-	if want := []string{a, b, gw}; !slices.Equal(got.Deleted, want) || len(got.Refused) != 0 {
-		t.Fatalf("trashed %+v, want %v", got, want)
+	if len(got.Deleted) != 1 || got.Deleted[0] != gw || len(got.Refused) != 0 {
+		t.Fatalf("trashed %+v, want %s", got, gw)
 	}
-	m := clearedView(t, mux, "claude")
-	if m.count("claude") > 0 || m.count("codex") != 1 {
-		t.Fatalf("after: %+v", m.Agents)
-	}
-	if m.Agent == "claude" && len(m.Sessions) != 0 {
-		t.Fatalf("Claude Code still lists %+v", m.Sessions)
-	}
-	var key string
-	for _, tr := range m.Trash {
-		if tr.ID == a {
-			key = tr.Key
-		}
-	}
-	if key == "" {
-		t.Fatalf("%s not in the trash: %+v", a, m.Trash)
-	}
-	clearedCall(t, mux, "POST", "/api/sessions/restore", `{"key":"`+key+`"}`, nil)
-	if m := clearedView(t, mux, "claude"); m.Agent != "claude" || len(m.Sessions) != 1 || m.Sessions[0].ID != a {
-		t.Fatalf("after Restore: %+v", m)
+	hidden := sessions.GatewayHidden()
+	if !hidden("claude", gw, then) || hidden("codex", other, then) {
+		t.Fatalf("gateway sessions hidden wrongly: claude %v, codex %v", hidden("claude", gw, then), hidden("codex", other, then))
 	}
 }
 

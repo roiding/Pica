@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -84,9 +83,6 @@ func TestWorkBuddySessionThroughGateway(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
-		t.Fatal(err)
-	}
 	s := New()
 	handler := lanGuard(s.Handler())
 	send := func(model, session, turn, message string) Route {
@@ -129,12 +125,6 @@ func TestWorkBuddySessionThroughGateway(t *testing.T) {
 	}
 	if counts["chat-a"] != 3 || counts["chat-b"] != 1 {
 		t.Fatalf("usage grouped requests incorrectly: %v", counts)
-	}
-	for id, want := range map[string]int{"chat-a": 3, "chat-b": 1} {
-		transcript, err := sessions.GatewayTranscript("workbuddy", id)
-		if err != nil || transcript.Captured != want {
-			t.Errorf("session %s captured %d turns, want %d: %v", id, transcript.Captured, want, err)
-		}
 	}
 	get := httptest.NewRequest("GET", "/v1/magpie/route", nil)
 	get.RemoteAddr = "127.0.0.1:5000"

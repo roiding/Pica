@@ -244,7 +244,7 @@ func TestClaudePickKeepsAGatewayKeyOfTheUsers(t *testing.T) {
 // never brought gateway.Token back. Claude has no WSL twin: the address is
 // how its writeTiers reaches the sharing key, as a distro is Codex's.
 func TestClaudeSharingOffWiresGatewayTokenBack(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "192.0.2.10:3425")
+	t.Setenv("PICA_ADDR", "192.0.2.10:4425")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)

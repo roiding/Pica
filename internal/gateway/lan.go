@@ -31,7 +31,7 @@ import (
 // stale named key.
 
 // listenAddr is where the gateway listens: every interface while it is
-// shared, on its port, else its address. A host MAGPIE_ADDR names itself
+// shared, on its port, else its address. A host PICA_ADDR names itself
 // (127.0.0.1 behind Tailscale Serve, one interface's address) is kept
 // while shared too: sharing asks remote callers for a gateway key, and
 // never widens the listener past the address the user chose (#1112).
@@ -39,7 +39,7 @@ func listenAddr() string { return listenAddrOf(settings.Load()) }
 
 // listenAddrOf is listenAddr by the settings st.
 func listenAddrOf(st settings.Settings) string {
-	a := os.Getenv("MAGPIE_ADDR")
+	a := settings.EnvAddr()
 	if a == "" {
 		a = settings.SavedAddrOf(st)
 	}
@@ -49,10 +49,10 @@ func listenAddrOf(st settings.Settings) string {
 	return a
 }
 
-// pinnedHost is the host MAGPIE_ADDR names, "" when it isn't set or names
+// pinnedHost is the host PICA_ADDR names, "" when it isn't set or names
 // every interface (0.0.0.0, ::, or no host).
 func pinnedHost() string {
-	a := os.Getenv("MAGPIE_ADDR")
+	a := settings.EnvAddr()
 	if a == "" {
 		return ""
 	}
@@ -104,7 +104,7 @@ func publicURL() string {
 // LazyCat injects LAZYCAT_APP_DOMAIN (magpie.<box>.heiyu.space) into every
 // container of an app, and serves the app there over HTTPS. Inside, magpie
 // sees only its container's address (172.28.x.x), which nothing outside
-// the box reaches, and Settings offered http://172.28.3.65:3425 under
+// the box reaches, and Settings offered http://172.28.3.65:4425 under
 // "Share on local network" (mtoolstec on X). The magpie-lzcapp package
 // sets MAGPIE_PUBLIC_URL to the same domain through a manifest template,
 // which a system before lzcos 1.3.8 doesn't render, and another package
@@ -166,7 +166,7 @@ func namedPublicURL() string {
 // address; "" when neither is set.
 func PublicURL() string { return publicURL() }
 
-// OnNetwork: MAGPIE_ADDR puts the gateway beyond loopback (0.0.0.0 in the
+// OnNetwork: PICA_ADDR puts the gateway beyond loopback (0.0.0.0 in the
 // Docker image, a server's or one interface's address), so it is reached
 // from other machines, and from a container's host, whether or not it is
 // shared from Settings. Such callers need an enabled gateway key, as they
@@ -404,7 +404,7 @@ func LANURLs() []string {
 		}
 		return slices.Concat([]string{u}, box, []string{lc})
 	}
-	// a gateway MAGPIE_ADDR keeps on one host is reached there alone; on
+	// a gateway PICA_ADDR keeps on one host is reached there alone; on
 	// loopback, only through a proxy, whose address MAGPIE_PUBLIC_URL says
 	if h := pinnedHost(); h != "" {
 		if ip := net.ParseIP(h); h == "localhost" || ip != nil && ip.IsLoopback() {
@@ -579,7 +579,7 @@ func (s *Server) Relisten() error {
 	// one read of settings.json decides the move, the port included: a
 	// look that found the file whole, then a read here that caught another
 	// program's write of it (truncated first) moved the gateway to the
-	// defaults' 127.0.0.1:3425, or to the last good generation's place
+	// defaults' 127.0.0.1:4425, or to the last good generation's place
 	// (#9094 again, ubuntu CI at 4700f8a21a). The write's end wakes
 	// followSavedAddr, which moves it then.
 	to, whole := savedListenAddr()
@@ -840,7 +840,7 @@ func dropCallback(token string) {
 // tool call back, on the path it was given — POST claudeMCPPath and the
 // callback token of a run now live, nothing else. It is let in without a
 // gateway key from wherever it comes: the helper calls the address the
-// gateway listens on, and with MAGPIE_ADDR on one interface's address (a
+// gateway listens on, and with PICA_ADDR on one interface's address (a
 // LAN, Tailscale or loopback-alias IP), which isn't loopback, it was asked
 // for a key it doesn't have (401). Its tool call never reached the run,
 // so every turn with tool results found no run waiting and started a new
@@ -882,7 +882,7 @@ func ownCallback(r *http.Request) bool {
 // could read the models and quotas and spend the user's subscriptions.
 // Agents call magpie as localhost or an IP, and send none of a browser's
 // marks; a hostname of this computer's own (MAGPIE_PUBLIC_URL's,
-// MAGPIE_ADDR's, its own name, a container runtime's name for the host)
+// PICA_ADDR's, its own name, a container runtime's name for the host)
 // isn't a web site's. An enabled gateway key, which such a page can't
 // know, still lets a call in.
 func rebound(r *http.Request) bool {
@@ -1027,6 +1027,11 @@ func appendUsage(r *http.Request, rec usage.Record) {
 	}
 	if rec.Subagent == "" {
 		rec.Subagent, rec.ParentAgent = subagentOf(r.Header)
+		if rec.Subagent == "" {
+			if lineage, ok := r.Context().Value(codexPluginSubagentCtx{}).(codexPluginLineage); ok {
+				rec.Subagent, rec.ParentAgent = lineage.sub, lineage.parent
+			}
+		}
 	}
 	who := access.Caller(r.Context())
 	rec.CallerKeyID, rec.CallerKeyName, rec.CallerIssuerID = who.KeyID, who.KeyName, who.IssuerID()
@@ -1147,7 +1152,7 @@ var forwardHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Real-IP", "Cf-C
 	"Cf-Ray", "Cdn-Loop", "Tailscale-Funnel-Request", "X-Forwarded-Host", "Via"}
 
 // proxied: the request came to loopback through a proxy or tunnel on this
-// computer (#1022, znjhahaha: a Cloudflare Tunnel to 127.0.0.1:3425), so it
+// computer (#1022, znjhahaha: a Cloudflare Tunnel to 127.0.0.1:4425), so it
 // is someone else's, from wherever the proxy reaches, and is treated as
 // from another machine: answered only while magpie is shared, with an
 // enabled gateway key. MAGPIE_TRUST_PROXY=1 says a proxy here signs its

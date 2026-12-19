@@ -35,6 +35,7 @@ func TestReadTaggedOwnWords(t *testing.T) {
 		defer srv.Close()
 		raw, reg := githubRaw, npmRegistry
 		githubRaw, npmRegistry = srv.URL+"/raw", srv.URL+"/npm"
+		fakeRegistryHome(t, srv.URL+"/npm")
 		defer func() { githubRaw, npmRegistry = raw, reg }()
 		got, keep, known, err := readTagged(context.Background(), Tagged{Spec: "github:someone/magpie-officeace", Repo: "someone/magpie-officeace"}, "main")
 		if err != nil || !keep || !known {

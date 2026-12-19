@@ -49,15 +49,15 @@ var pageSplitting func(chunks int)
 // all's order. False: the page can't be split so (p begins after cut or
 // ends before it, its chunks can't be named, or fewer than take rows the
 // filter keeps are since cut), and nothing was paired for the page.
-func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gateways, chunks, others []*rowChunk, identities map[string]sessions.CodexIdentity, cache *partCache) (cells []*chunkPart, ps *pairedRows, newest []*chunkPart, ok bool) {
+func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gateways, others []*rowChunk, cache *partCache) (cells []*chunkPart, ps *pairedRows, newest []*chunkPart, ok bool) {
 	since, until := p.Since(now), p.Until(now)
 	cut := time.Date(now.Year(), now.Month(), now.Day()-heatRecent, 0, 0, 0, 0, now.Location())
 	if cache.disk.root == "" || !cut.After(since) || !until.IsZero() && !until.After(cut) {
 		return nil, nil, nil, false
 	}
-	sets := [3][]*rowChunk{gateways, chunks, others}
+	sets := [2][]*rowChunk{gateways, others}
 	recent, settled := splitAt(cut, sets)
-	serials, named := pairSerials(settled[0], settled[1], settled[2])
+	serials, named := pairSerials(settled[0], settled[1])
 	if !named {
 		return nil, nil, nil, false
 	}
@@ -69,7 +69,7 @@ func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gate
 	kept := same(old) && slices.Equal(old.settled, serials) && time.Since(old.at) < heatOldFresh
 	key := ""
 	if !kept {
-		k, named := heatSettledKey(cache.disk, cut, since, f, identities, settled, before)
+		k, named := heatSettledKey(cache.disk, cut, since, f, settled, before)
 		if !named {
 			return nil, nil, nil, false
 		}
@@ -86,19 +86,19 @@ func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gate
 					_ = pageDiskWrite(key, cut, since, c)
 				}
 				old, kept = &pageOld{cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, cells: c}, true
-			} else if c, found := pageAdvance(cache.disk, cut, since, until, f, pass, identities, sets, key); found {
+			} else if c, found := pageAdvance(cache.disk, cut, since, until, f, pass, sets, key); found {
 				old, kept = &pageOld{cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, cells: c}, true
-			} else if c, found := pageCold(cut, since, pass, identities, sets, key, effortKeyOf(f, k)); found {
+			} else if c, found := pageCold(cut, since, pass, sets, key, effortKeyOf(f, k)); found {
 				old, kept = &pageOld{cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, cells: c}, true
 			}
 		}
 	}
 	if !kept {
 		if pageSplitting != nil {
-			pageSplitting(len(gateways) + len(chunks) + len(others))
+			pageSplitting(len(gateways) + len(others))
 		}
-		ps, cache.pairsNext = pairRowsMemo(p, now, gateways, chunks, others, identities, cache.pairs)
-		parts := ps.partsOf(pass, cache, identities)
+		ps, cache.pairsNext = pairRowsMemo(p, now, gateways, others, cache.pairs)
+		parts := ps.partsOf(pass, cache)
 		next := &pageOld{cut: cut, since: since, settled: serials, before: before, at: time.Now(), key: key, cells: ps.cellsBefore(pass, cut)}
 		cache.pageOldNext = next
 		// not written, the cells are counted again on the next start
@@ -110,8 +110,8 @@ func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gate
 	}
 	next := *old
 	next.parts = map[uint64]*chunkPart{}
-	ps = pairRowsIn(cut, until, recent[0], recent[1], recent[2], identities)
-	counted := ps.partsOf(pass, &partCache{old: old.parts, next: next.parts}, identities)
+	ps = pairRowsIn(cut, until, recent[0], recent[1])
+	counted := ps.partsOf(pass, &partCache{old: old.parts, next: next.parts})
 	newest = counted
 	n := 0
 	for _, part := range counted {
@@ -125,7 +125,7 @@ func pageSplit(p Period, f Filter, now time.Time, take int, pass *cellPass, gate
 		// read from a pairing that reaches back as far as they are, which
 		// the cells' days say: as many as there are when fewer than take
 		need := min(take, n+old.cells.kept)
-		back, backParts, found := pageRowsBack(since, cut, until, need, f, sets, identities, pageKeptFrom(old.cells, pass, n, need))
+		back, backParts, found := pageRowsBack(since, cut, until, need, f, sets, pageKeptFrom(old.cells, pass, n, need))
 		if !found {
 			// older than every reach: every chunk is paired for it
 			cache.pageOldNext = old
@@ -166,7 +166,7 @@ var pageReaching func(chunks int)
 // reaches: a page 40 days back paired 7, 30 and 120 days of chunks one
 // after another. False: since is reached first, or fewer rows are kept
 // that far back.
-func pageRowsBack(since, cut, until time.Time, take int, f Filter, sets [3][]*rowChunk, identities map[string]sessions.CodexIdentity, first time.Time) (*pairedRows, []*chunkPart, bool) {
+func pageRowsBack(since, cut, until time.Time, take int, f Filter, sets [2][]*rowChunk, first time.Time) (*pairedRows, []*chunkPart, bool) {
 	var froms []time.Time
 	if !first.IsZero() && first.Before(cut) {
 		froms = append(froms, first)
@@ -184,7 +184,7 @@ func pageRowsBack(since, cut, until time.Time, take int, f Filter, sets [3][]*ro
 		if pageReaching != nil {
 			pageReaching(chunksIn(recent))
 		}
-		ps := pairRowsIn(from, until, recent[0], recent[1], recent[2], identities)
+		ps := pairRowsIn(from, until, recent[0], recent[1])
 		parts, n := ps.keptParts(f)
 		if n >= take {
 			return ps, parts, true
@@ -259,16 +259,16 @@ func pageKeyOf(until time.Time, pass *cellPass, k string) string {
 // cells before an earlier cut counted under the same key there and the
 // cells of a pairing of the chunks of the days between, written under
 // key; or false.
-func pageAdvance(d heatDiskRef, cut, since, until time.Time, f Filter, pass *cellPass, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key string) (*chunkPart, bool) {
+func pageAdvance(d heatDiskRef, cut, since, until time.Time, f Filter, pass *cellPass, sets [2][]*rowChunk, key string) (*chunkPart, bool) {
 	keys := map[int64]string{}
 	var cells *chunkPart
 	pageDiskOlder(cut, since, func(h pageDiskHead, entry func() (pageDiskEntry, bool)) bool {
 		at := h.Cut.In(cut.Location())
 		k, seen := keys[at.UnixNano()]
-		var recent [3][]*rowChunk
+		var recent [2][]*rowChunk
 		if !seen {
 			var named bool
-			if recent, k, named = settledAt(d, at, since, f, identities, sets); named {
+			if recent, k, named = settledAt(d, at, since, f, sets); named {
 				k = pageKeyOf(until, pass, k)
 			}
 			keys[at.UnixNano()] = k
@@ -286,7 +286,7 @@ func pageAdvance(d heatDiskRef, cut, since, until time.Time, f Filter, pass *cel
 		if pageSplitting != nil {
 			pageSplitting(chunksIn(recent))
 		}
-		between := pairRowsIn(at, until, recent[0], recent[1], recent[2], identities).cellsBefore(pass, cut)
+		between := pairRowsIn(at, until, recent[0], recent[1]).cellsBefore(pass, cut)
 		cells = addCells(pageDiskPart(e), between)
 		_ = pageDiskWrite(key, cut, since, cells)
 		return true
@@ -304,7 +304,7 @@ func pageAdvance(d heatDiskRef, cut, since, until time.Time, f Filter, pass *cel
 // whole history for the warm-up's page and again for the effort of the
 // same period, ~65 and ~105 MB of its live heap one after the other, and
 // seconds of CPU each (#2278).
-func pageCold(cut, since time.Time, pass *cellPass, identities map[string]sessions.CodexIdentity, sets [3][]*rowChunk, key, effortKey string) (*chunkPart, bool) {
+func pageCold(cut, since time.Time, pass *cellPass, sets [2][]*rowChunk, key, effortKey string) (*chunkPart, bool) {
 	cells := &chunkPart{}
 	var effort effortSums
 	if effortKey != "" {
@@ -312,8 +312,8 @@ func pageCold(cut, since time.Time, pass *cellPass, identities map[string]sessio
 			effort = effortSums{}
 		}
 	}
-	if !coldSpans(since, cut, sets, func(from, to time.Time, span [3][]*rowChunk) {
-		ps := pairRowsIn(from, to, span[0], span[1], span[2], identities)
+	if !coldSpans(since, cut, sets, func(from, to time.Time, span [2][]*rowChunk) {
+		ps := pairRowsIn(from, to, span[0], span[1])
 		cells = addCells(cells, ps.cellsBefore(pass, to))
 		if effort != nil {
 			ps.visitActors(effort.add)

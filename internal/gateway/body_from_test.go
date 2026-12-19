@@ -10,7 +10,27 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider"
 )
+
+// slowBodyGateway is a gateway with one plain provider that takes one
+// request at a time, so a request waits in its lane while another is out.
+func slowBodyGateway(t *testing.T) *Server {
+	t.Helper()
+	fresh(t)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	t.Cleanup(up.Close)
+	one := 1
+	if err := provider.Save(provider.Provider{ID: "probe", Name: "Probe", Chat: up.URL + "/v1", Key: "key", Models: []string{"text"}, MaxConcurrency: &one, QueueWait: 60}); err != nil {
+		t.Fatal(err)
+	}
+	return New()
+}
 
 // AdamLin on Discord: Codex → a second magpie → Cloudflare Tunnel → this
 // magpie, 408 after 2m8s with 262.9 KB of 13.9 MB read, and the answer
@@ -26,7 +46,7 @@ func TestSlowBody408SaysItsHop(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("MAGPIE_TRUST_PROXY", "1") // cloudflared on this computer, as the reporter's
 	unroutedLimits(t, 20*time.Millisecond, 1500*time.Millisecond)
-	s, _ := slowEyed(t, 0)
+	s := slowBodyGateway(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 
@@ -107,7 +127,7 @@ func TestSlowBody408SaysItsHop(t *testing.T) {
 func TestStalledBody408SaysItsHop(t *testing.T) {
 	t.Setenv("MAGPIE_TRUST_PROXY", "1")
 	unroutedLimits(t, 20*time.Millisecond, time.Minute)
-	s, _ := slowEyed(t, 0)
+	s := slowBodyGateway(t)
 	s.requestLimits.readTimeout = 200 * time.Millisecond
 	srv := httptest.NewServer(s.Front())
 	defer srv.Close()

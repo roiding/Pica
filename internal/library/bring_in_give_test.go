@@ -106,7 +106,7 @@ func homeFiles(t *testing.T, h string) map[string]string {
 		}
 		rel, _ := filepath.Rel(h, p)
 		rel = filepath.ToSlash(rel)
-		if rel == "bin" || rel == ".config/magpie" || rel == ".magpie/backups" {
+		if rel == "bin" || rel == ".config/pica" {
 			return filepath.SkipDir
 		}
 		switch {

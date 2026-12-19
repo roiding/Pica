@@ -10,10 +10,8 @@ import (
 )
 
 // The market's text for magpie's own servers is the GUI's in every
-// language (the page says a featured one's through t()). Magpie
-// Artifacts' says what it writes into Claude Code's settings.json, and a
-// reader of another language read it in English only (rosu_h on X);
-// Memory's and Sessions' were English too.
+// language (the page says a featured one's through t()). Memory's and
+// Sessions' were English too.
 func TestOwnServersSaidInEveryLanguage(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "gui", "assets", "i18n.js"))
 	if err != nil {

@@ -2,8 +2,7 @@
 // The request lists name who answered with the provider's logo before its
 // name (Jiabubu on Discord): Routing's Requests, from the try's member as
 // the request's story draws it, and Usage → Requests' "Provider · account"
-// cell, from the ledger's providers. A row a session file was read for names
-// no provider for sure and has no logo; a request that found no one has none
+// cell, from the ledger's providers. A request that found no one has none
 // either. In every language, Chromium and WebKit, wide and narrow; no
 // backend, the API is faked.
 const assert = require("node:assert/strict");
@@ -28,8 +27,6 @@ const ROW = { t: now.toISOString(), agent: "codex", agentName: "Codex", icon: "c
 const ROWS = [
   { ...ROW, route_id: "r-1" },
   { ...ROW, t: new Date(now - 60000).toISOString(), provider: "zhipu", providerName: "Zhipu", req: "glm-5", model: "glm-5" },
-  // read from Codex's own session file: no provider for sure, no logo
-  { ...ROW, t: new Date(now - 120000).toISOString(), source: "log", provider: "", providerName: "" },
 ];
 
 function routingServer(lang) {
@@ -65,13 +62,13 @@ function usageServer(lang, theme) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme }, fx: { rate: 7.2, at: new Date().toISOString() } });
     if (url.pathname === "/api/usage/requests") return json({
-      period: "today", rows: ROWS, offset: 0, total: ROWS.length, calls: 3, errors: 0, input: 6, output: 1800, cache_write: 0, cache_read: 11700, cost: 0.24, reasoning: 0, unpriced: 0,
+      period: "today", rows: ROWS, offset: 0, total: ROWS.length, calls: 2, errors: 0, input: 6, output: 1800, cache_write: 0, cache_read: 11700, cost: 0.24, reasoning: 0, unpriced: 0,
       bucket: "hour", series: [], by: { provider: [], agent: [], model: [] },
       agents: [{ id: "codex", name: "Codex", icon: "codex-color" }], providers: [{ id: "openai", name: "OpenAI", icon: "openai" }, { id: "zhipu", name: "Zhipu", icon: "zhipu-color" }],
     });
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 1, errors: 0, input: 1, output: 1, cache_read: 0, cache_write: 0, reasoning: 0, unpriced: 0, cost: 1, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -117,7 +114,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.unroute("**/*");
           await p.route("**/*", usageServer(lang, "light"));
           await p.goto("http://magpie.test/?view=usage&tab=requests");
-          await p.locator("table.led tbody tr.led-row").nth(2).waitFor();
+          await p.locator("table.led tbody tr.led-row").nth(1).waitFor();
           // the table drawn and laid out (a first draw can be swapped for the next)
           await p.waitForFunction(() => [...document.querySelectorAll("table.led td.where .ic")].some((e) => e.getBoundingClientRect().width > 0));
           const cells = await p.locator("table.led tbody tr.led-row td.where").evaluateAll((tds) => tds.map((td) => {
@@ -126,7 +123,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             return { icon: ic?.dataset.icon || null, name: name.textContent, before: !!ic && ic.nextElementSibling === name,
               w: ic ? box(ic).width : 0, inside: box(name).right <= box(td).right + 1, level: ic ? Math.abs((box(ic).top + box(ic).bottom) / 2 - (box(name).top + box(name).bottom) / 2) : 0 };
           }));
-          assert.deepEqual(cells.map((c) => c.icon), ["openai", "zhipu-color", null], "Usage: each provider's logo, none for a session file's row");
+          assert.deepEqual(cells.map((c) => c.icon), ["openai", "zhipu-color"], "Usage: each provider's logo");
           assert.equal(cells[0].name.startsWith("OpenAI"), true, "Usage: the name's text is the name alone");
           for (const c of cells.filter((c) => c.icon)) assert(c.before && Math.abs(c.w - 14) <= 0.5 && c.level <= 1.5 && c.inside, `Usage: a 14px logo before the name, level, inside the cell: ${JSON.stringify(c)}`);
           assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, "Usage doesn't scroll sideways");

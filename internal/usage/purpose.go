@@ -19,7 +19,6 @@ var purposeKinds = func() map[string]PurposeKind {
 	}
 	add("Approval check", "guardian", "auto_review", "guardian_review")
 	add("Review", "review")
-	add("Group review", KindGroupReview)
 	add("Compaction", "compact")
 	add("Memory", "memory_consolidation", "memgen", "memory")
 	add("Title", "thread_title", "thread_title_reconsideration", "title_generation", "title")
@@ -63,9 +62,6 @@ const (
 	// reply's iterations (#6977), or one magpie ran for it (the gateway's
 	// advise)
 	KindAdvisor = "advisor"
-	// KindGroupReview is the kind of a routing group's answer or stall
-	// review (the gateway's review)
-	KindGroupReview = "group_review"
 	// KindTranslate is the kind of an ask that translates the Plugins
 	// page's and the Library's listings, and KindGroupDraft of one that
 	// drafts a routing group: magpie's own, told apart on the row

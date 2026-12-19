@@ -9,14 +9,17 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/appdir"
 )
 
 // upstreamRig is a release's file, signed by a key made for the test, a
-// normal route that serves it (or fails), and an upstream magpie that
+// normal route that serves it (or fails), and an upstream Pica that
 // serves what the test says at UpstreamPath.
 type upstreamRig struct {
 	asset Asset
@@ -34,7 +37,7 @@ type upstreamRig struct {
 func newUpstreamRig(t *testing.T) *upstreamRig {
 	t.Helper()
 	updateHome(t)
-	g := &upstreamRig{body: []byte("magpie 9.9.9 for this computer")}
+	g := &upstreamRig{body: []byte("pica 9.9.9 for this computer")}
 	// the checksum is the signed one, as Latest gives it after verify
 	rel := signedRelease(t, "0.1.4000", map[string]string{BinaryAsset(): string(g.body)})
 	if err := rel.verify(); err != nil {
@@ -67,10 +70,10 @@ func newUpstreamRig(t *testing.T) *upstreamRig {
 	// attest.go's check is its own (attest_test.go); here the signed
 	// checksum is what the bytes are held to
 	g.asset.attest = false
-	g.path = filepath.Join(t.TempDir(), "magpie.new")
+	g.path = filepath.Join(t.TempDir(), "pica.new")
 	g.serve = func(w http.ResponseWriter, _ *http.Request) { w.Write(g.body) }
 	old := Upstreams
-	Upstreams = func() []Upstream { return []Upstream{{Root: up.URL + "/", Key: "sk-magpie-up"}} }
+	Upstreams = func() []Upstream { return []Upstream{{Root: up.URL + "/", Key: "sk-pica-up"}} }
 	t.Cleanup(func() { Upstreams = old })
 	oldWaits := retryWaits
 	retryWaits = []time.Duration{time.Millisecond, time.Millisecond}
@@ -84,9 +87,9 @@ func (g *upstreamRig) counts() (normal int, asked []string, keys []string) {
 	return g.normal, append([]string(nil), g.asked...), append([]string(nil), g.keys...)
 }
 
-// An upstream magpie that has the file gives it, asked by its signed
+// An upstream Pica that has the file gives it, asked by its signed
 // SHA-256 with its key, and the normal route is never asked.
-func TestUpdateFromUpstreamMagpie(t *testing.T) {
+func TestUpdateFromUpstream(t *testing.T) {
 	g := newUpstreamRig(t)
 	if err := download(context.Background(), g.asset, g.path); err != nil {
 		t.Fatal(err)
@@ -101,7 +104,7 @@ func TestUpdateFromUpstreamMagpie(t *testing.T) {
 	if want := UpstreamPath + g.asset.SHA256; len(asked) != 1 || asked[0] != want {
 		t.Fatalf("the upstream was asked %v, want %s", asked, want)
 	}
-	if keys[0] != "Bearer sk-magpie-up" {
+	if keys[0] != "Bearer sk-pica-up" {
 		t.Fatalf("the upstream's key: %q", keys[0])
 	}
 }
@@ -153,7 +156,7 @@ func TestUpdateFromUpstreamTamperedRefused(t *testing.T) {
 	}
 }
 
-// An upstream without the file (a 404, or a magpie from before), one that
+// An upstream without the file (a 404, or a Pica from before), one that
 // doesn't answer, or one that stops mid-file is gone past to the normal
 // route.
 func TestUpdateUpstreamFallsBack(t *testing.T) {
@@ -196,12 +199,12 @@ func TestUpdateUpstreamFallsBack(t *testing.T) {
 	}
 }
 
-// What a magpie offers is only a file of its own, by its hash; anything
+// What a Pica offers is only a file of its own, by its hash; anything
 // else asked is nothing, and a file that changed is hashed again.
 func TestOfferedOnlyOwnFiles(t *testing.T) {
 	dir := t.TempDir()
-	staged := filepath.Join(dir, "magpie.new")
-	exe := filepath.Join(dir, "magpie")
+	staged := filepath.Join(dir, "pica.new")
+	exe := filepath.Join(dir, "pica")
 	other := filepath.Join(dir, "secrets.json")
 	for p, s := range map[string]string{staged: "next build", exe: "this build", other: `{"key":"sk"}`} {
 		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
@@ -235,5 +238,54 @@ func TestOfferedOnlyOwnFiles(t *testing.T) {
 	}
 	if p := Offered(sum("a later build")); p != staged {
 		t.Fatalf("the changed file: %q", p)
+	}
+}
+
+func TestOwnFiles(t *testing.T) {
+	updateHome(t)
+	home := os.Getenv("HOME")
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	oldStageCache := stageCache
+	stageCache = appdir.SystemCache
+	t.Cleanup(func() { stageCache = oldStageCache })
+
+	exe, err := Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, cacheErr := appdir.SystemCache()
+	got := ownFilesFrom("", Executable)
+	want := []string{
+		exe + ".new",
+		filepath.Join(filepath.Dir(exe), ".pica-update", filepath.Base(exe)+".new"),
+		exe,
+	}
+	if cacheErr == nil && cache != "" {
+		want = append(want, filepath.Join(cache, "update", filepath.Base(exe)+".new"))
+	}
+	for _, p := range want {
+		if !slices.Contains(got, p) {
+			t.Errorf("ownFiles() = %q, missing %q", got, p)
+		}
+	}
+	for _, p := range got {
+		if strings.Contains(p, ".magpie-update") {
+			t.Errorf("ownFiles() = %q, names Magpie's staging folder", got)
+		}
+	}
+
+	apps := filepath.Join(home, "Applications")
+	bundle := filepath.Join(apps, "Pica.app")
+	bundleFiles := ownFilesFrom(bundle, Executable)
+	wantBundle := []string{filepath.Join(apps, ".pica-update", AppAsset())}
+	if cacheErr == nil && cache != "" {
+		wantBundle = append(wantBundle, filepath.Join(cache, "update", AppAsset()))
+	}
+	if !slices.Equal(bundleFiles, wantBundle) {
+		t.Errorf("ownFiles() in Pica.app = %q, want %q", bundleFiles, wantBundle)
+	}
+	if slices.ContainsFunc(bundleFiles, func(p string) bool { return strings.Contains(p, ".magpie-update") }) {
+		t.Errorf("ownFiles() in Pica.app = %q, names Magpie's staging folder", bundleFiles)
 	}
 }

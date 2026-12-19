@@ -25,7 +25,7 @@ func TestServeWaitsForTheGatewayBeforeStartingUp(t *testing.T) {
 		w.Write([]byte(`{"name":"magpie","version":"0.1.2770","pid":4242,"serves":"app","window":true}`))
 	}))
 	defer app.Close()
-	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(app.URL, "http://"))
+	t.Setenv("PICA_ADDR", strings.TrimPrefix(app.URL, "http://"))
 
 	wasEvery, wasStartUp := gatewayFreeEvery, startUp
 	gatewayFreeEvery = 20 * time.Millisecond

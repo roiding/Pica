@@ -26,8 +26,8 @@ package agent
 // endpoint (docs/design/model-startup.md) instead: DIM_BASE_URL with
 // DIM_API_FORMAT, DIM_API_KEY, DIM_MODEL, and DIM_MAX_CONTEXT_TOKENS with
 // DIM_MAX_OUTPUT_TOKENS, read for that one run only. magpie puts a
-// function named dima in each shell the user has, between "# >>> magpie
-// dima >>>" and "# <<< magpie dima <<<" (update.ShellFunction), which
+// function named dima in each shell the user has, between "# >>> pica
+// dima >>>" and "# <<< pica dima <<<" (update.ShellFunction), which
 // runs `magpie dim run` (cli/start_cli.go) to start the real dima with
 // them. The format is openai-compatible, Dim's generic provider, not
 // openai-chat, which Dim takes for OpenAI's own. Once the daemon is

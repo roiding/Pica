@@ -2,9 +2,7 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -52,12 +50,10 @@ type alphaSearchReply struct {
 	Output          string  `json:"output"`
 }
 
-// alphaSearch answers POST /v1/alpha/search. A ChatGPT account's model
-// goes to the ChatGPT backend's search, as Codex sends it there itself,
-// on the account's sign-in. Any other model's search_query is searched as
-// magpie searches for a model that can't (webSearch). What magpie can't
-// do is said in the tool's output with a 200, which the model reads; a
-// failure status would end the turn.
+// alphaSearch answers POST /v1/alpha/search. The search goes to the
+// ChatGPT backend or a provider that serves web.run itself. A model with
+// no native route is told so in the tool's output with a 200, which the
+// model reads; a failure status would end the turn.
 func (s *Server) alphaSearch(w http.ResponseWriter, r *http.Request) {
 	body, ok := s.readRequestBody(w, r, provider.Responses, 0)
 	if !ok {
@@ -86,16 +82,16 @@ func (s *Server) alphaSearchBody(w http.ResponseWriter, r *http.Request, body []
 		if answered {
 			return
 		}
-		// a failure would end the turn: magpie searches in its place
+		// a failure would end the turn: tell the model in web.run's output
 		log.Printf("web search on ChatGPT for %s: %s", q.Model, why)
-		note = "ChatGPT's web search failed (" + why + "); magpie searched in its place.\n\n"
+		note = "ChatGPT's native web search failed (" + why + "). Pica cannot search the web for this model.\n\n"
 	} else if ts := s.relaySearchers(r, q.Model); len(ts) > 0 {
 		answered, why := s.alphaSearchOn(w, r, body, ts)
 		if answered {
 			return
 		}
 		log.Printf("web search on %s for %s: %s", ts[0].p.Name, q.Model, why)
-		note = ts[0].p.Name + "'s web search failed (" + why + "); magpie searched in its place.\n\n"
+		note = ts[0].p.Name + "'s native web search failed (" + why + "). Pica cannot search the web for this model.\n\n"
 	}
 	s.alphaSearchHere(w, r, q, note)
 }
@@ -125,7 +121,7 @@ func upstreamSearches(p provider.Provider) bool {
 // provider, or the members of a routing group, in the order a turn of
 // the model is routed, those that search by themselves alone. None when
 // the one a turn goes to first can't, or Settings has magpie search for
-// every model (magpieSearches): magpie searches then, as before.
+// every model that cannot search itself: no native search route is used.
 func (s *Server) relaySearchers(r *http.Request, model string) []searchTarget {
 	who, keyHeld := keyHolds(r)
 	ref := model
@@ -157,9 +153,9 @@ func (s *Server) relaySearchers(r *http.Request, model string) []searchTarget {
 		if !accountAllowed(who, c) {
 			continue
 		}
-		if !upstreamSearches(c.p) || magpieSearches(r.Context(), c.p) {
+		if !upstreamSearches(c.p) {
 			if len(out) == 0 {
-				return nil // the turn goes to one that can't: magpie's
+				return nil // the turn goes to one that can't search natively
 			}
 			continue
 		}
@@ -299,49 +295,10 @@ func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body [
 	return false, strings.Join(errs, "; ")
 }
 
-// alphaSearchHere answers a search for a model no ChatGPT account serves:
-// its search_query and image_query searched as magpie searches for a
-// model that can't, the findings the tool's output. Opening, clicking or
-// finding in a page is the ChatGPT backend's alone, and said so.
+// alphaSearchHere tells Codex that web.run has no native route for the
+// model. Opening, clicking or finding in a page is the ChatGPT backend's
+// alone, and said so.
 func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q alphaSearchRequest, note string) {
-	var queries []string
-	for _, x := range append(q.Commands.SearchQuery, q.Commands.ImageQuery...) {
-		text := strings.TrimSpace(x.Q)
-		if text == "" {
-			continue
-		}
-		for _, d := range x.Domains {
-			if d = strings.TrimSpace(d); d != "" {
-				text += " site:" + d
-			}
-		}
-		queries = append(queries, text)
-	}
-	if len(queries) == 0 {
-		writeJSON(w, http.StatusOK, alphaSearchReply{Output: note + "magpie can only search the web for " + q.Model + ": give web.run a search_query. Opening, clicking or finding in a page goes to the ChatGPT backend, for a ChatGPT account's model in magpie."})
-		return
-	}
-	ctx := withWebAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: q.Model}), q.Settings.ExternalWebAccess)
-	ctx = withAdviseFor(ctx, r.Header)
-	var said []string
-	for _, query := range queries {
-		found, _, err := s.webSearch(ctx, query)
-		if err != nil {
-			if r.Context().Err() != nil {
-				return
-			}
-			log.Printf("web search for %s: %v", q.Model, err)
-			msg := "magpie couldn't search the web for " + query + ": " + err.Error()
-			if errors.Is(err, errNoSearcher) {
-				msg += ": add a search API in magpie's Settings → Models → Web search (or magpie search add <api> <key>), or a provider that can search"
-			}
-			said = append(said, msg)
-			continue
-		}
-		if len(queries) > 1 {
-			found = "Search: " + query + "\n" + found
-		}
-		said = append(said, found)
-	}
-	writeJSON(w, http.StatusOK, alphaSearchReply{Output: note + strings.Join(said, "\n\n")})
+	msg := note + "model " + q.Model + " does not support native web search on this provider. Pica does not search the web for another model; opening, clicking or finding in a page also needs the ChatGPT backend."
+	writeJSON(w, http.StatusOK, alphaSearchReply{Output: msg})
 }

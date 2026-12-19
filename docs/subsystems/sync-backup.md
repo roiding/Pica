@@ -69,7 +69,7 @@ clone a working tree or synchronize arbitrary files.
     magpie. Listing pages through `nextPageToken` to the end or an error.
 - [`backup.go`](../../internal/backup/backup.go) owns bundle contents and
   sealing. Sync divides the setup into providers, settings, profiles, agents
-  and library. Each part, provider keys, memory, usage, sign-ins and the
+  and library. Each part, provider keys, usage, sign-ins and the
   agents' own settings have their own inclusion switches (`Config.syncs`).
 - [`agent_files.go`](../../internal/library/agent_files.go) reads and
   writes the agents' own settings files key by key; see
@@ -321,7 +321,7 @@ a library of only environment variables was cleared):
 - profiles: none;
 - library (`libraryUnset`): no text, server, skill, skill group,
   subagent, command, rule, hook, environment variable, plugin, Claude
-  plugin or billion-context file, memory not left out and no set of
+  plugin or billion-context file, and no set of
   instructions but the default one.
 
 `TestLibraryUnsetCountsEveryField` and `TestPartsUnsetCountEveryField`
@@ -380,7 +380,7 @@ kept in the sync folder like a join's and said in the notice
 server leaves this computer's, and own agent fields and agents only here
 stay. Following a server with no file yet is an error, nothing sent.
 The Library page says so above its Instructions, MCP, Skills, Hooks,
-Subagents and Plugins tabs (and Memory while memory is synced), with a link
+Subagents and Plugins tabs, with a link
 to that setting (`followNote` in `plugins/library/client.js`,
 `library-follow-server.test.cjs`).
 `Configure` keeps the choice, as it keeps `AutoEvery`. The computer
@@ -440,8 +440,7 @@ holds the record's end).
 A local file that is there but can't be read is unknown, never empty or the
 defaults. `backup.Collect` stops on an unreadable providers.json (with its groups
 and order), settings.json (`settings.LoadChecked`: unreadable, or
-not parsing with no good `.bak`), library.json or memory (its meta.json, see
-[Memory](memory.md#source-of-truth)), and on a gateway key
+not parsing with no good `.bak`) or library.json, and on a gateway key
 store that fails to export. A backup, an export and a sync all end with that
 error, nothing sealed or pushed; the sync's status shows it. A missing or
 empty settings.json is still none (`TestCollectStopsOnUnreadableSettings`,
@@ -457,19 +456,18 @@ repository can keep the token. The branch is part of the sync state key.
 
 ## What syncs, preview and undo
 
-#6428 (jinpwng on X): sync only the library and memory, keep each
-computer's providers, settings and models, see what a sync changes before
-it does, and take it back.
+#6428 (jinpwng on X): sync only the library, keep each computer's
+providers, settings and models, see what a sync changes before it does,
+and take it back.
 
 - **What syncs.** `Config.Providers`, `Settings` and `Profiles` are
   `*bool`, nil meaning synced, so a `sync.json` from before the choice
-  syncs every part as it did. `Agents`, `Library`, `Memory`, `Usage` and
-  `SignIns` were switches already. A part left out (`Config.syncs` false)
+  syncs every part as it did. `Agents`, `Library`, `Usage` and `SignIns` were switches already. A part left out (`Config.syncs` false)
   is neither read from nor written to the file: this computer keeps its
   own, the server keeps the others' (a first computer puts none of it up,
   which a joining one reads as `unset`). The Settings form shows
-  Providers (with their API keys under it), Settings, Agents' models,
-  Library and Memory; Profiles, Usage, Sign-ins and the agents' own
+  Providers (with their API keys under it), Settings, Agents' models
+  and Library; Profiles, Usage, Sign-ins and the agents' own
   settings sit under a folded
   Advanced, open when one of them is set away from its default. The form
   sends a part's choice only when it is off or was off, so saving an old
@@ -484,8 +482,8 @@ it does, and take it back.
 - **Preview.** `syncOnce` with a `*Plan` runs the same merge and returns
   before any write, here or on the server. A part's plan says `in`, `up`,
   `same` or `off`, whether it replaces a change made here (`replaces`), and
-  its items added, removed or changed; memory, sign-ins and plugins removed
-  by another computer are counted. Successful previews always return `parts`
+  its items added, removed or changed; sign-ins and plugins removed by
+  another computer are counted. Successful previews always return `parts`
   as an array. When `syncOnce` returns early because neither side has changed,
   `parts` is empty and Settings shows “Nothing to sync”. `Plan.Token` hashes
   what the sync would do. `SyncPreviewed(token)` runs only while a new plan
@@ -671,20 +669,17 @@ clock.
   it. They are merged (`settings.MergeProxies`): one with the same id takes
   the sent address, name and login, a keyless one keeping the password set
   here; one only here stays, so an Undo or a sync never takes a proxy away.
-  A failover group comes with its proxies and their order; one sent by a
-  magpie before groups (its first proxy's address, no members) leaves a
-  group here a group while the address is the same (`TestSyncBringsAFailoverGroup`,
-  `TestFailoverGroupInABackup`).
   Before #8634 `bring` left them out (ManTouMT), so a computer that joined
   then has the providers naming a proxy it lacks (`provider.ProxyGone`).
   A state from then has no `proxies` mark (`state.Proxies`); its next sync
   puts the server's file's proxies in once, though nothing changed on either
   side, and writes nothing up (`healProxies`, `TestSyncBringsSavedProxies`,
   `TestSyncPutsInProxiesOlderSyncsLeftOut`, `TestRestoreBringsSavedProxies`).
-- **Memory:** on unless turned off (`Memory`), merged memory by memory in
-  `syncOnce` after the sign-ins, never replaced as a part; see
-  [Memory's backups and sync](memory.md#backups-and-sync).
-
+  An older Magpie proxy-group row is decoded as one ordinary proxy at the
+  first-member address snapshot stored in that row; Pica ignores `members`
+  and `mode`, and a Pica save or backup permanently drops them. It does not
+  perform the group's failover or update the snapshot when its old members
+  change. See [legacy proxy-group compatibility](providers-accounts.md#pica-compatibility-legacy-proxy-groups).
 ## The usage history in a backup file
 
 A backup file made by `magpie backup` or Settings → Sync → Export carries the

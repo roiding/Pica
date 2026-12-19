@@ -1,15 +1,14 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // No two cards touch (the owner, 11-23: 「这种弱智的UI布局错误，以后要一定要
-// 彻底避免。」, and again 12-07 over the Library's Memory tab). A .list has
-// no margin of its own, so a card put after another one sits on it: on
-// 11-23 the Skill router's card on the install card, on 12-07 what memory
-// suggests on the memory list. The 11-23 guard measured the two Library
-// tabs it fixed and nothing else. This one measures every card on every
-// page app-pages draws, every Settings tab and every Library tab, each
-// with something in it: any two cards closer than 4px, edge to edge, or
-// drawn over each other, fail (card-cramp.cjs). Both engines, every
-// language, a wide and a narrow window. MAGPIE_ASSETS runs it on older
-// assets to see it fail; CARDS_SEEN prints how many cards each place has.
+// 彻底避免。」). A .list has no margin of its own, so a card put after
+// another one sits on it: on 11-23 the Skill router's card on the install
+// card. The 11-23 guard measured the two Library tabs it fixed and nothing
+// else. This one measures every card on every page app-pages draws, every
+// Settings tab and every Library tab, each with something in it: any two
+// cards closer than 4px, edge to edge, or drawn over each other, fail
+// (card-cramp.cjs). Both engines, every language, a wide and a narrow
+// window. MAGPIE_ASSETS runs it on older assets to see it fail; CARDS_SEEN
+// prints how many cards each place has.
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
@@ -64,12 +63,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await page.locator('#nav button[data-view="library"]').first().click();
             await page.waitForFunction(() => document.querySelector("#view-library .lib-body") && !document.querySelector("#view-library .lib-skel"))
               .catch((e) => { throw new Error(`library › ${id} never drew: ${e.message}`); });
-            if (id === "memory") await page.locator("#view-library .lib-memsugg").waitFor();
             await check("library › " + id);
           }
 
           if (process.env.CARDS_SEEN) console.log(lang, width, JSON.stringify(seen));
-          for (const where of ["library", "settings › usage", "library › memory", "library › skills"]) {
+          for (const where of ["library", "settings › usage", "library › skills"]) {
             assert.ok(seen[where] >= 2, `${where}: only ${seen[where]} cards were found`);
           }
           assert.deepEqual(bad, [], `${bad.length} pairs of cards touch`);

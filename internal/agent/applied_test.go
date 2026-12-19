@@ -199,26 +199,8 @@ func TestCodexDriftProfile(t *testing.T) {
 // taken out behind magpie's back — the gateway's URL swapped for another —
 // and setting it again puts it back.
 func TestDriftUnwiredEveryAgent(t *testing.T) {
-	home, _ := codexHome(t, "", "")
 	managed := claudeManaged
-	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	// Air starts OpenCode: one installed, not this computer's (#8984)
-	oc := filepath.Join(home, ".opencode", "bin", "opencode")
-	writeFile(t, oc, "#!/bin/sh\n")
-	airOpenCodeAt(t, home, oc)
-	almaApp := startAlma(t)       // Alma keeps its providers in the app
-	shelleyApp := startShelley(t) // so does Shelley its models
-	// OpenHanako gives the model to an agent of its own
-	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
-	os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
-	// Craft Agents, once it has run and saved its config
-	craftFixture(t, home)
-	// AstrBot is connected once it has written its settings
-	os.MkdirAll(filepath.Join(home, ".astrbot", "data"), 0o755)
-	os.WriteFile(filepath.Join(home, ".astrbot", "data", "cmd_config.json"), []byte(astrbotConfig), 0o644)
-	// QwenPaw, once it has written its agents' settings
-	qwenpawFixture(t, home)
 	for _, a := range All() {
 		// agy's gateway is in the command that starts it, in no file (its
 		// Check is TestAgy's)
@@ -231,12 +213,36 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 			continue
 		}
 		t.Run(a.ID, func(t *testing.T) {
+			// Give each agent its own home and fixture: one sibling's
+			// port sabotage must not read as another's takeover.
+			home, _ := codexHome(t, "", "")
+			claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
+			almaApp := startAlma(t)       // Alma keeps its providers in the app
+			shelleyApp := startShelley(t) // so does Shelley its models
+			oc := filepath.Join(home, ".opencode", "bin", "opencode")
+			writeFile(t, oc, "#!/bin/sh\n")
+			airOpenCodeAt(t, home, oc)
+			os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
+			os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
+			os.MkdirAll(filepath.Join(home, ".astrbot", "data"), 0o755)
+			os.WriteFile(filepath.Join(home, ".astrbot", "data", "cmd_config.json"), []byte(astrbotConfig), 0o644)
+			craftFixture(t, home)
+			qwenpawFixture(t, home)
+			a, err := Find(a.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
 			// T3 Code reads Claude Code's ~/.claude/settings.json (a foreign
 			// ANTHROPIC_BASE_URL there wins over its instance env), a file it
 			// doesn't own and can't rewire. A sibling subtest's sabotage of
 			// the gateway's URL lingers in it across this shared home, so
 			// start each agent without another's Claude Code routing.
 			os.Remove(filepath.Join(here(home).claudeDir(), "settings.json"))
+			// This subtest's own record from an earlier agent in the loop
+			// is not proof that this config belonged to Pica.
+			wasOwnershipDir := ownershipDir
+			ownershipDir = t.TempDir()
+			t.Cleanup(func() { ownershipDir = wasOwnershipDir })
 			// the field that takes one of magpie's models
 			var f Field
 			want := ""
@@ -270,7 +276,9 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 			if d := a.Drift(); d != nil {
 				t.Fatalf("drift right after a set: %+v", d)
 			}
-			// something else points the agent at another server
+			// something else points the agent at another server. Pica must
+			// see that as drift, not as a foreign gateway to refuse: this
+			// instance already owns the client, and a port move is its own.
 			n := 0
 			filepath.WalkDir(home, func(p string, e os.DirEntry, err error) error {
 				if err != nil || e.IsDir() {
@@ -372,7 +380,7 @@ func TestCodexDriftReached(t *testing.T) {
 // an agent that one wired to its gateway is not drift here, while one wired
 // to neither still is.
 func TestDriftInstalledMagpie(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3426")
 	home, _ := codexHome(t, "", "")
 	cx := codex(home)
 	if err := cx.Apply("model", "fake/m1"); err != nil {
@@ -393,7 +401,7 @@ func TestDriftInstalledMagpie(t *testing.T) {
 // already read, not in a copy of the file and two strings of it: each
 // field's drift asked, 5 MB a poll of a Codex config.toml of 1.5 MB.
 func TestInstalledWiringReadsNoCopy(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3426")
+	t.Setenv("PICA_ADDR", "127.0.0.1:3426")
 	home, _ := codexHome(t, "", "")
 	cx := codex(home)
 	var cfg strings.Builder

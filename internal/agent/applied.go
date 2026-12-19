@@ -121,6 +121,15 @@ func record(id, key, v string) {
 // which read as changed outside magpie, and the drift kept the row up
 // among the connected ones while it said Not connected (#834).
 func (a *Agent) Apply(key, v string) error {
+	return a.apply(key, v, false)
+}
+
+func (a *Agent) apply(key, v string, reapply bool) error {
+	if !reapply {
+		if foreign := foreignOwner(a); foreign != nil {
+			return foreign
+		}
+	}
 	if a.Native != nil {
 		return a.Native.Apply(key, v)
 	}
@@ -133,6 +142,8 @@ func (a *Agent) Apply(key, v string) error {
 	if pub, ok := a.publicValue(v); ok && !f.owns(v) {
 		v = pub
 	}
+	beforePica := snapshotFiles(a.configFiles())
+	wasWired := a.Wired()
 	was := a.Values()
 	if err := f.Set(v); err != nil {
 		return err
@@ -157,6 +168,10 @@ func (a *Agent) Apply(key, v string) error {
 	// the CLI) connects it again
 	if a.Wired() {
 		forget(a.ID + disconnectedKey)
+		entry := ownershipEntry(a)
+		if entry.Owner == "pica" || !wasWired {
+			a.markOwned(beforePica)
+		}
 	}
 	return nil
 }
@@ -521,8 +536,19 @@ func orDefault(v string) string {
 // catches. A replaced field brings back the others magpie set with it.
 // Either way the record is renewed, so a use before now no longer counts.
 func (a *Agent) Reapply() error {
+	if a.Disconnected() {
+		return nil
+	}
+	if foreign := foreignOwner(a); foreign != nil {
+		return foreign
+	}
 	if a.Native != nil {
-		return a.Native.Connect()
+		before := snapshotFiles(a.configFiles())
+		if err := a.Native.Connect(); err != nil {
+			return err
+		}
+		a.markOwned(before)
+		return nil
 	}
 	d := a.Drift()
 	if d != nil && d.Kind == "unreachable" && d.Move != "" && a.move != nil {
@@ -531,12 +557,12 @@ func (a *Agent) Reapply() error {
 	if d != nil && d.Kind == "replaced" {
 		rec := appliedOf(a.ID)
 		// the model first: the others (an effort) are checked against it
-		if err := a.Apply(d.Field, d.Want); err != nil {
+		if err := a.apply(d.Field, d.Want, true); err != nil {
 			return err
 		}
 		for _, f := range a.Fields {
 			if v, ok := rec.Fields[f.Key]; ok && f.Key != d.Field && f.Get() != v {
-				if err := a.Apply(f.Key, v); err != nil {
+				if err := a.apply(f.Key, v, true); err != nil {
 					return err
 				}
 			}
@@ -550,7 +576,7 @@ func (a *Agent) Reapply() error {
 		// left out, Reconnect set the tiers again and never the gateway
 		// Check found off (dumplings on Discord)
 		if v := vals[f.Key]; v != "" && !f.owns(v) && (d != nil && f.Key == d.Field || v == magpieID || magpieValue(a, f, v, vals)) {
-			if err := a.Apply(f.Key, v); err != nil {
+			if err := a.apply(f.Key, v, true); err != nil {
 				return err
 			}
 		}
@@ -564,6 +590,9 @@ func (a *Agent) Reapply() error {
 // whose magpie is spelled as a provider of its own config still reads as
 // connected.
 func (a *Agent) Keep() {
+	if foreignOwner(a) != nil {
+		return
+	}
 	appliedMu.Lock()
 	defer appliedMu.Unlock()
 	m := appliedLoad()
@@ -650,6 +679,9 @@ func (a *Agent) Wired() bool {
 // model picked in magpie in one click, both): the agent gets magpie's whole
 // list, and Disconnect puts back what it had before.
 func (a *Agent) Pick(key, v string) error {
+	if foreign := foreignOwner(a); foreign != nil {
+		return foreign
+	}
 	if a.Native != nil {
 		value, err := a.Spell(key, v)
 		if err != nil {
@@ -747,13 +779,32 @@ func (a *Agent) rewired(err error) {
 // ConnectHow is Connect, saying how the model was chosen.
 func (a *Agent) ConnectHow() (c Connection, err error) {
 	defer func() { a.rewired(err) }()
-	if a.Native != nil {
-		return Connection{How: "joined"}, a.Native.Connect()
+	// A config another gateway instance already owns is not ours to take
+	// over. Pica and Magpie can run on one machine, so an endpoint on
+	// another port is a reason to ask the user to switch by hand, never
+	// a silent takeover. This instance's own endpoint, including a
+	// loopback address written with a different hostname, is fine.
+	if foreign := foreignOwner(a); foreign != nil {
+		return Connection{}, foreign
 	}
+	if a.Native != nil {
+		before := snapshotFiles(a.configFiles())
+		err = a.Native.Connect()
+		if err == nil {
+			a.markOwned(before)
+		}
+		return Connection{How: "joined"}, err
+	}
+	beforePica := snapshotFiles(a.configFiles())
 	if len(a.Fields) == 0 || a.Wired() {
+		a.markOwned(beforePica)
 		return Connection{How: "kept"}, nil
 	}
-	return a.connect()
+	c, err = a.connect()
+	if err == nil {
+		a.markOwned(beforePica)
+	}
+	return c, err
 }
 
 // disconnectedKey, after an agent's id, marks in the stash an agent the
@@ -784,7 +835,21 @@ func (a *Agent) noModelLeft() error {
 	return nil
 }
 
-func (a *Agent) connect() (Connection, error) {
+func (a *Agent) connect() (connection Connection, err error) {
+	if foreign := foreignOwner(a); foreign != nil {
+		return Connection{}, foreign
+	}
+	if a.Disconnected() && ownershipEntry(a).Owner == "pica" {
+		a.finishOwnershipAfterDisconnect()
+	}
+	beforePica := snapshotFiles(a.configFiles())
+	finishOwnership := a.beginOwnership(beforePica)
+	defer func() {
+		finishOwnership(err == nil)
+		if err == nil {
+			a.markOwned(beforePica)
+		}
+	}()
 	forget(a.ID + disconnectedKey)
 	// what it is on now, for Disconnect to put back what it can't
 	// otherwise (Goose's own model)
@@ -980,12 +1045,32 @@ func connectWas(v string, opts []Option) string {
 // remembered setting is forgotten.
 func (a *Agent) Disconnect() (err error) {
 	defer func() { a.rewired(err) }()
+	if foreign := foreignOwner(a); foreign != nil {
+		return foreign
+	}
+	if a.Native == nil {
+		before := snapshotFiles(a.configFiles())
+		defer func() {
+			if err == nil {
+				a.refreshOwned(before, snapshotFiles(a.configFiles()))
+				if restoreErr := a.restoreBeforePica(); restoreErr != nil {
+					err = restoreErr
+					return
+				}
+				a.finishOwnershipAfterDisconnect()
+			}
+		}()
+	}
 	if a.Native != nil {
 		plan, err := a.Native.Disconnect()
 		if err != nil {
 			return err
 		}
-		return a.Native.Execute(plan)
+		if err := a.Native.Execute(plan); err != nil {
+			return err
+		}
+		a.finishOwnershipAfterDisconnect()
+		return nil
 	}
 	if !a.Wired() {
 		// nothing of magpie's in its config, but what magpie remembers
@@ -1106,7 +1191,37 @@ func (a *Agent) DisconnectOffline() error {
 	if err != nil {
 		return err
 	}
-	return a.Native.ExecuteOffline(plan)
+	return a.ExecuteDisconnectOffline(plan)
+}
+
+func (a *Agent) ExecuteDisconnectOffline(plan *DisconnectPlan) error {
+	if a.Native == nil || a.Native.ExecuteOffline == nil {
+		return fmt.Errorf("%s does not support offline disconnect", a.Name)
+	}
+	if foreign := foreignOwner(a); foreign != nil {
+		return foreign
+	}
+	if plan == nil {
+		return fmt.Errorf("%s has no disconnect plan", a.Name)
+	}
+	if err := plan.CheckFiles(); err != nil {
+		return err
+	}
+	if err := a.Native.ExecuteOffline(plan); err != nil {
+		return err
+	}
+	a.finishOwnershipAfterDisconnect()
+	return nil
+}
+
+func (a *Agent) Stage(key, value string) error {
+	if a.Native == nil || a.Native.Stage == nil {
+		return fmt.Errorf("%s does not support staged settings", a.Name)
+	}
+	if foreign := foreignOwner(a); foreign != nil {
+		return foreign
+	}
+	return a.Native.Stage(key, value)
 }
 
 // reconnection is what Disconnect took an agent off: the values of its

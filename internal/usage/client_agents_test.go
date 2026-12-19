@@ -58,7 +58,8 @@ func TestClientCountedAsAgent(t *testing.T) {
 	if !ok || g.Agent != "codex" || g.Input != 15 {
 		t.Fatalf("Sessions doesn't have the bridge's thread as Codex's: %+v %v", g, ok)
 	}
-	// a native Codex session file of the same thread is the one shown
+	// A caller can exclude an already-listed session key without changing the
+	// bridge's own gateway projection.
 	if got := GatewaySessions(time.Time{}, map[string]bool{"codex|thread-1": true}); len(got) != 1 || got[0].ID != "thread-2" {
 		t.Fatalf("the native session doesn't win over the bridge's: %+v", got)
 	}

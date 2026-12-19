@@ -23,7 +23,7 @@ import (
 // machine or one with the shared gateway's key.
 func TestSessionRoute(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	limited := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -162,8 +162,8 @@ func TestSessionRoute(t *testing.T) {
 	if err := settings.Save(shared); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	if code, _ := get("192.168.1.9:5000", "/v1/magpie/route?session=pi-1"); code != http.StatusUnauthorized {
-		t.Fatal("MAGPIE_ADDR, not shared, no key, got", code)
+		t.Fatal("PICA_ADDR, not shared, no key, got", code)
 	}
 }

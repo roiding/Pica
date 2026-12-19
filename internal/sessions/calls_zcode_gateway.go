@@ -145,7 +145,7 @@ func zcodeRuleBases(b []byte) []zcBase {
 // gatewayBase is whether an agent's base URL is this magpie's gateway: http
 // or https to this machine (loopback, localhost, or one of its own
 // addresses, as a LAN-shared gateway is reached) on the gateway's port, the
-// one it listens on (MAGPIE_ADDR) or the one its settings save.
+// one it listens on (PICA_ADDR) or the one its settings save.
 func gatewayBase(base string) bool {
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {

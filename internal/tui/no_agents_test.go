@@ -32,7 +32,7 @@ func TestNoAgentsOpensOnProviders(t *testing.T) {
 			if !strings.Contains(m.View(), "▸ A") {
 				t.Fatalf("the Providers page doesn't list the providers:\n%s", m.View())
 			}
-			want := []page{pageProviders, pageGroups, pageUsage, pageSessions, pageLibrary}
+			want := []page{pageProviders, pageGroups, pageUsage, pageLibrary}
 			if !gw {
 				want = append([]page{pageAgents}, want...)
 			}

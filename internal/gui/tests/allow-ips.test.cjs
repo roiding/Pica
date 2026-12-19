@@ -78,10 +78,10 @@ function server(lang, posts, over) {
 
 const en = {
   name: "Allowed addresses", add: "Add", remove: "Remove", field: "IP address or range",
-  sub: "Other computers reach magpie only from these addresses or ranges (CIDR), even with a gateway key; this computer always can. None listed lets every address in",
-  envSub: "Set by MAGPIE_ALLOW_IPS. Other computers reach magpie only from these addresses, even with a gateway key; this computer always can",
+  sub: "Other computers reach Pica only from these addresses or ranges (CIDR), even with a gateway key; this computer always can. None listed lets every address in",
+  envSub: "Set by MAGPIE_ALLOW_IPS. Other computers reach Pica only from these addresses, even with a gateway key; this computer always can",
   notIP: "Write an address as 203.0.113.7, or a range as 10.0.0.0/8 or 2001:db8::/32",
-  shutOut: "That list leaves out {addr}, the address magpie sees this page open from: add it first, or this page can’t reach magpie",
+  shutOut: "That list leaves out {addr}, the address Pica sees this page open from: add it first, or this page can’t reach Pica",
   fix: "Add {addr}",
   fixTip: "Behind Docker or a reverse proxy, this is the proxy’s address, not your computer’s: adding it lets in everyone who comes through that proxy",
   envSet: "MAGPIE_ALLOW_IPS sets this list; change it there",

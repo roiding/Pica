@@ -14,6 +14,30 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
+func TestSelfServerCarriesPicaAddress(t *testing.T) {
+	sandbox(t)
+	thisMagpie(t, "/opt/pica")
+	t.Setenv("PICA_ADDR", "127.0.0.1:4555")
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	s := Server{Name: settingsServerName, Command: magpieCommand, Args: []string{"mcp", "settings"}}
+	selfCommand(&s)
+	if !ownServer(&s) || carried(&s).Command != magpieCommand {
+		t.Fatalf("Pica's MCP server is not portable: %+v", s)
+	}
+	if s.Env["PICA_ADDR"] != "127.0.0.1:4555" {
+		t.Fatalf("Pica address not passed to its MCP server: %v", s.Env)
+	}
+	if _, ok := s.Env["MAGPIE_ADDR"]; ok {
+		t.Fatalf("Magpie address leaked into Pica's MCP server: %v", s.Env)
+	}
+	t.Setenv("PICA_ADDR", "")
+	serverWithoutAddress := Server{Command: magpieCommand, Args: []string{"mcp", "settings"}}
+	selfCommand(&serverWithoutAddress)
+	if len(serverWithoutAddress.Env) != 0 {
+		t.Fatalf("inherited Magpie address used without PICA_ADDR: %v", serverWithoutAddress.Env)
+	}
+}
+
 func registryEntry(t *testing.T, s string) *registryServer {
 	t.Helper()
 	var r registryServer
@@ -308,23 +332,17 @@ func TestFeaturedSkills(t *testing.T) {
 	t.Cleanup(func() { popular.Lock(); popular.list = nil; popular.Unlock() })
 
 	list, _ := MarketSkills("")
-	if len(list) != 5 || list[0].ID != "magpie-community/plugins/magpie-setup" || list[1].ID != "magpie-community/plugins/magpie-quota" || list[2].ID != "magpie-community/plugins/magpie-sessions" ||
-		list[3].ID != "magpie-community/plugins/magpie-api" || list[4].ID != "o/r/pdf" {
+	if len(list) != 4 || list[0].ID != "magpie-community/plugins/magpie-setup" || list[1].ID != "magpie-community/plugins/magpie-quota" ||
+		list[2].ID != "magpie-community/plugins/magpie-api" || list[3].ID != "o/r/pdf" {
 		t.Fatalf("market: %+v", list)
 	}
-	for _, m := range list[:4] {
+	for _, m := range list[:3] {
 		if !m.Official || !m.Featured || m.Description == "" || m.Icon != gh("magpie-community") || !offered(m.Icon) {
 			t.Fatalf("magpie's own: %+v", m)
 		}
 	}
 	if list, _ := MarketSkills("quota"); len(list) == 0 || list[0].SkillID != "magpie-quota" || slices.ContainsFunc(list, func(m MarketSkill) bool { return m.SkillID == "magpie-setup" }) {
 		t.Fatalf("quota: %+v", list)
-	}
-	// yansheng1003 on X: an agent searches every agent's sessions
-	for _, q := range []string{"sessions", "conversation"} {
-		if list, _ := MarketSkills(q); len(list) == 0 || list[0].SkillID != "magpie-sessions" {
-			t.Fatalf("%s: %+v", q, list)
-		}
 	}
 	// Leyuu_5 on X: an agent sets magpie up; found by what a user searches
 	for _, q := range []string{"setup", "routing", "gateway key"} {
@@ -459,170 +477,6 @@ func TestMarketSkillHadByName(t *testing.T) {
 	}
 }
 
-// Magpie Browser is magpie's own too, `magpie mcp browser`, given only to
-// the agents picked for it: it acts as the user wherever they're signed in.
-func TestMagpieBrowserIsOptIn(t *testing.T) {
-	sandbox(t)
-	ok(t)(InstallServer(browserServerName, nil, nil))
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(list, func(m MarketServer) bool { return m.ID == browserServerName })
-	if i < 0 || !list[i].OptIn || list[i].Have != browserServerName {
-		t.Fatalf("market: %+v", list)
-	}
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(browserServerName)
-	if s == nil || len(s.Agents) != 0 || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp browser" {
-		t.Fatalf("added as %+v", s)
-	}
-	if v, ok := valueOf((&mcpFile{Format: fmtCodex}).encode(s), "tool_timeout_sec"); !ok || v != 120 {
-		t.Fatalf("Codex's entry: tool_timeout_sec = %v %v", v, ok)
-	}
-}
-
-// Magpie Web Search is magpie's own too, `magpie mcp search` (lutra_fs on
-// Discord: Settings named the search MCP, the Library didn't have it),
-// given only to the agents picked for it: a search costs what the search
-// set in Settings charges.
-func TestMagpieWebSearchIsOptIn(t *testing.T) {
-	sandbox(t)
-	ok(t)(InstallServer(searchServerName, nil, nil))
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(list, func(m MarketServer) bool { return m.ID == searchServerName })
-	if i < 0 || !list[i].OptIn || list[i].Have != searchServerName || list[i].Title != "Magpie Web Search" {
-		t.Fatalf("market: %+v", list)
-	}
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(searchServerName)
-	if s == nil || len(s.Agents) != 0 || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp search" {
-		t.Fatalf("added as %+v", s)
-	}
-	if v, ok := valueOf((&mcpFile{Format: fmtCodex}).encode(s), "tool_timeout_sec"); !ok || v != 120 {
-		t.Fatalf("Codex's entry: tool_timeout_sec = %v %v", v, ok)
-	}
-	// written by hand with another magpie binary, it is the same server
-	other := Server{Name: "web", Transport: "stdio", Command: "/opt/other/magpie", Args: []string{"mcp", "search"}}
-	if serverKey(&other) != serverKey(s) {
-		t.Fatalf("keys %q and %q", serverKey(&other), serverKey(s))
-	}
-}
-
-// Magpie Image Recognition is in Discover beside Magpie Image and Magpie
-// Web Search, added for no agent until the user picks them, with time to
-// look (matrix0487 on Discord); any binary's `mcp vision` is the same
-// server.
-func TestMagpieImageRecognitionIsOptIn(t *testing.T) {
-	sandbox(t)
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{selfServerName, searchServerName, visionServerName} {
-		if !slices.ContainsFunc(list, func(m MarketServer) bool { return m.ID == id && m.OptIn }) {
-			t.Fatalf("%s not in Discover: %+v", id, list)
-		}
-	}
-	ok(t)(InstallServer(visionServerName, nil, nil))
-	list, err = MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(list, func(m MarketServer) bool { return m.ID == visionServerName })
-	if i < 0 || list[i].Have != visionServerName || list[i].Title != "Magpie Image Recognition" {
-		t.Fatalf("market: %+v", list)
-	}
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(visionServerName)
-	if s == nil || len(s.Agents) != 0 || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp vision" {
-		t.Fatalf("added as %+v", s)
-	}
-	if v, ok := valueOf((&mcpFile{Format: fmtCodex}).encode(s), "tool_timeout_sec"); !ok || v != 120 {
-		t.Fatalf("Codex's entry: tool_timeout_sec = %v %v", v, ok)
-	}
-	other := Server{Name: "eyes", Transport: "stdio", Command: "/opt/other/magpie", Args: []string{"mcp", "vision"}}
-	if serverKey(&other) != serverKey(s) {
-		t.Fatalf("keys %q and %q", serverKey(&other), serverKey(s))
-	}
-	if search := (Server{Name: "web", Transport: "stdio", Command: s.Command, Args: []string{"mcp", "search"}}); serverKey(&search) == serverKey(s) {
-		t.Fatal("vision and search share a key")
-	}
-}
-
-// Magpie Memory is offered beside magpie's other servers and, being there
-// to be shared, is given to every agent that can take it when added; a
-// copy at another path is the same server.
-func TestMemoryServerInDiscover(t *testing.T) {
-	sandbox(t)
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(list, func(m MarketServer) bool { return m.ID == memoryServerName && !m.OptIn }) {
-		t.Fatalf("%s not in Discover for everyone: %+v", memoryServerName, list)
-	}
-	ok(t)(InstallServer(memoryServerName, nil, nil))
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(memoryServerName)
-	if s == nil || len(s.Agents) == 0 || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp memory" {
-		t.Fatalf("added as %+v", s)
-	}
-	other := Server{Name: "mem", Transport: "stdio", Command: "/opt/other/magpie", Args: []string{"mcp", "memory"}}
-	if serverKey(&other) != serverKey(s) {
-		t.Fatalf("keys %q and %q", serverKey(&other), serverKey(s))
-	}
-}
-
-// Magpie Sessions is offered beside magpie's other servers but, since an
-// agent given it reads the user's other conversations, only to the agents
-// picked for it; it acts as this computer's user, and a copy at another
-// path is the same server.
-func TestSessionsServerInDiscover(t *testing.T) {
-	sandbox(t)
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(list, func(m MarketServer) bool { return m.ID == sessionsServerName && m.OptIn }) {
-		t.Fatalf("%s not in Discover as opt-in: %+v", sessionsServerName, list)
-	}
-	ok(t)(InstallServer(sessionsServerName, nil, []string{"claude"}))
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(sessionsServerName)
-	if s == nil || strings.Join(s.Agents, ",") != "claude" || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp sessions" {
-		t.Fatalf("added as %+v", s)
-	}
-	if !hereOnly(s) {
-		t.Fatal("the sessions server is offered to other computers")
-	}
-	other := Server{Name: "said", Transport: "stdio", Command: "/opt/other/magpie", Args: []string{"mcp", "sessions"}}
-	if serverKey(&other) != serverKey(s) {
-		t.Fatalf("keys %q and %q", serverKey(&other), serverKey(s))
-	}
-	if mem := (Server{Name: "m", Transport: "stdio", Command: s.Command, Args: []string{"mcp", "memory"}}); serverKey(&mem) == serverKey(s) {
-		t.Fatal("memory and sessions share a key")
-	}
-}
-
 // Magpie Settings is offered beside magpie's other servers but, since an
 // agent given it changes what other agents run on, only to the agents
 // picked for it; it acts as this computer's user, so the hub gives it to
@@ -663,38 +517,6 @@ func TestSettingsServerInDiscover(t *testing.T) {
 // Magpie Mailbox is in Discover, opt in, run by this magpie as `mcp
 // mailbox`, and given only to the agents on this computer: what the
 // agents here tell each other stays here (zhDoveLie on X).
-func TestMailboxServerInDiscover(t *testing.T) {
-	sandbox(t)
-	list, err := MarketServers("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(list, func(m MarketServer) bool { return m.ID == mailboxServerName && m.OptIn }) {
-		t.Fatalf("%s not in Discover as opt-in: %+v", mailboxServerName, list)
-	}
-	ok(t)(InstallServer(mailboxServerName, nil, []string{"claude", "codex"}))
-	l, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := l.server(mailboxServerName)
-	if s == nil || strings.Join(s.Agents, ",") != "claude,codex" || !filepath.IsAbs(s.Command) || strings.Join(s.Args, " ") != "mcp mailbox" {
-		t.Fatalf("added as %+v", s)
-	}
-	if !hereOnly(s) || !hubServerOf(s).HereOnly {
-		t.Fatal("the mailbox is offered to other computers")
-	}
-	if (gateway.HubVisitor{Away: true, Key: "k1"}).Gives(hubServerOf(s)) {
-		t.Fatal("a keyed visitor from another computer is given the mailbox")
-	}
-	if !wantsCaller(s, "post") || wantsCaller(s, "read") {
-		t.Fatal("the router names the caller to read, or not to post")
-	}
-	other := Server{Name: "box", Transport: "stdio", Command: "/opt/other/magpie", Args: []string{"mcp", "mailbox"}}
-	if serverKey(&other) != serverKey(s) {
-		t.Fatalf("keys %q and %q", serverKey(&other), serverKey(s))
-	}
-}
 
 // EverMe and Nowledge Mem are offered as memory sources, each added in one
 // step with what its own docs give (OipsAnthony on X).

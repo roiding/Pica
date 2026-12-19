@@ -11,7 +11,7 @@ import (
 // whose reader has gone reads nothing and is answered nothing.
 func TestGoneUsageReaderReadsNothing(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	h := lanGuard(New().Handler())
 	for _, path := range []string{
 		"/v1/magpie/usage/requests?period=all",

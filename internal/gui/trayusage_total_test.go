@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -111,25 +110,6 @@ func TestTrayCount(t *testing.T) {
 // records count, and so do the cache's tokens. Summed as the Overview
 // sums, it left the former out and the latter aside, and its number was
 // neither the page's input nor its total (NextCommit on Discord).
-func TestTrayTotalIsTheLedgers(t *testing.T) {
-	sandboxHome(t)
-	now := holdUsageClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	before := usage.LogCalls
-	usage.LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now, Agent: "codex", Session: "s", Model: "gpt-5.5", Tokens: sessions.Tokens{Input: 1000, Output: 200, CacheRead: 8000}}}
-	}
-	t.Cleanup(func() { usage.LogCalls = before })
-	sum := trayTotalSum(usage.Today)
-	if sum != ledgerPage(usage.Today, usage.Filter{}, 0, 1).Totals {
-		t.Fatalf("menu bar %+v, ledger %+v", sum, ledgerPage(usage.Today, usage.Filter{}, 0, 1).Totals)
-	}
-	if q := trayTotalCard("en", "usage:today", sum, "usd", 0); !strings.HasPrefix(q.Balance, "Σ9.2K") || !strings.Contains(q.Name, "9.2K tokens (1.0K in · 200 out · 8.0K cached)") {
-		t.Fatalf("%q %q", q.Balance, q.Name)
-	}
-}
-
-// #4366: the menu bar is read again seconds apart, and a total is summed
-// at most once a minute, again on another day.
 func TestTrayTotalSummedOnceAMinute(t *testing.T) {
 	var n int
 	old := trayQuerySum

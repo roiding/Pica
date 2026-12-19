@@ -28,7 +28,7 @@ const webdavUsage = `usage:
                                           magpie is made in it), and sync at once; asks for the password
                                           (with a user) and the passphrase
   magpie webdav set k=v…                  change it: address, user, providers, settings, profiles, keys, agents,
-                                          library, skills, mcp, memory, usage, sign-ins, agent-settings,
+                                          library, skills, mcp, usage, sign-ins, agent-settings,
                                           provider-settings-here (yes|no); password= and passphrase= ask for a new one
   magpie webdav now                       sync now (the gateway also syncs by itself while it runs: see auto)
   magpie webdav preview                   what syncing now would change, here and on the server; nothing is changed
@@ -55,9 +55,9 @@ const webdavUsage = `usage:
               again; user= alone for a server that asks for no sign-in. An app password where the server
               has them
   keys        no: providers go without their API keys, and each computer keeps its own
-  providers, settings, profiles, agents, library, memory
+  providers, settings, profiles, agents, library
               no: that part stays as it is on each computer, never brought in nor sent up; e.g.
-              providers=no settings=no profiles=no agents=no syncs only the library and memory
+              providers=no settings=no profiles=no agents=no syncs only the library
   skills, mcp no: the library's skills or MCP servers stay as they are on this computer, and the
               server's go on as they were for the others (a Linux and a Windows computer, each with
               servers of its own)
@@ -108,7 +108,7 @@ const s3Usage = `usage:
                                           and sync at once; asks for the secret and the passphrase
   magpie s3 set k=v…                      change it: address, bucket, prefix, endpoint, region, access-key-id,
                                           path-style, providers, settings, profiles, keys, agents, library, skills, mcp,
-                                          memory, usage, sign-ins, agent-settings, provider-settings-here (yes|no); secret= and
+                                          usage, sign-ins, agent-settings, provider-settings-here (yes|no); secret= and
                                           passphrase= ask for a new one
   magpie s3 now                           sync now (the gateway also syncs by itself while it runs: see auto)
   magpie s3 preview                       what syncing now would change, here and on the server; nothing is changed
@@ -137,7 +137,7 @@ const s3Usage = `usage:
               only used with the endpoint and access key it was given for: change either and it is asked
               for again
   keys        no: providers go without their API keys, and each computer keeps its own
-  providers, settings, profiles, agents, library, memory
+  providers, settings, profiles, agents, library
               no: that part stays as it is on each computer, never brought in nor sent up
   skills, mcp no: the library's skills or MCP servers stay as they are on this computer, and the
               server's go on as they were for the others (a Linux and a Windows computer, each with
@@ -185,7 +185,7 @@ const azureUsage = `usage:
                                           in <prefix>/magpie/, and sync at once; asks for a SAS token (or the
                                           account key) and the passphrase
   magpie azure set k=v…                   change it: address, prefix, endpoint, providers, settings, profiles, keys,
-                                          agents, library, skills, mcp, memory, usage, sign-ins, agent-settings,
+                                          agents, library, skills, mcp, usage, sign-ins, agent-settings,
                                           provider-settings-here (yes|no); secret= and passphrase= ask for a new one
   magpie azure now                        sync now (the gateway also syncs by itself while it runs: see auto)
   magpie azure preview                    what syncing now would change, here and on the server; nothing is changed
@@ -214,7 +214,7 @@ const azureUsage = `usage:
               for. A SAS token stops working when it expires: make a new one and secret= alone
   passphrase  the same on every computer: the file is sealed with it on this one, and Azure only ever
               sees it sealed. Keep it: without it the file can't be opened. Never the secret
-  keys, providers, settings, profiles, agents, library, memory, skills, mcp, usage, sign-ins,
+  keys, providers, settings, profiles, agents, library, skills, mcp, usage, sign-ins,
   sign-ins-except, sign-ins-park, agent-settings, provider-settings-here
               as for magpie s3 (magpie s3 help)
   moving      magpie azure on with another kind of sync on moves sync to the container; the other's
@@ -233,7 +233,7 @@ const driveUsage = `usage:
                                           <folder>/magpie/, and sync at once; signs in with Google in the
                                           browser, and asks for the passphrase
   magpie drive set k=v…                   change it: folder, providers, settings, profiles, keys, agents,
-                                          library, skills, mcp, memory, usage, sign-ins, agent-settings,
+                                          library, skills, mcp, usage, sign-ins, agent-settings,
                                           provider-settings-here (yes|no); sign-in= signs in again
   magpie drive now                        sync now (the gateway also syncs by itself while it runs: see auto)
   magpie drive preview                    what syncing now would change, here and on the server; nothing is changed
@@ -259,7 +259,7 @@ const driveUsage = `usage:
               Account › Security › Third-party connections): sign-in= alone signs in again
   passphrase  the same on every computer: the file is sealed with it on this one, and Google only ever
               sees it sealed. Keep it: without it the file can't be opened
-  keys, providers, settings, profiles, agents, library, memory, skills, mcp, usage, sign-ins,
+  keys, providers, settings, profiles, agents, library, skills, mcp, usage, sign-ins,
   sign-ins-except, sign-ins-park, agent-settings, provider-settings-here
               as for magpie s3 (magpie s3 help)
   moving      magpie drive on with another kind of sync on moves sync to Google Drive; the other's
@@ -276,7 +276,7 @@ const githubUsage = `usage:
   magpie github on github://owner/repo[/folder] [branch=…] [keys=no] [agents=no] [library=no]
                                           keep the encrypted setup in an existing GitHub repository; asks for a token and passphrase
   magpie github set k=v…                  change it: address, branch, commit-as, providers, settings, profiles, keys, agents,
-                                          library, skills, mcp, memory, usage, sign-ins, agent-settings, provider-settings-here (yes|no)
+                                          library, skills, mcp, usage, sign-ins, agent-settings, provider-settings-here (yes|no)
   magpie github now                       sync now
   magpie github preview                   what syncing now would change, here and on the server; nothing is changed
   magpie github undo-sync [anyway]        put back what the last sync brought in, on this computer only
@@ -312,7 +312,7 @@ const githubUsage = `usage:
              magpie's own entries. Off unless set
   provider-settings-here
              yes: only the providers' list and keys sync; each provider's settings stay on this computer
-  providers, settings, profiles, agents, library, memory
+  providers, settings, profiles, agents, library
              no: that part stays as it is on each computer, never brought in nor sent up
   skills, mcp
              no: the library's skills or MCP servers stay as they are on this computer, and the
@@ -548,7 +548,7 @@ func syncSet(k syncKind, args []string, on bool) error {
 		if !on {
 			return fmt.Errorf("%s sync is on, not %s: magpie %s set changes it; %s", c.Kind(), k.name, strings.ToLower(c.Kind()), k.turnOn())
 		}
-		next := davsync.Config{Passphrase: c.Passphrase, Keys: c.Keys, Agents: c.Agents, Library: c.Library, Memory: c.Memory, Usage: c.Usage, SignIns: c.SignIns, SignInsExcept: c.SignInsExcept, SignInsPark: c.SignInsPark, AgentFiles: c.AgentFiles, ProviderSettingsHere: c.ProviderSettingsHere,
+		next := davsync.Config{Passphrase: c.Passphrase, Keys: c.Keys, Agents: c.Agents, Library: c.Library, Usage: c.Usage, SignIns: c.SignIns, SignInsExcept: c.SignInsExcept, SignInsPark: c.SignInsPark, AgentFiles: c.AgentFiles, ProviderSettingsHere: c.ProviderSettingsHere,
 			Providers: c.Providers, Settings: c.Settings, Profiles: c.Profiles}
 		if o, ok := c.Kept(k.name); ok { // its server, as it was kept when sync moved from it
 			next.URL, next.User, next.Endpoint, next.Region, next.PathStyle, next.Branch = o.URL, o.User, o.Endpoint, o.Region, o.PathStyle, o.Branch
@@ -622,7 +622,7 @@ func syncSet(k syncKind, args []string, on bool) error {
 				}
 			}
 		case key == "keys", key == "agents", key == "library", key == "usage", key == "sign-ins", key == "sign-ins-park", key == "path-style" && k.cmd == "s3",
-			key == "providers", key == "settings", key == "profiles", key == "memory", key == "provider-settings-here", key == "agent-settings",
+			key == "providers", key == "settings", key == "profiles", key == "", key == "provider-settings-here", key == "agent-settings",
 			key == "skills", key == "mcp":
 			if v != "yes" && v != "no" {
 				return fmt.Errorf("%s=yes|no, not %q", key, v)
@@ -651,8 +651,6 @@ func syncSet(k syncKind, args []string, on bool) error {
 				c.Settings = &yes
 			case "profiles":
 				c.Profiles = &yes
-			case "memory":
-				c.Memory = &yes
 			case "skills":
 				c.Skills = &yes
 			case "mcp":
@@ -661,15 +659,15 @@ func syncSet(k syncKind, args []string, on bool) error {
 				c.Library = &yes
 			}
 		case k.cmd == "s3":
-			return fmt.Errorf("unknown field %q (address, bucket, prefix, endpoint, region, access-key-id, secret, passphrase, path-style, providers, settings, profiles, keys, agents, library, skills, mcp, memory, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
+			return fmt.Errorf("unknown field %q (address, bucket, prefix, endpoint, region, access-key-id, secret, passphrase, path-style, providers, settings, profiles, keys, agents, library, skills, mcp, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
 		case k.cmd == "azure":
-			return fmt.Errorf("unknown field %q (address, prefix, endpoint, secret, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, memory, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
+			return fmt.Errorf("unknown field %q (address, prefix, endpoint, secret, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
 		case k.cmd == "drive":
-			return fmt.Errorf("unknown field %q (folder, sign-in, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, memory, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
+			return fmt.Errorf("unknown field %q (folder, sign-in, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
 		case k.cmd == "github":
-			return fmt.Errorf("unknown field %q (address, branch, commit-as, token, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, memory, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
+			return fmt.Errorf("unknown field %q (address, branch, commit-as, token, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
 		default:
-			return fmt.Errorf("unknown field %q (address, user, password, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, memory, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
+			return fmt.Errorf("unknown field %q (address, user, password, passphrase, providers, settings, profiles, keys, agents, library, skills, mcp, usage, sign-ins, sign-ins-except, sign-ins-park, agent-settings, provider-settings-here)", key)
 		}
 	}
 	if k.cmd == "drive" { // the account signed in with, and the folder
@@ -980,9 +978,6 @@ func syncShow(k syncKind) error {
 			what = append(what, "library")
 		}
 	}
-	if v.Memory {
-		what = append(what, "memory")
-	}
 	if v.Usage {
 		what = append(what, "usage")
 	}
@@ -1087,7 +1082,7 @@ func leftOut(v davsync.View) []string {
 	for _, p := range []struct {
 		on   bool
 		name string
-	}{{v.Providers, "providers"}, {v.Settings, "settings"}, {v.Profiles, "profiles"}, {v.Agents, "agents' models"}, {v.Library, "library"}, {v.Memory, "memory"}} {
+	}{{v.Providers, "providers"}, {v.Settings, "settings"}, {v.Profiles, "profiles"}, {v.Agents, "agents' models"}, {v.Library, "library"}} {
 		if !p.on {
 			out = append(out, p.name)
 		}
@@ -1115,10 +1110,6 @@ func printPlan(p davsync.Plan, k syncKind) {
 		for _, it := range pp.Items {
 			fmt.Println(muted.Render("      " + it.Change + " " + it.Kind + " " + it.Name))
 		}
-	}
-	if m := p.Memory; m != nil {
-		fmt.Printf("  memory: %d in, %d up\n", m.In, m.Up)
-		changes++
 	}
 	if p.SignIns > 0 {
 		fmt.Printf("  sign-ins: %d change here\n", p.SignIns)

@@ -475,7 +475,7 @@ func (s *Server) serveWSL(ctx context.Context, srv *http.Server) {
 var wslServeEverywhere = false
 
 // onLoopback: the gateway listens on loopback alone now — not shared on
-// every address, nor at an address MAGPIE_ADDR pins beyond loopback.
+// every address, nor at an address PICA_ADDR pins beyond loopback.
 func (s *Server) onLoopback() bool {
 	s.lnMu.Lock()
 	ln := s.ln

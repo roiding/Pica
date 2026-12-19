@@ -2,6 +2,18 @@ package gateway
 
 import "strings"
 
+// firstRunes is s cut to at most n characters, with nothing added.
+func firstRunes(s string, n int) string {
+	i := 0
+	for at := range s {
+		if i == n {
+			return s[:at]
+		}
+		i++
+	}
+	return s
+}
+
 // After a search magpie ran for a model (searchReply), or one a provider
 // ran and reported (KSearch), the model's answer names the pages it used
 // by their addresses: magpie's web_search tool asks it to cite the URLs.

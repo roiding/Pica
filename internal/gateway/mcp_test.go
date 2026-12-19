@@ -120,10 +120,10 @@ func TestMCPProxy(t *testing.T) {
 }
 
 // Another machine is lent magpie's sign-ins only with an enabled gateway
-// key: a gateway MAGPIE_ADDR puts on the network asks for one too.
+// key: a gateway PICA_ADDR puts on the network asks for one too.
 func TestMCPProxyStaysHere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
 	h := lanGuard(New().Handler())

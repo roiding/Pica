@@ -115,19 +115,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.deepEqual(await hidden(), [], "all shown at first");
     await page.locator(".nav-pages-pick").click();
     await page.locator('.nav-pages-menu .pm-item[data-v="plugin-alpha"]').click();
-    await page.locator('.nav-pages-menu .pm-item[data-v="sessions"]').click();
+    await page.locator('.nav-pages-menu .pm-item[data-v="library"]').click();
     await page.keyboard.press("Escape");
-    assert.deepEqual(await hidden(), ["plugin-alpha", "sessions"], "hidden at once");
+    assert.deepEqual(await hidden(), ["library", "plugin-alpha"], "hidden at once");
     // a reload: the plugin's tab is made again, after the window's start
     await page.goto(BASE);
     await tabsIn();
-    assert.deepEqual(await hidden(), ["plugin-alpha", "sessions"], "still hidden after a reload");
+    assert.deepEqual(await hidden(), ["library", "plugin-alpha"], "still hidden after a reload");
     assert.match(await page.locator("#nav").innerText(), /beta/);
     assert.doesNotMatch(await page.locator("#nav").innerText(), /alpha/);
     // the plugin pages read again (a plugin added, switched on or off)
     await page.evaluate(() => window.loadPluginPages());
     await page.waitForTimeout(300);
-    assert.deepEqual(await hidden(), ["plugin-alpha", "sessions"], "still hidden after the pages are read again");
+    assert.deepEqual(await hidden(), ["library", "plugin-alpha"], "still hidden after the pages are read again");
     // the window left on a plugin's page left out opens where it would
     // otherwise, as a built-in page left out does; a link still opens it
     await page.evaluate(() => localStorage.setItem("magpie.lastView", "plugin-alpha"));
@@ -137,17 +137,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.equal(await page.evaluate(() => view), "agents");
     await page.goto(BASE + "?view=plugin-alpha");
     await page.waitForFunction(() => view === "plugin-alpha");
-    assert.deepEqual(await hidden(), ["plugin-alpha", "sessions"]);
+    assert.deepEqual(await hidden(), ["library", "plugin-alpha"]);
     // put back, it is in the sidebar again
     await page.goto(BASE + "?view=settings");
     await tabsIn();
     await page.locator(".nav-pages-pick").click();
     await page.locator('.nav-pages-menu .pm-item[data-v="plugin-alpha"]').click();
     await page.keyboard.press("Escape");
-    assert.deepEqual(await hidden(), ["sessions"]);
+    assert.deepEqual(await hidden(), ["library"]);
     await page.goto(BASE);
     await tabsIn();
-    assert.deepEqual(await hidden(), ["sessions"]);
+    assert.deepEqual(await hidden(), ["library"]);
     assert.deepEqual(errors, []);
   });
 }
@@ -162,7 +162,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     page.setDefaultNavigationTimeout(60000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    const ORDER = ["routing", "providers", "agents", "sessions", "library", "artifacts", "groups", "gateway", "usage", "masking", "plugins"];
+    const ORDER = ["routing", "providers", "agents", "library", "library", "groups", "gateway", "usage", "masking", "plugins"];
     await page.addInitScript((o) => { try { localStorage.setItem("magpie.navOrder", JSON.stringify(o)); localStorage.setItem("magpie.navHidden", JSON.stringify(["plugin-glance"])); } catch { /* a frame has none */ } }, ORDER);
     // navorder.js held until the plugin tabs are drawn: the order is put on after them
     let go;

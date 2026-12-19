@@ -16,7 +16,7 @@ const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
 const BASE = "http://magpie.test/";
-const HOME = ["agents", "sessions", "library", "artifacts", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"];
+const HOME = ["agents", "library", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"];
 const RESET = { en: "Default order", zh: "恢复默认顺序", "zh-TW": "恢復預設順序", ja: "既定の順に戻す", de: "Standardreihenfolge" };
 
 function server(lang, web) {
@@ -112,8 +112,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.locator('.nav-pages-menu [data-v="providers"]').getAttribute("aria-checked"), "true", "a drag ticks nothing off");
       assert.deepEqual(await kept(page), want, "kept");
       // hiding a page still works beside the order
-      await page.locator('.nav-pages-menu [data-v="sessions"]').click();
-      assert.equal(await page.locator('#nav button[data-view="sessions"]').isHidden(), true);
+      await page.locator('.nav-pages-menu [data-v="library"]').click();
+      assert.equal(await page.locator('#nav button[data-view="library"]').isHidden(), true);
       await page.keyboard.press("Escape");
       assert.equal(await page.locator(".nav-pages-menu").count(), 0);
 
@@ -126,14 +126,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // a phone's tab bar: the first four shown, the rest under More
       const phone = await open(browser, { lang, web: true, phone: true });
       await phone.goto(BASE);
-      await phone.evaluate((o) => { localStorage.setItem("magpie.navOrder", JSON.stringify(o)); localStorage.setItem("magpie.navHidden", '["sessions"]'); }, want);
+      await phone.evaluate((o) => { localStorage.setItem("magpie.navOrder", JSON.stringify(o)); localStorage.setItem("magpie.navHidden", '["library"]'); }, want);
       await phone.goto(BASE + "?view=providers");
       await phone.waitForSelector("#nav .nav-more");
       await arranged(phone, want);
       const bar = await phone.$$eval("#nav > button", (bs) => bs.filter((b) => getComputedStyle(b).display !== "none" && b.getBoundingClientRect().width > 0).map((b) => b.dataset.view || "more"));
-      // Groups and Artifacts have no tab of their own in the bar (app.css): Routing's and
-      // Library's heads lead to them
-      const shown = want.filter((v) => v !== "sessions" && v !== "groups" && v !== "artifacts");
+      // Groups has no tab of its own in the bar (app.css): Routing's head
+      // leads to it
+      const shown = want.filter((v) => v !== "library" && v !== "groups");
       assert.deepEqual(bar, [...shown.slice(0, 4), "more"], "the bar: " + JSON.stringify(bar));
       await phone.locator("#nav .nav-more").tap();
       const rest = await phone.$$eval(".nav-more-menu .pm-item", (rs) => rs.length);
@@ -164,10 +164,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // a page the kept order doesn't name (new in an update) goes after
       // the page it follows at home
-      await page.evaluate(() => localStorage.setItem("magpie.navOrder", JSON.stringify(["routing", "providers", "agents", "sessions", "library", "gateway", "usage", "masking", "plugins"])));
+      await page.evaluate(() => localStorage.setItem("magpie.navOrder", JSON.stringify(["routing", "providers", "agents", "library", "gateway", "usage", "masking", "plugins"])));
       await page.goto(BASE + "?view=settings");
       await page.waitForSelector(".nav-pages-pick");
-      await arranged(page, ["routing", "groups", "providers", "agents", "sessions", "library", "artifacts", "gateway", "usage", "masking", "plugins"]);
+      await arranged(page, ["routing", "groups", "providers", "agents", "library", "gateway", "usage", "masking", "plugins"]);
 
       // Default order puts the pages and their groups back
       await page.locator(".nav-pages-pick").click();

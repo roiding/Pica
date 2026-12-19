@@ -86,19 +86,3 @@ func TestAgentCanceledIsNoFailure(t *testing.T) {
 		t.Errorf("a canceled call's status in the CSV is %q, want 499 as before", s)
 	}
 }
-
-// A Claude Code or Codex row read from its session file tells a speed
-// floor from its output over its time (Row.Floor). One its agent canceled
-// is timed nowhere, as Totals and the page leave its first token out: its
-// output stopped where the agent left, not where the reply ended.
-func TestAgentCanceledTellsNoFloor(t *testing.T) {
-	canceled := Row{Source: "log", Record: Record{Agent: "claude", Model: "m", Status: StatusCanceled, Error: AgentCanceled, Output: 3000, Millis: 4000}}
-	answered := canceled
-	answered.Status, answered.Error = 200, ""
-	if n, w := answered.Floor(); n == 0 || w == 0 {
-		t.Fatalf("the answered row tells no floor (%d in %d ms); the case doesn't test the cancel", n, w)
-	}
-	if n, w := canceled.Floor(); n != 0 || w != 0 {
-		t.Errorf("a canceled row tells a speed floor: %d tokens in %d ms", n, w)
-	}
-}

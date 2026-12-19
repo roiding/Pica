@@ -16,7 +16,7 @@ import (
 // one account's, and another machine without the shared key gets nothing.
 func TestQuotasHistory(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	now := time.Now().UTC().Truncate(time.Second)
 	ago := func(h int) string { return now.Add(-time.Duration(h) * time.Hour).Format(time.RFC3339) }
 	seed := fmt.Sprintf(`{"codex|a@x.com":{"5 hours":[{"at":%q,"left":90},{"at":%q,"left":70}]},

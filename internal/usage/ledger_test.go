@@ -11,7 +11,6 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -166,108 +165,6 @@ func TestSubscriptionListPrice(t *testing.T) {
 	}
 }
 
-// The ledger adds the calls an agent's session file records that the
-// gateway didn't log — a Claude Desktop turn on its own sign-in, say — as
-// rows marked "log", priced by their model; leaves out those the gateway
-// did log (the same session, a request that spans the file's time); counts
-// and filters a failure the file tells, which has no status; and the
-// failures the gateway logged keep what the vendor said.
-func TestLedgerWithSessionLogCalls(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	// a models.dev catalog pricing Claude Sonnet 5: $3 in, $15 out, $0.3 a cached read, $3.75 a cache write, per million
-	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
-	os.WriteFile(catalog.CachePath(), []byte(`{"anthropic":{"id":"anthropic","models":{"claude-sonnet-5":{"id":"claude-sonnet-5","cost":{"input":3,"output":15,"cache_read":0.3,"cache_write":3.75}}}}}`), 0o644)
-	catalog.Reset()
-	t.Cleanup(catalog.Reset)
-
-	// noon of the day Clock is held at, so that what the test lists a few
-	// hours before it is that day's
-	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))
-	// the gateway's: an answered request of session s1 that began at -10m and
-	// took 20 s, and a failure of another with what the vendor said
-	Append(Record{Time: now.Add(-10 * time.Minute), Agent: "claude", Provider: "claude", Model: "claude-sonnet-5", Input: 5, Output: 5,
-		Millis: 20000, Status: 200, Session: "s1", RequestID: "req_gw", Endpoint: "/v1/messages"})
-	Append(Record{Time: now.Add(-5 * time.Minute), Agent: "codex", Provider: "relay", Model: "sol", Millis: 40, Status: 429, Session: "s9",
-		Error: "Relay: slow down", ErrType: "rate_limit_error", RequestID: "req_bad", Endpoint: "/v1/responses"})
-
-	calls := []sessions.Call{
-		// in s1, 8 s into the request the gateway logged: the same call
-		{Time: now.Add(-10*time.Minute + 8*time.Second), Agent: "claude", Session: "s1", Model: "claude-sonnet-5", RequestID: "req_gw", Tokens: sessions.Tokens{Input: 5, Output: 5}},
-		// in s1 an hour on: a call the gateway didn't see
-		{Time: now.Add(-1 * time.Hour), Agent: "claude-desktop", Session: "s1", Model: "claude-sonnet-5", RequestID: "req_log",
-			Tokens: sessions.Tokens{Input: 1000, Output: 200, CacheRead: 4000, CacheWrite: 500}},
-		// a failure the file tells
-		{Time: now.Add(-2 * time.Hour), Agent: "claude-desktop", Session: "s2", Error: "rate_limit", ErrorText: "You've hit your limit", RequestID: "req_lim"},
-		// a Codex turn of a session the gateway never saw, a month ago
-		{Time: now.Add(-20 * 24 * time.Hour), Agent: "codex", Session: "s3", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 10, Output: 2}, TTFT: 700, Millis: 2100},
-	}
-	old := LogCalls
-	LogCalls = func(time.Time) []sessions.Call { return calls }
-	t.Cleanup(func() { LogCalls = old })
-
-	rows, sum, agents := Ledger(Month, Filter{})
-	if len(rows) != 5 || sum.Calls != 5 || sum.Errors != 2 || strings.Join(agents, ",") != "claude,claude-desktop,codex" {
-		t.Fatalf("rows %d, %+v, agents %v", len(rows), sum, agents)
-	}
-	// newest first, the two logs interleaved by time
-	var order []string
-	for _, r := range rows {
-		order = append(order, r.RequestID)
-	}
-	if strings.Join(order, ",") != "req_bad,req_gw,req_log,req_lim," {
-		t.Fatalf("order %v", order)
-	}
-	if rows[0].Source != "" || rows[0].Error != "Relay: slow down" || rows[0].ErrType != "rate_limit_error" || rows[0].Endpoint != "/v1/responses" || !rows[0].Failed() {
-		t.Fatalf("gateway failure %+v", rows[0])
-	}
-	lg := rows[2]
-	if lg.Source != "log" || lg.Status != 0 || lg.Agent != "claude-desktop" || lg.Provider != UnknownProvider || !lg.Priced || lg.Failed() {
-		t.Fatalf("logged call %+v", lg)
-	}
-	if want := (1000*3 + 200*15 + 4000*0.3 + 500*3.75) / 1e6; lg.Cost != want {
-		t.Fatalf("cost %v, want %v", lg.Cost, want)
-	}
-	// Claude Code's file names the model the API answered with; a swap is
-	// told against what was asked for, which it doesn't say
-	if lg.Served != "claude-sonnet-5" || lg.Requested != "" || lg.Swapped {
-		t.Fatalf("Claude's model is the served one: %+v", lg)
-	}
-	lim := rows[3]
-	if lim.Source != "log" || !lim.Failed() || lim.Error != "You've hit your limit" || lim.ErrType != "rate_limit" || lim.Priced {
-		t.Fatalf("failure the file tells %+v", lim)
-	}
-	// Codex's file names the model it asked for, and none that answered
-	if cx := rows[4]; cx.Requested != "gpt-6-luna" || cx.Served != "" || cx.Swapped {
-		t.Fatalf("Codex's model is the requested one: %+v", cx)
-	}
-	if cx := rows[4]; cx.Provider != UnknownProvider || cx.TTFT != 700 || cx.Millis != 2100 || cx.Priced {
-		t.Fatalf("codex call %+v", cx)
-	}
-
-	if rows, s, _ := Ledger(Month, Filter{Failed: true}); len(rows) != 2 || s.Calls != 2 || s.Errors != 2 {
-		t.Fatalf("failed filter: %d rows, %+v", len(rows), s)
-	}
-	if rows, _, _ := Ledger(Month, Filter{Agent: "claude-desktop"}); len(rows) != 2 {
-		t.Fatalf("agent filter: %+v", rows)
-	}
-	if rows, _, _ := Ledger(Today, Filter{}); len(rows) != 4 {
-		t.Fatalf("today: %d", len(rows)) // the month-old Codex turn is out of it
-	}
-	var b strings.Builder
-	if err := WriteCSV(&b, rows[2:4]); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{",req_log,,,,log,false,,,false,,,,,500,0,,false,,,,,,\n", ",true,s2,,,,,,req_lim,,You've hit your limit,rate_limit,log,false,,,false,,,,,0,0,,false,,,,,,\n"} {
-		if !strings.Contains(b.String(), want) {
-			t.Fatalf("csv lacks %q:\n%s", want, b.String())
-		}
-	}
-}
-
 // The rows of a period, summed for the chart over them: a point a hour of
 // today, a day of a week, a week (from a Monday) once the time is long, each
 // with its calls, failures, tokens and cost; a row of before the period is
@@ -375,7 +272,7 @@ func TestLedgerByProvider(t *testing.T) {
 	}
 	since := at.Add(-time.Hour)
 
-	rows, sum, _, providers := ledgerWith(since, Filter{Provider: "relay"}, recs, nil)
+	rows, sum, _, providers := ledgerWith(since, Filter{Provider: "relay"}, recs)
 	if len(rows) != 2 || sum.Calls != 2 || strings.Join(providers, ",") != "anthropic,relay" {
 		t.Fatalf("one provider: %d rows, %+v, providers %v", len(rows), sum, providers)
 	}
@@ -383,7 +280,7 @@ func TestLedgerByProvider(t *testing.T) {
 		t.Fatalf("the agents are those that called, whatever the filter: %v", agents)
 	}
 
-	all, _, _, _ := ledgerWith(since, Filter{}, recs, nil)
+	all, _, _, _ := ledgerWith(since, Filter{}, recs)
 	by := Breakdown(all, "provider")
 	if len(by) != 2 || by[0].ID != "anthropic" || by[0].Calls != 2 || by[0].AllTokens() != 10+50+1+300+3000+1 || by[1].ID != "relay" || by[1].Input != 105 {
 		t.Fatalf("by provider, the most tokens first: %+v", by)
@@ -423,46 +320,6 @@ func TestLedgerByProvider(t *testing.T) {
 	}
 	if pts[0].Calls != seriesKeep+6 {
 		t.Fatalf("the point's own sums have them all: %d", pts[0].Calls)
-	}
-}
-
-// A call read from a session file has the model asked for, the one sent (as
-// asked, with nothing between, less the size of the context Claude Code names it
-// by) and the one that answered: the 1M-context model answered under its plain
-// name is no swap, another model is; Codex's file has the model asked for only.
-func TestLedgerLogModels(t *testing.T) {
-	now := time.Now()
-	logs := []sessions.Call{
-		{Time: now.Add(-time.Minute), Agent: "claude-desktop", Session: "a", Model: "claude-opus-5", Requested: "claude-opus-5[1m]", Tokens: sessions.Tokens{Input: 1, Output: 1}, Millis: 4200},
-		{Time: now.Add(-2 * time.Minute), Agent: "claude", Session: "b", Model: "claude-sonnet-5-5", Requested: "claude-opus-5-5", Tokens: sessions.Tokens{Input: 1, Output: 1}},
-		{Time: now.Add(-3 * time.Minute), Agent: "claude", Session: "c", Model: "claude-opus-5-5", Tokens: sessions.Tokens{Input: 1, Output: 1}}, // no note before it
-		{Time: now.Add(-4 * time.Minute), Agent: "codex", Session: "d", Model: "gpt-6-luna", Tokens: sessions.Tokens{Input: 1, Output: 1}},
-	}
-	rows, _, _, _ := ledgerWith(now.Add(-time.Hour), Filter{}, nil, logs)
-	type m struct {
-		req, sent, served string
-		swapped           bool
-	}
-	var got []m
-	for _, r := range rows {
-		got = append(got, m{r.Requested, r.Model, r.Served, r.Swapped})
-	}
-	want := []m{
-		{"claude-opus-5[1m]", "claude-opus-5", "claude-opus-5", false},
-		{"claude-opus-5-5", "claude-opus-5-5", "claude-sonnet-5-5", true},
-		{"", "claude-opus-5-5", "claude-opus-5-5", false},
-		{"gpt-6-luna", "gpt-6-luna", "", false},
-	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("got  %v\nwant %v", got, want)
-	}
-	if rows[0].Millis != 4200 {
-		t.Fatalf("the time the file's stamps tell is kept: %+v", rows[0])
-	}
-	for _, c := range [][2]string{{"claude-opus-5[1m]", "claude-opus-5"}, {"Claude-Opus-5[200K]", "claude-opus-5"}, {"claude-opus-5", "claude-opus-5-20261001"}} {
-		if Swapped(c[0], c[1]) {
-			t.Errorf("%s answered as %s is the same model", c[0], c[1])
-		}
 	}
 }
 

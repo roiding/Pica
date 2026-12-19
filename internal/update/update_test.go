@@ -48,13 +48,14 @@ func TestReleased(t *testing.T) {
 
 func TestHomebrew(t *testing.T) {
 	for exe, want := range map[string]bool{
-		"/opt/homebrew/Cellar/magpie/0.1.126/bin/magpie":              true,
-		"/home/linuxbrew/.linuxbrew/Cellar/magpie/0.1.126/bin/magpie": true,
-		"/usr/local/bin/magpie":                                       false,
-		"/Applications/magpie.app/Contents/MacOS/magpie":              false,
+		"/opt/homebrew/Cellar/pica/0.1.126/bin/pica":              true,
+		"/home/linuxbrew/.linuxbrew/Cellar/pica/0.1.126/bin/pica": true,
+		"/opt/homebrew/Cellar/magpie/0.1.126/bin/magpie":          false,
+		"/usr/local/bin/pica":                                     false,
+		"/Applications/Pica.app/Contents/MacOS/pica":              false,
 	} {
 		if Homebrew(exe) != want {
-			t.Errorf("%s: %v", exe, !want)
+			t.Errorf("Homebrew(%q) = %v, want %v", exe, !want, want)
 		}
 	}
 }

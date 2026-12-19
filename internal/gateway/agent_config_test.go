@@ -19,7 +19,7 @@ import (
 // shared reaches the maker.
 func TestAgentConfigGuards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var got []string
 	old := AgentConfig
 	AgentConfig = func(body []byte) (int, []byte) {

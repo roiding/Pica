@@ -10,7 +10,6 @@ import (
 
 func TestChatAudioReachesAPluginMessagesModelThatTakesIt(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	_, up := videoUp(t)
 	if err := provider.Save(provider.Provider{ID: "anth", Name: "Anth", Anthropic: up.URL, Key: "k", Models: []string{"a"}}); err != nil {
 		t.Fatal(err)

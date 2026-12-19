@@ -1,7 +1,6 @@
 package uninstall
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,15 +18,14 @@ func dataHome() string {
 	return filepath.Join(h, ".local", "share")
 }
 
-// unregisterScheme takes out the desktop entry the app made for magpie://
+// unregisterScheme takes out the desktop entry the app made for pica://
 // links while it runs exe, or an exe that is gone, and its icon with it.
 func unregisterScheme(exe string) error {
-	_, err := removeEntry("magpie-ccswitch.desktop", exe)
-	gone, err2 := removeEntry("magpie.desktop", exe)
+	gone, err := removeEntry("pica.desktop", exe)
 	if gone {
-		_ = os.Remove(filepath.Join(dataHome(), "icons", "hicolor", "256x256", "apps", "magpie.png"))
+		_ = os.Remove(filepath.Join(dataHome(), "icons", "hicolor", "256x256", "apps", "pica.png"))
 	}
-	return errors.Join(err, err2)
+	return err
 }
 
 // removeEntry takes out one of the app's desktop entries while it runs exe,
@@ -43,7 +41,7 @@ func removeEntry(name, exe string) (bool, error) {
 			run = strings.TrimSuffix(run, " %u")
 			if run != exe {
 				if _, err := os.Stat(run); err == nil {
-					return false, nil // another magpie's
+					return false, nil // another app's
 				}
 			}
 		}
@@ -57,5 +55,5 @@ func webData() []string {
 	if appdir.Portable() != "" {
 		return nil
 	}
-	return []string{filepath.Join(dataHome(), "magpie")}
+	return []string{filepath.Join(dataHome(), "pica")}
 }

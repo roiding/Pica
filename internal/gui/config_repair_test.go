@@ -12,7 +12,7 @@ import (
 )
 
 // YouWhat on Discord: ~/.config wasn't the user's (sudo had made it), so
-// adding a custom provider failed with "mkdir ~/.config/magpie: permission
+// adding a custom provider failed with "mkdir ~/.config/pica: permission
 // denied" and nothing said what to do. The failed save now names the
 // folder (config_blocked), /api/state names it for the window's Repair,
 // and Repair makes it writable again, after which the same save goes
@@ -63,8 +63,8 @@ func TestBlockedConfigIsRepairedInOneClick(t *testing.T) {
 	if code, body := call("POST", "/api/provider/save", add); code != 200 {
 		t.Fatalf("save after repair: %d %s", code, body)
 	}
-	if _, err := os.Stat(filepath.Join(dotConfig, "magpie", "providers.json")); err != nil {
-		t.Fatalf("the provider isn't in ~/.config/magpie, where every reader looks: %v", err)
+	if _, err := os.Stat(filepath.Join(dotConfig, "pica", "providers.json")); err != nil {
+		t.Fatalf("the provider isn't in ~/.config/pica, where every reader looks: %v", err)
 	}
 	_, body = call("GET", "/api/state", "")
 	s.ConfigBlocked = ""
@@ -106,12 +106,12 @@ func TestRepairOfAnotherUsersFolderAsksAnAdmin(t *testing.T) {
 	if len(scripts) != 1 || strings.Contains(scripts[0], "-R") || !strings.Contains(scripts[0], "'"+dotConfig+"'") {
 		t.Fatalf("scripts = %q; want one chown of %s alone, not -R over other apps' folders", scripts, dotConfig)
 	}
-	if _, err := os.Stat(filepath.Join(dotConfig, "magpie")); err != nil {
-		t.Fatalf("magpie's folder not made after repair: %v", err)
+	if _, err := os.Stat(filepath.Join(dotConfig, "pica")); err != nil {
+		t.Fatalf("pica's folder not made after repair: %v", err)
 	}
 
-	// magpie's own folder taken: given back whole
-	own := filepath.Join(dotConfig, "magpie")
+	// pica's own folder taken: given back whole
+	own := filepath.Join(dotConfig, "pica")
 	os.Chmod(own, 0o555)
 	t.Cleanup(func() { os.Chmod(own, 0o755) })
 	scripts = nil

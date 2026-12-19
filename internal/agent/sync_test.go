@@ -281,6 +281,35 @@ func TestSyncCatalogRewritesAgentLists(t *testing.T) {
 	}
 }
 
+func TestSyncCatalogLeavesForeignOwnedAgentAlone(t *testing.T) {
+	home := syncHome(t)
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	path := filepath.Join(home, ".pi", "agent", "models.json")
+	foreign := `{"providers":{"magpie":{"baseUrl":"http://foreign-gateway:3425/v1","apiKey":"magpie","models":[]}}}`
+	writeFile(t, path, foreign)
+	a := &Agent{
+		ID: "pi", Name: "Pi", Path: path,
+		Fields: []Field{{Key: "model", Get: func() string { return "magpie/relay/glm-4.6" }}},
+	}
+	setUpInMagpie("pi")
+	syncCalls := 0
+	a.Sync = func() error {
+		syncCalls++
+		return os.WriteFile(path, []byte(`{"providers":{"magpie":{"baseUrl":"http://127.0.0.1:4425/v1","models":[{"id":"later/model"}]}}}`), 0o600)
+	}
+	previous := syncAgents
+	syncAgents = func() []*Agent { return []*Agent{a} }
+	t.Cleanup(func() { syncAgents = previous })
+
+	syncRound()
+	if syncCalls != 0 {
+		t.Fatalf("foreign agent sync ran %d times", syncCalls)
+	}
+	if got := readFile(path); got != foreign {
+		t.Fatalf("foreign agent config changed:\n%s\nwant\n%s", got, foreign)
+	}
+}
+
 // Signed in, Codex asks the gateway for its list and keeps it until it
 // ages; a cache from before magpie's list changed is aged at once, one of
 // the list as it is stays as it is.

@@ -72,7 +72,7 @@ func TestAsideStatePassesNeverReadRuntime(t *testing.T) {
 }
 
 func TestAsideRewireWithoutDaemonOnlyMovesProvider(t *testing.T) {
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	settings, models := asideHome(t)
 	a := mustFindAside(t)
 	if err := a.Connect(); err != nil {

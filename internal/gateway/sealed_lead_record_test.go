@@ -66,7 +66,7 @@ func overloadingRelayOn(t *testing.T, id string) *overloadingRelay {
 	f := &overloadingRelay{}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: id, Name: strings.ToUpper(id), Key: "sk-" + id, Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: id, Name: strings.ToUpper(id), Key: "sk-" + id, Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	return f

@@ -22,7 +22,7 @@ const now = Date.now();
 const row = (i, extra) => ({
   t: new Date(now - (i + 1) * 60e3).toISOString(), agent: "claude", agentName: "Claude Code", icon: "claudecode-color",
   provider: "claude", providerName: "Claude", providerAccount: "a@example.com", req: "claude-opus-5", model: "claude-opus-5", served: "claude-opus-5",
-  ms: 3000, status: 200, rid: "r-" + i, ep: "/v1/messages", cost: 0.01, priced: true, source: "log", ...extra,
+  ms: 3000, status: 200, rid: "r-" + i, ep: "/v1/messages", cost: 0.01, priced: true, ...extra,
 });
 const BASE = [row(1, { in: 2, out: 900, cache_read: 52000, cache_write: 8400 }), row(2, { in: 1234, out: 50, cache_read: 0, cache_write: 0 })];
 // a request whose model names run long: its row is wider than the rest
@@ -47,10 +47,9 @@ function serve(lang, settings, rows) {
       const r = rows.now;
       return json({ period: url.searchParams.get("period"), rows: r, offset: 0, total: r.length, calls: r.length, errors: 0, input: 1236, output: 950, cache_read: 52000, cache_write: 8400, reasoning: 0, cost: 0.02, unpriced: 0, agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color" }] });
     }
-    if (url.pathname === "/api/usage/requests/content") return json({ found: false, why: "read" });
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ calls: 2, errors: 0, input: 1236, output: 950, cache_read: 52000, cache_write: 8400, reasoning: 0, unpriced: 0, cost: 0.02, bucket: "day", series: [], agents: [], models: [], path: "~/.config/magpie/usage.jsonl" });
-    if (url.pathname === "/api/sessions") return json({ sessions: [], dirs: [] });
+    if (url.pathname === "/api/sessions") return json({ sessions: [] });
     if (url.pathname === "/api/sessions/stats") return json({ from: "", to: "", days: [], agents: {} });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);

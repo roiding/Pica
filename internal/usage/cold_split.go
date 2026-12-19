@@ -31,7 +31,7 @@ var coldSpanning func(chunks int)
 // after, of a chunk reaching past that its rows within it alone
 // (within). A gateway block not priced yet is priced for its span alone,
 // and let go after it. False: coldSpan is zero, and fn was not called.
-func coldSpans(since, cut time.Time, sets [3][]*rowChunk, fn func(from, to time.Time, span [3][]*rowChunk)) bool {
+func coldSpans(since, cut time.Time, sets [2][]*rowChunk, fn func(from, to time.Time, span [2][]*rowChunk)) bool {
 	if coldSpan <= 0 {
 		return false
 	}
@@ -61,7 +61,7 @@ func coldSpans(since, cut time.Time, sets [3][]*rowChunk, fn func(from, to time.
 			to = cut
 		}
 		lo, hi := from.Add(-heatReach), to.Add(heatReach)
-		var span [3][]*rowChunk
+		var span [2][]*rowChunk
 		alone := map[*blockPricer]*blockPricer{}
 		for k, set := range sets {
 			for _, c := range set {
@@ -192,7 +192,7 @@ func (b *blockPricer) alone() *blockPricer {
 // chunkFirsts is the time of each chunk's oldest row, zero for one with
 // none. A named chunk's is kept by its serial: the page, the heatmap and
 // Codex's effort each ask it of every chunk.
-func chunkFirsts(sets [3][]*rowChunk) func(*rowChunk) time.Time {
+func chunkFirsts(sets [2][]*rowChunk) func(*rowChunk) time.Time {
 	derivedUsed()
 	firsts.Lock()
 	firsts.turn++

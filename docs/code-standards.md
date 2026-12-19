@@ -25,6 +25,14 @@ describe and review a change to a subsystem is in the
 
 ## Tests
 
+Tests describe Pica's current behavior, regardless of where they originated.
+An inherited regression test can serve as Pica's test when that behavior is
+unchanged; do not maintain a parallel copy just to give it a Pica name. Update
+tests when Pica deliberately changes a contract, and remove tests that only
+cover removed features. Magpie plugin compatibility and coexistence remain
+Pica contracts where explicitly retained, so keep tests that verify those
+behaviors even if their names or fixtures mention `magpie`.
+
 | Rule | What a reviewer looks at |
 | --- | --- |
 | A fix comes with a test that fails without it. | The reviewer puts the old code back and runs the test, and the test must fail. A PR description says what it failed with. A test named for a guarantee goes red when that guarantee is broken by hand: #1318's TestHistoryWriteHoldsNoWaiter passed with the waiter held (#1358). On 10-12 bbe8825c0's memo test passed with its eviction reversed (9dd5917a4), and on 10-13 e21b1dbc1's tests passed with is_error dropped (cc93b566e). |

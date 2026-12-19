@@ -21,6 +21,7 @@ import (
 func modelsHome(t *testing.T) (catalogFile string) {
 	t.Helper()
 	h := sandbox(t)
+	t.Setenv("PICA_ADDR", "127.0.0.1:1")
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"m1", "m2", "m3"}}); err != nil {
 		t.Fatal(err)
 	}

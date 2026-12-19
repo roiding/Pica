@@ -36,6 +36,7 @@ func TestReadmeFromTheKeptCopyBeforeNPM(t *testing.T) {
 	defer srv.Close()
 	a, b := npmRegistry, readmeBases
 	npmRegistry, readmeBases = srv.URL+"/npm", []string{srv.URL + "/copy/%s"}
+	fakeRegistryHome(t, srv.URL+"/npm")
 	defer func() { npmRegistry, readmeBases = a, b }()
 	ctx := context.Background()
 
@@ -81,6 +82,7 @@ func TestKeptCopyThatHangsDoesNotHoldThePage(t *testing.T) {
 	defer close(release)
 	a, b, c := npmRegistry, readmeBases, readmeCacheWait
 	npmRegistry, readmeBases, readmeCacheWait = srv.URL+"/npm", []string{srv.URL + "/copy/%s"}, 100*time.Millisecond
+	fakeRegistryHome(t, srv.URL+"/npm")
 	defer func() { npmRegistry, readmeBases, readmeCacheWait = a, b, c }()
 	p, err := Readme(context.Background(), "slow-copy")
 	if err != nil || p.Readme != "# from npm" {

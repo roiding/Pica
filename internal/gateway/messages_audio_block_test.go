@@ -22,7 +22,6 @@ const wavData = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="
 // away.
 func TestAudioReachesAPluginModelThatTakesIt(t *testing.T) {
 	fresh(t)
-	noVision(t)
 	anth, up := videoUp(t)
 	if err := provider.Save(provider.Provider{ID: "anth", Name: "Anth", Anthropic: up.URL, Key: "k", Models: []string{"a", "t", "u"}}); err != nil {
 		t.Fatal(err)

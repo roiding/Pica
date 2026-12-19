@@ -23,7 +23,7 @@ import (
 // comes round to a magpie it went through is left out.
 func TestRemoteChainPassesOnCards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// magpie1, as its gateway answers (CachedCards): its own cards, each
 	// with the way it came by, magpie1 alone
 	var mu sync.Mutex
@@ -178,7 +178,7 @@ func TestRemoteChainPassesOnCards(t *testing.T) {
 // them: a magpie whose Codex is another's had none on its status line.
 func TestKeptReportHasRemoteCards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	m1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"object":"list","data":[{"provider":"codex","name":"Codex","user":"a@x.com","kind":"subscription","via":["m1"],"windows":[{"name":"5h","used":37}]}]}`)
 	}))

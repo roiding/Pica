@@ -2567,7 +2567,7 @@ func (p Provider) FreeModels() func(model string) bool {
 // keptAvailable is Available, kept across requests with the catalog
 // (keptOf) for p as All gives it. The catalog's entries, the providers
 // each model is listed by (listedBy), each model's free word (keptFree)
-// and AutoVision's pick (KeptExposed) are each kept for the minute, but
+// and a caller's own pick (KeptExposed) is kept for the minute, but
 // each built every provider's whole list again for itself: four builds
 // of every list a minute, ~60 MB of a live magpie's 452 MB in 5 minutes.
 // What it gives is shared, so read only; a provider All doesn't give (an

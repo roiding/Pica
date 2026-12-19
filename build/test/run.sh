@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# Host-side launcher for Pica's Linux remote test container. Refuses macOS:
+# heavy suites run on the Linux remote host, never on the Mac.
+set -euo pipefail
+umask 022
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+die() {
+    printf 'pica-test: %s\n' "$*" >&2
+    exit 2
+}
+
+usage() {
+    cat <<'EOF'
+Usage: build/test/run.sh <mode> <40-hex-sha> [paths...]
+
+Modes:
+  go-vet    go vet -tags nogui [packages...]
+  go-build  CGO_ENABLED=0 go build -tags "nogui grpcnotrace" (root CLI)
+  go-test   go test -tags nogui -count=1 [packages...] (PICA_RACE=1 adds -race)
+  go        go-vet, go-build, then go-test
+  guards    GUI source guards that need no browser
+  ui        Playwright Chromium/WebKit suite (PICA_BROWSER=both|chromium|webkit)
+
+Environment:
+  PICA_REPO_URL       HTTPS public repo to clone (default https://github.com/roiding/Pica.git)
+  PICA_IMAGE          Image tag (default pica-test:local)
+  PICA_SKIP_BUILD=1   Reuse an existing image
+  PICA_CACHE_VOLUME   Dedicated Go cache volume (default pica-test-cache)
+  PICA_CACHE_DIR      Absolute host directory bind-mounted at /cache
+  PICA_STATE_DIR      Host state/lock root (default /var/tmp/pica-test)
+  PICA_LOG_DIR        Host log root (default $PICA_STATE_DIR/runs)
+  PICA_CPUS=4         Docker CPU limit
+  PICA_MEMORY=6g      Docker memory limit (swap disabled)
+  PICA_PIDS_LIMIT=2048
+  PICA_SHM_SIZE=1g
+  PICA_RACE=1         Add -race to go-test (and go's test step)
+  PICA_GO_TIMEOUT     go test -timeout (default 30m)
+  PICA_GOPROXY        Optional GOPROXY override (no credentials in URL)
+  PICA_BROWSER        both (default), chromium, or webkit
+  PICA_UI_BASE_SHA    exact screenshot baseline SHA (defaults to tested SHA's first parent)
+  PICA_UI_SHARD       Stable 1-based UI shard in I/N form (ui mode only)
+  PICA_UI_BATCH_SIZE  Files per node --test process (default 25; 0 = all)
+  PICA_UI_CONCURRENCY Files run at once inside a batch (default 1, serial)
+  PICA_UI_TIMEOUT_MS  Per-test timeout (default 1800000)
+  PICA_UI_REPORTER    Node test reporter (default dot)
+
+The tested tree is a fresh public GitHub clone of <sha> inside the container.
+Logs and the exit code are kept under $PICA_LOG_DIR/<run-id>/.
+EOF
+}
+
+if [[ "$(uname -s)" != Linux ]]; then
+    die "build/test/run.sh is Linux remote-only; run it on the remote Linux host, not macOS"
+fi
+if (($# == 1)) && [[ "$1" == help || "$1" == -h || "$1" == --help ]]; then
+    usage
+    exit 0
+fi
+if (($# < 2)); then
+    usage >&2
+    exit 2
+fi
+
+mode=$1
+sha=$2
+shift 2
+
+case "$mode" in
+    go|go-vet|go-build|go-test|guards|ui) ;;
+    *) die "unknown mode: $mode (try: build/test/run.sh help)" ;;
+esac
+
+if [[ ! "$sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    die "expected an exact 40-character commit SHA, got: $sha"
+fi
+sha="${sha,,}"
+
+case "$mode" in
+    go-vet|go-test|ui)
+        for arg in "$@"; do
+            [[ "$arg" != -* ]] || die "$mode paths may not start with -: $arg"
+        done
+        ;;
+    go|go-build|guards)
+        if (($# != 0)); then
+            die "$mode takes no path arguments"
+        fi
+        ;;
+esac
+
+command -v docker >/dev/null 2>&1 || die "docker CLI is required on the Linux host"
+
+image=${PICA_IMAGE:-pica-test:local}
+[[ -n "$image" ]] || die "PICA_IMAGE is empty"
+
+skip_build=${PICA_SKIP_BUILD:-0}
+[[ "$skip_build" == 0 || "$skip_build" == 1 ]] || die "PICA_SKIP_BUILD must be 0 or 1"
+
+cpus=${PICA_CPUS:-4}
+[[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "PICA_CPUS must be a number"
+[[ "$cpus" =~ [1-9] ]] || die "PICA_CPUS must be greater than 0"
+
+memory=${PICA_MEMORY:-6g}
+[[ "$memory" =~ ^[1-9][0-9]*([kmg])?$ ]] || die "PICA_MEMORY must look like 6g or 6144m"
+
+pids=${PICA_PIDS_LIMIT:-2048}
+[[ "$pids" =~ ^[1-9][0-9]*$ ]] || die "PICA_PIDS_LIMIT must be a positive integer"
+
+shm=${PICA_SHM_SIZE:-1g}
+[[ "$shm" =~ ^[1-9][0-9]*([kmg])?$ ]] || die "PICA_SHM_SIZE must look like 1g or 512m"
+
+cache_dir=${PICA_CACHE_DIR:-}
+if [[ -n "$cache_dir" ]]; then
+    [[ "$cache_dir" == /* ]] || die "PICA_CACHE_DIR must be an absolute host path"
+    [[ "$cache_dir" != *,* ]] || die "PICA_CACHE_DIR must not contain commas"
+    [[ -z "${PICA_CACHE_VOLUME:-}" ]] \
+        || die "set either PICA_CACHE_DIR or PICA_CACHE_VOLUME, not both"
+    mkdir -p "$cache_dir"
+    cache_dir=$(cd -- "$cache_dir" && pwd -P)
+    cache_mount=(--mount "type=bind,source=$cache_dir,target=/cache")
+else
+    cache_volume=${PICA_CACHE_VOLUME:-pica-test-cache}
+    [[ "$cache_volume" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] \
+        || die "PICA_CACHE_VOLUME must be a Docker volume name"
+    cache_mount=(--mount "type=volume,source=$cache_volume,target=/cache")
+fi
+
+repo_url=${PICA_REPO_URL:-https://github.com/roiding/Pica.git}
+[[ "$repo_url" =~ ^https://github\.com/[^[:space:]@/]+/[^[:space:]@/]+(\.git)?$ ]] \
+    || die "PICA_REPO_URL must be a public GitHub HTTPS URL without credentials or whitespace"
+
+if [[ -n "${PICA_GOPROXY:-}" ]]; then
+    [[ "$PICA_GOPROXY" =~ ^[^[:space:]@]+$ ]] \
+        || die "PICA_GOPROXY must not contain whitespace or credentials"
+fi
+
+race=${PICA_RACE:-0}
+[[ "$race" == 0 || "$race" == 1 ]] || die "PICA_RACE must be 0 or 1"
+
+browser=${PICA_BROWSER:-both}
+case "$browser" in
+    both|chromium|webkit) ;;
+    *) die "PICA_BROWSER must be both, chromium, or webkit" ;;
+esac
+
+ui_base_sha=${PICA_UI_BASE_SHA:-}
+if [[ -n "$ui_base_sha" ]]; then
+    [[ "$ui_base_sha" =~ ^[0-9a-fA-F]{40}$ ]] \
+        || die "PICA_UI_BASE_SHA must be an exact 40-character commit SHA"
+    ui_base_sha="${ui_base_sha,,}"
+fi
+
+ui_shard=${PICA_UI_SHARD:-}
+if [[ -n "$ui_shard" ]]; then
+    [[ "$mode" == ui ]] || die "PICA_UI_SHARD is only valid for ui mode"
+    [[ "$ui_shard" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] \
+        || die "PICA_UI_SHARD must be a 1-based I/N value, such as 2/10"
+fi
+
+state_dir=${PICA_STATE_DIR:-/var/tmp/pica-test}
+mkdir -p "$state_dir"
+state_dir=$(cd "$state_dir" && pwd)
+
+log_root=${PICA_LOG_DIR:-$state_dir/runs}
+mkdir -p "$log_root"
+log_root=$(cd "$log_root" && pwd)
+
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$state_dir/run.lock"
+    if ! flock -n 9; then
+        printf 'pica-test: waiting for the active run on this host...\n' >&2
+        flock 9
+    fi
+fi
+
+started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+run_id="$(date -u +%Y%m%dT%H%M%SZ)-${mode}-${sha:0:12}-$$"
+run_dir="$log_root/$run_id"
+mkdir -p "$run_dir/logs"
+chmod 0755 "$run_dir"
+chmod 0777 "$run_dir/logs"
+: > "$run_dir/output.log"
+
+finish() {
+    local rc=$1
+    printf '%s\n' "$rc" > "$run_dir/exit-code"
+    {
+        printf 'mode=%s\n' "$mode"
+        printf 'sha=%s\n' "$sha"
+        [[ -z "$ui_shard" ]] || printf 'ui_shard=%s\n' "$ui_shard"
+        printf 'image=%s\n' "$image"
+        printf 'exit_code=%s\n' "$rc"
+        printf 'started=%s\n' "$started"
+        printf 'finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf 'output_log=%s\n' "$run_dir/output.log"
+    } > "$run_dir/result.txt"
+    printf 'pica-test: exit=%d log=%s\n' "$rc" "$run_dir/output.log" >&2
+    exit "$rc"
+}
+
+{
+    printf 'pica-test: mode=%s sha=%s image=%s\n' "$mode" "$sha" "$image"
+    printf 'pica-test: limits cpus=%s memory=%s pids=%s shm=%s\n' \
+        "$cpus" "$memory" "$pids" "$shm"
+} | tee -a "$run_dir/output.log"
+
+if [[ "$skip_build" == 0 ]]; then
+    set +e
+    docker build -f "$SCRIPT_DIR/Dockerfile" -t "$image" "$SCRIPT_DIR" 2>&1 \
+        | tee -a "$run_dir/output.log"
+    rc=${PIPESTATUS[0]}
+    set -e
+    if (( rc != 0 )); then
+        finish "$rc"
+    fi
+else
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        printf 'pica-test: image %s not found; run without PICA_SKIP_BUILD=1 first\n' "$image" \
+            | tee -a "$run_dir/output.log" >&2
+        finish 2
+    fi
+fi
+
+if [[ -z "$cache_dir" ]] && ! docker volume inspect "$cache_volume" >/dev/null 2>&1; then
+    set +e
+    docker volume create "$cache_volume" 2>&1 | tee -a "$run_dir/output.log"
+    rc=${PIPESTATUS[0]}
+    set -e
+    if (( rc != 0 )); then
+        finish "$rc"
+    fi
+fi
+
+env_args=(--env "PICA_REPO_URL=$repo_url" --env "PICA_BROWSER=$browser")
+if [[ -n "$ui_base_sha" ]]; then
+    env_args+=(--env "PICA_UI_BASE_SHA=$ui_base_sha")
+fi
+if [[ -n "$ui_shard" ]]; then
+    env_args+=(--env "PICA_UI_SHARD=$ui_shard")
+fi
+if [[ "$race" == 1 ]]; then
+    env_args+=(--env "PICA_RACE=1")
+fi
+if [[ -n "${PICA_GOPROXY:-}" ]]; then
+    env_args+=(--env "GOPROXY=$PICA_GOPROXY")
+fi
+if [[ -n "${PICA_GO_TIMEOUT:-}" ]]; then
+    env_args+=(--env "PICA_GO_TIMEOUT=$PICA_GO_TIMEOUT")
+fi
+if [[ -n "${PICA_UI_BATCH_SIZE:-}" ]]; then
+    env_args+=(--env "PICA_UI_BATCH_SIZE=$PICA_UI_BATCH_SIZE")
+fi
+if [[ -n "${PICA_UI_CONCURRENCY:-}" ]]; then
+    env_args+=(--env "PICA_UI_CONCURRENCY=$PICA_UI_CONCURRENCY")
+fi
+if [[ -n "${PICA_UI_TIMEOUT_MS:-}" ]]; then
+    env_args+=(--env "PICA_UI_TIMEOUT_MS=$PICA_UI_TIMEOUT_MS")
+fi
+if [[ -n "${PICA_UI_REPORTER:-}" ]]; then
+    env_args+=(--env "PICA_UI_REPORTER=$PICA_UI_REPORTER")
+fi
+
+set +e
+docker run --rm --init \
+    --cap-drop=ALL \
+    --security-opt=no-new-privileges:true \
+    --user=10001:10001 \
+    --network=bridge \
+    --cpus="$cpus" \
+    --memory="$memory" \
+    --memory-swap="$memory" \
+    --pids-limit="$pids" \
+    --shm-size="$shm" \
+    --mount "type=bind,source=$run_dir/logs,target=/logs" \
+    "${cache_mount[@]}" \
+    "${env_args[@]}" \
+    "$image" "$mode" "$sha" "$@" 2>&1 | tee -a "$run_dir/output.log"
+rc=${PIPESTATUS[0]}
+set -e
+
+finish "$rc"

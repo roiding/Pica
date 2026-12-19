@@ -37,10 +37,11 @@ func TestReasoningReplayed(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}`))
 	}))
 	defer up.Close()
-	if err := provider.Save(provider.Provider{ID: "resp", Name: "Resp", Key: "k", Models: []string{"deepseek-flash"}, Responses: up.URL + "/v1"}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "resp", Name: "Resp", Key: "k", Models: []string{"deepseek-flash"}, Responses: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.Save(provider.Provider{ID: "chat", Name: "Chat", Key: "k", Models: []string{"deepseek-flash"}, Chat: up.URL + "/v1"}); err != nil {
+	searchesOn(t, provider.Chat, up.URL)
+	if err := provider.Save(provider.Provider{ID: "chat", Name: "Chat", Key: "k", Models: []string{"deepseek-flash"}, Chat: up.URL + "/v1", Searches: true}); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(model, reasoning string) string {

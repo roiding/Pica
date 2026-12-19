@@ -246,7 +246,7 @@ func TestClaudeTextToolCallsUnstreamed(t *testing.T) {
 func TestClaudeTextInvokeCallsAreMadeForReal(t *testing.T) {
 	for _, written := range []string{
 		invokeReported,
-		"<function_calls>\n" + `<invoke name="ToolSearch"><parameter name="query">select:mcp__magpie__magpie-browser__browser_navigate</parameter></invoke>` + "\n</function_calls>",
+		"<function_calls>\n" + `<invoke name="ToolSearch"><parameter name="query">select:mcp__magpie__magpie-image__generate_image</parameter></invoke>` + "\n</function_calls>",
 	} {
 		run := &subscriptionRun{}
 		told := stdinOf(t, run)

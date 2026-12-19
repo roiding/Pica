@@ -1,0 +1,138 @@
+# Testing
+
+The local Mac is for editing and review only. **Do not run tests, builds, or
+browser suites locally.** Instabox is already an isolated sandbox, so tests
+run there directly. The OCI host is the user's own machine, so tests there run
+inside Docker. GitHub Actions remains disabled; tests follow commits pushed to
+the public repository and fetched at an exact SHA.
+
+## Pica test contract
+
+`UPSTREAM.md` and the current Pica behavior are the acceptance criteria, not
+Magpie's historical feature set. Keep inherited tests when they still protect
+behavior Pica retains; update or remove assertions for features Pica removes
+or changes. New behavior and changed contracts need Pica tests at the relevant
+API, data, or UI boundary. Do not preserve an upstream expectation just to
+keep its test green, and do not treat a passing inherited test as proof that a
+Pica-specific change is covered.
+
+## Remote runners
+
+The complete usage and safety contract are in
+[`build/test/README.md`](../build/test/README.md). The main pieces are:
+
+- [`build/test/run-host.sh`](../build/test/run-host.sh) — direct Instabox
+  runner. It clones the public GitHub HTTPS repository at an exact
+  40-character commit SHA, verifies the box marker, uses a fresh HOME, and
+  keeps caches/logs on `/data`.
+- [`build/test/run.sh`](../build/test/run.sh) — OCI host launcher; builds the
+  Docker image, applies resource and isolation limits, and preserves logs and
+  exit codes.
+- [`build/test/Dockerfile`](../build/test/Dockerfile) and
+  [`build/test/entrypoint.sh`](../build/test/entrypoint.sh) — shared Linux
+  runner; both modes verify the fetched `HEAD` before running checks.
+- [`build/test/package.json`](../build/test/package.json) and
+  [`build/test/package-lock.json`](../build/test/package-lock.json) — lock
+  Playwright `1.62.1`; the image installs Chromium and WebKit itself.
+
+## Commands
+
+Push the reviewed commit to the public repository first. Both runners fetch
+that exact SHA from GitHub, never from the local Mac checkout. Run the first
+set inside Instabox; run the OCI commands from a checkout containing
+`build/test/` on the OCI host.
+
+```sh
+SHA=<exact-40-character-commit-sha>
+
+build/test/run-host.sh go-vet "$SHA"             # Instabox direct
+build/test/run-host.sh go-build "$SHA"
+build/test/run-host.sh go-test "$SHA"
+build/test/run-host.sh go "$SHA"                 # vet, build, test
+build/test/run-host.sh guards "$SHA"
+build/test/run-host.sh ui "$SHA"                 # Chromium then WebKit
+
+build/test/run.sh go "$SHA"                      # OCI, isolated Docker
+PICA_RACE=1 build/test/run.sh go-test "$SHA"      # OCI race run
+build/test/run.sh ui "$SHA"                      # OCI browser suite
+```
+
+`go-vet` and `go-test` accept package paths after the SHA. `ui` accepts
+repo-relative test files or directories after the SHA. UI defaults are
+sequential engine passes, serial file execution (`PICA_UI_CONCURRENCY=1`), and
+25 files per `node --test` batch (`PICA_UI_BATCH_SIZE=25`). The screenshot
+baseline defaults to the tested commit's first parent; set `PICA_UI_BASE_SHA`
+to an exact 40-character SHA to override it. A root commit must supply that
+variable. UI tests never follow a moving `main` branch.
+
+Instabox Free provides 4 vCPU / 8 GiB and one machine; an initial running
+window is 120 minutes. Keep its persistent cache, state, and logs under
+`/data`:
+
+```sh
+PICA_STATE_DIR=/data/pica-test \
+PICA_LOG_DIR=/data/pica-test/runs \
+PICA_CACHE_DIR=/data/pica-test/cache \
+build/test/run-host.sh go "$SHA"
+```
+
+`PICA_CPUS` and `PICA_MEMORY` apply only to OCI Docker runs; Instabox has fixed
+resources. Use `instabox ssh` or a background job for long commands rather
+than `instabox exec`, which has a 600-second limit. Split the full UI suite
+across explicit shards and separate runs:
+
+```sh
+PICA_STATE_DIR=/data/pica-test PICA_LOG_DIR=/data/pica-test/runs \
+PICA_CACHE_DIR=/data/pica-test/cache \
+PICA_UI_SHARD=1/20 PICA_BROWSER=chromium \
+build/test/run-host.sh ui "$SHA"
+```
+
+`PICA_UI_SHARD=I/N` partitions the selected test-file list in stable,
+lexicographically sorted order into round-robin shards. Use the same commit
+SHA and shard count for every run; change `PICA_BROWSER` to `webkit` for the
+second engine pass. A 4c/22g OCI host is preferable for full/race runs;
+`run.sh` keeps those tests inside a resource-limited Docker container. Leave
+memory for the host and Docker, for example:
+
+```sh
+PICA_CPUS=4 PICA_MEMORY=18g PICA_PIDS_LIMIT=2048 \
+  build/test/run.sh go "$SHA"
+PICA_CPUS=4 PICA_MEMORY=18g PICA_RACE=1 \
+  build/test/run.sh go-test "$SHA"
+```
+
+## OCI isolation contract
+
+These limits apply to `run.sh` on OCI. Instabox already isolates the test
+machine and uses `run-host.sh` directly.
+
+- No `--privileged`, no host devices, no host sockets (including Docker), no
+  host network or published ports, no host `HOME`, and no credentials or
+  GitHub tokens.
+- The container runs as non-root uid `10001` with all capabilities dropped and
+  `no-new-privileges`; its `HOME`, `TMPDIR`, and cloned checkout are fresh for
+  each run. The cache is a dedicated Docker volume
+  (`pica-test-cache` by default).
+- Default limits are 4 CPUs, 6 GB memory with swap disabled, 2048 PIDs, and a
+  1 GB `/dev/shm`; each is overridable through `PICA_*` variables.
+- The combined log, per-step logs, `result.txt`, and `exit-code` are retained
+  under `${PICA_LOG_DIR:-/var/tmp/pica-test/runs}/<run-id>/`. `run.sh` exits
+  with the container's exit code.
+- A host lock keeps one full suite running at a time.
+- No workflow or Makefile target is added or changed. The runner never
+  commits, pushes, or creates branches.
+
+## Toolchain notes
+
+The image pins Go `1.27.5` with `GOTOOLCHAIN=local`; the current `go.mod`
+declares `go 1.26.8`, so the pinned toolchain satisfies it. Node `24.24.0`
+(Node 24 LTS) and Bun `1.4.2` (matching CI's `bun-version: 1.4.2`) supply the
+browser and plugin runtimes. Playwright is locked at `1.62.1` by
+`build/test/package.json` and `build/test/package-lock.json`, matching the GUI
+suite's documented tested version, with Chromium and WebKit baked into the
+image.
+
+Go checks use `-tags nogui`, so the desktop GUI (GTK/Wails) is not linked or
+tested in this container. The browser regressions are headless Playwright
+tests served from the repository's own assets and fixtures.

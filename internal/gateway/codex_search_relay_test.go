@@ -75,45 +75,46 @@ func (f *searchingRelay) reset(status int) {
 	f.mu.Unlock()
 }
 
+// A relay that does not run web.run itself is told so: with no vendor
+// route behind the model, the gateway never substitutes another model or
+// a search API.
+func TestCodexWebRunUnsupportedOnRelay(t *testing.T) {
+	fresh(t)
+	relay := newSearchingRelay(t)
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}}); err != nil {
+		t.Fatal(err)
+	}
+	h := New().Handler()
+	for _, path := range []string{"/v1/alpha/search", CodexPath + "/alpha/search"} {
+		relay.reset(200)
+		got := readSearchReply(t, codexSearchPost(h, path, codexSearchBody("relay/gpt-5.5")))
+		if !strings.Contains(got.Output, "does not support native web search") || got.EncryptedOutput != nil {
+			t.Fatalf("%s: answered %+v", path, got)
+		}
+		if len(relay.reached()) != 0 {
+			t.Fatalf("%s: unsupported search reached the relay: %v", path, relay.reached())
+		}
+	}
+}
+
 // A relay of OpenAI's API that runs Codex's web.run itself, set to search
-// the web by itself, is sent web.run as Codex sent it: magpie's searcher
-// was asked instead, and the relay's own search never used (YIXIE233 on
-// X). Not set so, it is searched by magpie as before; set so and failing,
-// magpie searches in its place and says why.
+// the web by itself, is sent web.run as Codex sent it and its answer is
+// returned as it is. When the relay fails, the model is told in web.run's
+// output with a 200 so the turn does not end; the gateway never searches
+// in its place.
 func TestCodexWebRunGoesToRelayThatSearches(t *testing.T) {
 	fresh(t)
 	relay := newSearchingRelay(t)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: true}); err != nil {
 		t.Fatal(err)
-	}
-	save := func(searches bool) {
-		t.Helper()
-		p := provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: searches}
-		if err := provider.Save(p); err != nil {
-			t.Fatal(err)
-		}
 	}
 	h := New().Handler()
 
-	// off: magpie's search, as before; the relay is asked nothing
-	save(false)
-	got := readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("relay/gpt-5.5")))
-	if !strings.Contains(got.Output, "go1.27.1") || len(relay.reached()) != 0 || len(apis.asked) != 1 {
-		t.Fatalf("off: %+v, relay %v, apis %v", got, relay.reached(), apis.asked)
-	}
-
-	// on: the relay's own search, the request as it came, its answer as it is
-	save(true)
 	for _, path := range []string{"/v1/alpha/search", CodexPath + "/alpha/search"} {
 		relay.reset(200)
-		apis.asked = nil
-		got = readSearchReply(t, codexSearchPost(h, path, codexSearchBody("relay/gpt-5.5")))
+		got := readSearchReply(t, codexSearchPost(h, path, codexSearchBody("relay/gpt-5.5")))
 		if got.Output != "OpenAI news from the relay" || got.EncryptedOutput == nil || *got.EncryptedOutput != "relay-cipher" || len(got.Results) != 1 {
 			t.Fatalf("%s: answered %+v", path, got)
-		}
-		if len(apis.asked) != 0 {
-			t.Fatalf("%s: magpie searched too: %v", path, apis.asked)
 		}
 		if p := relay.reached(); len(p) != 1 || p[0] != "/v1/alpha/search" {
 			t.Fatalf("%s: relay reached %v", path, p)
@@ -129,28 +130,25 @@ func TestCodexWebRunGoesToRelayThatSearches(t *testing.T) {
 		}
 	}
 
-	// on, and the relay can't: magpie searches in its place, never ending the turn
 	relay.reset(404)
-	apis.asked = nil
-	got = readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("relay/gpt-5.5")))
-	if !strings.Contains(got.Output, "Relay's web search failed") || !strings.Contains(got.Output, "404") ||
-		!strings.Contains(got.Output, "go1.27.1") || len(apis.asked) != 1 {
-		t.Fatalf("relay failing: %+v, apis %v", got, apis.asked)
+	got := readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("relay/gpt-5.5")))
+	if !strings.Contains(got.Output, "Relay's native web search failed") || !strings.Contains(got.Output, "404") ||
+		!strings.Contains(got.Output, "does not support native web search") || got.EncryptedOutput != nil {
+		t.Fatalf("relay failing: %+v", got)
+	}
+	if p := relay.reached(); len(p) != 1 || p[0] != "/v1/alpha/search" {
+		t.Fatalf("relay failing reached %v", p)
 	}
 }
 
-// In a routing group the switch is the member's that a turn goes to: a
-// group led by a relay that searches sends web.run to it, one led by a
-// provider that doesn't is searched by magpie, though a member after it
+// In a routing group the switch is the leading member's: a group led by a
+// relay that searches sends web.run to it, while one led by a provider
+// that doesn't gets the unsupported-search reply even if a later member
 // searches.
 func TestCodexWebRunInGroupFollowsLeadingMember(t *testing.T) {
 	fresh(t)
 	relay := newSearchingRelay(t)
 	other := newSearchingRelay(t)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
-		t.Fatal(err)
-	}
 	for _, p := range []provider.Provider{
 		{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: true},
 		{ID: "plain", Name: "Plain", Key: "plain-k", Responses: other.URL + "/v1", Models: []string{"gpt-5.5"}},
@@ -168,63 +166,66 @@ func TestCodexWebRunInGroupFollowsLeadingMember(t *testing.T) {
 	}
 
 	group("relay/gpt-5.5", "plain/gpt-5.5")
+	relay.reset(200)
+	other.reset(200)
 	got := readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("group/g")))
-	if got.Output != "OpenAI news from the relay" || len(apis.asked) != 0 || len(other.reached()) != 0 {
-		t.Fatalf("relay first: %+v, apis %v, plain %v", got, apis.asked, other.reached())
+	if got.Output != "OpenAI news from the relay" || len(relay.reached()) != 1 || len(other.reached()) != 0 {
+		t.Fatalf("relay first: %+v, relay %v, plain %v", got, relay.reached(), other.reached())
 	}
 	if relay.bodies[0]["model"] != "gpt-5.5" {
 		t.Fatalf("relay asked for %v", relay.bodies[0]["model"])
 	}
 
 	relay.reset(200)
+	other.reset(200)
 	group("plain/gpt-5.5", "relay/gpt-5.5")
 	got = readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("group/g")))
-	if !strings.Contains(got.Output, "go1.27.1") || len(apis.asked) != 1 || len(relay.reached()) != 0 || len(other.reached()) != 0 {
-		t.Fatalf("plain first: %+v, apis %v, relay %v, plain %v", got, apis.asked, relay.reached(), other.reached())
+	if !strings.Contains(got.Output, "does not support native web search") || got.EncryptedOutput != nil ||
+		len(relay.reached()) != 0 || len(other.reached()) != 0 {
+		t.Fatalf("plain first: %+v, relay %v, plain %v", got, relay.reached(), other.reached())
 	}
 }
 
-// Codex's web_search tool on a turn goes to a relay set to search by
-// itself as Codex sent it, and magpie's searcher isn't asked; not set so,
-// the relay is sent no web_search tool, magpie's search in its place.
+// A web_search tool reaches a provider that runs web search itself as the
+// client sent it. A relay that does not search natively is refused before
+// the turn reaches it; the gateway does not substitute its own search.
 func TestResponsesWebSearchToolToRelayThatSearches(t *testing.T) {
 	fresh(t)
 	relay := newSearchingRelay(t)
-	apis := newSearchAPIs(t)
-	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
+	body := `{"model":"relay/gpt-5.5","stream":false,"input":[{"role":"user","content":[{"type":"input_text","text":"What is the latest Go release?"}]}],"tools":[{"type":"web_search","external_web_access":true}]}`
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: true}); err != nil {
 		t.Fatal(err)
 	}
-	body := `{"model":"relay/gpt-5.5","stream":false,"input":[{"role":"user","content":[{"type":"input_text","text":"What is the latest Go release?"}]}],"tools":[{"type":"web_search","external_web_access":true}]}`
-	ask := func(searches bool) map[string]any {
-		t.Helper()
-		if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}, Searches: searches}); err != nil {
-			t.Fatal(err)
+	relay.reset(200)
+	rec := httptest.NewRecorder()
+	New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+	if rec.Code != 200 || len(relay.bodies) == 0 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	tools, _ := relay.bodies[0]["tools"].([]any)
+	found := false
+	for _, tool := range tools {
+		if m, _ := tool.(map[string]any); m["type"] == "web_search" {
+			found = true
 		}
+	}
+	if !found {
+		t.Fatalf("native relay was sent no web_search: %v", relay.bodies[0]["tools"])
+	}
+
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "relay-k", Responses: relay.URL + "/v1", Models: []string{"gpt-5.5"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, stream := range []string{"false", "true"} {
+		body := `{"model":"relay/gpt-5.5","stream":` + stream + `,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"latest news"}]}],"tools":[{"type":"web_search"}]}`
 		relay.reset(200)
-		apis.asked = nil
-		rec := httptest.NewRecorder()
+		rec = httptest.NewRecorder()
 		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
-		if rec.Code != 200 {
-			t.Fatalf("%d %s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "does not support web search") {
+			t.Fatalf("unsupported relay stream=%s: %d %s", stream, rec.Code, rec.Body.String())
 		}
-		if len(relay.bodies) == 0 {
-			t.Fatal("the relay was asked nothing")
+		if len(relay.reached()) != 0 {
+			t.Fatalf("unsupported stream=%s web search reached the relay: %v", stream, relay.reached())
 		}
-		return relay.bodies[0]
-	}
-	hasSearch := func(q map[string]any) bool {
-		tools, _ := q["tools"].([]any)
-		for _, x := range tools {
-			if m, _ := x.(map[string]any); m["type"] == "web_search" {
-				return true
-			}
-		}
-		return false
-	}
-	if q := ask(true); !hasSearch(q) || len(apis.asked) != 0 {
-		t.Fatalf("on: tools %v, apis %v", q["tools"], apis.asked)
-	}
-	if q := ask(false); hasSearch(q) {
-		t.Fatalf("off: the relay was sent web_search: %v", q["tools"])
 	}
 }

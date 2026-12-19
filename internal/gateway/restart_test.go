@@ -18,7 +18,7 @@ import (
 // the answer says so.
 func TestRestartAskedOnlyFromThisComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	_, secrets := newCaller(t, "Page")
 	s := settings.Load()
@@ -78,7 +78,7 @@ func TestRestartAskedOnlyFromThisComputer(t *testing.T) {
 // A forced ask reaches the forcing restarter; an ordinary one doesn't.
 func TestRestartForceReachesTheForcingRestarter(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	var which []string
 	SetRestarter(func(string) RestartReply { which = append(which, "wait"); return RestartReply{State: "waiting"} })
 	SetForceRestarter(func(string) RestartReply {

@@ -199,7 +199,6 @@ func TestDshSettingsEndpoint(t *testing.T) {
 // unlisted is listed whole (dshRouteMaxTokens).
 func TestDshModelLimits(t *testing.T) {
 	dshTempHome(t)
-	visionOff(t) // else v/see describes images to v/plain, which takes them then
 	if err := provider.Save(provider.Provider{ID: "v", Name: "V", Chat: "https://example.test/v1", Key: "k", Models: []string{"see", "plain"}}); err != nil {
 		t.Fatal(err)
 	}

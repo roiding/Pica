@@ -27,7 +27,7 @@ func TestWindowsOptionsWebViewData(t *testing.T) {
 	}
 
 	exe := filepath.Join(r, "Magpie", "magpie.exe")
-	if err := os.MkdirAll(filepath.Join(r, "Magpie", "data"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(r, "Magpie", "pica-data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(exe, nil, 0o755); err != nil {
@@ -35,7 +35,7 @@ func TestWindowsOptionsWebViewData(t *testing.T) {
 	}
 	appdir.UseExecutable(exe)
 	o := windowsOptions()
-	if want := filepath.Join(r, "Magpie", "data", "webview2"); o.WebviewUserDataPath != want {
+	if want := filepath.Join(r, "Magpie", "pica-data", "webview2"); o.WebviewUserDataPath != want {
 		t.Fatalf("portable: WebviewUserDataPath = %q, want %q", o.WebviewUserDataPath, want)
 	}
 	if !o.DisableQuitOnLastWindowClosed {

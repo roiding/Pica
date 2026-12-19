@@ -22,7 +22,7 @@ import (
 // so a third magpie weighs them too.
 func TestRemoteMagpiesWeighedByTheirCards(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	provider.ForgetRemoteCardsForTest()
 	t.Cleanup(provider.ForgetRemoteCardsForTest)
 	now := time.Now()

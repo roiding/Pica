@@ -27,7 +27,7 @@ import (
 // version, the shell that relaunches it, and the agents and plugin hosts
 // a `magpie web` starts (#2362, #4983). Outside stageDir, so a download
 // starting over (Stage) never clears it.
-const retiredName = ".magpie-old"
+const retiredName = ".pica-old"
 
 // retiredDir is the folder of the copies Install moved aside from bundle.
 func retiredDir(bundle string) string {

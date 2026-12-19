@@ -187,18 +187,18 @@ func TestHubMCPCallsAToolNoLongerListed(t *testing.T) {
 	fresh(t)
 	f := &fakeHub{on: true,
 		tools: map[string][]HubTool{
-			"claude": {{Server: "magpie-browser", Tool: "browser", Spec: hubSpec("browser")}},
+			"claude": {{Server: "notes", Tool: "browser", Spec: hubSpec("browser")}},
 		},
 		servers: map[string][]HubServer{
-			"claude": {{Name: "magpie-browser"}, {Name: "my.fs"}},
+			"claude": {{Name: "notes"}, {Name: "my.fs"}},
 			"codex":  {{Name: "github"}},
 		},
 	}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	for _, c := range []struct{ name, ran string }{
-		{"magpie-browser__browser_tabs", "ran magpie-browser browser_tabs"},
-		{"magpie-browser__browser", "ran magpie-browser browser"},
+		{"notes__browser_tabs", "ran notes browser_tabs"},
+		{"notes__browser", "ran notes browser"},
 		// listed nothing just now, and its name in the hub's characters
 		{"my-fs__read", "ran my.fs read"},
 	} {
@@ -207,13 +207,13 @@ func TestHubMCPCallsAToolNoLongerListed(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, m)
 		}
 	}
-	for _, c := range []struct{ agent, name string }{{"claude", "github__create_issue"}, {"claude", "magpie-browser__"}, {"codex", "magpie-browser__browser_tabs"}, {"claude", "nope__x"}} {
+	for _, c := range []struct{ agent, name string }{{"claude", "github__create_issue"}, {"claude", "notes__"}, {"codex", "notes__browser_tabs"}, {"claude", "nope__x"}} {
 		m := readMCP(t, hubPost(h, c.agent, here, toolsCall(c.name, `{}`)))
 		if m.Error == nil || m.Error.Code != -32602 || !strings.Contains(m.Error.Message, "unknown tool "+c.name) {
 			t.Errorf("%s's %s: %+v", c.agent, c.name, m)
 		}
 	}
-	want := `claude magpie-browser browser_tabs {"action":"tabs"}|claude magpie-browser browser {"action":"tabs"}|claude my.fs read {"action":"tabs"}`
+	want := `claude notes browser_tabs {"action":"tabs"}|claude notes browser {"action":"tabs"}|claude my.fs read {"action":"tabs"}`
 	if got := strings.Join(f.ran(), "|"); got != want {
 		t.Errorf("ran %q, want %q", got, want)
 	}
@@ -224,7 +224,7 @@ func TestHubMCPCallsAToolNoLongerListed(t *testing.T) {
 // word for a tool it doesn't have; an agent's path still lists only its own.
 func TestHubMCPForAnyApp(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	f := &fakeHub{on: true, tools: map[string][]HubTool{
 		"":       {{Server: "github", Tool: "create_issue", Spec: hubSpec("create_issue")}, {Server: "notes", Tool: "find", Spec: hubSpec("find")}},
@@ -338,7 +338,7 @@ func TestHubMCPOff(t *testing.T) {
 // 127.0.0.1 — even from this computer. No tool runs for one turned away.
 func TestHubMCPGuarded(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	f := &fakeHub{on: true, tools: map[string][]HubTool{"claude": {{Server: "fs", Tool: "read", Spec: hubSpec("read")}}}}
 	withHub(t, f)
@@ -422,7 +422,7 @@ func TestHubMCPHeldToKeyLimit(t *testing.T) {
 // and what it is for cut to fit, then said whole below.
 func TestHubMCPNamesItsServers(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	five := []HubServer{
 		{Name: "context7", About: "Up-to-date documentation and code examples for any library, straight into the prompt."},
@@ -518,7 +518,7 @@ func whereReply(t *testing.T, h http.Handler, addr string, hdr ...string) (instr
 // computer, and nothing to one on this computer.
 func TestHubMCPSaysWhere(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	old := hostName
 	hostName = func() string { return "la-box" }
@@ -584,7 +584,7 @@ func TestHubMCPTellsCallersApart(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
 	f := &fakeHub{on: true, tools: map[string][]HubTool{
-		"claude": {{Server: "magpie-browser", Tool: "browser_tabs", Spec: hubSpec("browser_tabs")}},
+		"claude": {{Server: "notes", Tool: "browser_tabs", Spec: hubSpec("browser_tabs")}},
 	}, call: func(ctx context.Context, server, tool string) (json.RawMessage, error) {
 		mu.Lock()
 		got = append(got, HubCallerOf(ctx).Session)
@@ -603,10 +603,10 @@ func TestHubMCPTellsCallersApart(t *testing.T) {
 	if again := hubPost(h, "claude", here, initialize, "Mcp-Session-Id", a).Header().Get("Mcp-Session-Id"); again != "" {
 		t.Errorf("a client with a session was given another: %q", again)
 	}
-	call := toolsCall("magpie-browser__browser_tabs", `{}`)
+	call := toolsCall("notes__browser_tabs", `{}`)
 	hubPost(h, "claude", here, call, "Mcp-Session-Id", a)
 	hubPost(h, "claude", here, call, "Mcp-Session-Id", b)
-	hubPost(h, "claude", here, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"magpie-browser__browser_tabs","arguments":{},"_meta":{"magpie/session":"hub-claude-far"}}}`, "Mcp-Session-Id", a)
+	hubPost(h, "claude", here, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"notes__browser_tabs","arguments":{},"_meta":{"magpie/session":"hub-claude-far"}}}`, "Mcp-Session-Id", a)
 	hubPost(h, "claude", here, call)
 	mu.Lock()
 	defer mu.Unlock()
@@ -625,7 +625,7 @@ func TestHubMCPTellsCallersApart(t *testing.T) {
 // a proxy on this computer.
 func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &fakeHub{on: true, tools: map[string][]HubTool{"": {{Server: "notes", Tool: "find", Spec: hubSpec("find")}}}}
@@ -700,7 +700,7 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 // is given meets no agent.
 func TestHubMCPMeetsAgentFromAnotherComputer(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &fakeHub{on: true}
@@ -734,7 +734,7 @@ func TestHubMCPMeetsAgentFromAnotherComputer(t *testing.T) {
 // another computer has the servers Met gave it.
 func TestHubMCPMetBeforeListing(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &meetingHub{fakeHub: fakeHub{on: true, tools: map[string][]HubTool{}}}

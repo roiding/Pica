@@ -350,7 +350,7 @@ func TestAntigravityStartModelKeepsItsLevels(t *testing.T) {
 func TestAntigravityStartInWSLKeepsItsLevels(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest())
 	setup(t, provider.Anthropic, &fake{})
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	fakeWSLNet(t, "172.17.32.1/20")
 	var ids []string
 	var models []catalog.Model

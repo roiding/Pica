@@ -653,13 +653,8 @@ type Try struct {
 	TierServed string `json:"tierServed,omitempty"`
 	Fail       string `json:"fail,omitempty"` // why it failed, as rest tells it
 	Error      string `json:"error,omitempty"`
-	// Reviewed: what the group's reviewer made of the answer
-	// (provider.Group.Review): "approved", "redo" (sent back, Error says
-	// why) or "unreviewed" (the reviewer couldn't be asked, and it went
-	// as it was); "" when it wasn't read
-	Reviewed string `json:"reviewed,omitempty"`
-	Rest     *Rest  `json:"rest,omitempty"`  // how long it now sits out; none when it was the last to try
-	Again    int64  `json:"again,omitempty"` // ms waited before it was tried again, the last one left
+	Rest       *Rest  `json:"rest,omitempty"`  // how long it now sits out; none when it was the last to try
+	Again      int64  `json:"again,omitempty"` // ms waited before it was tried again, the last one left
 	// Passed: it failed with others left, and its provider passes errors
 	// to the agent as they come (provider.Provider.PassErrors): nobody
 	// else was asked and nobody rests for that setting, whatever the
@@ -1204,7 +1199,7 @@ func (s *Server) gatewayTrace(w http.ResponseWriter, r *http.Request) {
 // ownerURL is the gateway's address on loopback, where the magpie serving
 // it is read by another magpie on this computer (OwnerTrace, OwnerLanes).
 // An address on another interface, or another host, gives "": the trace is
-// read from this computer alone, never from wherever MAGPIE_ADDR points.
+// read from this computer alone, never from wherever PICA_ADDR points.
 func ownerURL() string {
 	h, p, err := net.SplitHostPort(Addr())
 	if err != nil {

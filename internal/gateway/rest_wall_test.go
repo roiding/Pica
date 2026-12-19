@@ -64,9 +64,4 @@ func TestRestsKeepTheWallClock(t *testing.T) {
 	if !rested {
 		t.Fatal("slow starts never rested: the test proves nothing")
 	}
-
-	restSearchKey("tavily", "k1", time.Hour, "rate limited", time.Now())
-	if r, ok := searchKeyRest("tavily", "k1", time.Now()); !ok || monotonic(r.Until) {
-		t.Errorf("a search key's rest %v (%v) counts on the monotonic clock", r.Until, ok)
-	}
 }

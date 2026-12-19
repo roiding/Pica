@@ -1,7 +1,7 @@
 // Package tui is magpie in the terminal: one row per agent, arrow keys to pick
 // a field, enter to change it; and pages for providers and usage beside it
-// (pages.go), routing groups (routing.go), sessions (sessions.go) and the
-// library (library.go), 1–6 to go between them. In gateway mode
+// (pages.go), routing groups (routing.go) and the library (library.go),
+// 1–5 to go between them. In gateway mode
 // (gatewaymode.Decide) the Agents page is left out.
 package tui
 
@@ -27,7 +27,6 @@ import (
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/profile"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/termsafe"
 	"github.com/yetone/magpie/internal/uilang"
@@ -135,7 +134,6 @@ type model struct {
 	gsel      int    // its member or rule picked: the members, then the rules
 	period    usage.Period
 	sum       usage.Summary
-	direct    usage.Summary                // the agents' own calls, read from their session files
 	quotas    []provider.SubscriptionQuota // nil while the vendors are asked
 	qasked    bool                         // quotas were asked for
 	qaskedAt  time.Time                    // when they were last asked for (an asked read)
@@ -143,14 +141,6 @@ type model struct {
 	qtries    int                          // that load's asks again while a read was under way
 	qsentAt   time.Time                    // when the last load went out, asked or not
 	qleft     bool                         // windows read as what is left, not what is used
-	sstats    sessions.Stats               // the sessions' usage in the range picked
-	srange    int                          // in sessRanges
-	smodel    string                       // the model the sessions are narrowed to, "" for all
-	sfolder   string                       // the folder, "" for all
-	scost     bool                         // the chart shows cost, not tokens
-	slist     []sessions.Session           // the latest sessions, the most recently active first
-	ssel      int                          // the session picked among those shown
-	sstat     bool                         // the page shows the range's stats, not its sessions
 	lib       []libRow
 	lrow      int
 	libView   *library.View
@@ -209,7 +199,7 @@ func newModel() model {
 	}
 	s := settings.Load()
 	shown, hidden := settings.Arrange(s, set, func(a *agent.Agent) string { return a.ID })
-	m := model{agents: append(shown, hidden...), hidden: len(shown), period: usage.Week, srange: 1, qleft: s.QuotaLeft}
+	m := model{agents: append(shown, hidden...), hidden: len(shown), period: usage.Week, qleft: s.QuotaLeft}
 	// a gateway for other computers' agents (a server, a container) has
 	// no Agents page, as magpie web's hasn't; it, and a computer whose
 	// agents have nothing to pick here, open on the Providers page
@@ -265,9 +255,7 @@ func (m *model) reload() {
 			m.gsel = clamp(m.gsel, len(g.Members)+len(g.Rules))
 		}
 	case pageUsage:
-		m.sum, m.direct = usage.Summaries(m.period)
-	case pageSessions:
-		m.reloadSessions()
+		m.sum = usage.Summarize(m.period)
 	case pageLibrary:
 		m.reloadLibrary()
 	}
@@ -383,14 +371,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.quotas = provider.WithCheckins(m.quotas)
 		}
 		return m, nil
-	case sessFilterMsg:
-		m.ssel = 0
-		if msg.folder {
-			m.sfolder = msg.value
-		} else {
-			m.smodel = msg.value
-		}
-		return m, nil
 	case askMsg:
 		m.openAsk(msg.a)
 		return m, nil
@@ -440,7 +420,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.goTo(p)
 			}
 			switch m.page {
-			case pageProviders, pageGroups, pageUsage, pageSessions, pageLibrary:
+			case pageProviders, pageGroups, pageUsage, pageLibrary:
 				if s := msg.String(); s == "q" || s == "esc" {
 					return m, tea.Quit
 				}
@@ -467,9 +447,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.updateGroups(msg)
 			case pageUsage:
 				return m.updateUsage(msg)
-			case pageSessions:
-				m.flash = ""
-				return m.updateSessions(msg)
 			case pageLibrary:
 				m.flash = ""
 				return m.updateLibrary(msg)
@@ -501,7 +478,7 @@ func (m model) pages() []page {
 	return ps
 }
 
-// pagesKeys is the keys that go to the pages, for the hints: "1–6".
+// pagesKeys is the keys that go to the pages, for the hints: "1–5".
 func (m model) pagesKeys() string { return fmt.Sprintf("1–%d", len(m.pages())) }
 
 // pageKey is the page a key goes to: its number among the pages shown, or
@@ -916,13 +893,6 @@ func (m model) View() string {
 		case pageLibrary:
 			body = m.viewLibrary()
 			footer = hints("↑↓", "item", "↵", "agents", "a", "add", "e", "edit", "u", "update skill", "i", "bring in", "d", "remove", "s", "sync", "r", "reload", m.pagesKeys(), "pages", "q", "quit")
-		case pageSessions:
-			body = m.viewSessions()
-			if m.sstat {
-				footer = hints("←→", "range", "M", "model", "f", "folder", "x", "clear", "c", "tokens / cost", "s", "sessions", "r", "reload", m.pagesKeys(), "pages", "q", "quit")
-			} else {
-				footer = hints("↑↓", "session", "↵", "resume", "←→", "range", "M", "model", "f", "folder", "x", "clear", "s", "stats", "r", "reload", m.pagesKeys(), "pages", "q", "quit")
-			}
 		case pageUsage:
 			body = m.viewUsage()
 			if hasCardActions(m.quotas) {

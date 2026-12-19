@@ -16,7 +16,7 @@ import (
 // refusal says how.
 func TestQuotasOverLAN(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	h := lanGuard(New().Handler())
 	call := func(from string, hdr ...string) (int, string) {
 		r := httptest.NewRequest("GET", "/v1/magpie/quotas", nil)
@@ -60,17 +60,17 @@ func TestQuotasOverLAN(t *testing.T) {
 	if c, _ := call("192.168.1.9:5000", "Authorization", "Bearer "+key); c != http.StatusForbidden {
 		t.Fatal("not shared got", c)
 	}
-	// a gateway MAGPIE_ADDR puts on the network asks another machine for a
+	// a gateway PICA_ADDR puts on the network asks another machine for a
 	// gateway key, shared or not, and answers one that has it
-	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 	if c, b := call("192.168.1.9:5000"); c != http.StatusUnauthorized || !strings.Contains(b, "no API key was sent") {
-		t.Fatal("MAGPIE_ADDR, not shared, no key:", c, b)
+		t.Fatal("PICA_ADDR, not shared, no key:", c, b)
 	}
 	if _, err := access.Update("on-key", access.Change{Key: keys[0].ID}); err != nil {
 		t.Fatal(err)
 	}
 	if c, b := call("192.168.1.9:5000", "Authorization", "Bearer "+key); c != 200 || !strings.Contains(b, `"object":"list"`) {
-		t.Fatal("MAGPIE_ADDR, not shared, with the key:", c, b)
+		t.Fatal("PICA_ADDR, not shared, with the key:", c, b)
 	}
 	if c, _ := call("[::1]:5000"); c != 200 {
 		t.Fatal("loopback got", c)
@@ -83,7 +83,7 @@ func TestQuotasOverLAN(t *testing.T) {
 // a wrong one).
 func TestLANRefusalSaysWhichKey(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	h := lanGuard(New().Handler())
 	newCaller(t, "Codex box")
 	call := func(hdr ...string) (int, string) {

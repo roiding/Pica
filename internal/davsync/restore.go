@@ -320,19 +320,17 @@ func (c Config) syncs(part string) bool {
 		return c.Agents
 	case "library":
 		return c.library()
-	case "memory":
-		return c.memoryOn()
 	case agentFilesPart:
 		return c.AgentFiles
 	}
 	return true
 }
 
-// Synced is the parts c syncs, in Parts' order, memory and the agents'
+// Synced is the parts c syncs, in Parts' order, and the agents'
 // own settings last.
 func (c Config) Synced() []string {
 	var out []string
-	for _, p := range append(slices.Clone(Parts), "memory", agentFilesPart) {
+	for _, p := range append(slices.Clone(Parts), agentFilesPart) {
 		if c.syncs(p) {
 			out = append(out, p)
 		}
@@ -355,11 +353,11 @@ func (c Config) left() []string {
 // (unset): what goes up to a server with none of its own. Another
 // computer that syncs such a part then puts its own there on joining, as
 // with any unset part (#5642), and none is brought down from this one.
-// Agents, library and memory are left out by collect already.
+// Agents and library are left out by collect already.
 func (c Config) only(b backup.Bundle) backup.Bundle {
 	if !c.syncs("providers") {
 		b.Providers, b.Groups, b.Icons, b.Order, b.GroupOrder = nil, nil, nil, nil, nil
-		b.Searches, b.Plugins, b.Proxies = nil, nil, nil
+		b.Plugins, b.Proxies = nil, nil
 	}
 	if !c.syncs("settings") {
 		s := settings.Defaults()

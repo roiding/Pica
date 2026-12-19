@@ -67,12 +67,12 @@ function settingsServer(lang, posts, over) {
 
 const en = {
   name: "Require a client certificate",
-  sub: "Other computers reach magpie over HTTPS only with a certificate issued here, even with a gateway key; this computer always can",
+  sub: "Other computers reach Pica over HTTPS only with a certificate issued here, even with a gateway key; this computer always can",
   certs: "Client certificates",
-  certsSub: "Saved to Downloads for the device: the certificate, its key and magpie’s CA",
+  certsSub: "Saved to Downloads for the device: the certificate, its key and Pica’s CA",
   field: "Device name", issue: "Issue", revoke: "Revoke",
-  lockout: "This page is open from another computer without a certificate, so turning this on would shut it out: turn it on from the computer magpie runs on",
-  own: "This page uses that certificate, so it would be shut out: do this from another device, or from the computer magpie runs on",
+  lockout: "This page is open from another computer without a certificate, so turning this on would shut it out: turn it on from the computer Pica runs on",
+  own: "This page uses that certificate, so it would be shut out: do this from another device, or from the computer Pica runs on",
   cert: "Client certificate", ca: "Server CA", hint: "PEM files, for a server that asks for one (mTLS)",
 };
 const zh = { name: "要求客户端证书" };

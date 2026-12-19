@@ -235,7 +235,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     await t.test("the reader's own order shows every page; the home order folds again, in the reader's language", async () => {
       const kept = { folded: ["models"], posts: [] };
-      const order = ["providers", "agents", "sessions", "library", "artifacts", "routing", "groups", "gateway", "usage", "masking", "plugins"];
+      const order = ["providers", "agents", "library", "routing", "groups", "gateway", "usage", "masking", "plugins"];
       const { context, page, errors } = await opened(browser, "zh", kept);
       await head(page, "models").waitFor();
       await page.evaluate((o) => { localStorage.setItem("magpie.navOrder", JSON.stringify(o)); }, order);
@@ -250,7 +250,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal((await head(page, "work").innerText()).trim(), "使用");
       assert.equal(await head(page, "models").getAttribute("aria-expanded"), "false");
       assert.equal(await page.locator('#nav button[data-view="routing"]').isVisible(), false, "folded again");
-      assert.ok(await page.locator('#nav button[data-view="sessions"]').isVisible());
+      assert.ok(await page.locator('#nav button[data-view="library"]').isVisible());
       await head(page, "models").click();
       await page.locator('#nav button[data-view="routing"]').waitFor({ state: "visible" });
       assert.deepEqual(kept.posts, [{ group: "models", folded: false }]);

@@ -16,6 +16,7 @@ func TestResponsesInstructionRolesThroughSearch(t *testing.T) {
 	if err := provider.Save(provider.Provider{
 		ID: "instruction-relay", Name: "Instruction relay", Key: "k",
 		Responses: srv.URL + "/v1", Models: []string{"example-model"},
+		Searches: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

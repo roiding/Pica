@@ -365,7 +365,7 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("MAGPIE_TRUST_PROXY", tc.trust)
 			// The guard requires sharing for nonlocal peers, without opening a listener.
-			t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+			t.Setenv("PICA_ADDR", "0.0.0.0:3425")
 			req := httptest.NewRequest("POST", "http://127.0.0.1/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","origin":"local","messages":[{"role":"user","content":"hello"}]}`))
 			req.RemoteAddr = tc.peer
 			req.Header.Set("X-Magpie-Origin", "local")

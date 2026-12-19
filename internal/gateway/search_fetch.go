@@ -19,23 +19,12 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 
-	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
-	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// The web search MCP server's second tool, web_fetch (#2286, blackrion):
-// an agent that found a page with web_search, and has no fetch tool of its
-// own, reads it. The URL is the agent's, so the page is downloaded the way
-// a caller's image is (publicClient): from public addresses only, through
-// every redirect, so a gateway key's holder can't have magpie read a
-// service only this computer, or the user's network, reaches. A page is
-// read for at most webFetchTimeout and webFetchRead bytes; an HTML page is
-// given as Markdown-like text, other text as it is, anything else refused.
-// A long page comes in parts of max_chars characters, offset naming where
-// the next starts. A search API a plugin gives may read the page in
-// magpie's place, when the user picked it (page_reader.go).
+// fetchArgs and fetchPart are the native DeepSeek fetch bridge's page text
+// shape. The request that reads a page for the chat page's read_url uses
+// the same fetchPage; the retired gateway web_fetch MCP is gone.
 
 const fetchMCPTool = "web_fetch"
 
@@ -109,47 +98,6 @@ func clientOffersFetch(req *Request, from provider.Protocol, body []byte) bool {
 		}
 	}
 	return false
-}
-
-// runWebFetch reads the page a web_fetch call names, held to who's gateway key
-// limit (budget.Reserve) and attributed to callFor when a PageReader plugin is
-// configured. Neither readPage nor the chat page's read_url is altered.
-func (s *Server) runWebFetch(ctx context.Context, who access.Identity, callFor *CallFor, a fetchArgs) (string, error) {
-	raw := strings.TrimSpace(a.URL)
-	if raw == "" {
-		return "", searchMCPError("web_fetch needs a url")
-	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", searchMCPError("web_fetch reads only http:// and https:// URLs, not " + raw)
-	}
-	if a.Offset < 0 {
-		return "", searchMCPError("offset can't be negative")
-	}
-	limit := a.MaxChars
-	if limit <= 0 {
-		limit = webFetchChars
-	}
-	limit = min(limit, webFetchMaxChars)
-	release, refused := budget.Reserve(who, int64(len(raw)), "", limitClock())
-	if refused != nil {
-		return "", refused
-	}
-	defer release()
-	// read by the reader Settings names when there is one (readPage), each
-	// row of it attributed to callFor
-	ctx = context.WithValue(netproxy.With(ctx, ""), searchForKey{}, callFor)
-	title, text, final, err := s.readPage(ctx, u)
-	if err != nil {
-		return "", searchMCPError("couldn't fetch " + u.Redacted() + ": " + err.Error())
-	}
-	return fetchPart(final, title, text, a.Offset, limit), nil
-}
-
-// fetchMCPRun reads the page a web_fetch names, held to the calling gateway
-// key's limit as a search is.
-func (s *Server) fetchMCPRun(r *http.Request, a fetchArgs) (string, error) {
-	return s.runWebFetch(r.Context(), access.Caller(r.Context()), &CallFor{Agent: callerOf(r).agent, MCP: true}, a)
 }
 
 // fetchPart is what web_fetch answers: where the page was read from, its

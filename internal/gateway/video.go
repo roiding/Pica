@@ -362,9 +362,9 @@ func VideomakerMissingOf(v string) string {
 func AutoVideomaker() string {
 	// the provider the pick is held to makes them while it can (heldPick,
 	// auto_picks.go): one added later doesn't take it over
-	held := heldPick(slotVideo)
+	held := heldPick("video")
 	m := autoVideomaker(held)
-	settlePick(slotVideo, held, held != "" && providerOfRef(m) == held, providerOfRef(m))
+	settlePick("video", held, held != "" && providerOfRef(m) == held, providerOfRef(m))
 	return m
 }
 

@@ -37,7 +37,7 @@
 //
 // SHARES_DB (D1) holds them in lib_shares, their users in lib_uses and
 // likes in lib_likes, and each address's asks in the asks table groups.js
-// and shares.js keep too, under hashes of their own.
+// keeps too, under a hash of its own.
 
 import { mdHTML, mdPlain } from "./md.js";
 import { json, refuse, sha256, randomID, randomToken, randomNonce, same, held, day, edge, bodyOf, esc, langOf, HEART, THEME, COPY, headers, addColumns, madeOnce, SORTS } from "./groups.js";

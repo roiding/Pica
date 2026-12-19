@@ -8,18 +8,18 @@ import (
 	"testing"
 )
 
-// what the reporter of #7812 found holding .config\magpie: an agent's MCP
+// what the reporter of #7812 found holding .config\pica: an agent's MCP
 // servers from mcp-npm, the free-model runner's node, the plugin host
 func TestHolding(t *testing.T) {
-	cfg := `C:\Users\u\.config\magpie`
+	cfg := `C:\Users\u\.config\pica`
 	ps := []Proc{
 		{PID: 1, PPID: 0, Args: `C:\Windows\explorer.exe`},
 		{PID: 10, PPID: 1, Args: `"C:\Users\u\AppData\Local\Programs\magpie\magpie.exe"`}, // self
 		{PID: 20, PPID: 1, Args: `C:\Users\u\.local\bin\claude.exe`},
-		{PID: 21, PPID: 20, Args: `node C:\Users\u\.config\magpie\mcp-npm\ab12\node_modules\figma-developer-mcp\dist\cli.js --stdio`},
-		{PID: 22, PPID: 20, Args: `node c:/users/u/.config/magpie/mcp-npm/cd34/node_modules/@scope/devtools-mcp/index.js`},
-		{PID: 30, PPID: 10, Args: `"C:\Users\u\.config\magpie\our-free-model\runtime\node-v24.21.0-win32-x64\node.exe" runner.js`},
-		{PID: 40, PPID: 1, Args: `node C:\Users\u\.config\magpie-old\x.js`}, // another folder
+		{PID: 21, PPID: 20, Args: `node C:\Users\u\.config\pica\mcp-npm\ab12\node_modules\figma-developer-mcp\dist\cli.js --stdio`},
+		{PID: 22, PPID: 20, Args: `node c:/users/u/.config/pica/mcp-npm/cd34/node_modules/@scope/devtools-mcp/index.js`},
+		{PID: 30, PPID: 10, Args: `"C:\Users\u\.config\pica\our-free-model\runtime\node-v24.21.0-win32-x64\node.exe" runner.js`},
+		{PID: 40, PPID: 1, Args: `node C:\Users\u\.config\pica-old\x.js`}, // another folder
 		{PID: 41, PPID: 1, Args: `notepad.exe`},
 		{PID: 42, PPID: 1, Args: ``},
 	}

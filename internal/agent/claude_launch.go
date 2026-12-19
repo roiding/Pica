@@ -76,7 +76,7 @@ func ClaudeLaunch(home string) (string, error) {
 			return "", errs[0]
 		}
 	default:
-		if err := a.Sync(); err != nil {
+		if err := a.syncOwned(); err != nil {
 			return "", err
 		}
 	}

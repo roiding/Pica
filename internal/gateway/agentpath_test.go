@@ -16,7 +16,7 @@ import (
 // agent is left as it is.
 func TestAgentInPath(t *testing.T) {
 	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
+	t.Setenv("PICA_ADDR", "")
 	// package agent lists the agents (usage.Agents), and isn't linked here
 	was := usage.PluginAgents
 	usage.PluginAgents = func() []usage.Known {

@@ -54,7 +54,7 @@ func TestSideCallCoolTryLeavesOwnTemperature(t *testing.T) {
 	prev := served.Swap(gateway.New())
 	t.Cleanup(func() { served.Store(prev) })
 
-	got, err := completeVia(served.Load(), context.Background(), "rl/gpt-6.2-sol", "high", "s", "u")
+	got, err := completeAs(served.Load(), gateway.OwnAgent, "", context.Background(), "rl/gpt-6.2-sol", "high", "s", "u")
 	if err != nil || got != `{"merge":[]}` {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -66,4 +66,16 @@ func TestSideCallCoolTryLeavesOwnTemperature(t *testing.T) {
 	if _, ok := bodies[1]["temperature"]; ok {
 		t.Fatalf("the cooler try went with temperature: %v", bodies[1])
 	}
+}
+
+// glmLevels are glm-5.4's levels on Zhipu as its list gives them: no none.
+var glmLevels = []string{"low", "medium", "high", "max"}
+
+// glmCutChat is a cut reply on Chat Completions: all of max_tokens spent
+// thinking, no text, stopped at its length.
+func glmCutChat(limit int64) string {
+	b, _ := json.Marshal(map[string]any{"id": "c1", "object": "chat.completion", "model": "glm-5.4",
+		"choices": []map[string]any{{"index": 0, "message": map[string]any{"role": "assistant", "content": "", "reasoning_content": "Let me look at each note in turn. n1 and n2 both say"}, "finish_reason": "length"}},
+		"usage":   map[string]any{"prompt_tokens": 900, "completion_tokens": limit, "total_tokens": 900 + limit, "completion_tokens_details": map[string]any{"reasoning_tokens": limit}}})
+	return string(b)
 }

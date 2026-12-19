@@ -30,7 +30,7 @@ func TestPartsReadStringsWhereDecoded(t *testing.T) {
 		chunks = append(chunks, packed)
 	}
 	t.Cleanup(ReleaseScratch)
-	ps := pairRows(All, now, chunks, nil, nil, nil)
+	ps := pairRows(All, now, chunks, nil)
 	pass := newCellPass(All, Filter{}, now, true)
 	since := now.AddDate(0, 0, -1)
 	allocs := func(name string, fn func()) {
@@ -48,15 +48,15 @@ func TestPartsReadStringsWhereDecoded(t *testing.T) {
 			t.Errorf("%s allocated %d bytes for %d bytes of strings", name, least, section)
 		}
 	}
-	allocs("partsOf", func() { ps.partsOf(pass, nil, nil) })
+	allocs("partsOf", func() { ps.partsOf(pass, nil) })
 	allocs("cellsBefore", func() { ps.cellsBefore(pass, now.Add(time.Second)) })
-	allocs("heatDaysOf", func() { ps.heatDaysOf(since, now, Filter{}, nil, nil, nil) })
+	allocs("heatDaysOf", func() { ps.heatDaysOf(since, now, Filter{}, nil, nil) })
 
 	// what they keep is right after every buffer was read over again
-	parts := ps.partsOf(pass, nil, nil)
+	parts := ps.partsOf(pass, nil)
 	before := ps.cellsBefore(pass, now.Add(time.Second))
-	days := ps.heatDaysOf(since, now, Filter{}, nil, nil, nil)
-	ps.partsOf(newCellPass(All, Filter{Model: "model-3"}, now, true), nil, nil)
+	days := ps.heatDaysOf(since, now, Filter{}, nil, nil)
+	ps.partsOf(newCellPass(All, Filter{Model: "model-3"}, now, true), nil)
 	models := map[string]int{}
 	for _, p := range parts {
 		for _, c := range p.cells {

@@ -196,6 +196,19 @@ func TestAsideForeignProviderAndSyncAreReadOnly(t *testing.T) {
 	}
 }
 
+func TestAsideStageRefusesForeignProvider(t *testing.T) {
+	settings, models := asideHome(t)
+	writeFile(t, models, `{"providers":{"magpie":{"apiKey":"another-instance","baseUrl":"http://127.0.0.1:3425/v1"}}}`)
+	before := readFile(settings) + readFile(models)
+	a := mustFindAside(t)
+	if err := a.Stage("model", "native/other"); !foreignOwned(err) {
+		t.Fatalf("Stage error = %v, want foreign-owner refusal", err)
+	}
+	if readFile(settings)+readFile(models) != before {
+		t.Fatal("staging changed a foreign-owned provider")
+	}
+}
+
 func TestAsideUnavailableRuntimeCanRegisterProvider(t *testing.T) {
 	settings, _ := asideHome(t)
 	before := readFile(settings)

@@ -1,7 +1,6 @@
 package usage
 
 import (
-	"embed"
 	"go/ast"
 	"go/build"
 	"go/importer"
@@ -18,50 +17,34 @@ import (
 	"testing"
 )
 
-// rowCodeRoots are where a session file's chunk of rows is made, written
-// and read back; logCodeRoots where a log is read into blocks, kept and
-// read back.
-var (
-	rowCodeRoots = []string{"sessionChunk", "sessionRowPricer", "diskHeader", "diskEntry", "toDisk", "onDisk", "readDiskEntry", "readDiskEntries", "diskEntryPath", "diskEntryArchive"}
-	logCodeRoots = []string{"readLogSnapshot", "logDiskRead", "logDiskOf", "logDiskWrite", "logDiskSave"}
-)
+var logCodeRoots = []string{"readLogSnapshot", "logDiskRead", "logDiskOf", "logDiskWrite", "logDiskSave"}
 
-// A file's name is the source of every declaration its rows are made
-// through, reached from the roots by what each name in them is declared
-// as: a file left out would keep the rows of code that has changed, and
-// one put in reads every session file again on an upgrade that changed
-// nothing of them (#2278).
-func TestRequestDiskNamesTheCodeOfItsRows(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		roots []string
-		src   embed.FS
-	}{{"rowSource", rowCodeRoots, rowSource}, {"logSource", logCodeRoots, logSource}} {
-		reached := rowCodeFiles(t, c.roots)
-		embedded, err := fs.Glob(c.src, "*.go")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range reached {
-			if !slices.Contains(embedded, f) {
-				t.Errorf("%s: %s is reached but isn't in its go:embed", c.name, f)
-			}
-		}
-		for _, f := range embedded {
-			if slices.Contains(reached, f) {
-				continue
-			}
-			if ok, err := build.Default.MatchFile(".", f); err == nil && ok {
-				t.Errorf("%s: %s is in its go:embed but isn't reached", c.name, f)
-			}
-		}
-		t.Logf("%s reached: %s", c.name, strings.Join(reached, " "))
+// Gateway records are persisted in the request log. Keep the cache key's
+// embedded source list aligned with the code that reads and writes it.
+func TestRequestLogDiskNamesTheCodeOfItsRows(t *testing.T) {
+	reached := logCodeFiles(t, logCodeRoots)
+	embedded, err := fs.Glob(logSource, "*.go")
+	if err != nil {
+		t.Fatal(err)
 	}
+	for _, f := range reached {
+		if !slices.Contains(embedded, f) {
+			t.Errorf("logSource: %s is reached but isn't in its go:embed", f)
+		}
+	}
+	for _, f := range embedded {
+		if slices.Contains(reached, f) {
+			continue
+		}
+		if ok, err := build.Default.MatchFile(".", f); err == nil && ok {
+			t.Errorf("logSource: %s is in its go:embed but isn't reached", f)
+		}
+	}
+	t.Logf("logSource reached: %s", strings.Join(reached, " "))
 }
 
-// rowCodeFiles is the files of this package's declarations reached from
-// roots, type-checked for this computer's system.
-func rowCodeFiles(t *testing.T, roots []string) []string {
+// logCodeFiles are declarations reached from request-log disk roots.
+func logCodeFiles(t *testing.T, roots []string) []string {
 	t.Helper()
 	out, err := exec.Command("go", "list", "-export", "-deps", "-f", "{{.ImportPath}}\t{{.Export}}", ".").Output()
 	if err != nil {

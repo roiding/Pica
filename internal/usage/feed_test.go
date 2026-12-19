@@ -6,8 +6,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // rdsaltbo on X (#6060): a plugin keeps its own ledger of magpie's requests
@@ -20,9 +18,6 @@ func feedTest(t *testing.T) time.Time {
 	now := holdClock(t, time.Now().Truncate(time.Second))
 	ResetFeedForTest()
 	t.Cleanup(ResetFeedForTest)
-	old := LogCalls
-	t.Cleanup(func() { LogCalls = old })
-	LogCalls = func(time.Time) []sessions.Call { return nil }
 	return now
 }
 
@@ -52,8 +47,8 @@ func idsOf(p FeedPage) (live, gone []string) {
 
 func TestFeedResumesWithExactlyTheNewRows(t *testing.T) {
 	now := feedTest(t)
-	for i := range 3 {
-		Append(Record{Time: now.Add(-time.Duration(10-i) * time.Minute), Agent: "codex", Provider: "p", Model: "m", Input: 10 + i, Status: 200, Session: "s"})
+	for index := range 3 {
+		Append(Record{Time: now.Add(-time.Duration(10-index) * time.Minute), Agent: "codex", Provider: "p", Model: "m", Input: 10 + index, Status: 200, Session: "s"})
 	}
 	first := feedRead(t, FeedStart, 2)
 	if len(first.Items) != 2 || !first.More {
@@ -64,8 +59,8 @@ func TestFeedResumesWithExactlyTheNewRows(t *testing.T) {
 		t.Fatalf("second page: %d items, more %v", len(second.Items), second.More)
 	}
 	seen := map[string]bool{}
-	for _, p := range []FeedPage{first, second} {
-		live, _ := idsOf(p)
+	for _, page := range []FeedPage{first, second} {
+		live, _ := idsOf(page)
 		for _, id := range live {
 			seen[id] = true
 		}
@@ -73,18 +68,12 @@ func TestFeedResumesWithExactlyTheNewRows(t *testing.T) {
 	if len(seen) != 3 {
 		t.Fatalf("three ids expected, got %v", seen)
 	}
-	// replaying the second page's cursor again gives the same nothing
 	if again := feedRead(t, first.Next, 2); len(again.Items) != 1 || again.Items[0].ID != second.Items[0].ID {
 		t.Fatalf("a replay of a page that was not committed: %+v", again.Items)
 	}
-
-	// rows arrive: two from the gateway, and a late one read from an
-	// agent's file with a timestamp older than every row above
 	Append(Record{Time: now.Add(-time.Minute), Agent: "codex", Provider: "p", Model: "m", Input: 5, Status: 200, Session: "s"})
 	Append(Record{Time: now, Agent: "codex", Provider: "p", Model: "m", Input: 6, Status: 200, Session: "s"})
-	LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now.Add(-24 * time.Hour), Agent: "claude", Session: "old", Model: "m", RequestID: "req_late", Msg: "msg_late", Tokens: sessions.Tokens{Input: 1, Output: 1}}}
-	}
+	Append(Record{Time: now.Add(-24 * time.Hour), Agent: "my-app", Provider: "p", Model: "m", RequestID: "reported-late", Input: 1, Output: 1, Status: 200, Source: SourceReported})
 	third := feedRead(t, second.Next, 100)
 	live, gone := idsOf(third)
 	if len(live) != 3 || len(gone) != 0 || third.More {
@@ -103,77 +92,26 @@ func TestFeedResumesWithExactlyTheNewRows(t *testing.T) {
 func TestFeedIdsAndCursorsSurviveARestart(t *testing.T) {
 	now := feedTest(t)
 	Append(Record{Time: now.Add(-time.Hour), Agent: "codex", Provider: "p", Model: "m", Input: 10, Status: 200, Session: "s", RequestID: "r1"})
-	LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now.Add(-2 * time.Hour), Agent: "claude", Session: "c", Model: "m", RequestID: "req_1", Msg: "msg_1", Tokens: sessions.Tokens{Input: 3}}}
-	}
-	p := feedRead(t, FeedStart, 100)
-	before, _ := idsOf(p)
+	Append(Record{Time: now.Add(-2 * time.Hour), Agent: "my-app", Provider: "p", Model: "m", Input: 3, Status: 200, RequestID: "reported-1", Source: SourceReported})
+	first := feedRead(t, FeedStart, 100)
+	before, _ := idsOf(first)
 	if len(before) != 2 {
 		t.Fatalf("two rows expected, got %d", len(before))
 	}
-	ResetFeedForTest() // a restart: the journal is read again
+	ResetFeedForTest()
 	after, _ := idsOf(feedRead(t, FeedStart, 100))
 	slices.Sort(before)
 	slices.Sort(after)
 	if !slices.Equal(before, after) {
 		t.Fatalf("ids changed over a restart: %v then %v", before, after)
 	}
-	// the cursor from before the restart still resumes, and has nothing new
-	if q, err := FeedRead(FeedRequest{Cursor: p.Next, Limit: 100}); err != nil || len(q.Items) != 0 {
-		t.Fatalf("resume after restart: %v %+v", err, q.Items)
+	if page, err := FeedRead(FeedRequest{Cursor: first.Next, Limit: 100}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("resume after restart: %v %+v", err, page.Items)
 	}
-	// and a row that arrives after the restart is the only one told
 	Append(Record{Time: now, Agent: "codex", Provider: "p", Model: "m", Input: 1, Status: 200, Session: "s", RequestID: "r2"})
-	q := feedRead(t, p.Next, 100)
-	if live, _ := idsOf(q); len(live) != 1 || slices.Contains(before, live[0]) {
-		t.Fatalf("one new row expected: %+v", q.Items)
-	}
-}
-
-func TestFeedIdSurvivesACorrectionAndTellsIt(t *testing.T) {
-	now := feedTest(t)
-	call := sessions.Call{Time: now.Add(-time.Hour), Agent: "claude", Session: "c", Model: "m", RequestID: "req_1", Msg: "msg_1", Tokens: sessions.Tokens{Input: 3, Output: 1}}
-	LogCalls = func(time.Time) []sessions.Call { return []sessions.Call{call} }
-	p := feedRead(t, FeedStart, 100)
-	if len(p.Items) != 1 {
-		t.Fatalf("%+v", p.Items)
-	}
-	id := p.Items[0].ID
-	if p.Items[0].Row.MessageID != "msg_1" || p.Items[0].Row.RequestID != "req_1" {
-		t.Fatalf("the ids the file gave: %+v", p.Items[0].Row.Record)
-	}
-	// the agent's file mends the call's tokens: the same id, again
-	call.Output = 40
-	q := feedRead(t, p.Next, 100)
-	if len(q.Items) != 1 || q.Items[0].ID != id || q.Items[0].Gone || q.Items[0].Row.Output != 40 || q.Items[0].Seq <= p.Items[0].Seq {
-		t.Fatalf("a mended row is the same id, newer: %+v", q.Items)
-	}
-	if r := feedRead(t, q.Next, 100); len(r.Items) != 0 {
-		t.Fatalf("unchanged: %+v", r.Items)
-	}
-}
-
-func TestFeedGatewayTakingOverACallRetiresTheNativeRow(t *testing.T) {
-	now := feedTest(t)
-	LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now.Add(-10 * time.Minute), Agent: "claude", Session: "s1", Model: "m", RequestID: "req_gw", Msg: "msg_1", Tokens: sessions.Tokens{Input: 5, Output: 5}}}
-	}
-	p := feedRead(t, FeedStart, 100)
-	if len(p.Items) != 1 || p.Items[0].Row.Source != "log" {
-		t.Fatalf("the native row alone: %+v", p.Items)
-	}
-	native := p.Items[0].ID
-	// the gateway's own record of the same request is read later
-	Append(Record{Time: now.Add(-10*time.Minute + 2*time.Second), Agent: "claude", Provider: "p", Model: "m", Input: 5, Output: 5, Status: 200, Session: "s1", RequestID: "req_gw", Millis: 900})
-	q := feedRead(t, p.Next, 100)
-	live, gone := idsOf(q)
-	if len(live) != 1 || live[0] == native || !slices.Equal(gone, []string{native}) {
-		t.Fatalf("one row replaces the native one: live %v gone %v", live, gone)
-	}
-	// from the start, the retired id is not listed at all
-	all, _ := idsOf(feedRead(t, FeedStart, 100))
-	if len(all) != 1 || all[0] != live[0] {
-		t.Fatalf("the ledger has the one row: %v", all)
+	page := feedRead(t, first.Next, 100)
+	if live, _ := idsOf(page); len(live) != 1 || slices.Contains(before, live[0]) {
+		t.Fatalf("one new row expected: %+v", page.Items)
 	}
 }
 
@@ -211,32 +149,6 @@ func TestFeedRefusesACursorItCannotResume(t *testing.T) {
 	}
 	if c := code(FeedRequest{Cursor: p.Next}); c != "cursor_reset" {
 		t.Errorf("a lost journal: %q", c)
-	}
-}
-
-func TestFeedExpiresACursorOlderThanItsTombstones(t *testing.T) {
-	now := feedTest(t)
-	old := FeedKeep
-	FeedKeep = time.Hour
-	t.Cleanup(func() { FeedKeep = old })
-	LogCalls = func(time.Time) []sessions.Call {
-		return []sessions.Call{{Time: now.Add(-10 * time.Minute), Agent: "claude", Session: "s1", Model: "m", RequestID: "req_gw", Tokens: sessions.Tokens{Input: 5}}}
-	}
-	p := feedRead(t, FeedStart, 100) // a client reads the one row, then goes away
-	LogCalls = func(time.Time) []sessions.Call { return nil }
-	feedRead(t, FeedNow, 1) // the row goes
-	holdClock(t, now.Add(3*time.Hour))
-	feed.Lock()
-	feed.memo = nil
-	feed.Unlock()
-	_, err := FeedRead(FeedRequest{Cursor: p.Next})
-	var fe *FeedError
-	if !errors.As(err, &fe) || fe.Code != "cursor_expired" {
-		t.Fatalf("a cursor from before the pruned tombstone must be refused, not skipped over: %v", err)
-	}
-	// from the start works, and so does a fresh "now"
-	if _, err := FeedRead(FeedRequest{Cursor: FeedStart}); err != nil {
-		t.Fatal(err)
 	}
 }
 

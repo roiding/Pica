@@ -275,7 +275,7 @@ func TestAppPageTurnsDownBadChoices(t *testing.T) {
 	var reached bool
 	appPageTest(t, &reached)
 	gwPort := freePort(t)
-	t.Setenv("MAGPIE_ADDR", "127.0.0.1:"+strconv.Itoa(gwPort))
+	t.Setenv("PICA_ADDR", "127.0.0.1:"+strconv.Itoa(gwPort))
 	for _, body := range []string{`{"mode":"everywhere"}`, `{"port":80}`, `{"port":70000}`, `{"port":` + strconv.Itoa(gwPort) + `}`} {
 		if code, _ := appPagePost(t, body); code == 200 {
 			t.Errorf("%s was taken", body)

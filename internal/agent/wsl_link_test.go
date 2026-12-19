@@ -7,8 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // The probe asks the distro where each agent folder that is a link leads
@@ -150,24 +148,6 @@ func TestWSLAgentFolderIsALink(t *testing.T) {
 		t.Fatalf("Codex's config on C: (%v):\n%s", err, cfg)
 	}
 
-	id := "44444444-2222-3333-4444-555555555555"
-	project := filepath.Join(c, ".claude", "projects", "-home-me-app")
-	if err := os.MkdirAll(project, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	line := `{"type":"user","message":{"role":"user","content":"Tidy the README"},"uuid":"u1","timestamp":"2026-09-20T10:00:01.000Z","cwd":"/home/me/app","sessionId":"` + id + `"}` + "\n"
-	if err := os.WriteFile(filepath.Join(project, id+".jsonl"), []byte(line), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sessions.Reset()
-	t.Cleanup(sessions.Reset)
-	found := false
-	for _, s := range sessions.List(0) {
-		found = found || s.ID == id && s.WSL == "Ubuntu"
-	}
-	if !found {
-		t.Fatal("the session on C: behind ~/.claude isn't listed")
-	}
 }
 
 // A link the distro couldn't resolve: the agent behind it says why, and

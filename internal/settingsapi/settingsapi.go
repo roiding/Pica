@@ -40,17 +40,16 @@ var Keys = []string{
 	"proxy", "pluginProxy", "updateProxy", "syncProxy", "updateSource",
 	// privacy
 	"redact", "redactPersonal", "redactKinds", "redactWords", "redactWordsAnyCase", "redactWordsWhole", "redactShape", "redactImagesOff", "redactImagesStrict",
-	"hideRequestText", "showRequestText", "noStats", "noUsageStats", "otel", "gatewayKeepDays", "gatewayKeepMB",
+	"hideRequestText", "showRequestText", "noStats", "noUsageStats", "otel",
 	// warm-ups and check-ins
 	"codexWarmup", "claudeWarmup", "codexWarmAt", "claudeWarmAt", "codexWarmAts", "claudeWarmAts",
 	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin", "checkinAt",
-	// models: replies, vision, images, search
+	// models: replies, images
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap", "keepHeldAfter",
-	"vision", "visionEffort", "imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "translateOK", "groupDraft",
+	"imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "translateOK", "groupDraft",
 	// what every routing group does that says nothing of its own, and
 	// where every provider's requests go on to after its own fallbacks
 	"groupSink", "groupFirstToken", "groupPatience", "fallback",
-	"searcher", "searcherThen", "searcherEffort", "searchFirst",
 	// updates
 	"noUpdatePill", "whatsNew", "noWhatsNew", "noAutoUpdate", "updateEvery", "noAutoDownload", "autoRestart", "updateChannel",
 }
@@ -75,7 +74,6 @@ var Choices = map[string][]string{
 	"whatsNew":        {settings.WhatsNewOff, settings.WhatsNewBefore, settings.WhatsNewAfter},
 	"updateSource":    {settings.UpdateSourceSite, settings.UpdateSourceGitHub},
 	"updateEvery":     ints(settings.UpdateEveries),
-	"searchFirst":     {settings.SearchFirstModel, settings.SearchFirstAPI},
 	"replyModel":      settings.ReplyModels,
 	"imageResolution": {"1K", "2K", "4K"},
 }
@@ -151,11 +149,6 @@ func Apply(body []byte, web bool) (in, cur settings.Settings, err error) {
 	}
 	if err := settings.Save(in); err != nil {
 		return in, cur, err
-	}
-	// whether agents are told every model takes images follows Vision
-	// (provider.Described)
-	if strings.TrimSpace(in.Vision) != strings.TrimSpace(cur.Vision) {
-		catalog.Touched()
 	}
 	return in, cur, nil
 }
@@ -292,16 +285,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	// nor how long a routing group's classifier is given (#2934)
 	if _, sent := fields["classifyTimeout"]; !sent {
 		in.ClassifyTimeout = cur.ClassifyTimeout
-	}
-	// nor how long and how much recorded gateway conversations are kept,
-	// which a page or a CLI from before them never sends
-	if _, sent := fields["gatewayKeepDays"]; !sent {
-		in.GatewayKeepDays = cur.GatewayKeepDays
-	}
-	if _, sent := fields["gatewayKeepMB"]; !sent {
-		in.GatewayKeepMB = cur.GatewayKeepMB
-	}
-	// nor what every routing group does that says nothing of its own,
+	} // nor what every routing group does that says nothing of its own,
 	// which the Routing groups page sets (jiezhengj on Discord)
 	if _, sent := fields["groupSink"]; !sent {
 		in.GroupSink = cur.GroupSink
@@ -469,7 +453,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.RequestArchiveMB = cur.RequestArchiveMB         // in settings.json only
 	in.ClaudeRunsMost = cur.ClaudeRunsMost             // magpie claude-code runs, or settings.json (#2956)
 	in.ClaudeCodeNoDownload = cur.ClaudeCodeNoDownload // set on its own (claude-code-download)
-	in.GatewayConversations = cur.GatewayConversations // Sessions' explicit recording consent
 	in.RedactRules = cur.RedactRules                   // the masking rules, set on their own
 	in.RedactModel = cur.RedactModel                   // set on its own (privacy-model)
 	in.RedactModelName = cur.RedactModelName           // set on its own (privacy-model)
@@ -489,10 +472,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.QuotaLeft = cur.QuotaLeft
 	in.QuotaReads = cur.QuotaReads               // set on its own (quota-reads)
 	in.QuotaEvery = cur.QuotaEvery               // set on its own (quota-every)
-	in.SearchAll = cur.SearchAll                 // set on its own (search-all)
-	in.SearchFetch = cur.SearchFetch             // and this (search-fetch)
-	in.SearchCount = cur.SearchCount             // and so is this (search-count)
-	in.PageReader = cur.PageReader               // and this (page-reader)
 	in.UsageOrder = cur.UsageOrder               // the Usage page's, dragged there
 	in.PluginPageOrder = cur.PluginPageOrder     // the sidebar plugin pages, dragged there
 	in.PluginPagesFolded = cur.PluginPagesFolded // and folded under their heading (nav/fold)
@@ -545,8 +524,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.DesktopIsolatedClaudeChosen = cur.DesktopIsolatedClaudeChosen
 	// and the Get started card put away, from the card itself
 	in.GuideHidden = cur.GuideHidden
-	// and the tray panel's newest artifacts hidden, from the section itself
-	in.PanelArtHidden = cur.PanelArtHidden
 
 	in.CodexTitles = cur.CodexTitles             // set on its own (codex-titles)
 	in.CodexDescriptions = cur.CodexDescriptions // set on its own (codex-descriptions)
@@ -611,11 +588,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	if c := in.Contrast; c != "" && c != settings.ContrastMore && c != settings.ContrastNormal {
 		return in, fmt.Errorf("contrast is %q, %q or \"\" (as the system), not %q", settings.ContrastMore, settings.ContrastNormal, c)
 	}
-	if v := strings.TrimSpace(in.Vision); v != "" && v != "off" && v != cur.Vision {
-		if _, _, ok := provider.Resolve(v); !ok {
-			return in, fmt.Errorf("no model %s to describe images", v)
-		}
-	}
 	if v := strings.TrimSpace(in.ImageGen); v != "" && v != "off" && v != cur.ImageGen {
 		if gateway.DrawerMissingOf(v) != "" {
 			return in, fmt.Errorf("no model %s to generate images", v)
@@ -629,12 +601,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	}
 	if v := strings.TrimSpace(in.VideoGen); v != "" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
 		return in, fmt.Errorf("no model %s to make videos", v)
-	}
-	// the searchers after the one named, set in their own row: a save
-	// that doesn't send them (prefsKeep has none) keeps them, and an
-	// empty list clears them
-	if in.SearcherThen == nil {
-		in.SearcherThen = cur.SearcherThen
 	}
 	// the fallbacks every provider goes on to, set in their own row: kept
 	// when a save doesn't send them, cleared by an empty list; one added
@@ -654,14 +620,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 		}
 		if _, _, ok := provider.ResolveRoute(v); !ok {
 			return in, fmt.Errorf("no model or routing group %s to fall back to", v)
-		}
-	}
-	for _, v := range append([]string{in.Searcher}, in.SearcherThen...) {
-		if v = strings.TrimSpace(v); v != "" && v != "off" && v != cur.Searcher && !slices.Contains(cur.SearcherThen, v) {
-			id, _, _ := strings.Cut(v, "/")
-			if !slices.ContainsFunc(gateway.Searchers(), func(c gateway.SearcherChoice) bool { return c.Provider.ID == id }) {
-				return in, fmt.Errorf("%s can't search the web for other models", id)
-			}
 		}
 	}
 	return in, nil

@@ -1,33 +1,33 @@
 ---
-name: magpie-api
-description: "Read magpie's (usemagpie.ai) own HTTP API from an agent — what is left of every subscription, coding plan and key balance (GET /v1/magpie/quotas), the models available now (GET /v1/models), and which model a routing group picked for a session and what it fell back from (GET /v1/magpie/route). Use when orchestrating work across models or agents through magpie: choosing a model whose provider still has allowance, listing what can be asked for, or following where a turn went."
+name: pica-api
+description: "Read Pica's own HTTP API from an agent — what is left of every subscription, coding plan and key balance (GET /v1/magpie/quotas), the models available now (GET /v1/models), and which model a routing group picked for a session and what it fell back from (GET /v1/magpie/route). Use when orchestrating work across models or agents through Pica: choosing a model whose provider still has allowance, listing what can be asked for, or following where a turn went."
 ---
 
-# magpie API
+# Pica API
 
-[magpie](https://usemagpie.ai) serves every model the user has (subscriptions,
+Pica serves every model the user has (subscriptions,
 API keys, local models, routing groups) on one local gateway, and tells what
 is left of each. Read these endpoints instead of calling vendors yourself.
 
 ## Find the gateway and key
 
-- If magpie wired you, your own requests already go to it: the base URL of
-  the provider magpie added to your config (for Claude Code,
+- If Pica wired you, your own requests already go to it: the base URL of
+  the provider Pica added to your config (for Claude Code,
   `ANTHROPIC_BASE_URL` in your environment). Use it without a trailing `/v1`.
 - Else `magpie status --json` prints its `url`; else try
-  `http://127.0.0.1:3425`. `GET /api/hello` answers `{"name":"magpie",…}`.
-- Send the key your own requests to magpie carry (for Claude Code,
+  `http://127.0.0.1:4425`. `GET /api/hello` answers `{"name":"magpie",…}`.
+- Send the key your own requests to Pica carry (for Claude Code,
   `$ANTHROPIC_AUTH_TOKEN`) as `Authorization: Bearer <key>` (or
   `x-api-key: <key>`). Never print or store it.
 
-On this computer any key, or none, is taken. From another computer magpie
+On this computer any key, or none, is taken. From another computer Pica
 answers only while it is shared on the local network and the request carries
 one of its gateway keys. A key held to a budget, models or accounts is told
 only what it may use; refused, it gets 403 with `error.code` `gateway_key_held`
 (`GET /v1/magpie/limit` tells such a key its own limit).
 
 ```sh
-B=${ANTHROPIC_BASE_URL:-http://127.0.0.1:3425}; B=${B%/v1}
+B=${ANTHROPIC_BASE_URL:-http://127.0.0.1:4425}; B=${B%/v1}
 curl -s "$B/v1/magpie/quotas?kept=1" -H "Authorization: Bearer $ANTHROPIC_AUTH_TOKEN"
 ```
 
@@ -61,7 +61,7 @@ gives the last readings without asking anyone, for frequent checks.
   - `asOf`, `readError`: the reading shown is one kept from `asOf`, since a
     new one failed (`readError` says why).
   - `readAt`: when what is shown was read, when known.
-  - `lastServedAt`, `last`: when it last answered through magpie, and
+  - `lastServedAt`, `last`: when it last answered through Pica, and
     `last` on the one that answered most recently.
 
 ## GET /v1/models

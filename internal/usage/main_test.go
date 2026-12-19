@@ -1,10 +1,20 @@
 package usage
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/yetone/magpie/internal/testenv"
 )
+
+func sessionHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	for k, v := range map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "XDG_CACHE_HOME": filepath.Join(home, ".cache"), "CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude"), "CODEX_HOME": filepath.Join(home, ".codex"), "OPENAI_BASE_URL": ""} {
+		t.Setenv(k, v)
+	}
+	return home
+}
 
 // TestMain gives the package a home of its own (testenv): a test that
 // doesn't set one reads and writes there, never in the runner's agents or,

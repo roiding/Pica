@@ -26,7 +26,7 @@ import (
 //     side's, one edited on both the one edited last, and one neither
 //     side edited the server's if it changed there (a list fetched there
 //     too), else this computer's;
-//   - a routing group, search API, saved proxy or plugin changed on one
+//   - a routing group, saved proxy or plugin changed on one
 //     side only is that side's, removed included; one changed on both
 //     goes by the part's time, as the whole part did;
 //   - the orders are joined the same way, whole, and the icons are both
@@ -99,7 +99,6 @@ func joinProviders(base, local, remote backup.Bundle, own map[string]bool, hereA
 
 	// the rest: by what changed on each side
 	j.mix.Groups = joinChanged(base.Groups, local.Groups, remote.Groups, func(g provider.Group) string { return g.ID }, newer, &j)
-	j.mix.Searches = joinPtr(base.Searches, local.Searches, remote.Searches, func(a provider.SearchAPI) string { return a.Vendor }, newer, &j)
 	j.mix.Proxies = joinPtr(base.Proxies, local.Proxies, remote.Proxies, func(p settings.NamedProxy) string { return p.ID }, newer, &j)
 	j.mix.Plugins = joinPtr(base.Plugins, local.Plugins, remote.Plugins, func(e plugin.Entry) string { return plugin.Name(e.Spec) }, newer, &j)
 	j.mix.Order = joinWhole(base.Order, local.Order, remote.Order, newer, &j)
@@ -267,7 +266,7 @@ func lastSeen(c Config, st *state, prev map[string]bool) (backup.Bundle, bool) {
 // withProvidersOf is b with from's providers part, keys marker included:
 // what a join brings in here.
 func withProvidersOf(b, from backup.Bundle) backup.Bundle {
-	b.Providers, b.Icons, b.Groups, b.Searches = from.Providers, from.Icons, from.Groups, from.Searches
+	b.Providers, b.Icons, b.Groups = from.Providers, from.Icons, from.Groups
 	b.Order, b.GroupOrder, b.Plugins, b.Proxies = from.Order, from.GroupOrder, from.Plugins, from.Proxies
 	b.ProvidersKeys, b.Keys = from.ProvidersKeys, b.Keys || providersKeys(from)
 	return b

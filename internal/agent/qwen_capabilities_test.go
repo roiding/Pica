@@ -19,9 +19,6 @@ func qwenCapsHome(t *testing.T, version, id string, ms []catalog.Model) (*Agent,
 	t.Helper()
 	home := syncHome(t)
 	qwenPinVersion(t, version)
-	was := provider.Described
-	provider.Described = func() bool { return false }
-	t.Cleanup(func() { provider.Described = was })
 	base := "https://" + id + ".example/v1"
 	var ids []string
 	for _, m := range ms {

@@ -3,14 +3,14 @@
 // Plugins page's listings, and they asked what it was and why magpie sent
 // it, and found no setting for it. It is Settings › Models › Advanced ›
 // Translation, which nothing on the request named. Every request magpie
-// makes by itself now says, in its context window's card, what it was for
+// makes by itself names, in its context window's card, what it was for
 // and links the setting that picks its model or turns it off: a
-// translation, a group drafted, an image description, a web search, a
-// routing group's classifier, and Magpie Memory reading conversations.
-// The translation's link opens Settings with the Advanced fold open on its
-// row, a classifier's the Routing groups page, Memory's the Library's
-// Memory tab. In every language, both engines, a phone's width and a
-// desk's: nothing runs over. No backend: the API is faked here.
+// translation, a group drafted and a routing group's classifier.
+// Historical image-description, web-search, page-read and Memory requests
+// keep their name with no link. The translation's link opens Settings with the
+// Advanced fold open on its row, a classifier's the Routing groups page.
+// In every language, both engines, a phone's width and a desk's: nothing
+// runs over. No backend: the API is faked here.
 // MAGPIE_ASSETS picks another assets folder (the old code, to see it red).
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -18,6 +18,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { strings } = require("./strings.cjs");
+const { recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const { I18N } = strings();
@@ -33,18 +34,24 @@ const prompt = {
   window: 128000, tokens: 3000, counted: true, turns: 1,
   parts: [{ kind: "system", tokens: 1000, items: [{ name: "prompt", tokens: 1000 }] }, { kind: "chat", tokens: 2000, items: [{ name: "turn", tag: "turns", n: 1, tokens: 2000 }] }],
 };
-// each of magpie's own, its model telling its row apart; [kind, agent, the
+// magpie's own requests with a setting still to show; [kind, agent, the
 // feature's name, the words of where it is set]
 const S = ["Settings", "Models"];
 const OWN = [
   ["translate", "magpie", "Translation", [...S, "Advanced", "Translation"]],
   ["group_draft", "magpie", "Group drafting", [...S, "Advanced", "Group drafting"]],
-  ["vision", "magpie", "Image description", [...S, "Image recognition"]],
-  ["web_search", "magpie", "Web search", [...S, "Web search"]],
   ["routing", "magpie", "Routing classifier", ["Routing groups"]],
-  ["", "memory", "Memory", ["Library"]],
 ];
-const routes = OWN.map(([kind, agent], i) => {
+// their settings are gone, or the feature was removed: the card still
+// names them, with no link
+const UNLINKED = [
+  ["vision", "magpie", "Image description"],
+  ["web_search", "magpie", "Web search"],
+  ["web_fetch", "magpie", "Read a page"],
+];
+// historical Memory requests use agent "memory"
+const LEGACY = ["", "memory"];
+const routes = [...OWN, ...UNLINKED, LEGACY].map(([kind, agent], i) => {
   const t0 = now - (60 - i) * 1000;
   return {
     id: 100 + i, seq: (100 + i) * 10, time: iso(t0), agent, ...(kind ? { kind } : {}), model: "own-" + (kind || agent), provider: "openai",
@@ -78,12 +85,6 @@ function serve(lang) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/library") return json({ dir: "/h/.magpie/library", home: "/h", agents: [], instructions: { agents: [], sets: [{ id: "default", name: "", on: true, text: "" }] }, skills: [], foundSkills: [], projects: [], problems: [], foundServers: [], servers: [] });
     if (url.pathname.startsWith("/api/library/market/")) return json({ items: [] });
-    if (url.pathname === "/api/memory") return json({ memories: [], projects: {}, agents: [], suggestions: [], globalKinds: ["profile", "preference", "rule"] });
-    if (url.pathname === "/api/memory/distill") return json({ on: false, model: "", auto: "openai/gpt-5-mini", running: false, efforts: [], days: 0, ranges: [7, 30], models: [] });
-    if (url.pathname === "/api/memory/semantic") return json({ on: false, installed: false, size: 1, downloading: false, done: 0, read: 0, of: 0, reading: false });
-    if (url.pathname === "/api/memory/claudemem") return json({ new: 0 });
-    if (url.pathname === "/api/memory/rank") return json({ ids: null });
-    if (url.pathname === "/api/memory/stats") return json({ days: [] });
     if (url.pathname === "/api/window/fit") return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
@@ -133,7 +134,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.setDefaultTimeout(8000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [];
-        page.on("pageerror", (e) => errors.push(e.message));
+        recordNavigationErrors(page, engine, errors);
         await page.route("**/*", serve(lang));
         const open = async () => {
           await page.goto("http://magpie.test/?view=routing");
@@ -154,6 +155,25 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert(f.overflow <= 0, `${model}: nothing runs over at ${width}px: ${f.overflow}`);
           if (lang === "zh" && kind === "translate") assert.equal(f.link, zhTranslate);
         }
+        for (const [kind, , name] of UNLINKED) {
+          const model = "own-" + kind;
+          await pick(page, model);
+          await page.locator(".rt-ctx .ctx-card .ctx-crumbs").waitFor();
+          const f = await foot(page);
+          assert(f.crumbs?.includes(tr(lang, name)), `${model}: the card says it was for ${tr(lang, name)}: ${f.crumbs}`);
+          assert.equal(f.link, null, `${model}: the card links nowhere`);
+          assert(!f.linkShown, `${model}: no link is shown`);
+          assert(f.overflow <= 0, `${model}: nothing runs over at ${width}px: ${f.overflow}`);
+        }
+        // a historical Memory request keeps its name, without a link to
+        // the removed feature
+        await pick(page, "own-memory");
+        await page.locator(".rt-ctx .ctx-card .ctx-crumbs").waitFor();
+        let f = await foot(page);
+        assert.ok(f.crumbs?.trim(), `own-memory: the card still names the agent: ${f.crumbs}`);
+        assert.equal(f.link, null, "own-memory: the card links nowhere");
+        assert(!f.linkShown, "own-memory: no link is shown");
+        assert(f.overflow <= 0, `own-memory: nothing runs over at ${width}px: ${f.overflow}`);
 
         // the translation's link opens Settings › Models on its row, the
         // Advanced fold opened to it
@@ -172,13 +192,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await pick(page, "own-routing");
         await click(page, page.locator(".rt-ctx .ctx-own"));
         await page.waitForFunction(() => !document.querySelector("#view-groups")?.hidden);
-
-        // Magpie Memory's opens the Library's Memory tab, where Learn from
-        // conversations is set
-        await open();
-        await pick(page, "own-memory");
-        await click(page, page.locator(".rt-ctx .ctx-own"));
-        await page.locator(".lib-memdistill").waitFor({ state: "visible" });
 
         assert.deepEqual(errors, []);
         await context.close();

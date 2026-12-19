@@ -58,20 +58,19 @@ func plistDict(t *testing.T, name string) map[string]string {
 	}
 }
 
-// An MCP server, agent or tool magpie starts is magpie's child, so macOS
-// asks about its Apple Events on magpie's behalf. Under the hardened
+// An MCP server, agent or tool Pica starts is Pica's child, so macOS
+// asks about its Apple Events on Pica's behalf. Under the hardened
 // runtime a signed app sends them only with the apple-events entitlement
 // and an NSAppleEventsUsageDescription; without either, every event fails
-// with -1743 (errAEEventNotPermitted) and no prompt is shown (ppt-mcp
-// driving PowerPoint on v0.1.5326). yetone/magpie-releases signs
-// magpie.app with magpie.entitlements.
+// with -1743 (errAEEventNotPermitted) and no prompt is shown. Pica's
+// release build signs Pica.app with pica.entitlements.
 func TestAppSendsAppleEvents(t *testing.T) {
-	ent := plistDict(t, "magpie.entitlements")
+	ent := plistDict(t, "pica.entitlements")
 	if ent["com.apple.security.automation.apple-events"] != "true" {
-		t.Errorf("magpie.entitlements: com.apple.security.automation.apple-events = %q, want true (%v)", ent["com.apple.security.automation.apple-events"], ent)
+		t.Errorf("pica.entitlements: com.apple.security.automation.apple-events = %q, want true (%v)", ent["com.apple.security.automation.apple-events"], ent)
 	}
 	info := plistDict(t, "Info.plist")
-	if info["CFBundleIdentifier"] != "com.yetone.magpie" {
+	if info["CFBundleIdentifier"] != "com.roiding.pica" {
 		t.Fatalf("Info.plist read wrong: CFBundleIdentifier = %q (%v)", info["CFBundleIdentifier"], info)
 	}
 	if strings.TrimSpace(info["NSAppleEventsUsageDescription"]) == "" {
@@ -79,14 +78,13 @@ func TestAppSendsAppleEvents(t *testing.T) {
 	}
 }
 
-// macOS asks to let magpie find devices on the local network when it, or
+// macOS asks to let Pica find devices on the local network when it, or
 // a program it starts, first reaches one: a Remote magpie, a model served
 // on the network. The ask says why only with an
-// NSLocalNetworkUsageDescription (Apple's TN3179), which magpie didn't
-// have (dannisun0412, #8280).
+// NSLocalNetworkUsageDescription (Apple's TN3179), which Pica must have.
 func TestAppSaysWhyItUsesTheLocalNetwork(t *testing.T) {
 	info := plistDict(t, "Info.plist")
-	if info["CFBundleIdentifier"] != "com.yetone.magpie" {
+	if info["CFBundleIdentifier"] != "com.roiding.pica" {
 		t.Fatalf("Info.plist read wrong: CFBundleIdentifier = %q (%v)", info["CFBundleIdentifier"], info)
 	}
 	if strings.TrimSpace(info["NSLocalNetworkUsageDescription"]) == "" {
@@ -94,15 +92,44 @@ func TestAppSaysWhyItUsesTheLocalNetwork(t *testing.T) {
 	}
 }
 
+// Pica's bundle is its own: Magpie's installed app keeps its bundle id and
+// URL scheme, and Pica registers only pica://.
+func TestAppIdentityIsPica(t *testing.T) {
+	info := plistDict(t, "Info.plist")
+	for key, want := range map[string]string{
+		"CFBundleName":        "Pica",
+		"CFBundleDisplayName": "Pica",
+		"CFBundleIdentifier":  "com.roiding.pica",
+		"CFBundleExecutable":  "pica",
+		"CFBundleIconFile":    "pica",
+		"CFBundleIconName":    "AppIcon",
+	} {
+		if got := info[key]; got != want {
+			t.Errorf("Info.plist %s = %q, want %q", key, got, want)
+		}
+	}
+	b, err := os.ReadFile("Info.plist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	if !strings.Contains(text, "<key>CFBundleURLName</key><string>com.roiding.pica.import</string>") {
+		t.Errorf("Info.plist doesn't name Pica's import URL:\n%s", text)
+	}
+	if !strings.Contains(text, "<key>CFBundleURLSchemes</key><array><string>pica</string></array>") {
+		t.Errorf("Info.plist doesn't register only pica://:\n%s", text)
+	}
+}
+
 // Each entitlement was added on purpose: a new key changes what macOS
-// lets magpie, and everything it starts, do.
+// lets Pica, and everything it starts, do.
 func TestEntitlementsKnown(t *testing.T) {
 	known := map[string]bool{
 		"com.apple.security.automation.apple-events": true,
 	}
-	for k := range plistDict(t, "magpie.entitlements") {
+	for k := range plistDict(t, "pica.entitlements") {
 		if !known[k] {
-			t.Errorf("magpie.entitlements has %s: add it to known here, with why", k)
+			t.Errorf("pica.entitlements has %s: add it to known here, with why", k)
 		}
 	}
 }

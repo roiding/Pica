@@ -39,22 +39,21 @@ const toolUsage = `usage:
 
   A parameter is --<param> <value> or --<param>=<value> (- and _ alike); a list
   parameter is given once per item. The words left over are the tool's one required
-  text (generate_image's prompt, web_search's query, analyze_image's image), else its
+  text (generate_image's prompt), else its
   prompt. A file named in a parameter is read by magpie on this computer.
   An image or video the tool makes is saved: -o names a file or a folder (with --n 2 or
   more a number is added to the name), else it goes in this folder, named from the
   prompt; a file that is there is never written over. Text is printed. --json prints
   the tool's answer as it came and saves nothing.
   An unknown parameter, or a missing required one, is refused before anything is
-  called. The models are the ones magpie's Settings pick (Images › Image generation,
-  Image recognition, Web search); generate_image and generate_video take --model
+  called. The models are the ones magpie's Settings pick (Images › Image generation);
+  generate_image and generate_video take --model
   provider/model for another one set up (magpie tools generate_image lists them). It asks the gateway at the port in Settings' Gateway
-  address (or MAGPIE_ADDR; MAGPIE_GATEWAY=<url> for another).
+  address (or PICA_ADDR; MAGPIE_GATEWAY=<url> for another).
 
   e.g. magpie tool generate_image "a magpie on a branch, watercolour" --size 1536x1024 -o hero.png
        magpie tool generate_image --n 2 --quality high --background transparent "an app icon"
-       magpie tool analyze_image ./shot.png --prompt "what does the error say?"
-       magpie tool web_search "go 1.27 release notes"`
+       magpie tool generate_video "a magpie flying over a city"`
 
 // toolAgent is the User-Agent the calls go with: magpie's own, as the
 // image tool's (gateway.DrawAgent), so a vendor is sent magpie's.
@@ -106,18 +105,10 @@ func (g *toolGateway) do(method, path string, body []byte) (*http.Response, erro
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 	}
-	// the key an agent given this address sends: a MAGPIE_ADDR pinned
+	// the key an agent given this address sends: a PICA_ADDR pinned
 	// beyond loopback takes the sharing key, not the loopback token (#8879)
 	r.Header.Set("Authorization", "Bearer "+agent.ClientKeyAt(g.base))
 	r.Header.Set("User-Agent", toolAgent)
-	if body != nil {
-		// the folder it runs in, as `magpie mcp memory` names it: the
-		// memory server's project (--scope project), and no roots/list
-		// asked of it to find one (#6049)
-		if d, err := os.Getwd(); err == nil {
-			r.Header.Set(gateway.MemoryCwdHeader, d)
-		}
-	}
 	res, err := g.client.Do(r)
 	if err != nil {
 		return nil, errNoMagpie{g.base, err}
@@ -174,9 +165,9 @@ func (g *toolGateway) answerOf(data []byte) (json.RawMessage, error) {
 }
 
 // readStream reads a call answered as an event stream (MCP Streamable
-// HTTP): the server may ask the client something first on it, as the
-// memory server asks roots/list, and sends the call's own result after.
-// Each ask is answered at once, so the server doesn't wait on it.
+// HTTP): the server may ask the client something first on it and sends the
+// call's own result after. Each ask is answered at once, so the server
+// doesn't wait on it.
 func (g *toolGateway) readStream(path string, body io.Reader, id int) (json.RawMessage, error) {
 	sc := bufio.NewScanner(io.LimitReader(body, 512<<20))
 	sc.Buffer(make([]byte, 64<<10), 512<<20)

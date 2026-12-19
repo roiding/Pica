@@ -32,7 +32,7 @@ func secretIn(s string) string {
 	return ""
 }
 
-// A magpie in a container asks the update webhook for the new version (the
+// A Pica in a container asks the update webhook for the new version (the
 // Docker page's Watchtower, Sunwuyuan on Discord): a POST of the version,
 // the one running and the image, with the token as a Bearer token.
 func TestCallHookPostsTheVersion(t *testing.T) {
