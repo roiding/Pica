@@ -149,7 +149,7 @@ func TestForeignOwnerSeesClaudeEnvMagpieEndpoint(t *testing.T) {
 	dir := filepath.Join(home, ".claude")
 	os.MkdirAll(dir, 0o755)
 	path := filepath.Join(dir, "settings.json")
-	config := `{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:3425"}}`
+	config := `{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:4410"}}`
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestForeignOwnerSeesClaudeEnvMagpieEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owner := foreignOwner(a); owner == nil || owner.Endpoint != "http://127.0.0.1:3425" {
+	if owner := foreignOwner(a); owner == nil || owner.Endpoint != "http://127.0.0.1:4410" {
 		t.Fatalf("Claude Code's env Magpie endpoint was not detected: %+v", owner)
 	}
 	if _, err := a.ConnectHow(); !foreignOwned(err) {
@@ -189,7 +189,7 @@ func TestForeignOwnerSeesGeminiEnvMagpieEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	envPath := filepath.Join(dir, ".env")
-	env := "GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3425\nGEMINI_API_KEY=magpie-gemini\n"
+	env := "GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:4410\nGEMINI_API_KEY=magpie-gemini\n"
 	if err := os.WriteFile(envPath, []byte(env), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestForeignOwnerSeesGeminiEnvMagpieEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owner := foreignOwner(a); owner == nil || owner.Endpoint != "http://127.0.0.1:3425" {
+	if owner := foreignOwner(a); owner == nil || owner.Endpoint != "http://127.0.0.1:4410" {
 		t.Fatalf("Gemini CLI's .env Magpie endpoint was not detected: %+v", owner)
 	}
 	if _, err := a.ConnectHow(); !foreignOwned(err) {
