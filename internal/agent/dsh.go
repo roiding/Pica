@@ -225,6 +225,7 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 		_, items, err := dshLook(profile) // dshOver changes a copy
 		return err == nil && dshWired(dshOver(dir, items))
 	}
+	var restored bool
 	a := &Agent{
 		Spelled: prefixed,
 		Dir:     dir, Path: path,
@@ -238,12 +239,14 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 		// connected so, Disconnect takes the route out, the start magpie
 		// wrote and its key; the model picked in dsh stays its own
 		Unwire: func() error {
+			restored = false
 			if usesMagpie(dshGet(dir, "")) {
 				return nil // the model set back does it all
 			}
 			dshWrites.Lock()
 			defer dshWrites.Unlock()
-			for _, f := range dshProfiles(dir) {
+			profiles := dshProfiles(dir)
+			for _, f := range profiles {
 				if err := dshKeepPick(f); err != nil {
 					return err
 				}
@@ -257,7 +260,21 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 			if err := dshSettingsAgain(dir, nil, gw()); err != nil {
 				return err
 			}
-			return dshEnv(at, dir, gw(), false, false)
+			if err := dshEnv(at, dir, gw(), false, false); err != nil {
+				return err
+			}
+			if len(profiles) > 0 {
+				restored = true
+			}
+			return nil
+		},
+		DisconnectRestores: func() []string {
+			if !restored {
+				return nil
+			}
+			files := append([]string{}, dshFiles(dir)...)
+			return append(files, dshHomePatch(dir), dshSettings(dir),
+				filepath.Join(dir, ".env"), filepath.Join(dir, ".credentials.yaml"))
 		},
 		Fields: []Field{{
 			Key: "model", Label: "model",

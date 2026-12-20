@@ -1295,3 +1295,664 @@ func FindByID(all []*Agent, id string) *Agent {
 	}
 	return nil
 }
+
+func TestHermesProfilesShareLockAndOwnershipFiles(t *testing.T) {
+	home := syncHome(t)
+	root := appdir.HermesHomeIn(home)
+	write := func(rel, body string) string {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	rootConfig := write("config.yaml", "model:\n  default: a/b\n  provider: openrouter\n")
+	rootEnv := write(".env", "ROOT_KEY=one\n")
+	write("hermes-agent/run_agent.py", "")
+	coderConfig := write("profiles/coder/config.yaml", "model:\n  default: kimi-k3\n  provider: moonshot\n")
+	coderEnv := write("profiles/coder/.env", "CODER_KEY=two\n")
+	write("profiles/default/config.yaml", "model:\n  default: x\n")
+	write("profiles/Bad/config.yaml", "model:\n  default: x\n")
+	write("profiles/old/config.yaml", "model:\n  default: x\n")
+	write("profiles/old/.env", "OLD_KEY=three\n")
+	write("profiles/.deleted/old", "")
+	write("profiles/plain", "not a directory")
+	write("profiles/noconfig/.keep", "")
+	write("profiles/dirconfig/config.yaml/child", "")
+
+	main := hermes(home)
+	at := here(home)
+	if want := "hermes:" + filepath.Clean(hermesRoot(at)); main.LockID != want {
+		t.Fatalf("main Hermes LockID = %q, want %q", main.LockID, want)
+	}
+	var coder *Agent
+	for _, profile := range hermesProfileAgents(home) {
+		if profile.ID == "hermes#coder" {
+			coder = profile
+		}
+	}
+	if coder == nil {
+		t.Fatalf("hermes#coder missing from %v", hermesProfileAgents(home))
+	}
+	if coder.LockID != main.LockID {
+		t.Fatalf("profile LockID = %q, want main %q", coder.LockID, main.LockID)
+	}
+	if other := hermesLockID(here(t.TempDir())); other == main.LockID {
+		t.Fatalf("another Hermes root shared LockID %q", other)
+	}
+
+	wantFiles := map[string]bool{rootConfig: true, rootEnv: true, coderConfig: true, coderEnv: true}
+	mainFiles, err := main.OwnershipFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mainFiles) != len(wantFiles) {
+		t.Fatalf("Hermes OwnershipFiles = %v, want exactly %v", mainFiles, wantFiles)
+	}
+	for _, path := range mainFiles {
+		if !wantFiles[filepath.Clean(path)] {
+			t.Fatalf("Hermes OwnershipFiles included unexpected %q: %v", path, mainFiles)
+		}
+	}
+	configFiles, err := main.configFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, path := range configFiles {
+		seen[filepath.Clean(path)]++
+	}
+	for path := range wantFiles {
+		if seen[path] != 1 {
+			t.Fatalf("Hermes configFiles[%q] = %d, want 1 (all %v)", path, seen[path], configFiles)
+		}
+	}
+	if len(configFiles) != len(wantFiles) {
+		t.Fatalf("Hermes configFiles = %v, want %v", configFiles, wantFiles)
+	}
+	scanFiles, err := main.foreignScanFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range scanFiles {
+		if path != rootConfig {
+			t.Fatalf("Hermes foreign scan included %q, want only %q", path, rootConfig)
+		}
+	}
+	if coderFiles, err := coder.configFiles(); err != nil {
+		t.Fatal(err)
+	} else if len(coderFiles) != 2 {
+		t.Fatalf("profile configFiles = %v, want config and .env", coderFiles)
+	}
+	if coderScan, err := coder.foreignScanFiles(); err != nil {
+		t.Fatal(err)
+	} else if len(coderScan) != 1 || filepath.Clean(coderScan[0]) != filepath.Clean(coderConfig) {
+		t.Fatalf("profile foreign scan = %v, want only %q", coderScan, coderConfig)
+	}
+
+}
+
+func TestHermesLockIDResolvesEquivalentSymlinkRoots(t *testing.T) {
+	home := t.TempDir()
+	root := appdir.HermesHomeIn(home)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(home, "hermes-alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	t.Setenv("HERMES_HOME", root)
+	canonical := hermesLockID(here(home))
+	t.Setenv("HERMES_HOME", alias)
+	if got := hermesLockID(here(home)); got != canonical {
+		t.Fatalf("same Hermes root through symlink has LockID %q, want %q", got, canonical)
+	}
+}
+
+func TestHermesForeignScanIgnoresOtherProfileConfigs(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	home := syncHome(t)
+	root := appdir.HermesHomeIn(home)
+	write := func(rel, body string) string {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	mainConfig := write("config.yaml", "model:\n  default: relay/glm-4.6\n  provider: magpie\nproviders:\n  magpie:\n    base_url: http://127.0.0.1:4425/v1\n")
+	write("hermes-agent/run_agent.py", "")
+	profileConfig := write("profiles/coder/config.yaml", "model:\n  default: kimi-k3\n  provider: other\nproviders:\n  other:\n    base_url: http://127.0.0.1:4410/v1\n")
+	a := hermes(home)
+	if owner := foreignOwner(a); owner != nil {
+		t.Fatalf("another profile's endpoint made the main Hermes foreign: %+v", owner)
+	}
+	files, err := a.configFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasMain, hasProfile bool
+	for _, path := range files {
+		switch filepath.Clean(path) {
+		case filepath.Clean(mainConfig):
+			hasMain = true
+		case filepath.Clean(profileConfig):
+			hasProfile = true
+		}
+	}
+	if !hasMain || !hasProfile {
+		t.Fatalf("Hermes configFiles = %v, want main %q and profile %q", files, mainConfig, profileConfig)
+	}
+	scan, err := a.foreignScanFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range scan {
+		if filepath.Clean(path) == filepath.Clean(profileConfig) {
+			t.Fatalf("Hermes foreign scan included another profile %q: %v", profileConfig, scan)
+		}
+	}
+}
+
+func TestHermesRootAndProfileOwnershipRestoresInEitherDisconnectOrder(t *testing.T) {
+	for _, order := range []string{"profile-then-root", "root-then-profile"} {
+		t.Run(order, func(t *testing.T) {
+			t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+			home := syncHome(t)
+			if err := provider.Save(provider.Provider{
+				ID: "deepseek", Name: "DeepSeek",
+				Chat:   "https://api.deepseek.com/v1",
+				Key:    "k",
+				Models: []string{"pro", "flash"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			root := appdir.HermesHomeIn(home)
+			write := func(rel, body string) string {
+				t.Helper()
+				path := filepath.Join(root, rel)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			rootConfig := write("config.yaml", "model:\n  default: kimi-k3\n  provider: moonshot\nproviders:\n  moonshot:\n    base_url: https://moonshot.example/v1\n    api_key: sk-user-root\nagent:\n  max_turns: 60\n")
+			profileConfig := write("profiles/coder/config.yaml", "model:\n  default: gpt-9\n  provider: openai\nproviders:\n  openai:\n    base_url: https://openai.example/v1\n    api_key: sk-user-profile\nagent:\n  max_turns: 30\n")
+			write("hermes-agent/run_agent.py", "")
+
+			model := func(path string) hermesModel {
+				t.Helper()
+				return hermesModelOf(path)
+			}
+			if got, want := model(rootConfig), (hermesModel{Provider: "moonshot", Default: "kimi-k3"}); got != want {
+				t.Fatalf("root before Pica: %+v, want %+v", got, want)
+			}
+			if got, want := model(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9"}); got != want {
+				t.Fatalf("profile before Pica: %+v, want %+v", got, want)
+			}
+			assertRestored := func(when string, a *Agent) {
+				t.Helper()
+				path := a.Path
+				got := hermesModelOf(path)
+				want := hermesModel{Provider: "moonshot", Default: "kimi-k3"}
+				key, userKey := "providers.moonshot.api_key", "sk-user-root"
+				turns := "60"
+				if a.ID != "hermes" {
+					want = hermesModel{Provider: "openai", Default: "gpt-9"}
+					key, userKey = "providers.openai.api_key", "sk-user-profile"
+					turns = "30"
+				}
+				if got != want {
+					t.Fatalf("%s: %s: model %+v, want %+v", when, a.ID, got, want)
+				}
+				if got, ok := edit.GetYAML(path, key); !ok || got != userKey {
+					t.Fatalf("%s: %s: %s = %q, want %q", when, a.ID, key, got, userKey)
+				}
+				if got, ok := edit.GetYAML(path, "agent.max_turns"); !ok || got != turns {
+					t.Fatalf("%s: %s: agent.max_turns = %q, want %q", when, a.ID, got, turns)
+				}
+				for _, name := range []string{magpieID, hermesAnthropicID} {
+					if edit.GetYAMLMap(path, "providers."+name) != nil {
+						t.Fatalf("%s: %s: providers.%s remains", when, a.ID, name)
+					}
+				}
+				if a.Wired() {
+					t.Fatalf("%s: %s still reports wired", when, a.ID)
+				}
+			}
+			assertOwned := func(when string, a *Agent) {
+				t.Helper()
+				entry, err := ownershipEntry(a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if entry.Owner != "pica" || entry.Disconnecting || filepath.Clean(entry.Path) != filepath.Clean(ownershipAgentPath(a)) {
+					t.Fatalf("%s: %s ownership = owner %q, pending %v, path %q; want live pica at %q", when, a.ID, entry.Owner, entry.Disconnecting, entry.Path, ownershipAgentPath(a))
+				}
+			}
+			assertUnclaimed := func(when string, a *Agent) {
+				t.Helper()
+				entry, err := ownershipEntry(a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if entry.Owner == "pica" {
+					t.Fatalf("%s: %s still has a live Pica ownership record: %+v", when, a.ID, entry)
+				}
+			}
+			assertProfileWired := func(when string, profile *Agent) {
+				t.Helper()
+				entry, err := ownershipEntry(profile)
+				if err != nil {
+					t.Fatal(err)
+				}
+				current, err := os.ReadFile(profile.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if wired, ok := entry.Wired[profile.Path]; !ok || string(wired) != string(current) {
+					t.Fatalf("%s: %s wired snapshot is stale: %q, config is %q", when, profile.ID, wired, current)
+				}
+			}
+
+			main := hermes(home)
+			if err := main.Connect(); err != nil {
+				t.Fatalf("connect root: %v", err)
+			}
+			if err := main.Apply("model", "magpie/deepseek/pro"); err != nil {
+				t.Fatalf("apply root model: %v", err)
+			}
+			var coder *Agent
+			for _, a := range hermesProfileAgents(home) {
+				if a.ID == "hermes#coder" {
+					coder = a
+				}
+			}
+			if coder == nil {
+				t.Fatal("hermes#coder is not an agent")
+			}
+			if err := coder.Connect(); err != nil {
+				t.Fatalf("connect profile: %v", err)
+			}
+			if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+				t.Fatalf("apply profile model: %v", err)
+			}
+			if got := hermesModelOf(rootConfig); got.Provider != magpieID || got.Default != "deepseek/pro" {
+				t.Fatalf("root on Pica: %+v, want %s/deepseek/pro", got, magpieID)
+			}
+			if got := hermesModelOf(profileConfig); got.Provider != magpieID || got.Default != "deepseek/flash" {
+				t.Fatalf("profile on Pica: %+v, want %s/deepseek/flash", got, magpieID)
+			}
+			if !main.Wired() || !coder.Wired() {
+				t.Fatalf("connected state: root wired %v, profile wired %v", main.Wired(), coder.Wired())
+			}
+			assertOwned("connected", main)
+			assertOwned("connected", coder)
+			if order == "root-then-profile" {
+				if err := edit.SetYAML(profileConfig, edit.KV{Path: "providers.magpie.base_url", Value: "http://127.0.0.1:4410/v1"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := main.syncOwned(); err != nil {
+					t.Fatalf("sync root and profiles: %v", err)
+				}
+				assertProfileWired("root sync", coder)
+			}
+
+			if order == "profile-then-root" {
+				if err := coder.Disconnect(); err != nil {
+					t.Fatalf("disconnect profile: %v", err)
+				}
+				assertRestored("profile disconnected first", coder)
+				assertUnclaimed("profile disconnected first", coder)
+				if got := hermesModelOf(rootConfig); got.Provider != magpieID || got.Default != "deepseek/pro" {
+					t.Fatalf("root after profile disconnect: %+v", got)
+				}
+				assertOwned("profile disconnected first", main)
+
+				if err := main.Disconnect(); err != nil {
+					t.Fatalf("disconnect root: %v", err)
+				}
+			} else {
+				if err := main.Disconnect(); err != nil {
+					t.Fatalf("disconnect root: %v", err)
+				}
+				assertRestored("root disconnected first", main)
+				assertRestored("root disconnected first", coder)
+				assertUnclaimed("root disconnected first", main)
+				assertProfileWired("root disconnect", coder)
+
+				if err := coder.Disconnect(); err != nil {
+					t.Fatalf("disconnect profile after root: %v", err)
+				}
+			}
+			assertRestored("fully disconnected", main)
+			assertRestored("fully disconnected", coder)
+			assertUnclaimed("fully disconnected", main)
+			assertUnclaimed("fully disconnected", coder)
+		})
+	}
+}
+
+func TestHermesRootSyncRefreshesProfileOwnershipAndKeepsUserEdits(t *testing.T) {
+	home, main, coder, _, profileConfig := hermesOwnershipPair(t)
+	beforeOwnership := readFile(profileConfig)
+	if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+		t.Fatalf("apply profile model: %v", err)
+	}
+	before, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.SetYAML(profileConfig, edit.KV{Path: "agent.max_turns", Value: "30"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.SetYAML(profileConfig, edit.KV{Path: "providers.magpie.base_url", Value: "http://127.0.0.1:4410/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := main.syncOwned(); err != nil {
+		t.Fatalf("sync root and profiles: %v", err)
+	}
+	entry, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := readFile(profileConfig)
+	wired := string(entry.Wired[profileConfig])
+	var wiredConfig struct {
+		Agent     map[string]any `yaml:"agent"`
+		Providers map[string]struct {
+			BaseURL string `yaml:"base_url"`
+		} `yaml:"providers"`
+	}
+	if err := yaml.Unmarshal(entry.Wired[profileConfig], &wiredConfig); err != nil {
+		t.Fatalf("parse profile wiring: %v", err)
+	}
+	if _, ok := wiredConfig.Agent["max_turns"]; ok {
+		t.Fatalf("root sync folded the user's edit into the profile wiring:\n%s", wired)
+	}
+	if got, want := wiredConfig.Providers[magpieID].BaseURL, hermesBase(here(home).gw(), "chat_completions"); got != want {
+		t.Fatalf("root sync left the profile wiring stale:\n%s", wired)
+	}
+	if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) || got != beforeOwnership {
+		t.Fatalf("root sync changed the profile's original snapshot:\n%s", got)
+	}
+	if err := coder.Disconnect(); err != nil {
+		t.Fatalf("disconnect profile: %v", err)
+	}
+	if got, ok := edit.GetYAML(profileConfig, "agent.max_turns"); !ok || got != "30" {
+		t.Fatalf("profile disconnect lost the user's edit: %q, exists %v\n%s", got, ok, current)
+	}
+	if got, want := hermesModelOf(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9"}); got != want {
+		t.Fatalf("profile disconnect model: got %+v, want %+v", got, want)
+	}
+}
+
+func TestHermesRootModelChangesRefreshProfileOwnership(t *testing.T) {
+	t.Run("follow", func(t *testing.T) {
+		_, main, coder, _, profileConfig := hermesOwnershipPair(t)
+		beforeOwnership := readFile(profileConfig)
+		if err := coder.Apply("model", "magpie/deepseek/pro"); err != nil {
+			t.Fatalf("apply profile model: %v", err)
+		}
+		before, err := ownershipEntry(coder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forget("hermes:" + profileConfig + ":picked")
+		if err := main.Apply("model", "magpie/deepseek/flash"); err != nil {
+			t.Fatalf("follow root model: %v", err)
+		}
+		entry, err := ownershipEntry(coder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current := readFile(profileConfig)
+		if got := hermesModelOf(profileConfig); got.Provider != magpieID || got.Default != "deepseek/flash" {
+			t.Fatalf("profile after follow: %+v, want %s/deepseek/flash", got, magpieID)
+		}
+		if got := string(entry.Wired[profileConfig]); got != current {
+			t.Fatalf("follow left the profile wiring stale:\nwired %s\ncurrent %s", got, current)
+		}
+		if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) || got != beforeOwnership {
+			t.Fatalf("follow changed the profile's original snapshot:\n%s", got)
+		}
+	})
+
+	t.Run("back", func(t *testing.T) {
+		home, main, coder, _, profileConfig := hermesOwnershipPair(t)
+		if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+			t.Fatalf("apply profile model: %v", err)
+		}
+		before, err := ownershipEntry(coder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := main.Disconnect(); err != nil {
+			t.Fatalf("disconnect root: %v", err)
+		}
+		left := readFile(profileConfig)
+		afterRoot, err := ownershipEntry(coder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(afterRoot.Wired[profileConfig]); got != left {
+			t.Fatalf("root disconnect left the profile wiring stale:\nwired %s\ncurrent %s", got, left)
+		}
+		if got := string(afterRoot.Files[profileConfig]); got != string(before.Files[profileConfig]) {
+			t.Fatalf("root disconnect changed the profile's original snapshot:\n%s", got)
+		}
+		reconnected := hermes(home)
+		if err := reconnected.Connect(); err != nil {
+			t.Fatalf("reconnect root: %v", err)
+		}
+		entry, err := ownershipEntry(coder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current := readFile(profileConfig)
+		if got := hermesModelOf(profileConfig); got.Provider != magpieID || got.Default != "deepseek/flash" {
+			t.Fatalf("profile after root reconnect: %+v, want %s/deepseek/flash", got, magpieID)
+		}
+		if got := string(entry.Wired[profileConfig]); got != current {
+			t.Fatalf("root reconnect left the profile wiring stale:\nwired %s\ncurrent %s", got, current)
+		}
+		if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) {
+			t.Fatalf("root reconnect changed the profile's original snapshot:\n%s", got)
+		}
+	})
+}
+
+func TestHermesThroughRefreshesProfileOwnership(t *testing.T) {
+	home, main, coder, _, profileConfig := hermesOwnershipPair(t)
+	if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+		t.Fatalf("apply profile model: %v", err)
+	}
+	before, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "http://127.0.0.1:8787/bili/"
+	if err := HermesThrough(main, prefix); err != nil {
+		t.Fatalf("HermesThrough: %v", err)
+	}
+	entry, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := readFile(profileConfig)
+	if got, ok := edit.GetYAML(profileConfig, "providers.magpie.base_url"); !ok || got != prefix+hermesBase(here(home).gw(), "chat_completions") {
+		t.Fatalf("profile was not put through the prefix:\n%s", current)
+	}
+	if got := string(entry.Wired[profileConfig]); got != current {
+		t.Fatalf("HermesThrough left the profile wiring stale:\nwired %s\ncurrent %s", got, current)
+	}
+	if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) {
+		t.Fatalf("HermesThrough changed the profile's original snapshot:\n%s", got)
+	}
+}
+
+func TestHermesRootProfilePickerRefreshesProfileOwnership(t *testing.T) {
+	_, main, coder, _, profileConfig := hermesOwnershipPair(t)
+	if err := coder.Apply("model", "magpie/deepseek/pro"); err != nil {
+		t.Fatalf("apply profile model: %v", err)
+	}
+	forget("hermes:" + profileConfig + ":picked")
+	before, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := main.Apply("profile:coder", "magpie/deepseek/flash"); err != nil {
+		t.Fatalf("pick profile model from the root: %v", err)
+	}
+	entry, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := readFile(profileConfig)
+	if got := hermesModelOf(profileConfig); got.Provider != magpieID || got.Default != "deepseek/flash" {
+		t.Fatalf("profile after root picker: %+v, want %s/deepseek/flash", got, magpieID)
+	}
+	if got := string(entry.Wired[profileConfig]); got != current {
+		t.Fatalf("root profile picker left the profile wiring stale:\nwired %s\ncurrent %s", got, current)
+	}
+	if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) {
+		t.Fatalf("root profile picker changed the profile's original snapshot:\n%s", got)
+	}
+}
+
+func TestHermesRootWritesRefusePendingProfileBeforeChangingFiles(t *testing.T) {
+	const prefix = "http://127.0.0.1:8787/bili/"
+	for _, op := range []string{"sync", "apply", "profile-picker", "through", "unwire"} {
+		t.Run(op, func(t *testing.T) {
+			_, main, coder, rootConfig, profileConfig := hermesOwnershipPair(t)
+			if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+				t.Fatalf("apply profile model: %v", err)
+			}
+			if err := ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
+				entry := m[coder.ID]
+				entry.Disconnecting = true
+				m[coder.ID] = entry
+				return true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			rootBefore := readFile(rootConfig)
+			profileBefore := readFile(profileConfig)
+			ownershipBefore, err := os.ReadFile(ownershipPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch op {
+			case "sync":
+				err = main.syncOwned()
+			case "apply":
+				err = main.Apply("model", "magpie/deepseek/flash")
+			case "profile-picker":
+				err = main.Apply("profile:coder", "magpie/deepseek/pro")
+			case "through":
+				err = HermesThrough(main, prefix)
+			case "unwire":
+				err = main.Unwire()
+			}
+			if err == nil || !strings.Contains(err.Error(), "unfinished disconnect") {
+				t.Fatalf("%s error = %v, want unfinished profile disconnect", op, err)
+			}
+			if got := readFile(rootConfig); got != rootBefore {
+				t.Fatalf("%s changed the root config:\n%s", op, got)
+			}
+			if got := readFile(profileConfig); got != profileBefore {
+				t.Fatalf("%s changed the profile config:\n%s", op, got)
+			}
+			ownershipAfter, err := os.ReadFile(ownershipPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(ownershipAfter) != string(ownershipBefore) {
+				t.Fatalf("%s changed ownership while refusing the profile:\nbefore %s\nafter %s", op, ownershipBefore, ownershipAfter)
+			}
+		})
+	}
+}
+
+func TestHermesProfileTransactionRefreshesAfterPartialFailure(t *testing.T) {
+	home, _, coder, _, profileConfig := hermesOwnershipPair(t)
+	if err := coder.Apply("model", "magpie/deepseek/flash"); err != nil {
+		t.Fatalf("apply profile model: %v", err)
+	}
+	before, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = hermesProfileTransaction(here(home), []string{profileConfig}, func() error {
+		if err := edit.SetYAML(profileConfig, edit.KV{Path: "providers.magpie.base_url", Value: "http://127.0.0.1:4410/v1"}); err != nil {
+			return err
+		}
+		return os.ErrInvalid
+	})
+	if err == nil {
+		t.Fatal("partial profile write returned no error")
+	}
+	entry, err := ownershipEntry(coder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := readFile(profileConfig)
+	if got := string(entry.Wired[profileConfig]); got != current {
+		t.Fatalf("partial profile write left the wiring stale:\nwired %s\ncurrent %s", got, current)
+	}
+	if got := string(entry.Files[profileConfig]); got != string(before.Files[profileConfig]) {
+		t.Fatalf("partial profile write changed the original snapshot:\n%s", got)
+	}
+}
+
+func hermesOwnershipPair(t *testing.T) (home string, main, coder *Agent, rootConfig, profileConfig string) {
+	t.Helper()
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	home = syncHome(t)
+	if err := provider.Save(provider.Provider{
+		ID: "deepseek", Name: "DeepSeek",
+		Chat:   "https://api.deepseek.com/v1",
+		Key:    "k",
+		Models: []string{"pro", "flash"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	root := appdir.HermesHomeIn(home)
+	write := func(rel, body string) string {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	rootConfig = write("config.yaml", "model:\n  default: kimi-k3\n  provider: moonshot\nproviders:\n  moonshot:\n    base_url: https://moonshot.example/v1\n    api_key: sk-user-root\nagent:\n  max_turns: 60\n")
+	profileConfig = write("profiles/coder/config.yaml", "model:\n  default: gpt-9\n  provider: openai\nproviders:\n  openai:\n    base_url: https://openai.example/v1\n    api_key: sk-user-profile\n")
+	write("hermes-agent/run_agent.py", "")
+	main = hermes(home)
+	if err := main.Apply("model", "magpie/deepseek/pro"); err != nil {
+		t.Fatalf("apply root model: %v", err)
+	}
+	for _, a := range hermesProfileAgents(home) {
+		if a.ID == "hermes#coder" {
+			coder = a
+		}
+	}
+	if coder == nil {
+		t.Fatal("hermes#coder is not an agent")
+	}
+	return home, main, coder, rootConfig, profileConfig
+}

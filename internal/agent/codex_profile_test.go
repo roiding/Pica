@@ -81,6 +81,25 @@ func TestCodexProfileOnlyRefusesAnOwnModel(t *testing.T) {
 	}
 }
 
+func TestCodexHandWiredForeignGatewayAllowsScopePick(t *testing.T) {
+	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
+	const config = "model = \"gpt-5.5\"\nmodel_provider = \"magpie\"\n\n[model_providers.magpie]\nname = \"magpie\"\nbase_url = \"http://127.0.0.1:4410/v1\"\n"
+	home, read := codexHome(t, "", config)
+	cx := codex(home)
+	if !cx.handWired() {
+		t.Fatal("precondition: Codex config is not hand-wired to a foreign gateway")
+	}
+	if err := cx.Pick("scope", "profile"); err != nil {
+		t.Fatalf("pick of the user's Codex scope was refused: %v", err)
+	}
+	if got := cx.Field("scope").Get(); got != "profile" {
+		t.Fatalf("Codex scope = %q, want profile", got)
+	}
+	if got := read(); got != config {
+		t.Fatalf("scope pick changed the foreign gateway config:\n%s", got)
+	}
+}
+
 // The default wiring still writes config.toml, and "applies to" refuses to
 // move under it.
 func TestCodexScopeWaitsForDisconnect(t *testing.T) {

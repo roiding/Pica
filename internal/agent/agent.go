@@ -182,6 +182,9 @@ type Agent struct {
 	Bin             string // executable name, used for detection
 	Dir             string // config directory, used for detection
 	Path            string // config file magpie edits
+	LockID          string
+	OwnershipFiles  func() ([]string, error)
+	DisconnectRestores func() []string
 	ForeignEndpoint func() string
 	// Plugin is the spec of the plugin that adds this agent (plugged.go),
 	// "" for magpie's own

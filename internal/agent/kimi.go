@@ -384,6 +384,7 @@ func kimiIn(at place) *Agent {
 		},
 		Fields: append([]Field{{
 			Key: "model", Label: "model",
+			OwnValue: ownModel,
 			Get: get,
 			Set: func(v string) error {
 				cur := get()

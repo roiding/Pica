@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/filelock"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/steady"
 	"gopkg.in/yaml.v3"
@@ -49,6 +50,7 @@ type agentOwnership struct {
 	WiredAbsent       map[string]bool   `json:"wiredAbsent,omitempty"`
 	Disconnecting     bool              `json:"disconnecting,omitempty"`
 	DisconnectUnwired bool              `json:"disconnectUnwired,omitempty"`
+	DisconnectRestored []string        `json:"disconnectRestored,omitempty"`
 	DisconnectBefore  map[string][]byte `json:"disconnectBefore,omitempty"`
 	EndpointBefore    string            `json:"endpointBefore,omitempty"`
 	EndpointWired     string            `json:"endpointWired,omitempty"`
@@ -72,16 +74,20 @@ func ownershipOperationLock(a *Agent) (func(), error) {
 	if a == nil || a.ID == "" {
 		return func() {}, nil
 	}
-	key := ownershipOperationKey{dir: ownershipDir(), id: a.ID}
+	lockID := a.LockID
+	if lockID == "" {
+		lockID = a.ID
+	}
+	key := ownershipOperationKey{dir: ownershipDir(), id: lockID}
 	value, _ := ownershipOperationLocks.LoadOrStore(key, &sync.Mutex{})
 	mu := value.(*sync.Mutex)
 	mu.Lock()
 	unlockProcess := func() { mu.Unlock() }
-	if !ownershipHeld(a) {
+	if !ownershipHeld(a) && a.LockID == "" {
 		return unlockProcess, nil
 	}
 	dirSum := sha256.Sum256([]byte(filepath.Clean(ownershipDir())))
-	agentSum := sha256.Sum256([]byte(a.ID))
+	agentSum := sha256.Sum256([]byte(lockID))
 	lockDir := filepath.Join(appdir.Cache(), "agent-locks", hex.EncodeToString(dirSum[:8]))
 	path := filepath.Join(lockDir, "agent-"+hex.EncodeToString(agentSum[:8])+".lock")
 	unlockFile, held := filelock.Lock(path, ownershipLockWait)
@@ -455,11 +461,15 @@ func ownershipUpdate(fn func(map[string]agentOwnership) (bool, error)) error {
 	return ownershipSaveLocked(p, m)
 }
 
-// configFiles are the files snapshotted for an agent: its main config and
-// a sibling settings.json/models.json that Pi-like agents write beside it.
-// A sibling that can't be read is unknown, not absent: the caller must
-// refuse the change rather than snapshot a shorter set of files.
 func (a *Agent) configFiles() ([]string, error) {
+	return a.configFilesFor(true)
+}
+
+func (a *Agent) foreignScanFiles() ([]string, error) {
+	return a.configFilesFor(false)
+}
+
+func (a *Agent) configFilesFor(includeOwnership bool) ([]string, error) {
 	if a.Path == "" || strings.EqualFold(filepath.Ext(a.Path), ".sqlite") || strings.EqualFold(filepath.Ext(a.Path), ".db") {
 		return nil, nil
 	}
@@ -469,6 +479,13 @@ func (a *Agent) configFiles() ([]string, error) {
 		return nil, fmt.Errorf("read %s for ownership: %w", a.Path, err)
 	}
 	paths := []string{a.Path}
+	if includeOwnership && a.OwnershipFiles != nil {
+		extra, err := a.OwnershipFiles()
+		if err != nil {
+			return nil, fmt.Errorf("list %s config files for ownership: %w", a.Name, err)
+		}
+		paths = append(paths, extra...)
+	}
 	dir := filepath.Dir(a.Path)
 	for _, name := range []string{"settings.json", "models.json"} {
 		p := filepath.Join(dir, name)
@@ -487,7 +504,27 @@ func (a *Agent) configFiles() ([]string, error) {
 		}
 		paths = append(paths, p)
 	}
-	return paths, nil
+	seen := make(map[string]bool, len(paths))
+	unique := paths[:0]
+	for _, path := range paths {
+		path = filepath.Clean(path)
+		if path == "." {
+			continue
+		}
+		key := path
+		if absolute, err := filepath.Abs(path); err == nil {
+			key = absolute
+		}
+		if resolved, err := filepath.EvalSymlinks(key); err == nil {
+			key = filepath.Clean(resolved)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		unique = append(unique, path)
+	}
+	return unique, nil
 }
 
 func (a *Agent) configSnapshot() (map[string][]byte, error) {
@@ -601,6 +638,7 @@ func (a *Agent) beginOwnershipDisconnectLocked(path string, before map[string][]
 		entry = cloneOwnership(entry)
 		entry.Disconnecting = true
 		entry.DisconnectUnwired = false
+		entry.DisconnectRestored = nil
 		entry.DisconnectBefore = cloneSnapshot(before)
 		m[a.ID] = entry
 		return true, nil
@@ -611,6 +649,10 @@ func (a *Agent) beginOwnershipDisconnectLocked(path string, before map[string][]
 func (a *Agent) markOwnershipDisconnectUnwired() error {
 	if !ownershipHeld(a) {
 		return nil
+	}
+	var restored []string
+	if a.DisconnectRestores != nil {
+		restored = a.DisconnectRestores()
 	}
 	path := ownershipAgentPath(a)
 	return ownershipUpdate(func(m map[string]agentOwnership) (bool, error) {
@@ -630,6 +672,7 @@ func (a *Agent) markOwnershipDisconnectUnwired() error {
 			entry.Target = target
 		}
 		entry.DisconnectUnwired = true
+		entry.DisconnectRestored = slices.Clone(restored)
 		m[a.ID] = entry
 		return true, nil
 	})
@@ -677,6 +720,7 @@ func cloneOwnership(entry agentOwnership) agentOwnership {
 	if entry.DisconnectBefore != nil {
 		entry.DisconnectBefore = cloneSnapshot(entry.DisconnectBefore)
 	}
+	entry.DisconnectRestored = slices.Clone(entry.DisconnectRestored)
 	entry.Absent = cloneBoolMap(entry.Absent)
 	entry.WiredAbsent = cloneBoolMap(entry.WiredAbsent)
 	return entry
@@ -957,6 +1001,10 @@ func mergeWired(base, pre, post []byte, path string) ([]byte, bool) {
 		return mergeWiredJSON(base, pre, post)
 	case ".toml":
 		return mergeWiredTOML(base, pre, post)
+	case ".yaml", ".yml":
+		return mergeWiredYAML(base, pre, post)
+	case ".env":
+		return mergeWiredEnv(base, pre, post)
 	default:
 		return base, true
 	}
@@ -990,7 +1038,7 @@ func mergeWiredJSON(base, pre, post []byte) ([]byte, bool) {
 	}
 	was, wasOK := decode(base)
 	if !wasOK {
-		was = map[string]any{}
+		return base, false
 	}
 	merged := mergeWiredValue(was, after, now)
 	if reflect.DeepEqual(merged, now) {
@@ -1001,6 +1049,227 @@ func mergeWiredJSON(base, pre, post []byte) ([]byte, bool) {
 		return base, false
 	}
 	return append(out, '\n'), true
+}
+
+func mergeWiredYAML(base, pre, post []byte) ([]byte, bool) {
+	decode := func(raw []byte) (any, bool) {
+		root, err := parseOwnedYAMLDocument(raw)
+		if err != nil {
+			return nil, false
+		}
+		if root == nil {
+			return map[string]any{}, true
+		}
+		var value any
+		if err := root.Decode(&value); err != nil {
+			return nil, false
+		}
+		return value, true
+	}
+	was, wasOK := decode(base)
+	before, beforeOK := decode(pre)
+	after, afterOK := decode(post)
+	if !wasOK || !beforeOK || !afterOK {
+		return base, false
+	}
+	merged := mergeWiredValue(was, before, after)
+	if reflect.DeepEqual(merged, after) {
+		return post, true
+	}
+	out, err := yaml.Marshal(merged)
+	if err != nil {
+		return base, false
+	}
+	return out, true
+}
+
+var ownershipEnvLine = lazyre.New(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$`)
+
+func ownershipEnvState(raw []byte) (map[string]any, map[string]string, bool) {
+	values := map[string]any{}
+	lines := map[string]string{}
+	unique := true
+	for _, line := range strings.Split(string(edit.TrimBOM(raw)), "\n") {
+		plain := strings.TrimSuffix(line, "\r")
+		match := ownershipEnvLine.FindStringSubmatch(plain)
+		if match == nil {
+			continue
+		}
+		if _, seen := values[match[1]]; seen {
+			unique = false
+		}
+		values[match[1]] = ownershipEnvValueText(match[2])
+		lines[match[1]] = line
+	}
+	return values, lines, unique
+}
+
+func ownershipEnvValueText(raw string) string {
+	if raw != "" && (raw[0] == '"' || raw[0] == '\'') {
+		quote := raw[0]
+		for i := 1; i < len(raw); i++ {
+			if quote == '"' && raw[i] == '\\' {
+				i++
+				continue
+			}
+			if raw[i] == quote {
+				if quote == '"' {
+					if value, err := strconv.Unquote(raw[:i+1]); err == nil {
+						return value
+					}
+				}
+				return raw[1:i]
+			}
+		}
+		return raw[1:]
+	}
+	if comment := strings.IndexByte(raw, '#'); comment >= 0 {
+		raw = strings.TrimSpace(raw[:comment])
+	}
+	return raw
+}
+
+func ownershipEnvValue(raw []byte, key string) (string, bool) {
+	values, _, _ := ownershipEnvState(raw)
+	value, ok := values[key].(string)
+	return value, ok
+}
+
+func mergeWiredEnv(base, pre, post []byte) ([]byte, bool) {
+	was, _, wasUnique := ownershipEnvState(base)
+	before, _, beforeUnique := ownershipEnvState(pre)
+	after, _, afterUnique := ownershipEnvState(post)
+	if !wasUnique || !beforeUnique || !afterUnique {
+		return base, false
+	}
+	merged, ok := mergeWiredValue(was, before, after).(map[string]any)
+	if !ok {
+		return base, false
+	}
+	if reflect.DeepEqual(merged, after) {
+		return post, true
+	}
+	return writeOwnershipEnv(base, merged, base, pre, post), true
+}
+
+func mergeOwnedEnv(now, wired, before []byte, beforeExists bool) ([]byte, bool) {
+	current, _, currentUnique := ownershipEnvState(now)
+	after, _, afterUnique := ownershipEnvState(wired)
+	if !currentUnique || !afterUnique {
+		return nil, false
+	}
+	original := map[string]any{}
+	hasOriginal := false
+	if beforeExists {
+		var originalUnique bool
+		original, _, originalUnique = ownershipEnvState(before)
+		if !originalUnique {
+			return nil, false
+		}
+		hasOriginal = true
+	}
+	if hasOriginal && reflect.DeepEqual(after, original) {
+		return now, true
+	}
+	merged, mergedOK, changed := restoreOwnedValue(current, true, after, true, original, true)
+	if !changed {
+		return now, true
+	}
+	restored, ok := merged.(map[string]any)
+	if !mergedOK || !ok {
+		return nil, false
+	}
+	out := writeOwnershipEnv(now, restored, before, wired, now)
+	outValues, _, _ := ownershipEnvState(out)
+	if !beforeExists && len(outValues) == 0 && ownershipEnvEmpty(out) {
+		return nil, true
+	}
+	return out, true
+}
+
+func ownershipEnvEmpty(raw []byte) bool { return len(bytes.TrimSpace(edit.TrimBOM(raw))) == 0 }
+
+func writeOwnershipEnv(current []byte, target map[string]any, sources ...[]byte) []byte {
+	bom := ""
+	if bytes.HasPrefix(current, []byte("\xef\xbb\xbf")) {
+		bom = "\xef\xbb\xbf"
+		current = current[len(bom):]
+	}
+	currentValues, _, _ := ownershipEnvState(current)
+	lines := strings.Split(string(current), "\n")
+	lineKey := func(line string) string {
+		match := ownershipEnvLine.FindStringSubmatch(strings.TrimSuffix(line, "\r"))
+		if match == nil {
+			return ""
+		}
+		return match[1]
+	}
+	remove := map[string]bool{}
+	for key := range currentValues {
+		if _, ok := target[key]; !ok {
+			remove[key] = true
+		}
+	}
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if remove[lineKey(line)] {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	lines = kept
+
+	keys := make([]string, 0, len(target))
+	for key := range target {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		value := target[key]
+		text, ok := value.(string)
+		if !ok || currentValues[key] == text {
+			continue
+		}
+		line := ""
+		found := false
+		for _, source := range sources {
+			values, sourceLines, unique := ownershipEnvState(source)
+			if !unique {
+				continue
+			}
+			if sourceValue, ok := values[key]; ok && sourceValue == text {
+				line, found = sourceLines[key], true
+			}
+		}
+		if !found {
+			line = key + "=" + text
+		}
+		line = strings.TrimSuffix(line, "\r")
+		last := -1
+		for i, existing := range lines {
+			if lineKey(existing) == key {
+				last = i
+			}
+		}
+		if last >= 0 {
+			if strings.HasSuffix(lines[last], "\r") {
+				line += "\r"
+			}
+			lines[last] = line
+			continue
+		}
+		if strings.Contains(string(current), "\r\n") {
+			line += "\r"
+		}
+		if len(lines) > 0 && lines[len(lines)-1] == "" {
+			lines = append(lines[:len(lines)-1], line, "")
+		} else if len(lines) == 1 && lines[0] == "" && len(current) == 0 {
+			lines[0] = line
+		} else {
+			lines = append(lines, line)
+		}
+	}
+	return []byte(bom + strings.Join(lines, "\n"))
 }
 
 func mergeWiredValue(base, pre, post any) any {
@@ -1354,6 +1623,8 @@ func (a *Agent) restoreBeforePicaFromLocked(previous map[string][]byte) error {
 
 func restoreOwnedFile(now, wired, before []byte, beforeExists bool, path, agentID string) ([]byte, bool) {
 	switch strings.ToLower(filepath.Ext(path)) {
+	case ".env":
+		return mergeOwnedEnv(now, wired, before, beforeExists)
 	case ".json", ".jsonc":
 		return mergeOwnedJSON(now, wired, before, beforeExists)
 	case ".toml":
@@ -1392,6 +1663,7 @@ func (a *Agent) finishOwnershipAfterDisconnect() error {
 		entry.Target = target
 		entry.Disconnecting = false
 		entry.DisconnectUnwired = false
+		entry.DisconnectRestored = nil
 		entry.DisconnectBefore = nil
 		if entry.PreviousOwner == "foreign" {
 			entry.Owner = "foreign"
@@ -2196,12 +2468,22 @@ func foreignOwnerCheckedForDisconnect(a *Agent) error {
 	return foreignOwnerCheckedMode(a, ownershipCheck{allowPendingDisconnect: true})
 }
 
-// ownershipCheck records the disconnect retry exception for the ownership guard.
 type ownershipCheck struct {
 	allowPendingDisconnect bool
+	allowForeignEndpoint   bool
 }
 
-func foreignOwnerCheckedForApply(a *Agent) error {
+func foreignOwnerCheckedForApply(a *Agent, key, value string) error {
+	if a != nil && a.handWired() {
+		if field := a.Field(key); field != nil {
+			values := a.Values()
+			values[key] = value
+			connects := !field.owns(value) && (value == magpieID || magpieValue(a, *field, value, values))
+			if value != "" && !connects {
+				return foreignOwnerCheckedMode(a, ownershipCheck{allowForeignEndpoint: true})
+			}
+		}
+	}
 	return foreignOwnerChecked(a)
 }
 
@@ -2224,12 +2506,18 @@ func foreignOwnerCheckedMode(a *Agent, mode ownershipCheck) error {
 	if entry.Owner == "pica" && entry.Disconnecting && !mode.allowPendingDisconnect {
 		return fmt.Errorf("%s has an unfinished disconnect; retry Disconnect before changing it", a.Name)
 	}
-	paths, err := a.configFiles()
+	if mode.allowForeignEndpoint {
+		return nil
+	}
+	paths, err := a.foreignScanFiles()
 	if err != nil {
 		return fmt.Errorf("read %s for ownership: %w", a.Name, err)
 	}
 	var endpoints []string
 	for _, path := range paths {
+		if strings.EqualFold(filepath.Ext(path), ".env") {
+			continue
+		}
 		b, err := steady.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -2719,18 +3007,21 @@ func (a *Agent) syncAsOwnerLocked() error {
 		return err
 	}
 	err = synced(a.Sync)
-	if err == nil {
-		after, snapshotErr := a.configSnapshot()
-		if snapshotErr != nil {
-			return snapshotErr
-		}
-		err = a.refreshOwnedAt(path, before, after)
+	after, snapshotErr := a.configSnapshot()
+	if snapshotErr != nil {
+		return errors.Join(err, snapshotErr)
 	}
-	return err
+	return errors.Join(err, a.refreshOwnedAt(path, before, after))
 }
 
 func endpointOwnedBy(endpoint string, files map[string][]byte) bool {
 	for path, contents := range files {
+		if strings.EqualFold(filepath.Ext(path), ".env") {
+			if saved, ok := ownershipEnvValue(contents, "GOOGLE_GEMINI_BASE_URL"); ok && endpointMatchesSaved(endpoint, saved) {
+				return true
+			}
+			continue
+		}
 		for _, saved := range configGatewayEndpoints(contents, path) {
 			if endpointMatchesSaved(endpoint, saved) {
 				return true

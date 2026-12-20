@@ -52,6 +52,19 @@ import (
 
 func hermes(home string) *Agent { return hermesIn(here(home)) }
 
+func hermesLockID(at place) string {
+	root := hermesRoot(at)
+	if absolute, err := filepath.Abs(root); err == nil {
+		root = absolute
+	}
+	if !at.cold {
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolved
+		}
+	}
+	return "hermes:" + filepath.Clean(root)
+}
+
 // hermesIn is Hermes at a place: this machine's home, or a WSL distro's
 // (see wsl.go), where HERMES_HOME isn't read and its provider names the
 // gateway as the distro reaches it.
@@ -100,24 +113,32 @@ func hermesIn(at place) *Agent {
 	}
 	a := &Agent{
 		ID: "hermes", Name: "Hermes Agent", Icon: "hermes", Aliases: []string{"hermes-agent"}, Spelled: prefixed, NoNames: true,
+		LockID: hermesLockID(at), OwnershipFiles: func() ([]string, error) { return hermesOwnershipFiles(at) },
 		UA:  []string{"hermes-agent"},
 		Bin: "hermes", Dir: dir, Path: path,
 		Sync: func() error {
-			if err := hermesPut(at, path, false); err != nil {
-				return err
-			}
-			if joined() {
-				return spread()
-			}
-			// a bot put on magpie by its own picker keeps magpie's
-			// provider current while the connected config isn't
-			var errs []error
+			rootMayJoin := joined() || edit.GetYAMLMap(path, "providers."+magpieID) != nil
+			var profiles []string
 			for _, p := range hermesOthers(at, dir) {
-				if edit.GetYAMLMap(p, "providers."+magpieID) != nil {
-					errs = append(errs, hermesPut(at, p, false))
+				if rootMayJoin || edit.GetYAMLMap(p, "providers."+magpieID) != nil {
+					profiles = append(profiles, p)
 				}
 			}
-			return errors.Join(errs...)
+			return hermesProfileTransaction(at, profiles, func() error {
+				if err := hermesPut(at, path, false); err != nil {
+					return err
+				}
+				joinedNow := joined()
+				var errs []error
+				for _, p := range profiles {
+					if joinedNow {
+						errs = append(errs, hermesPut(at, p, true))
+					} else if edit.GetYAMLMap(p, "providers."+magpieID) != nil {
+						errs = append(errs, hermesPut(at, p, false))
+					}
+				}
+				return errors.Join(errs...)
+			})
 		},
 		Notice: func() string {
 			if Running(`(^|/)hermes( |$)`) {
@@ -129,7 +150,6 @@ func hermesIn(at place) *Agent {
 		// Disconnect takes magpie's provider out; the model, when it is
 		// magpie's, goes back by the field
 		Unwire: func() error {
-			var errs []error
 			// the model the user had in the connected config, which a bot
 			// on magpie goes onto, read before the field's Set puts it back
 			// and forgets it; while the config is on a model of its own, that
@@ -139,13 +159,18 @@ func hermesIn(at place) *Agent {
 			if !onMagpie() {
 				own = hermesModel{Provider: getKey("model.provider"), Default: getKey("model.default")}
 			}
-			if joined() {
-				errs = append(errs, hermesUnwireEntries(path))
-			}
-			for _, p := range hermesOthers(at, dir) {
-				errs = append(errs, hermesUnwireProfile(path, p, own))
-			}
-			return errors.Join(errs...)
+			profiles := hermesOthers(at, dir)
+			joinedNow := joined()
+			return hermesProfileTransaction(at, profiles, func() error {
+				var errs []error
+				if joinedNow {
+					errs = append(errs, hermesUnwireEntries(path))
+				}
+				for _, p := range profiles {
+					errs = append(errs, hermesUnwireProfile(path, p, own))
+				}
+				return errors.Join(errs...)
+			})
 		},
 		Check: func() string {
 			if !onMagpie() {
@@ -176,6 +201,7 @@ func hermesIn(at place) *Agent {
 		},
 		Fields: []Field{{
 			Key: "model", Label: "model",
+			OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 			Get: func() string {
 				v := getKey("model.default")
 				if v == "" {
@@ -204,23 +230,25 @@ func hermesIn(at place) *Agent {
 					if onMagpie() {
 						now = getKey("model.default")
 					}
-					if !onMagpie() {
-						stash(map[string]string{
-							key + "model.provider": getKey("model.provider"),
-							key + "model.default":  getKey("model.default"),
-						})
-					}
-					if err := hermesPut(at, path, true); err != nil {
-						return err
-					}
-					if err := edit.SetYAML(path,
-						edit.KV{Path: "model.provider", Value: hermesRoute(path, ref)},
-						edit.KV{Path: "model.default", Value: ref},
-					); err != nil {
-						return err
-					}
-					stash(map[string]string{setKey: ref})
-					return errors.Join(spread(), hermesBack(at, dir, ref), hermesFollow(at, dir, was, now, ref))
+					return hermesProfileTransaction(at, hermesOthers(at, dir), func() error {
+						if !onMagpie() {
+							stash(map[string]string{
+								key + "model.provider": getKey("model.provider"),
+								key + "model.default":  getKey("model.default"),
+							})
+						}
+						if err := hermesPut(at, path, true); err != nil {
+							return err
+						}
+						if err := edit.SetYAML(path,
+							edit.KV{Path: "model.provider", Value: hermesRoute(path, ref)},
+							edit.KV{Path: "model.default", Value: ref},
+						); err != nil {
+							return err
+						}
+						stash(map[string]string{setKey: ref})
+						return errors.Join(spread(), hermesBack(at, dir, ref), hermesFollow(at, dir, was, now, ref))
+					})
 				}
 				if onMagpie() {
 					if err := restore(); err != nil {
@@ -266,7 +294,24 @@ func HermesThrough(a *Agent, prefix string) error {
 	if a == nil || a.ID != "hermes" || a.through == nil {
 		return fmt.Errorf("not Hermes")
 	}
-	return a.through(prefix)
+	unlock, err := ownershipOperationLock(a)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := foreignOwnerChecked(a); err != nil {
+		return err
+	}
+	before, err := a.configSnapshot()
+	if err != nil {
+		return err
+	}
+	writeErr := a.through(prefix)
+	after, err := a.configSnapshot()
+	if err != nil {
+		return errors.Join(writeErr, err)
+	}
+	return errors.Join(writeErr, a.refreshOwned(before, after))
 }
 
 // HermesURL is the base_url of magpie's provider in Hermes's connected
@@ -309,21 +354,29 @@ func hermesThrough(at place, dir, path, prefix string) error {
 	if edit.GetYAMLMap(path, "providers."+magpieID) == nil {
 		return fmt.Errorf("connect Hermes to magpie first: pick one of magpie's models for it on the Agents page")
 	}
-	var errs []error
-	for _, p := range append([]string{path}, hermesOthers(at, dir)...) {
-		var kvs []edit.KV
-		for _, name := range []string{magpieID, hermesAnthropicID} {
-			if edit.GetYAMLMap(p, "providers."+name) == nil {
-				continue
-			}
-			mode, _ := hermesModeIn(p, name)
-			kvs = append(kvs, edit.KV{Path: "providers." + name + ".base_url", Value: prefix + hermesBase(at.gw(), mode)})
-		}
-		if len(kvs) > 0 {
-			errs = append(errs, edit.SetYAML(p, kvs...))
+	var profiles []string
+	for _, p := range hermesOthers(at, dir) {
+		if edit.GetYAMLMap(p, "providers."+magpieID) != nil || edit.GetYAMLMap(p, "providers."+hermesAnthropicID) != nil {
+			profiles = append(profiles, p)
 		}
 	}
-	return errors.Join(errs...)
+	return hermesProfileTransaction(at, profiles, func() error {
+		var errs []error
+		for _, p := range append([]string{path}, profiles...) {
+			var kvs []edit.KV
+			for _, name := range []string{magpieID, hermesAnthropicID} {
+				if edit.GetYAMLMap(p, "providers."+name) == nil {
+					continue
+				}
+				mode, _ := hermesModeIn(p, name)
+				kvs = append(kvs, edit.KV{Path: "providers." + name + ".base_url", Value: prefix + hermesBase(at.gw(), mode)})
+			}
+			if len(kvs) > 0 {
+				errs = append(errs, edit.SetYAML(p, kvs...))
+			}
+		}
+		return errors.Join(errs...)
+	})
 }
 
 // hermesProfileKey begins the key of a profile's model field
@@ -344,7 +397,7 @@ func hermesProfileFields(at place, dir string) []Field {
 	var out []Field
 	for _, p := range hermesOthers(at, dir) {
 		name := hermesProfileName(at, p)
-		out = append(out, hermesProfileField(at, p, hermesProfileKey+name, hermesProfileLabel(p, name)))
+		out = append(out, hermesProfileField(at, p, hermesProfileKey+name, hermesProfileLabel(p, name), true))
 	}
 	return out
 }
@@ -399,10 +452,11 @@ func hermesUnslug(name string) string {
 
 // hermesProfileField is the model field of the profile whose config is at
 // p, under key.
-func hermesProfileField(at place, p, key, label string) Field {
+func hermesProfileField(at place, p, key, label string, refreshProfile bool) Field {
 	k := "hermes:" + p + ":"
 	return Field{
 		Key: key, Label: label, Quiet: true,
+		OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 		Get: func() string {
 			m := hermesModelOf(p)
 			if m.Default != "" && hermesOurs(m.Provider) {
@@ -411,52 +465,55 @@ func hermesProfileField(at place, p, key, label string) Field {
 			return m.Default
 		},
 		Set: func(v string) error {
-			cur := hermesModelOf(p)
-			if ref, ok := strings.CutPrefix(v, magpieID+"/"); ok && isMagpie(ref) {
-				if !hermesOurs(cur.Provider) {
-					stash(map[string]string{k + "model.provider": cur.Provider, k + "model.default": cur.Default})
-				}
-				if err := hermesPut(at, p, true); err != nil {
-					return err
-				}
-				if err := edit.SetYAML(p,
-					edit.KV{Path: "model.provider", Value: hermesRoute(p, ref)},
-					edit.KV{Path: "model.default", Value: ref},
-				); err != nil {
-					return err
-				}
-				stash(map[string]string{k + "picked": ref})
-				return nil
-			}
-			forget(k + "picked")
-			if hermesOurs(cur.Provider) {
-				// back to the provider and model it had before magpie
-				var del []string
-				var kvs []edit.KV
-				for _, f := range []string{"model.provider", "model.default"} {
-					if was := unstash(k + f); was != "" {
-						kvs = append(kvs, edit.KV{Path: f, Value: was})
-					} else {
-						del = append(del, f)
+			write := func() error {
+				cur := hermesModelOf(p)
+				if ref, ok := strings.CutPrefix(v, magpieID+"/"); ok && isMagpie(ref) {
+					if !hermesOurs(cur.Provider) {
+						stash(map[string]string{k + "model.provider": cur.Provider, k + "model.default": cur.Default})
 					}
-				}
-				if len(del) > 0 {
-					if err := edit.DelYAML(p, del...); err != nil {
+					if err := hermesPut(at, p, true); err != nil {
 						return err
 					}
-				}
-				if len(kvs) > 0 {
-					if err := edit.SetYAML(p, kvs...); err != nil {
+					if err := edit.SetYAML(p,
+						edit.KV{Path: "model.provider", Value: hermesRoute(p, ref)},
+						edit.KV{Path: "model.default", Value: ref},
+					); err != nil {
 						return err
 					}
+					stash(map[string]string{k + "picked": ref})
+					return nil
 				}
+				forget(k + "picked")
+					if hermesOurs(cur.Provider) {
+					var del []string
+					var kvs []edit.KV
+					for _, f := range []string{"model.provider", "model.default"} {
+						if was := unstash(k + f); was != "" {
+							kvs = append(kvs, edit.KV{Path: f, Value: was})
+						} else {
+							del = append(del, f)
+						}
+					}
+					if len(del) > 0 {
+						if err := edit.DelYAML(p, del...); err != nil {
+							return err
+						}
+					}
+					if len(kvs) > 0 {
+						if err := edit.SetYAML(p, kvs...); err != nil {
+							return err
+						}
+					}
+				}
+				if v == "" {
+					return nil
+				}
+				return edit.SetYAML(p, edit.KV{Path: "model.default", Value: v})
 			}
-			// unset: the profile keeps its own model, which Hermes
-			// needs to start there
-			if v == "" {
-				return nil
+			if refreshProfile {
+				return hermesProfileTransaction(at, []string{p}, write)
 			}
-			return edit.SetYAML(p, edit.KV{Path: "model.default", Value: v})
+			return write()
 		},
 		Options: func(cur map[string]string) []Option {
 			return withVia(ownOptions("", cur[key]), "hermes", magpieID+"/")
@@ -484,10 +541,11 @@ func hermesProfileAgents(home string) []*Agent {
 		dir := filepath.Dir(p)
 		out = append(out, &Agent{
 			ID: "hermes#" + name, Name: "Hermes · " + hermesProfileLabel(p, name), Icon: "hermes",
+			LockID: hermesLockID(at), OwnershipFiles: func() ([]string, error) { return []string{hermesEnvFile(p)}, nil },
 			Spelled: prefixed, NoNames: true, Nested: true,
 			Dir: dir, Path: p,
 			Fields: []Field{func() Field {
-				f := hermesProfileField(at, p, "model", "model")
+				f := hermesProfileField(at, p, "model", "model", false)
 				f.Quiet = false
 				return f
 			}()},
@@ -501,6 +559,57 @@ func hermesProfileAgents(home string) []*Agent {
 		})
 	}
 	return out
+}
+
+func hermesProfileAgent(at place, p string) *Agent {
+	name := hermesProfileName(at, p)
+	return &Agent{
+		ID: "hermes#" + name, Name: "Hermes · " + hermesProfileLabel(p, name), Path: p,
+		OwnershipFiles: func() ([]string, error) { return []string{hermesEnvFile(p)}, nil },
+	}
+}
+
+type hermesProfileOwnership struct {
+	agent  *Agent
+	before map[string][]byte
+}
+
+func hermesProfileTransaction(at place, paths []string, write func() error) error {
+	var owned []hermesProfileOwnership
+	seen := map[string]bool{}
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		a := hermesProfileAgent(at, p)
+		entry, err := ownershipEntry(a)
+		if err != nil {
+			return err
+		}
+		if entry.Owner != "pica" {
+			continue
+		}
+		if entry.Disconnecting {
+			return fmt.Errorf("%s has an unfinished disconnect; retry Disconnect before changing it", a.Name)
+		}
+		before, err := a.configSnapshot()
+		if err != nil {
+			return err
+		}
+		owned = append(owned, hermesProfileOwnership{agent: a, before: before})
+	}
+	writeErr := write()
+	errs := []error{writeErr}
+	for _, p := range owned {
+		after, err := p.agent.configSnapshot()
+		if err == nil {
+			err = p.agent.refreshOwned(p.before, after)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // hermesProfileID is the name a Hermes profile may have
@@ -536,6 +645,46 @@ func hermesProfiles(at place) []string {
 		}
 	}
 	return paths
+}
+
+func hermesOwnershipFiles(at place) ([]string, error) {
+	if at.cold {
+		return nil, nil
+	}
+	root := hermesRoot(at)
+	profileRoot := filepath.Join(root, "profiles")
+	paths := []string{filepath.Join(root, "config.yaml")}
+	entries, err := os.ReadDir(profileRoot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "default" || !hermesProfileID.MatchString(name) || !dirent.IsFolder(profileRoot, entry) {
+			continue
+		}
+		_, err = os.Stat(filepath.Join(profileRoot, ".deleted", name))
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read Hermes profile tombstone %s: %w", name, err)
+		}
+		config := filepath.Join(profileRoot, name, "config.yaml")
+		info, err := os.Stat(config)
+		if errors.Is(err, os.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read Hermes profile config %s: %w", name, err)
+		}
+		paths = append(paths, config)
+	}
+	out := make([]string, 0, len(paths)*2)
+	for _, path := range paths {
+		out = append(out, path, hermesEnvFile(path))
+	}
+	return out, nil
 }
 
 // hermesRoot is the folder Hermes's profiles are under

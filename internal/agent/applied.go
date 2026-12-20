@@ -136,7 +136,7 @@ func (a *Agent) apply(key, v string, reapply bool) error {
 
 func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	if !reapply {
-		if err := foreignOwnerCheckedForApply(a); err != nil {
+		if err := foreignOwnerCheckedForApply(a, key, v); err != nil {
 			return err
 		}
 	}
@@ -159,29 +159,35 @@ func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	wasWired := a.Wired()
 	was := a.Values()
 	if err := f.Set(v); err != nil {
-		return err
+		after, snapshotErr := a.configSnapshot()
+		if snapshotErr == nil {
+			if a.Wired() && !f.owns(a.Values()[f.Key]) {
+				snapshotErr = a.markOwned(beforePica)
+			} else {
+				snapshotErr = a.refreshOwned(beforePica, after)
+			}
+		}
+		return errors.Join(err, snapshotErr)
 	}
 	now := a.Values()
+	got := now[f.Key]
 	for k := range appliedOf(a.ID).Fields {
 		if k != f.Key && now[k] != was[k] {
 			record(a.ID, k, now[k])
 		}
 	}
-	// the user's own setting isn't magpie's to put back or take out; a
-	// value of their own in a field of magpie's takes back what magpie
-	// recorded there before
 	if !f.Own {
-		if v := f.Get(); f.owns(v) {
+		if f.owns(got) {
 			record(a.ID, f.Key, "")
 		} else {
-			record(a.ID, f.Key, v)
+			record(a.ID, f.Key, got)
 		}
 	}
 	// magpie picked in by the user's own hand (magpie model, a pick in
 	// the CLI) connects it again
 	if a.Wired() {
 		forget(a.ID + disconnectedKey)
-		if !f.owns(v) {
+		if !f.owns(got) {
 			entry, err := ownershipEntry(a)
 			if err != nil {
 				return err
@@ -722,7 +728,7 @@ func (a *Agent) Pick(key, v string) error {
 }
 
 func (a *Agent) pickLocked(key, v string) error {
-	if err := foreignOwnerChecked(a); err != nil {
+	if err := foreignOwnerCheckedForApply(a, key, v); err != nil {
 		return err
 	}
 	if a.Native != nil {
@@ -1133,6 +1139,7 @@ func (a *Agent) disconnectLocked() (err error) {
 	var ownershipBefore map[string][]byte
 	pending := false
 	unwired := false
+	owned := false
 	if a.Native == nil {
 		var snapshotErr error
 		ownershipBefore, pending, unwired, snapshotErr = a.ownershipDisconnectPoint()
@@ -1140,7 +1147,6 @@ func (a *Agent) disconnectLocked() (err error) {
 			return snapshotErr
 		}
 	}
-	owned := false
 	if a.Native == nil && ownershipHeld(a) {
 		entry, err := ownershipEntry(a)
 		if err != nil {
@@ -1148,10 +1154,23 @@ func (a *Agent) disconnectLocked() (err error) {
 		}
 		owned = entry.Owner == "pica"
 	}
-	if a.Native != nil || a.Wired() || pending || owned || a.handWired() {
-		if err := foreignOwnerCheckedForDisconnect(a); err != nil {
-			return err
+	connectWas := stashShared()[a.ID+".connect.was"] != ""
+	if a.Native == nil && !pending && !owned && !a.Wired() && !connectWas {
+		if a.handWired() || a.Restore != nil {
+			if err := foreignOwnerCheckedForDisconnect(a); err != nil {
+				return err
+			}
 		}
+		if a.Restore != nil {
+			if err := a.Restore(); err != nil {
+				return err
+			}
+		}
+		a.forgetSetUp()
+		return nil
+	}
+	if err := foreignOwnerCheckedForDisconnect(a); err != nil {
+		return err
 	}
 	if a.Native == nil {
 		if !pending {
@@ -1175,9 +1194,16 @@ func (a *Agent) disconnectLocked() (err error) {
 		}
 		defer func() {
 			if err == nil {
-				if restoreErr := a.restoreBeforePicaFromLocked(ownershipBefore); restoreErr != nil {
+				adapterRestored, restoreErr := a.disconnectRestoresOwnership()
+				if restoreErr != nil {
 					err = restoreErr
 					return
+				}
+				if !adapterRestored {
+					if restoreErr := a.restoreBeforePicaFromLocked(ownershipBefore); restoreErr != nil {
+						err = restoreErr
+						return
+					}
 				}
 				if a.AfterRestore != nil {
 					if afterErr := a.AfterRestore(); afterErr != nil {
@@ -1201,11 +1227,16 @@ func (a *Agent) disconnectLocked() (err error) {
 		}
 		return a.finishOwnershipAfterDisconnect()
 	}
-	if !a.Wired() && (!pending || unwired) {
+	if !a.Wired() && (!pending || unwired) && stashShared()[a.ID+".connect.was"] == "" {
 		// nothing of magpie's in its config, but what magpie remembers
 		// setting would still show it changed outside magpie, among those
 		// connected: that goes, as at the end of a Disconnect (Alex on
 		// Discord: Disconnect said done and Nowledge Mem stayed there)
+		if a.Restore != nil {
+			if err := a.Restore(); err != nil {
+				return err
+			}
+		}
 		a.forgetSetUp()
 		return nil
 	}
@@ -1293,6 +1324,71 @@ func (a *Agent) disconnectLocked() (err error) {
 		log.Printf("%s: disconnected from magpie, %s written: %s %s, was %s", a.Name, a.Path, f.Label, orDefault(back.Left[f.Key]), orDefault(before[f.Key]))
 	}
 	return nil
+}
+
+func (a *Agent) disconnectRestoresOwnership() (bool, error) {
+	restored := map[string]bool{}
+	if a.DisconnectRestores != nil {
+		for _, path := range a.DisconnectRestores() {
+			restored[ownershipPathKey(path)] = true
+		}
+	}
+	entry, err := ownershipEntry(a)
+	if err != nil {
+		return false, err
+	}
+	if entry.Owner != "pica" {
+		return false, nil
+	}
+	if entry.Disconnecting && entry.DisconnectUnwired {
+		for _, path := range entry.DisconnectRestored {
+			restored[ownershipPathKey(path)] = true
+		}
+	}
+	if len(restored) == 0 {
+		return false, nil
+	}
+	paths := map[string]bool{}
+	for path := range entry.Files {
+		paths[path] = true
+	}
+	for path := range entry.Absent {
+		paths[path] = true
+	}
+	for path := range entry.Wired {
+		paths[path] = true
+	}
+	for path := range entry.WiredAbsent {
+		paths[path] = true
+	}
+	for path := range paths {
+		before, beforeExists := entry.Files[path]
+		if entry.Absent[path] {
+			before, beforeExists = nil, false
+		}
+		wired, wiredExists := entry.Wired[path]
+		if entry.WiredAbsent[path] {
+			wired, wiredExists = nil, false
+		}
+		if beforeExists == wiredExists && (!beforeExists || bytes.Equal(before, wired)) {
+			continue
+		}
+		if !restored[ownershipPathKey(path)] {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func ownershipPathKey(path string) string {
+	path = filepath.Clean(path)
+	if absolute, err := filepath.Abs(path); err == nil {
+		path = absolute
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = filepath.Clean(resolved)
+	}
+	return path
 }
 
 // Leave is the user's own Disconnect: the Agents page's, the CLI's and

@@ -332,6 +332,8 @@ func stepcodeIn(at place) *Agent {
 		return stepcodeStartup(curTOML)
 	}
 
+	var restored bool
+	var a *Agent
 	unwire := func() error {
 		state, err := loadStepcodeState(at)
 		if err != nil {
@@ -340,6 +342,14 @@ func stepcodeIn(at place) *Agent {
 		if state == nil {
 			return nil
 		}
+		pending := false
+		if a != nil {
+			_, pending, _, err = a.ownershipDisconnectPoint()
+			if err != nil {
+				return err
+			}
+		}
+		restored = false
 		curTOML, err := readStepcodeTOML(path)
 		if err != nil {
 			return err
@@ -433,10 +443,15 @@ func stepcodeIn(at place) *Agent {
 		}
 
 		forget(gone)
+		restored = true
+		if pending {
+			return nil
+		}
+		restored = false
 		return stepcodeStoreState(at, nil)
 	}
 
-	a := &Agent{
+	a = &Agent{
 		ID:      "stepcode",
 		Name:    "StepCode",
 		Icon:    "stepfun",
@@ -455,6 +470,19 @@ func stepcodeIn(at place) *Agent {
 			return err == nil && s != nil
 		},
 		Unwire: unwire,
+		DisconnectRestores: func() []string {
+			if !restored {
+				return nil
+			}
+			return []string{path, modelsPath}
+		},
+		AfterRestore: func() error {
+			if err := stepcodeStoreState(at, nil); err != nil {
+				return err
+			}
+			restored = false
+			return nil
+		},
 		Check: func() string {
 			cur, err := readStepcodeTOML(path)
 			if err != nil {

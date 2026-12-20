@@ -30,7 +30,25 @@ func RenameProvider(from, to string) ([]string, error) {
 			if a.RenameRefs == nil || a.handWired() || migrationOwned(a) {
 				continue
 			}
+			unlock, err := ownershipOperationLock(a)
+			if err != nil {
+				return moved, err
+			}
+			before, err := a.configSnapshot()
+			if err != nil {
+				unlock()
+				return moved, err
+			}
 			ok, err := a.RenameRefs(from, to)
+			if err != nil {
+				unlock()
+				return moved, err
+			}
+			after, err := a.configSnapshot()
+			if err == nil {
+				err = a.refreshOwned(before, after)
+			}
+			unlock()
 			if err != nil {
 				return moved, err
 			}

@@ -192,6 +192,240 @@ command = "node"
 	}
 }
 
+func TestStepCodePendingDisconnectRetryKeepsAdapterRestore(t *testing.T) {
+	home, _ := museHome(t)
+	dir := filepath.Join(home, ".stepcode")
+	configPath := filepath.Join(dir, "config.toml")
+	modelsPath := filepath.Join(dir, "models.json")
+
+	stepcodeWriteTestFile(t, configPath, `defaultProvider = "native"
+defaultModel = "one"
+enabledModels = ["native/one"]
+`)
+	stepcodeWriteTestFile(t, modelsPath, `{"providers":{"native":{"name":"Native","models":[{"id":"one"}]}}}`)
+
+	a := stepcode(home)
+	if err := a.Apply("model", "magpie/deepseek/pro"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	cfg, err := readStepcodeTOML(configPath)
+	if err != nil || cfg.Scope == nil {
+		t.Fatalf("read connected scope: %v", err)
+	}
+	scope := append(slices.Clone(*cfg.Scope), "native/two")
+	raw, err := stepcodeScopeRaw(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.SetTOMLTopPreserving(configPath, edit.KV{Path: "enabledModels", Value: raw}); err != nil {
+		t.Fatal(err)
+	}
+
+	a.Fields = append(a.Fields, Field{
+		Key: "injected-later-step", Label: "injected later step",
+		Get: func() string { return magpieID },
+		Set: func(string) error { return errors.New("injected failure after Unwire") },
+	})
+	if err := a.Disconnect(); err == nil {
+		t.Fatal("first Disconnect succeeded despite the injected later-step failure")
+	}
+	ownershipState, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted := ownershipState[a.ID]
+	if !persisted.Disconnecting || !persisted.DisconnectUnwired ||
+		len(persisted.DisconnectRestored) != 2 ||
+		!slices.Contains(persisted.DisconnectRestored, configPath) ||
+		!slices.Contains(persisted.DisconnectRestored, modelsPath) {
+		t.Fatalf("completed Unwire's restored files were not persisted: %+v", persisted)
+	}
+	recoveryState, err := loadStepcodeState(here(home))
+	if err != nil || recoveryState == nil {
+		t.Fatalf("StepCode recovery state was removed before Disconnect committed: state=%+v err=%v", recoveryState, err)
+	}
+	restored, err := readStepcodeTOML(configPath)
+	if err != nil || restored.Scope == nil || !slices.Contains(*restored.Scope, "native/two") {
+		t.Fatalf("Unwire's restored scope was lost: %v %v", restored.Scope, err)
+	}
+
+	retry := stepcode(home)
+	if err := retry.Disconnect(); err != nil {
+		t.Fatalf("retry Disconnect: %v", err)
+	}
+	after, err := readStepcodeTOML(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Scope == nil || !slices.Contains(*after.Scope, "native/two") {
+		t.Fatalf("generic restore overwrote the adapter's pending-Disconnect result: scope %v", after.Scope)
+	}
+	if got := stepcodeValue(after.Provider); got != "native" {
+		t.Fatalf("provider after retry = %q, want native", got)
+	}
+	recoveryState, err = loadStepcodeState(here(home))
+	if err != nil || recoveryState != nil {
+		t.Fatalf("StepCode recovery state remained after Disconnect committed: state=%+v err=%v", recoveryState, err)
+	}
+}
+
+func TestStepCodeUnwireBeforeDisconnectMarkerRetriesFromRecoveryState(t *testing.T) {
+	home, _ := museHome(t)
+	dir := filepath.Join(home, ".stepcode")
+	configPath := filepath.Join(dir, "config.toml")
+	modelsPath := filepath.Join(dir, "models.json")
+	stepcodeWriteTestFile(t, configPath, `defaultProvider = "native"
+defaultModel = "one"
+enabledModels = ["native/one"]
+`)
+	stepcodeWriteTestFile(t, modelsPath, `{"providers":{"native":{"name":"Native","models":[{"id":"one"},{"id":"two"}]}}}`)
+
+	a := stepcode(home)
+	if err := a.Apply("model", "magpie/deepseek/pro"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	cfg, err := readStepcodeTOML(configPath)
+	if err != nil || cfg.Scope == nil {
+		t.Fatalf("read connected scope: %v", err)
+	}
+	scope := append(slices.Clone(*cfg.Scope), "native/two")
+	raw, err := stepcodeScopeRaw(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.SetTOMLTopPreserving(configPath, edit.KV{Path: "enabledModels", Value: raw}); err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := a.configSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.beginOwnershipDisconnectLocked(ownershipAgentPath(a), before); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Unwire(); err != nil {
+		t.Fatalf("Unwire after pending Disconnect began: %v", err)
+	}
+
+	ownershipState, err := ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted := ownershipState[a.ID]
+	if !persisted.Disconnecting || persisted.DisconnectUnwired {
+		t.Fatalf("Unwire unexpectedly completed the Disconnect marker: %+v", persisted)
+	}
+	recoveryState, err := loadStepcodeState(here(home))
+	if err != nil || recoveryState == nil {
+		t.Fatalf("Unwire removed recovery state before the marker was persisted: state=%+v err=%v", recoveryState, err)
+	}
+	restored, err := readStepcodeTOML(configPath)
+	if err != nil || restored.Scope == nil || !slices.Contains(*restored.Scope, "native/two") {
+		t.Fatalf("Unwire lost the user's scope addition: %v %v", restored.Scope, err)
+	}
+
+	retry := stepcode(home)
+	if err := retry.Disconnect(); err != nil {
+		t.Fatalf("retry Disconnect after Unwire-only crash: %v", err)
+	}
+	after, err := readStepcodeTOML(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Scope == nil || !slices.Contains(*after.Scope, "native/two") {
+		t.Fatalf("retry lost the user's scope addition: %v", after.Scope)
+	}
+	if got := stepcodeValue(after.Provider); got != "native" {
+		t.Fatalf("provider after retry = %q, want native", got)
+	}
+	recoveryState, err = loadStepcodeState(here(home))
+	if err != nil || recoveryState != nil {
+		t.Fatalf("recovery state remained after retry committed: state=%+v err=%v", recoveryState, err)
+	}
+	ownershipState, err = ownershipLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted = ownershipState[retry.ID]; persisted.Disconnecting || persisted.DisconnectUnwired {
+		t.Fatalf("Disconnect marker remained after retry: %+v", persisted)
+	}
+}
+
+func TestStepCodeNormalUnwireClearsRecoveryState(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*Agent) error
+	}{
+		{"empty", func(a *Agent) error { return a.Field("model").Set("") }},
+		{"native", func(a *Agent) error { return a.Field("model").Set("native/two") }},
+		{"direct", func(a *Agent) error { return a.Unwire() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _ := museHome(t)
+			dir := filepath.Join(home, ".stepcode")
+			configPath := filepath.Join(dir, "config.toml")
+			modelsPath := filepath.Join(dir, "models.json")
+			stepcodeWriteTestFile(t, configPath, `defaultProvider = "native"
+defaultModel = "one"
+enabledModels = ["native/one"]
+`)
+			stepcodeWriteTestFile(t, modelsPath, `{"providers":{"native":{"name":"Native","models":[{"id":"one"}]}}}`)
+
+			a := stepcode(home)
+			if err := a.Field("model").Set("magpie/deepseek/pro"); err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			if state, err := loadStepcodeState(here(home)); err != nil || state == nil {
+				t.Fatalf("wiring state after connect: state=%+v err=%v", state, err)
+			}
+			if err := tc.set(a); err != nil {
+				t.Fatalf("set: %v", err)
+			}
+			if state, err := loadStepcodeState(here(home)); err != nil || state != nil {
+				t.Fatalf("normal model change kept recovery state: state=%+v err=%v", state, err)
+			}
+			cfg, err := readStepcodeTOML(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantProvider, wantModel := "native", "one"
+			if tc.name == "native" {
+				wantModel = "two"
+			}
+			if stepcodeValue(cfg.Provider) != wantProvider || stepcodeValue(cfg.Model) != wantModel {
+				t.Fatalf("model = %s/%s, want %s/%s", stepcodeValue(cfg.Provider), stepcodeValue(cfg.Model), wantProvider, wantModel)
+			}
+			if strings.Contains(stepcodeReadTestFile(t, modelsPath), `"magpie"`) {
+				t.Fatal("normal model change left the magpie provider in models.json")
+			}
+		})
+	}
+}
+
+func TestStepCodeAppliedValueWithMultipleScopes(t *testing.T) {
+	home, _ := museHome(t)
+	dir := filepath.Join(home, ".stepcode")
+	configPath := filepath.Join(dir, "config.toml")
+	modelsPath := filepath.Join(dir, "models.json")
+	stepcodeWriteTestFile(t, configPath, `defaultProvider = "native"
+defaultModel = "one"
+enabledModels = ["native/one", "native/two"]
+`)
+	stepcodeWriteTestFile(t, modelsPath, `{"providers":{"native":{"name":"Native","models":[{"id":"one"},{"id":"two"}]}}}`)
+
+	a := stepcode(home)
+	if err := a.Apply("model", "magpie/deepseek/pro"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := appliedOf(a.ID).Fields["model"]; got != "magpie/deepseek/pro" {
+		t.Fatalf("applied model = %q, want magpie/deepseek/pro", got)
+	}
+	if d := a.Drift(); d != nil {
+		t.Fatalf("applied StepCode model immediately drifted: %+v", d)
+	}
+}
+
 func TestStepCodeScopeRetention(t *testing.T) {
 	home, _ := museHome(t)
 	dir := filepath.Join(home, ".stepcode")

@@ -104,7 +104,7 @@ func migrationOwned(a *Agent) bool {
 	if entry.Owner == "pica" && a.Wired() {
 		wired = entry.Wired
 	}
-	paths, err := a.configFiles()
+	paths, err := a.foreignScanFiles()
 	if err != nil {
 		return true
 	}

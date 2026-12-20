@@ -184,6 +184,7 @@ func miniMaxAt(at place, dir string) *Agent {
 		},
 		Fields: []Field{{
 			Key: "model", Label: "model",
+			OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 			Get: func() string {
 				v := get("defaultModel")
 				if ref, ok := strings.CutPrefix(v, mcodeProvider+"/"); ok {

@@ -111,6 +111,7 @@ func mothxIn(at place) *Agent {
 			{
 				// defaultProvider and defaultModel, as one provider/model
 				Key: "model", Label: "model",
+				OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 				Get: pairGet(get, "defaultProvider", "defaultModel"),
 				Set: func(v string) error {
 					if v == "" {

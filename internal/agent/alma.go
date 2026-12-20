@@ -1231,6 +1231,7 @@ func almaAgent(s *almaSide, dir string, there func() bool) *Agent {
 		},
 		Fields: []Field{{
 			Key: "model", Label: "model",
+			OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 			Get: s.get,
 			Set: s.set,
 			Options: func(map[string]string) []Option {
