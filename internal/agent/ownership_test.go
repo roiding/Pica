@@ -215,7 +215,7 @@ func TestForeignOwnerSeesGeminiEnvMagpieEndpoint(t *testing.T) {
 	}
 }
 
-func TestPicaConnectDoesNotMakeOldMagpieEndpointOwned(t *testing.T) {
+func TestPicaConnectRefusesOldMagpieEndpoint(t *testing.T) {
 	t.Setenv("PICA_ADDR", "127.0.0.1:4425")
 	home := syncHome(t)
 	ownership := filepath.Join(home, ".config", "pica")
@@ -237,11 +237,12 @@ func TestPicaConnectDoesNotMakeOldMagpieEndpointOwned(t *testing.T) {
 	if err := os.WriteFile(a.Path, []byte(`{"defaultProvider":"custom","defaultModel":"own-model"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Connect(); err != nil {
-		t.Fatal(err)
+	before := readFile(models)
+	if err := a.Connect(); !foreignOwned(err) {
+		t.Fatalf("Connect error = %v, want foreign-owner refusal", err)
 	}
-	if err := os.WriteFile(models, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
+	if got := readFile(models); got != before {
+		t.Fatalf("refused Connect changed the old Magpie models: %s", got)
 	}
 	if owner := foreignOwner(a); owner == nil {
 		t.Fatal("old Magpie endpoint from the pre-Pica snapshot was treated as Pica-owned")
@@ -312,7 +313,12 @@ func TestApplyReapplyAndDisconnectRefuseForeignAgent(t *testing.T) {
 	}
 	for _, operation := range operations {
 		t.Run(operation.name, func(t *testing.T) {
-			if err := operation.run(); !foreignOwned(err) {
+			err := operation.run()
+			if operation.name == "Disconnect" {
+				if err != nil {
+					t.Fatalf("Disconnect error = %v, want a safe no-op", err)
+				}
+			} else if !foreignOwned(err) {
 				t.Fatalf("%s error = %v, want foreign-owner refusal", operation.name, err)
 			}
 			if setCalls != 0 {

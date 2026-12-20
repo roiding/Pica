@@ -1494,21 +1494,21 @@ func TestHermesRootAndProfileOwnershipRestoresInEitherDisconnectOrder(t *testing
 				t.Helper()
 				return hermesModelOf(path)
 			}
-			if got, want := model(rootConfig), (hermesModel{Provider: "moonshot", Default: "kimi-k3"}); got != want {
+			if got, want := model(rootConfig), (hermesModel{Provider: "moonshot", Default: "kimi-k3", Key: "model.default"}); got != want {
 				t.Fatalf("root before Pica: %+v, want %+v", got, want)
 			}
-			if got, want := model(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9"}); got != want {
+			if got, want := model(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9", Key: "model.default"}); got != want {
 				t.Fatalf("profile before Pica: %+v, want %+v", got, want)
 			}
 			assertRestored := func(when string, a *Agent) {
 				t.Helper()
 				path := a.Path
 				got := hermesModelOf(path)
-				want := hermesModel{Provider: "moonshot", Default: "kimi-k3"}
+				want := hermesModel{Provider: "moonshot", Default: "kimi-k3", Key: "model.default"}
 				key, userKey := "providers.moonshot.api_key", "sk-user-root"
 				turns := "60"
 				if a.ID != "hermes" {
-					want = hermesModel{Provider: "openai", Default: "gpt-9"}
+					want = hermesModel{Provider: "openai", Default: "gpt-9", Key: "model.default"}
 					key, userKey = "providers.openai.api_key", "sk-user-profile"
 					turns = "30"
 				}
@@ -1692,7 +1692,7 @@ func TestHermesRootSyncRefreshesProfileOwnershipAndKeepsUserEdits(t *testing.T) 
 	if got, ok := edit.GetYAML(profileConfig, "agent.max_turns"); !ok || got != "30" {
 		t.Fatalf("profile disconnect lost the user's edit: %q, exists %v\n%s", got, ok, current)
 	}
-	if got, want := hermesModelOf(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9"}); got != want {
+	if got, want := hermesModelOf(profileConfig), (hermesModel{Provider: "openai", Default: "gpt-9", Key: "model.default"}); got != want {
 		t.Fatalf("profile disconnect model: got %+v, want %+v", got, want)
 	}
 }
