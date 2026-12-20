@@ -13,6 +13,20 @@ launchers require a clean checkout whose `HEAD` is the requested
 40-character SHA, then fetch that SHA from a public GitHub HTTPS URL and
 verify the cloned `HEAD`. Both reject tracked changes anywhere in the
 checkout; ignored untracked files are rejected only under the runner context.
+The tested tree is checked out from its commit object after a shallow fetch,
+not read from the launcher's working directory. The OCI launcher archives the
+verified `build/test` tree from that commit into a private per-run build
+context, and the direct runner extracts `run-host.sh` and `entrypoint.sh` from
+the same commit into a private path before re-executing the launcher snapshot.
+Those snapshots isolate the runner context, launcher and invoked entrypoint
+from later writes in the invoking checkout. They do not protect the launcher
+process while it verifies the checkout and creates its own snapshot: the
+`run.sh` bootstrap precedes its build-context snapshot, and `run-host.sh` cannot
+snapshot itself until it has verified `HEAD` and the clean tree. Start either
+launcher from a clean, quiescent checkout and do not edit or replace it while a
+launch is in progress. In both modes the shared entrypoint
+sets `GIT_NO_REPLACE_OBJECTS=1` and invokes Git with `--no-replace-objects`, so
+replacement refs cannot redirect exact-SHA Git operations.
 Both results record the runner SHA and source URL;
 the OCI image carries the runner SHA as a label, and OCI results record the
 immutable image ID read in the same inspection as that label. The direct runner
@@ -76,12 +90,12 @@ PICA_BROWSER=chromium build/test/run.sh ui "$SHA" \
 PICA_UI_SHARD=1/20 PICA_BROWSER=chromium build/test/run-host.sh ui "$SHA"
 ```
 
-`run.sh` builds the image from `build/test` on every invocation. Docker's
-layer cache avoids reinstalling pinned dependencies when the runner source is
-unchanged. The launcher clears host `GIT_*` overrides before verifying the
-whole tracked checkout, checks ignored files only in the Docker build context,
-reads the image ID and runner SHA label in one
-inspection, and invokes that immutable image ID, not the mutable tag.
+`run.sh` builds the image from a private per-run snapshot of `build/test` at the
+verified SHA on every invocation. Docker's layer cache avoids reinstalling
+pinned dependencies when that snapshot is unchanged. The launcher clears host
+`GIT_*` overrides before verifying the whole tracked checkout, checks ignored
+files only in the runner context, reads the image ID and runner SHA label in
+one inspection, and invokes that immutable image ID, not the mutable tag.
 
 ## Modes
 
@@ -90,7 +104,7 @@ inspection, and invokes that immutable image ID, not the mutable tag.
 | `go-vet` | `go vet -tags nogui ./...`, or the package paths after `<sha>`. |
 | `go-build` | `CGO_ENABLED=0 go build -trimpath -tags "nogui grpcnotrace" -ldflags "-s -w -X main.version=dev"` for the root CLI, matching `make cli`'s tags. |
 | `go-test` | `go test -tags nogui -count=1 -timeout 30m ./...`, or the package paths after `<sha>`. `PICA_GO_TEST_RUN` selects tests with Go's `-run`; `PICA_RACE=1` adds `-race`. |
-| `go` | `go-vet`, then `go-build`, then `go-test`; stops at the first failure. |
+| `go` | `gofmt -l` on the `.go` files changed from the tested commit's first parent (or every `.go` file for a root commit), then `go-vet`, `go-build`, then `go-test`; stops at the first failure. An empty changed-file set is recorded as such. |
 | `guards` | The three no-browser GUI source guards: `nav-timeout`, `i18n-keys`, `i18n-en-no-cjk`. |
 | `site` | Installs dependencies from `site/package-lock.json`, syntax-checks the installer, regenerates documentation indexes and fails if checked-in generated files drift, then runs `node --test site/*.test.mjs`. |
 | `ui` | `internal/gui/tests/*.test.cjs` (or the repo-relative files/directories after `<sha>`) through `node --test`. |
@@ -134,37 +148,79 @@ PICA_BROWSER=webkit PICA_UI_BATCH_SIZE=1 PICA_UI_CONCURRENCY=1 \
   `/var/run/docker.sock`), no published ports, no host network, and no host
   `HOME`;
 - `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, and a non-root
-  container user (`10001:10001`); its supplementary host group is granted only
-  so it can write the dedicated log bind mount;
+  container user (`10001:10001`); its supplementary host group grants access
+  to the dedicated log bind mount and, when configured, the cache bind mount.
+  Docker applies that group to the whole container, so keep both bind mounts
+  dedicated to test data;
 - a default bridge network with outbound access and no egress allowlist;
-- a disposable container (`--rm --init`) with a fresh `HOME`, `TMPDIR`, and
-  checkout; `/logs` is a `2730` setgid host bind mount, while the run directory
-  and `output.log` stay private to the launching user; `/cache` uses the default
-  Docker named volume or the explicit `PICA_CACHE_DIR` host bind mount;
+- an `--init` container with a fresh `HOME`, `TMPDIR`, and checkout; `/logs` is
+  a `2730` setgid host bind mount, while the run directory and `output.log`
+  stay private to the launching user; `/cache` uses the default Docker named
+  volume or the explicit `PICA_CACHE_DIR` host bind mount;
 - resource limits: `--cpus=4`, `--memory=6g` with swap disabled,
   `--pids-limit=2048`, and `--shm-size=1g`;
 - an explicit environment allowlist. Host environment variables such as
   tokens, proxies, or SSH agent variables are not forwarded.
+
+The OCI launcher builds the image from the reviewed `build/test/Dockerfile` at
+the requested commit. Docker build steps run before the test container starts,
+so the final container's CPU, memory, PID, user, and network settings do not
+constrain image build steps. The runtime isolation listed above does not sandbox
+`Dockerfile` build steps: a malicious Dockerfile can run arbitrary commands as
+root in its build containers, use the builder's network and caches, and consume
+host resources. Only run commits whose runner and Dockerfile you trust and
+have reviewed.
+
+The launcher removes its stopped container explicitly. It does not combine
+detached mode with `--rm`, because automatic removal can race container-ID,
+log, and wait handling and lose the container's exit code. The container is
+labelled with `org.pica.managed=true` and its run ID. A handled SIGINT, SIGHUP,
+or SIGTERM stops the active build or container before cleaning up; SIGKILL
+cannot be handled. After a SIGKILL, use `${run_dir}/container.cid` (or the two
+labels) to stop and remove any remaining container. If the launcher died during
+an image build, first wait for or stop the surviving `docker build` process.
+Then remove `${run_dir}/.runner`; the launcher does not reclaim these on its
+next run.
 
 The launcher serializes runs on the host with `flock` (when available) so two
 full suites do not share the machine or cache. The default cache volume is
 independent of the Mac and host home; remove it with
 `docker volume rm pica-test-cache` when idle to start cold. Setting
 `PICA_CACHE_DIR` replaces that volume with a host bind mount, and the two
-settings cannot be combined.
+settings cannot be combined. A bind-mounted cache must be a dedicated directory:
+the launcher rejects a symlink, a broad host directory, a world-writable
+directory or parent, a non-root/non-launcher/non-container owner, or one that
+already holds anything besides `go-build/`, `go-mod/` and `npm/`. On first use
+it writes `.pica-test-cache` as the dedicated-directory marker. The cache may
+contain only those cache entries; it must not contain the run's HOME, checkout,
+state or logs. The world-writable rejection prevents an unrelated local user
+from planting cache entries that the test process then trusts.
 
 `run-host.sh` is only for the already-isolated Instabox sandbox. It does not
 use Docker. It fetches the SHA to a temporary checkout, gives it a fresh HOME
 and an allowlisted environment, keeps Go/npm caches, state, and logs under
 `PICA_STATE_DIR` (default `/data/pica-test`), unless `PICA_CACHE_DIR` selects
 another cache path. It puts per-run compiler temporary files under
-`/var/tmp/pica-test-<uid>` on the root disk. On Instabox, setting
-`PICA_CACHE_DIR` to `/var/tmp/pica-test-<uid>/cache` keeps state and logs on
-the persistent `/data` disk while using root-disk space for Go/npm caches. It
-removes the checkout, temporary files, per-run Playwright CLI and browsers on
-normal exit and handled interrupts. In UI mode it installs the pinned
-Playwright package and both browsers anew. It does not use `sudo`; the
-sandbox image must already supply their system dependencies.
+`/var/tmp/pica-test-<uid>` on the root disk. It checks that the resolved run
+log directory does not overlap the per-run HOME, work, or temporary directory
+before removing any of them, so cleanup cannot delete the run's result. On
+Instabox, setting `PICA_CACHE_DIR` to
+`/var/tmp/pica-test-<uid>/cache` keeps state and logs on the persistent `/data`
+disk while using root-disk space for Go/npm caches. It removes the checkout,
+temporary files, per-run Playwright CLI and browsers on normal exit and handled
+interrupts, after stopping the entrypoint's process group. SIGKILL cannot be
+handled, so it may leave the run's work, HOME, temporary directory, or launcher
+snapshot behind. In UI mode it installs the pinned Playwright package and both
+browsers anew. It does not use `sudo`; the sandbox image must already supply
+their system dependencies.
+
+The Instabox sandbox is treated as already isolated, not as a network or
+resource-isolation boundary enforced by these scripts. The direct runner
+applies the environment, cache, HOME, temporary-root and cleanup checks above,
+but it does not add a network egress allowlist, CPU, memory or PID limit:
+Instabox Free's fixed 4 vCPU / 8 GiB and the sandbox's own network policy are
+external constraints. The OCI container's bridge network also has outbound
+access without an egress allowlist; these runners do not claim one.
 
 The default state roots (`/var/tmp/pica-test` on OCI and `/data/pica-test` on
 Instabox) must belong to the invoking user. Both launchers reject an existing
@@ -183,16 +239,37 @@ Every accepted invocation creates a run directory. Instabox defaults to
 ```text
 ${PICA_LOG_DIR:-<runner-state-dir>/runs}/<timestamp>-<mode>-<sha12>-<pid>/
   output.log      # combined runner output; OCI also includes image build output
-  result.txt      # source SHA, runner SHA, repo URL, exit and timestamps; OCI adds the image ID read with its runner SHA
+  result.txt      # source SHA, runner SHA, repo URL, cache, resource and mode settings, exit and timestamps; OCI adds the image ID read with its runner SHA
   exit-code       # exact exit code returned by the launcher
   logs/           # clone.log, step logs, ui-<engine>-<batch>.log
 ```
 
 `run.sh` exits with the container's exit code (or the image build's code if
-the build fails) and prints the log path. `run-host.sh` exits with the runner's
-code. Logs are never deleted by either launcher. Step logs are written inside
-the OCI container to `/logs`, the host run's `logs/` directory; `output.log`
-stays in the host run directory.
+the build fails) and prints the log path. A handled SIGINT, SIGHUP or SIGTERM
+also records `exit-code` and `result.txt`, with the conventional signal exit
+code, before the launcher exits. Both launchers write the result files under
+private temporary names and publish `result.txt` first, then `exit-code`.
+`exit-code` is the completion marker: treat a run as complete only when both
+files exist. A `result.txt` without `exit-code` means publication was
+interrupted and is not a completed result. The result is written once,
+including when the shell's EXIT trap records an unexpected failure. Both
+launchers record in `result.txt` the cache, the race and Go timeout and any
+`PICA_GO_TEST_RUN` for Go test modes, and the browser, screenshot baseline,
+shard, batch size,
+concurrency, timeout and reporter for UI mode; `run.sh` also records the
+container's CPU, memory, PID and `/dev/shm` limits.
+Both launchers validate every replay setting they will record before installing
+their EXIT and signal traps: Go duration and race in Go test modes; browser,
+exact baseline, shard bounds, batch size, concurrency, timeout and reporter in
+UI mode. Irrelevant settings are not recorded and are not validated by a mode
+that does not use them. A later signal or EXIT path therefore cannot persist a
+malformed or newline-bearing recorded field.
+The direct runner's `ui_baseline` is the explicitly supplied
+`PICA_UI_BASE_SHA`, else the tested commit's first parent, or `none` for a root
+commit. `run-host.sh` exits with the runner's code. Neither launcher deletes
+logs, caches or images. Step logs are written inside the OCI container to
+`/logs`, the host run's `logs/` directory; `output.log` stays in the host run
+directory.
 
 ## Toolchain and dependency pins
 
@@ -222,10 +299,10 @@ silently skipped for missing common tools and GUI tests render CJK text.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PICA_REPO_URL` | `https://github.com/roiding/Pica.git` | Public GitHub HTTPS clone URL; credentials (`@`), whitespace and non-GitHub hosts are rejected. The exact URL is recorded in the run result. |
+| `PICA_REPO_URL` | `https://github.com/roiding/Pica.git` | Public GitHub HTTPS clone URL; it must be exactly `https://github.com/<owner>/<repo>` (optionally ending `.git`) with no credentials, whitespace, query string, fragment or non-GitHub host. The exact URL is recorded in the run result. |
 | `PICA_IMAGE` | `pica-test:local` | Local image tag. |
 | `PICA_CACHE_VOLUME` | `pica-test-cache` | OCI Docker volume for `GOCACHE` and `GOMODCACHE`; mutually exclusive with `PICA_CACHE_DIR`. |
-| `PICA_CACHE_DIR` | Instabox `$PICA_STATE_DIR/cache`; OCI unset | Cache path for both modes. OCI bind-mounts it at `/cache`; its ownership or mode must let uid `10001` and group gid `$(id -g)` write it. Instabox stores caches directly there and probes that it can create a directory. OCI preflights a bind-mounted path and records owner/mode; the container entrypoint then checks the mounted cache again. Neither launcher runs `chmod`. |
+| `PICA_CACHE_DIR` | Instabox `$PICA_STATE_DIR/cache`; OCI unset | Cache path for both modes. OCI bind-mounts it at `/cache`; its ownership or mode must let uid `10001` and group gid `$(id -g)` write it. Instabox stores caches directly there and probes that it can create a directory. OCI requires the dedicated-directory checks described under Isolation and limits. Neither launcher runs `chmod`. |
 | `PICA_STATE_DIR` | Instabox `/data/pica-test`; OCI `/var/tmp/pica-test` | Runner lock/state root. |
 | `PICA_LOG_DIR` | `$PICA_STATE_DIR/runs` | Host run/log root; on OCI it must be traversable by container uid `10001`. |
 | `PICA_CPUS` | `4` | OCI Docker CPU limit; ignored by Instabox. |
@@ -235,7 +312,7 @@ silently skipped for missing common tools and GUI tests render CJK text.
 | `PICA_RACE` | `0` | `1` adds `-race` to `go-test` (and `go`'s test step). |
 | `PICA_GO_TIMEOUT` | `30m` | `go test -timeout` value. |
 | `PICA_GO_TEST_RUN` | unset | Bounded Go `-run` regular expression for `go-test` and `go`; newlines and values over 512 characters are rejected. |
-| `PICA_GOPROXY` | image default | Optional Go proxy list; whitespace and credentials are rejected. |
+| `PICA_GOPROXY` | image default | Optional Go proxy list; whitespace, credentials, query strings and fragments are rejected, as is the same in the launcher-selected `GOPROXY`. |
 | `PICA_BROWSER` | `both` | `both`, `chromium`, or `webkit`. |
 | `PICA_UI_BASE_SHA` | First parent of tested SHA | Exact 40-character commit used for UI screenshot baselines; required when the tested SHA has no parent. |
 | `PICA_UI_SHARD` | unset | Stable 1-based shard `I/N` of UI test files; only valid for `ui`. |

@@ -22,6 +22,7 @@ export GOTMPDIR="$TMPDIR"
 export LOG_DIR=${PICA_TEST_LOG_DIR:-/logs}
 export GOTOOLCHAIN=local
 export GIT_TERMINAL_PROMPT=0
+export GIT_NO_REPLACE_OBJECTS=1
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_SYSTEM=/dev/null
@@ -41,7 +42,19 @@ die() {
 }
 
 git_safe() {
-    git -c core.fsmonitor=false -c core.untrackedCache=false "$@"
+    git --no-replace-objects \
+        -c core.fsmonitor=false -c core.untrackedCache=false "$@"
+}
+
+first_parent() {
+    local repo=$1 commit=$2 object line
+    object=$(git_safe -C "$repo" cat-file -p "$commit" 2>/dev/null) || return 1
+    while IFS= read -r line; do
+        case "$line" in
+            'parent '*) printf '%s\n' "${line#parent }"; return 0 ;;
+            '') return 0 ;;
+        esac
+    done <<< "$object"
 }
 
 usage() {
@@ -52,7 +65,7 @@ Modes:
   go-vet    go vet -tags nogui [packages...]
   go-build  CGO_ENABLED=0 go build -tags "nogui grpcnotrace" (root CLI)
   go-test   go test -tags nogui -count=1 [packages...] (PICA_GO_TEST_RUN selects tests; PICA_RACE=1 adds -race)
-  go        go-vet, go-build, then go-test
+  go        gofmt -l changed Go files, then go-vet, go-build, go-test
   guards    GUI source guards that need no browser
   site      regenerate docs indexes and run site tests
   ui        Playwright Chromium/WebKit suite (PICA_BROWSER=both|chromium|webkit)
@@ -86,15 +99,15 @@ run_logged() {
 clone_repo() {
     local sha=$1
     local repo=${PICA_REPO_URL:-https://github.com/roiding/Pica.git}
-    [[ "$repo" =~ ^https://github\.com/[^[:space:]@/]+/[^[:space:]@/]+(\.git)?$ ]] \
-        || die "PICA_REPO_URL must be a public GitHub HTTPS URL without credentials or whitespace"
+    [[ "$repo" =~ ^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+(\.git)?$ ]] \
+        || die "PICA_REPO_URL must be a plain public GitHub HTTPS URL without credentials, query strings or fragments"
 
     mkdir -p "$SRC_DIR"
     git_safe init -q "$SRC_DIR"
     git_safe -C "$SRC_DIR" remote add origin "$repo"
 
     printf '==> clone %s at %s\n' "$repo" "$sha"
-    if ! git_safe -C "$SRC_DIR" -c core.askPass= fetch --depth=1 --no-tags \
+    if ! git_safe -C "$SRC_DIR" -c core.askPass= fetch --depth=2 --no-tags \
         --no-recurse-submodules origin "$sha" 2>&1 | tee "$LOG_DIR/clone.log"; then
         die "could not fetch $sha from $repo (public HTTPS clone only; no token is used)"
     fi
@@ -119,6 +132,66 @@ run_go_vet() {
         packages=(./...)
     fi
     run_logged go-vet go vet -tags nogui "${packages[@]}"
+}
+
+run_go_format() {
+    local parent files=() output rc args=()
+    parent=$(first_parent "$SRC_DIR" "$sha") \
+        || die "could not read the commit object for $sha"
+    if [[ -n "$parent" ]]; then
+        git_safe -C "$SRC_DIR" cat-file -e "${parent}^{commit}" 2>/dev/null \
+            || die "first parent $parent is not available for gofmt comparison"
+        args=(diff --name-only -z --diff-filter=ACMR "$parent" "$sha" -- '*.go')
+    else
+        args=(ls-tree -r -z --name-only "$sha" -- '*.go')
+    fi
+
+    go_format_list=$(mktemp -- "$TMPDIR/pica-go-format.XXXXXXXX") \
+        || die "could not create a temporary gofmt file list"
+    trap 'rm -f -- "$go_format_list"' EXIT
+    git_safe -C "$SRC_DIR" "${args[@]}" > "$go_format_list" || {
+        rc=$?
+        printf '==> go-format: could not list changed .go files (git exit %d)\n' \
+            "$rc" >&2
+        if rm -f -- "$go_format_list"; then
+            go_format_list=
+            trap - EXIT
+        fi
+        return "$rc"
+    }
+    set +e
+    mapfile -d '' files < "$go_format_list"
+    rc=$?
+    set -e
+    if (( rc != 0 )); then
+        die "could not read the temporary gofmt file list (exit $rc)"
+    fi
+    rm -f -- "$go_format_list" || die "could not remove temporary gofmt file list"
+    go_format_list=
+    trap - EXIT
+
+    if ((${#files[@]} == 0)); then
+        printf '==> go-format: no changed .go files\n' | tee "$LOG_DIR/go-format.log"
+        return 0
+    fi
+
+    printf '==> go-format: %d changed .go file(s)\n' "${#files[@]}" \
+        | tee "$LOG_DIR/go-format.log"
+    set +e
+    output=$(gofmt -l -- "${files[@]}" 2>&1)
+    rc=$?
+    set -e
+    if (( rc != 0 )); then
+        printf '%s\n' "$output" | tee -a "$LOG_DIR/go-format.log" >&2
+        printf '==> go-format failed (exit %d)\n' "$rc" >&2
+        return "$rc"
+    fi
+    if [[ -n "$output" ]]; then
+        printf '%s\n' "$output" | tee -a "$LOG_DIR/go-format.log" >&2
+        printf '==> go-format: files are not gofmt-ed; run gofmt -w on them\n' >&2
+        return 1
+    fi
+    printf '==> go-format: ok\n' | tee -a "$LOG_DIR/go-format.log"
 }
 
 run_go_build() {
@@ -175,7 +248,7 @@ run_site() {
     run_logged site-index node site/search-index.mjs
     if ! git_safe diff --quiet -- site/docs-index.sums site/public/llms-full.txt \
         site/public/search site/public/sitemap.xml site/sitemap-dates.tsv; then
-        git --no-pager -c core.fsmonitor=false -c core.untrackedCache=false \
+        git_safe --no-pager \
             diff --stat -- site/docs-index.sums site/public/llms-full.txt \
             site/public/search site/public/sitemap.xml site/sitemap-dates.tsv >&2
         die "generated site files are out of date; update the checked-in artifacts"
@@ -274,7 +347,8 @@ run_ui() {
 
     local base_ref=${PICA_UI_BASE_SHA:-}
     if [[ -z "$base_ref" ]]; then
-        base_ref=$(git_safe -C "$SRC_DIR" show -s --format=%P HEAD | awk '{print $1}')
+        base_ref=$(first_parent "$SRC_DIR" "$sha") \
+            || die "could not read the commit object for $sha"
     fi
     if [[ -n "$base_ref" ]]; then
         [[ "$base_ref" =~ ^[0-9a-fA-F]{40}$ ]] \
@@ -383,9 +457,12 @@ case "$mode" in
         ;;
 esac
 
-for tool in go node bun git; do
+for tool in go gofmt node bun git; do
     command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 done
+
+[[ "${GOPROXY:-}" =~ ^[^[:space:]@?#]*$ ]] \
+    || die "GOPROXY must not contain whitespace, credentials, query strings or fragments"
 
 mkdir -p "$CACHE_ROOT" 2>/dev/null \
     || die "cannot create cache root $CACHE_ROOT (check volume ownership)"
@@ -423,6 +500,7 @@ case "$mode" in
         run_go_test "$@"
         ;;
     go)
+        run_go_format
         run_go_vet
         run_go_build
         run_go_test
