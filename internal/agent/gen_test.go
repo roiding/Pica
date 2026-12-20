@@ -37,6 +37,9 @@ func genTree(t *testing.T, dirs ...string) map[string]string {
 			if err != nil || d.IsDir() {
 				return nil
 			}
+			if strings.Contains(filepath.ToSlash(p), "/.cache/pica/agent-locks/") {
+				return nil
+			}
 			info, _ := d.Info()
 			b, _ := os.ReadFile(p)
 			out[p] = fmt.Sprintf("%v\n%s", info.Mode(), b)

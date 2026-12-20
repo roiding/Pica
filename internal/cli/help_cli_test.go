@@ -183,7 +183,10 @@ func TestHelpOnEveryCommandDoesNothing(t *testing.T) {
 					t.Errorf("magpie %s: %v", strings.Join(args, " "), err)
 				}
 				if !strings.Contains(out, "usage") {
-					t.Errorf("pica %s printed no usage: %q", strings.Join(args, " "), out)
+					if a, findErr := agent.Find(c); findErr != nil ||
+						!strings.Contains(out, "magpie "+a.ID) {
+						t.Errorf("pica %s printed no usage: %q", strings.Join(args, " "), out)
+					}
 				}
 				if c == "tool" || c == "tools" {
 					if !strings.Contains(out, "pica tool") || !strings.Contains(out, "pica tools") || strings.Contains(out, "magpie tool") {
