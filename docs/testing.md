@@ -7,6 +7,16 @@ inside Docker. The repository-level GitHub Actions setting remains disabled;
 workflow files stay in the repo but are not the validation path. Tests follow
 reviewed commits pushed to the public repository and fetched at an exact SHA.
 
+Before a remote run, verify the repository setting rather than inferring it
+from an empty run list:
+
+```sh
+gh api repos/roiding/Pica/actions/permissions --jq '.enabled'
+```
+
+The value must be `false`. Workflow files may remain present for later manual
+use; this runner never enables or triggers them.
+
 ## Pica test contract
 
 `UPSTREAM.md` and the behavior reachable in Pica's release build are the
@@ -150,9 +160,11 @@ build/test/run-host.sh ui "$SHA"
 `PICA_UI_SHARD=I/N` partitions the selected test-file list in stable,
 lexicographically sorted order into round-robin shards. Use the same commit
 SHA and shard count for every run; change `PICA_BROWSER` to `webkit` for the
-second engine pass. A 4c/22g OCI host is preferable for full/race runs;
-`run.sh` keeps those tests inside a resource-limited Docker container. Leave
-memory for the host and Docker, for example:
+second engine pass. A 4c/22g OCI host is preferable for full/race runs. That
+is the host's capacity, not the container's limit: `run.sh` defaults to 4 CPUs
+and 6 GiB, and a full run can raise the container to 18 GiB while leaving
+roughly 4 GiB for the OCI host and Docker. Keep those tests inside the
+resource-limited container and leave memory for the host, for example:
 
 ```sh
 PICA_CPUS=4 PICA_MEMORY=18g PICA_PIDS_LIMIT=2048 \
@@ -225,3 +237,21 @@ and WebKit baked into the image.
 Go checks use `-tags nogui`, so the desktop GUI (GTK/Wails) is not linked or
 tested in this container. The browser regressions are headless Playwright
 tests served from the repository's own assets and fixtures.
+
+## Retrieving remote results
+
+Treat a run as complete only when both `result.txt` and `exit-code` exist. Pull
+the whole run directory, including `output.log` and step logs, so a failure can
+be reproduced from the recorded SHA and settings:
+
+```sh
+# Instabox: use the run directory printed by the runner.
+instabox pull pica-tests /data/pica-test/runs/<run-id> ./artifacts/pica/<run-id>
+
+# OCI: the run directory is already on the OCI host. Copy it to this machine
+# over the host's normal SSH path when an audit artifact is needed.
+scp -r <oci-host>:/var/tmp/pica-test/runs/<run-id> ./artifacts/pica/<run-id>
+```
+
+Do not copy only `output.log`: `result.txt` identifies the tested and runner
+SHAs, while `exit-code` is the completion marker and exact process result.

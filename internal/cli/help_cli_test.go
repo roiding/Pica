@@ -161,7 +161,7 @@ func types(ix *ast.IndexExpr) string {
 }
 
 // --help, -h or help after any command, and every agent, in any place,
-// prints its usage and does nothing else: no file under the home is
+// prints its current help and does nothing else: no file under the home is
 // written and nothing is started. `magpie snow --help` set Snow's model to
 // "--help" and took magpie out of it (#1457), and `magpie serve --help`
 // ran a gateway.
@@ -182,11 +182,15 @@ func TestHelpOnEveryCommandDoesNothing(t *testing.T) {
 				if err != nil {
 					t.Errorf("magpie %s: %v", strings.Join(args, " "), err)
 				}
-				if !strings.Contains(out, "usage") {
-					if a, findErr := agent.Find(c); findErr != nil ||
-						!strings.Contains(out, "magpie "+a.ID) {
-						t.Errorf("pica %s printed no usage: %q", strings.Join(args, " "), out)
+				if strings.TrimSpace(out) == "" {
+					t.Errorf("pica %s printed no help: %q", strings.Join(args, " "), out)
+				} else if a, findErr := agent.Find(c); findErr == nil {
+					if !strings.Contains(out, "magpie "+a.ID) {
+						t.Errorf("pica %s printed unrelated help: %q", strings.Join(args, " "), out)
 					}
+				} else if !strings.Contains(out, "pica ") &&
+					!strings.Contains(out, "magpie ") && !strings.Contains(out, "usage") {
+					t.Errorf("pica %s printed unrelated help: %q", strings.Join(args, " "), out)
 				}
 				if c == "tool" || c == "tools" {
 					if !strings.Contains(out, "pica tool") || !strings.Contains(out, "pica tools") || strings.Contains(out, "magpie tool") {
