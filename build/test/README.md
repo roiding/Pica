@@ -206,13 +206,13 @@ from planting cache entries that the test process then trusts.
 use Docker. It fetches the SHA to a temporary checkout, gives it a fresh HOME
 and an allowlisted environment, keeps Go/npm caches, state, and logs under
 `PICA_STATE_DIR` (default `/data/pica-test`), unless `PICA_CACHE_DIR` selects
-another cache path. It puts per-run compiler temporary files under
-`/var/tmp/pica-test-<uid>` on the root disk. It checks that the resolved run
-log directory does not overlap the per-run HOME, work, or temporary directory
-before removing any of them, so cleanup cannot delete the run's result. On
-Instabox, setting `PICA_CACHE_DIR` to
-`/var/tmp/pica-test-<uid>/cache` keeps state and logs on the persistent `/data`
-disk while using root-disk space for Go/npm caches. It removes the checkout,
+another cache path. It keeps per-run compiler temporary files under
+`$PICA_STATE_DIR/tmp` (normally `/data/pica-test/tmp`) on the persistent data
+disk, beside the Instabox state and cache. It checks that the resolved run log
+directory does not overlap the per-run HOME, work, or temporary directory
+before removing any of them, so cleanup cannot delete the run's result. The
+root disk is fixed at 16 GiB and is left for the OS and installed tools. It
+removes the checkout,
 temporary files, per-run Playwright CLI and browsers on normal exit and handled
 interrupts, after stopping the entrypoint's process group. SIGKILL cannot be
 handled, so it may leave the run's work, HOME, temporary directory, or launcher
@@ -232,7 +232,8 @@ The default state roots (`/var/tmp/pica-test` on OCI and `/data/pica-test` on
 Instabox) must belong to the invoking user. Both launchers reject an existing
 root with another owner instead of using a predictable path someone else made.
 
-The runner keeps `TMPDIR` and `GOTMPDIR` on the same short per-run directory.
+The runner keeps `TMPDIR` and `GOTMPDIR` on the same short per-run directory
+under its state root.
 Tests that start their own binary validate that its temporary HOME is within
 the package's temp root, and Unix sockets have a platform path-length limit;
 separating or lengthening Go's temp root breaks those checks.

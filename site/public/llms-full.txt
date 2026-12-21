@@ -9013,7 +9013,7 @@ Source: https://usemagpie.ai/docs/web-search
 
 # Native web search only
 
-Pica passes Claude Code's WebSearch, Codex's web_search and Codex web.run through only when the selected provider/model supports native web search. Otherwise the request is reported explicitly; Pica does not search on the model's behalf.
+Pica passes a provider's native web-search tools through ordinary model requests. It does not serve Codex's separate web.run search endpoint or choose another provider to search; use the selected provider's own search or an agent's third-party MCP tool.
 
 ## Supported searches
 
@@ -9021,7 +9021,7 @@ Native web search is a provider/model capability. No search source configuration
 
 ## Unsupported models
 
-A model whose API has no web search cannot be made searchable by Pica. Choose a model with native search, use the agent's own third-party MCP search tool, or switch to a provider that exposes the search capability.
+A model whose API has no web search cannot be made searchable by Pica. Codex web.run requests to the gateway return not found. Choose a model with native search, use the agent's own third-party MCP search tool, or switch to a provider that exposes the search capability.
 
 ## Third-party tools
 

@@ -1576,7 +1576,7 @@ func bring(b backup.Bundle, part string, own map[string]bool, st *state) error {
 						problems = map[string]string{}
 					}
 					for spec, err := range failed {
-						problems[spec] = err.Error()
+						problems[spec] = err
 					}
 					st.PluginProblems = problems
 				}

@@ -801,7 +801,7 @@ log_root=${PICA_LOG_DIR:-$state_dir/runs}
 ensure_safe_directory "PICA_LOG_DIR" "$log_root"
 log_root=$resolved_safe_dir
 
-tmp_root="/var/tmp/pica-test-$host_uid"
+tmp_root="$state_dir/tmp"
 ensure_safe_directory "temporary root" "$tmp_root" 0700
 tmp_root=$resolved_safe_dir
 chmod 0700 -- "$tmp_root" || die "cannot secure temporary root: $tmp_root"

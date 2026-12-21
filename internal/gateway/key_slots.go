@@ -71,8 +71,6 @@ var keySlotRoutes = map[string]keySlotKind{
 	"POST " + interactionsPath:                      keySlotLazy,
 	CodexPath + "/":                                 keySlotLazy,
 	"POST /v1/systemone":                            keySlotEager,
-	"POST /v1" + AlphaSearchPath:                    keySlotEager,
-	"POST " + AlphaSearchPath:                       keySlotEager,
 	"POST /v1/images/generations":                   keySlotEager,
 	"POST /images/generations":                      keySlotEager,
 	"POST /v1/images/edits":                         keySlotEager,

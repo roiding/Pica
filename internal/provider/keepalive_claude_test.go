@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+const claudeWeeklyUsageFixture = `You are currently using your subscription to power your Claude Code usage
+
+Current week (all models): 1% used · resets Nov 6 at 11am (Asia/Dubai)
+Current week (Fable): 0% used · resets Nov 6 at 11am (Asia/Dubai)
+`
+
 // #4532: a saved Claude account not needed for weeks (switch-only, or
 // switched off as a reserve) had nothing run on it, and its refresh token
 // sat idle until it was found signed out. The keep-alive has Claude Code
@@ -191,12 +197,12 @@ func TestRenewLoginsKeepsClaudeReading(t *testing.T) {
 	claudeThree(t)
 	keepAliveClean(t)
 	var text atomic.Value
-	text.Store(resetsAhead(claudeWeeklyOnly))
+	text.Store(resetsAhead(claudeWeeklyUsageFixture))
 	fakeClaudeUsage(t, &text, nil)
 	runs := atomic.Int32{}
 	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
-		return strings.Replace(resetsAhead(claudeWeeklyOnly), "(all models): 1%", "(all models): 37%", 1), nil
+		return strings.Replace(resetsAhead(claudeWeeklyUsageFixture), "(all models): 1%", "(all models): 37%", 1), nil
 	})
 	max := "max@x.com"
 	var l Login

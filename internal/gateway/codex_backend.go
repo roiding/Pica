@@ -98,20 +98,8 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.Method == http.MethodPost && (rest == "/images/generations" || rest == "/images/edits") && s.codexDrawsOnPool(w, r, rest, body):
 		return
-	case r.Method == http.MethodPost && rest == AlphaSearchPath:
-		// web.run on a magpie model is searched where the model is
-		// served, never relayed on Codex's own sign-in; one of Codex's
-		// own models goes through magpie's accounts when its turns do
-		// (codexAccounts), else on as it came
-		model := modelOf(body)
-		if !strings.Contains(model, "/") {
-			id, ok := codexAccounts(r, model)
-			if !ok {
-				break
-			}
-			body = withModel(body, id)
-		}
-		s.alphaSearchBody(w, r, body)
+	case r.Method == http.MethodPost && rest == "/alpha/search":
+		writeError(w, provider.Responses, http.StatusNotFound, "Pica does not provide Codex web.run search")
 		return
 	case r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact"):
 		var model string

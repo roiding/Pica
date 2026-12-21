@@ -222,7 +222,7 @@ func TestRTKRemove(t *testing.T) {
 	if got := read(t, filepath.Join(h, ".cursor", "hooks.json")); !strings.Contains(got, "rtk hook cursor") {
 		t.Errorf("unsupported Cursor hook was changed: %q", got)
 	}
-	if got := read(filepath.Join(copilot, "copilot-instructions.md")); !strings.Contains(got, "rtk-instructions") {
+	if got := read(t, filepath.Join(copilot, "copilot-instructions.md")); !strings.Contains(got, "rtk-instructions") {
 		t.Errorf("unsupported Copilot instructions were changed: %q", got)
 	}
 	if got := read(t, filepath.Join(copilot, "hooks", "rtk-rewrite.json")); got != "{}" {

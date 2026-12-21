@@ -135,14 +135,14 @@ checks. Look at the final list of failed checks and their individual logs for
 the same SHA. Separate `go-test` runs do not repeat the format check.
 
 Instabox Free provides 4 vCPU / 8 GiB and one machine; an initial running
-window is 120 minutes. Keep state and logs under `/data`; put caches under
-`/var/tmp/pica-test-<uid>/cache` to use the larger root disk. The host runner
-puts disposable compiler temporary files under `/var/tmp/pica-test-<uid>` too:
+window is 120 minutes. Keep state, logs, Go/npm caches and temporary compiler
+files under `/data`; the runner uses `/data/pica-test/tmp` for the latter.
+The root disk is fixed at 16 GiB and remains available for the OS and tools:
 
 ```sh
 PICA_STATE_DIR=/data/pica-test \
 PICA_LOG_DIR=/data/pica-test/runs \
-PICA_CACHE_DIR="/var/tmp/pica-test-$(id -u)/cache" \
+PICA_CACHE_DIR=/data/pica-test/cache \
 build/test/run-host.sh go "$SHA"
 ```
 

@@ -1494,10 +1494,10 @@ function routeFieldModels(models) {
   return names
 }
 
-function routeFieldCommon(fields, modelLevel) {
+function routeFieldCommon(fields, modelLevel, modelIDs) {
   const aliases = modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]
   for (const name of aliases) {
-    if (isFieldRecord(fields[name])) return fields[name]
+    if (!modelIDs.has(name) && isFieldRecord(fields[name])) return fields[name]
   }
   return undefined
 }
@@ -1513,7 +1513,7 @@ function routeFieldsOf(fields, modelIDs, modelLevel = false) {
   const common = {}
   const knownModels = modelIDs instanceof Set ? modelIDs : new Set(modelIDs ?? [])
   const aliases = modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]
-  const alias = routeFieldCommon(fields, modelLevel)
+  const alias = routeFieldCommon(fields, modelLevel, knownModels)
   for (const [name, value] of Object.entries(fields)) {
     // A real catalogue, API or former model id wins over an alias name:
     // such a record is that model's partition, not a common field bag.
@@ -3470,11 +3470,13 @@ function validate(provider, index, key, value) {
 async function save(provider, key, result, inputs, apiKey, method, again = "") {
   const id = result.provider ?? provider
   if (id !== provider) key = freshKey(id)
-  if ("refresh" in result) {
+  const apiMethod = Number.isInteger(method) && authOf(provider).methods[method]?.type === "api"
+  const apiAuth = apiMethod && ("key" in result || apiKey)
+  if (!apiAuth && "refresh" in result) {
     const { type: _t, provider: _p, refresh, access, expires, ...extra } = result
     await setAuth(key, { type: "oauth", refresh, access, expires, ...extra })
   } else if ("key" in result || apiKey) {
-    const { type: _t, key: resultKey, provider: _p, routeFields, metadata, ...extra } = result
+    const { type: _t, key: resultKey, provider: _p, routeFields, metadata, refresh: _r, access: _a, expires: _e, ...extra } = result
     const md = { ...plainAnswers(provider, method, inputs), ...(metadata ?? {}) }
     const canonical = { type: "api", key: resultKey ?? apiKey, ...extra }
     if (Object.keys(md).length) canonical.metadata = md
@@ -3702,7 +3704,7 @@ async function apiKey({ provider, method, inputs, key, account, again, proxy }, 
   }
   const r = await signingIn(signal, proxy ?? "", provider, at, () => m.authorize(inputs ?? {}, { signal }))
   if (signal?.aborted) throw abortedSignIn()
-  if (!r || (r.type !== "success" && r.type !== "api")) return failed(r)
+  if (!r || typeof r !== "object" || Array.isArray(r) || r.type === "failed") return failed(r)
   // nothing to keep: no key typed, and the plugin's authorize gave none
   if (!("key" in r) && !("refresh" in r) && !key) return { ok: false, error: `${provider}'s sign-in gave no key` }
   return { ok: true, ...(await save(provider, at, r, inputs, key, method, to)) }

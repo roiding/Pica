@@ -152,6 +152,25 @@ func TestPicaKeySurfaceContract(t *testing.T) {
 	}
 }
 
+func TestPicaDoesNotExposeGatewayWebRun(t *testing.T) {
+	mux := New().routes()
+	for _, route := range []string{"POST /v1/alpha/search", "POST /alpha/search"} {
+		if slices.Contains(mux.patterns, route) {
+			t.Errorf("removed gateway search route is registered: %s", route)
+		}
+	}
+
+	h := New().Handler()
+	for _, path := range []string{"/v1/alpha/search", "/alpha/search", CodexPath + "/alpha/search"} {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"provider/model"}`))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("removed gateway search route %s returned %d: %.200s", path, w.Code, w.Body)
+		}
+	}
+}
+
 // picaKeySurfaceNeither are Pica's routes that use neither a model nor an
 // MCP server. A router route in none of the three lists is a surface a new
 // route must classify.

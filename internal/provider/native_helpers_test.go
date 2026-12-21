@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	week      = 7 * 24 * time.Hour
-	fiveHours = 5 * time.Hour
+	week              = 7 * 24 * time.Hour
+	fiveHours         = 5 * time.Hour
+	nativeExpiredBody = `{"error":{"message":"Provided authentication token is expired. Please try refreshing it.","type":null,"code":"token_expired","param":null},"status":401}`
 )
 
 func win(name string, span time.Duration, used float64, resets time.Time) QuotaWindow {
@@ -281,7 +282,7 @@ func staleExpired(tok string) (int, string) {
 	if strings.HasPrefix(tok, "fresh-") {
 		return 0, ""
 	}
-	return http.StatusUnauthorized, expiredBody
+	return http.StatusUnauthorized, nativeExpiredBody
 }
 
 // heldUsage is a Codex native reading with no credits left, used by the

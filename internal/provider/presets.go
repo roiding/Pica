@@ -88,12 +88,9 @@ type PresetDef struct {
 	Videos       []string `json:"videos,omitempty"`
 	Speakers     []string `json:"speakers,omitempty"`
 	Transcribers []string `json:"transcribers,omitempty"`
-	// Searches is the vendor's word that it answers a web search tool
-	// offered on its Anthropic and Responses APIs by itself
-	// (web_search_20250305, web_search), as Provider.Searches is the
-	// user's. Codex's web.run
-	// is not covered: it asks alpha/search, which only the user's
-	// Provider.Searches sends a relay.
+	// Searches is the vendor's word that its Anthropic and Responses APIs
+	// handle their native web-search tools (web_search_20250305,
+	// web_search), as Provider.Searches is the user's.
 	Searches bool `json:"searches,omitempty"`
 }
 

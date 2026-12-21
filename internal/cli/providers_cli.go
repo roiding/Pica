@@ -262,8 +262,8 @@ const providerUsage = `usage:
                                    (Advanced › Other addresses: the relay's backup, asked at the same paths
                                     when its base URL takes no connection)
        pica provider set my-relay search=yes
-                                   (the relay answers Claude Code's WebSearch and Codex's web search itself, web_search
-                                    and web.run's /alpha/search: those go to it as sent, not through magpie's search)
+                                   (the provider handles native web-search tools on its own API; Pica does not
+                                    choose a separate search provider or perform Codex web.run searches)
        pica provider add lmstudio address=http://192.168.1.5:1234
        pica provider set lmstudio address=192.168.1.5:1234
                                    (Ollama, LM Studio, oMLX, MLX-Serve or llama.cpp on another port or computer: each
@@ -1749,10 +1749,8 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			// an account goes as its own client either way
 			p.MagpieUserAgent = !on && p.Account == nil
 		case "search":
-			// yes: the vendor searches the web by itself, a web search a
-			// client offers going to it as it was sent, Codex's web.run
-			// (/alpha/search) too (a relay in front of Anthropic's or
-			// OpenAI's API; YIXIE233 on X)
+			// yes: the vendor handles its own native web-search tools on
+			// this API; Pica does not route separate search requests.
 			if v != "yes" && v != "no" {
 				return fmt.Errorf("search=yes|no, not %q", v)
 			}

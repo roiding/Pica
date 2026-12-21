@@ -933,8 +933,8 @@ func declareSearch(m map[string]any, lite bool) bool {
 // contain both a client-declared function web.run and the hosted tool
 // web_search", Savin on Discord, Codex 0.163.0-alpha), so a conversation
 // that replays an earlier web_search_call under web.run is sent as Codex
-// sent it, with no hosted tool added: web.run is the search the backend
-// serves it, through /alpha/search.
+// sent it, with no second hosted tool added. Pica does not execute web.run
+// as a separate gateway search request.
 func declaresSearch(tools []any) bool {
 	for _, raw := range tools {
 		t, _ := raw.(map[string]any)

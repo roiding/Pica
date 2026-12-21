@@ -143,11 +143,11 @@
   <article>
     <p class="eyebrow" id="overview">文档 · 指南</p>
     <h1>Native web search only</h1>
-    <p class="lede">只有当所选供应商/模型支持原生联网搜索时，Pica 才会透传 Claude Code 的 WebSearch、Codex 的 web_search 和 Codex web.run；否则会明确报错，不会由 Pica 代为搜索。</p>
+    <p class="lede">Pica 只在普通模型请求中透传供应商原生支持的联网搜索工具。它不提供 Codex 独立的 web.run 搜索接口，也不会另选供应商代搜；请使用所选供应商自己的搜索能力或 Agent 的第三方 MCP 工具。</p>
     <h2 id="on"><a class="anchor" href="#on">支持的搜索</a></h2>
     <p>原生联网搜索是供应商/模型的能力。Pica 不保留搜索来源配置和回退列表。</p>
     <h2 id="providers"><a class="anchor" href="#providers">不支持的模型</a></h2>
-    <p>API 本身不带联网搜索的模型无法靠 Pica 获得搜索能力。请改用支持原生搜索的模型、使用 Agent 自己的第三方 MCP 搜索工具，或换到声明了搜索能力的供应商。</p>
+    <p>API 本身不带联网搜索的模型无法靠 Pica 获得搜索能力。通过网关发出的 Codex web.run 请求会返回未找到。请改用支持原生搜索的模型、使用 Agent 自己的第三方 MCP 搜索工具，或换到声明了搜索能力的供应商。</p>
     <h2 id="apis"><a class="anchor" href="#apis">第三方工具</a></h2>
     <p>通用 MCP 服务器仍受支持；Pica 不再内置搜索 MCP 服务器。</p>
     <h2 id="mcp"><a class="anchor" href="#mcp">作为 MCP 服务器</a></h2>

@@ -213,15 +213,15 @@ func TestSearchedConversationOnCodexSignIn(t *testing.T) {
 // webRunTool is Codex's web.run as it declares it (codex-rs/ext/web-search
 // tool.rs): a function in the "web" namespace, which Codex offers in place
 // of the hosted web_search on a Responses Lite model or with its standalone
-// web search on, and runs through /alpha/search.
+// web search on.
 const webRunTool = `{"type":"namespace","name":"web","description":"Tools in the web namespace.","tools":[{"type":"function","name":"run","description":"Search the web.","strict":false,"parameters":{"type":"object","properties":{"search_query":{"type":"array"}}}}]}`
 
 // Savin on Discord (Codex 0.163.0-alpha.10.2, signed in with ChatGPT):
 // a conversation that had searched with the hosted tool went on under
 // Codex's web.run, and magpie declared the hosted web_search for the
-// replayed search (#1270) beside it, which the backend refuses. web.run is
-// the conversation's search: the turn goes as Codex sent it, on Codex's
-// own sign-in and on a ChatGPT account in magpie, Lite or not.
+// replayed search (#1270) beside it, which the backend refuses. The turn
+// goes as Codex sent it, on Codex's own sign-in and on a ChatGPT account in
+// Pica, Lite or not; Pica does not execute web.run as a gateway side call.
 func TestSearchedConversationUnderWebRun(t *testing.T) {
 	codexSignedIn(t)
 	got := protectedSearch(t)

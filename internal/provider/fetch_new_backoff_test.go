@@ -62,7 +62,7 @@ func TestFetchNewBacksOffInBackground(t *testing.T) {
 			t.Fatalf("%s: asked %d times, want %d", why, got, n)
 		}
 	}
-	wait := func(patient bool) bool {
+	wait := func(patient bool) time.Duration {
 		newFetches.Lock()
 		defer newFetches.Unlock()
 		return newFetchWait(backoffDecisionID, patient)

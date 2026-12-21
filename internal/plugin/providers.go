@@ -1340,7 +1340,7 @@ func CachedBySpec() map[string][]Provider {
 		if !have[p.Spec] {
 			continue
 		}
-		p.Accounts = accountsOf(auth, p.ID)
+		p.Accounts = accountsOf(auth, p.ID, p.Models)
 		p.SignedIn = len(p.Accounts) > 0
 		p.AuthType = ""
 		if p.SignedIn {
@@ -1381,7 +1381,7 @@ func Cached() []Provider {
 			continue
 		}
 		was := p.Accounts
-		p.Accounts = accountsOf(auth, p.ID)
+		p.Accounts = accountsOf(auth, p.ID, p.Models)
 		for i, a := range p.Accounts {
 			for _, w := range was {
 				if w.Key == a.Key {
@@ -1445,7 +1445,7 @@ type storedAuth struct {
 	Metadata  struct {
 		Email string `json:"email"`
 	} `json:"metadata"`
-	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
+	RouteFields map[string]any `json:"routeFields,omitempty"`
 }
 
 // RenewAt is when the sign-in kept under key, an account of p, comes due
@@ -1511,7 +1511,19 @@ func ProviderOf(key string) string {
 }
 
 // accountsOf are provider's accounts in auth, as the host lists them.
-func accountsOf(auth map[string]storedAuth, provider string) []Account {
+func accountsOf(auth map[string]storedAuth, provider string, models ...[]Model) []Account {
+	modelIDs := map[string]struct{}{}
+	if len(models) > 0 {
+		for _, model := range models[0] {
+			ids := []string{model.ID, model.APIID}
+			ids = append(ids, model.Former...)
+			for _, id := range ids {
+				if id != "" {
+					modelIDs[id] = struct{}{}
+				}
+			}
+		}
+	}
 	var out []Account
 	for k, a := range auth {
 		if ProviderOf(k) != provider {
@@ -1519,7 +1531,7 @@ func accountsOf(auth map[string]storedAuth, provider string) []Account {
 		}
 		who := firstNonEmpty(a.AccountID, a.Metadata.Email, a.Email)
 		acct := Account{Key: k, Type: a.Type, AccountID: who}
-		acct.RouteFields = a.RouteFields
+		acct.RouteFields = accountRouteFields(a.RouteFields, modelIDs)
 		if a.Type == "api" && len(a.Key) >= 12 {
 			acct.Hint = a.Key[len(a.Key)-4:]
 		}
@@ -1535,6 +1547,51 @@ func accountsOf(auth map[string]storedAuth, provider string) []Account {
 		return strings.Compare(a.Key, b.Key)
 	})
 	return out
+}
+
+func accountRouteFields(fields map[string]any, modelIDs map[string]struct{}) map[string]map[string]any {
+	if len(fields) == 0 {
+		return nil
+	}
+	aliases := []string{"", "common", "provider"}
+	common := map[string]any{}
+	named := map[string]map[string]any{}
+	var alias map[string]any
+	for _, name := range aliases {
+		if _, isModel := modelIDs[name]; isModel {
+			continue
+		}
+		if record, ok := fields[name].(map[string]any); ok {
+			alias = record
+			break
+		}
+	}
+	for name, value := range fields {
+		if _, isModel := modelIDs[name]; isModel {
+			if record, ok := value.(map[string]any); ok {
+				named[name] = record
+				continue
+			}
+		}
+		if slices.Contains(aliases, name) {
+			if _, isModel := modelIDs[name]; !isModel {
+				if _, ok := value.(map[string]any); ok {
+					continue
+				}
+			}
+		}
+		common[name] = value
+	}
+	for name, value := range alias {
+		common[name] = value
+	}
+	if len(common) > 0 {
+		named[""] = common
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	return named
 }
 
 func firstNonEmpty(ss ...string) string {

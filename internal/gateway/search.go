@@ -14,12 +14,11 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// A client may ask its model to search the web: Claude Code's WebSearch,
-// Codex's web_search and web.run, a Chat client's web_search_options,
-// Gemini's googleSearch. Pica keeps only the search the provider runs
-// itself: the request goes to an API where that provider and model search,
-// or the client is told the combination cannot search. There is no gateway
-// search tool, search source, or cross-model search fallback.
+// A client may offer native web search to its model: Claude Code's
+// WebSearch, Codex's web_search, a Chat client's web_search_options, or
+// Gemini's googleSearch. Pica keeps only search a provider runs within the
+// ordinary model request. It does not handle Codex's separate web.run call,
+// choose another search source, or provide cross-model search fallback.
 
 // searchingKey marks another magpie's own side call, which must not ask
 // this one to search in its place.

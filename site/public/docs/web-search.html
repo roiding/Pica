@@ -143,11 +143,11 @@
   <article>
     <p class="eyebrow" id="overview">Docs · Guide</p>
     <h1>Native web search only</h1>
-    <p class="lede">Pica passes Claude Code's WebSearch, Codex's web_search and Codex web.run through only when the selected provider/model supports native web search. Otherwise the request is reported explicitly; Pica does not search on the model's behalf.</p>
+    <p class="lede">Pica passes a provider's native web-search tools through ordinary model requests. It does not serve Codex's separate web.run search endpoint or choose another provider to search; use the selected provider's own search or an agent's third-party MCP tool.</p>
     <h2 id="on"><a class="anchor" href="#on">Supported searches</a></h2>
     <p>Native web search is a provider/model capability. No search source configuration or fallback list is kept by Pica.</p>
     <h2 id="providers"><a class="anchor" href="#providers">Unsupported models</a></h2>
-    <p>A model whose API has no web search cannot be made searchable by Pica. Choose a model with native search, use the agent's own third-party MCP search tool, or switch to a provider that exposes the search capability.</p>
+    <p>A model whose API has no web search cannot be made searchable by Pica. Codex web.run requests to the gateway return not found. Choose a model with native search, use the agent's own third-party MCP search tool, or switch to a provider that exposes the search capability.</p>
     <h2 id="apis"><a class="anchor" href="#apis">Third-party tools</a></h2>
     <p>General MCP servers are still supported; they are not supplied by Pica as a built-in search server.</p>
     <h2 id="mcp"><a class="anchor" href="#mcp">As an MCP server</a></h2>

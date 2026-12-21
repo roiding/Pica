@@ -250,8 +250,11 @@ export const OpaquePlugin = async () => {
         models: {"fake-1": {name: "Fake 1", id: "api-one"}},
       }
     },
-    models() {
-      return {"fake-1": {name: "Fake 1", id: "api-one", routeFields: fields}}
+    provider: {
+      id: "fakeco",
+      models(p) {
+        return {"fake-1": {...p.models["fake-1"], routeFields: fields}}
+      },
     },
   }
 }
@@ -502,12 +505,16 @@ export const AliasModelPlugin = async () => ({
 	if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
 		t.Fatalf("Providers = %+v, %v", ps, err)
 	}
-	wantProvider := map[string]map[string]any{"": {"common": "bag", "alias": "bag", "model": "bag"}}
+	wantProvider := map[string]map[string]any{
+		"":        {"common": "bag"},
+		"provider": {"alias": "bag"},
+		"model":    {"alias": "model bag"},
+	}
 	if !reflect.DeepEqual(ps[0].RouteFields, wantProvider) {
 		t.Fatalf("provider routeFields = %#v, want %#v", ps[0].RouteFields, wantProvider)
 	}
 	wantModel := map[string]map[string]any{
-		"common":   {"common": "model bag"},
+		"":         {"common": "model bag"},
 		"provider": {"apiModel": "one"},
 		"model":    {"formerModel": "one"},
 	}
@@ -540,8 +547,11 @@ export const AliasPlugin = async () => ({
       models: {"fake-1": {name: "Fake 1", id: "api-one"}},
     }
   },
-  models() {
-    return {"fake-1": {name: "Fake 1", id: "api-one", routeFields: {model: {modelTier: 4}}}}
+  provider: {
+    id: "fakeco",
+    models(p) {
+      return {"fake-1": {...p.models["fake-1"], routeFields: {model: {modelTier: 4}}}}
+    },
   },
 })
 `
@@ -637,7 +647,10 @@ func TestPicaModelsHookRouteFieldsMissingAndEmpty(t *testing.T) {
 			}
 			source := string(b) + `
 export const FieldsHook = async () => ({
-  models() { return {"fake-1": {name: "Fake 1", id: "api-one", former: ["old-one"], ` + fields + `}} },
+  provider: {
+    id: "fakeco",
+    models(p) { return {"fake-1": {...p.models["fake-1"], ` + fields + `}} },
+  },
 })
 `
 			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {

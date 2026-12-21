@@ -266,7 +266,7 @@ func TestLibrary(t *testing.T) {
 	if r, err := Restore(got, All); err != nil || r.Library {
 		t.Fatalf("an older backup: %+v %v", r, err)
 	}
-	got, err = Open(data, "pw")
+	got, err := Open(data, "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
