@@ -80,7 +80,11 @@ func TestPluginsCheckOneRoute(t *testing.T) {
 		return rec
 	}
 
-	rec := post(`{"spec":` + string(must(json.Marshal(folder))) + `}`)
+	spec, err := json.Marshal(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := post(`{"spec":` + string(spec) + `}`)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

@@ -27,7 +27,6 @@ func bigProviders() providersJSON {
 	}
 	s.Presets = []presetJSON{}
 	s.CodexApp = "someone"
-	s.Movable = []string{"x"}
 	return s
 }
 

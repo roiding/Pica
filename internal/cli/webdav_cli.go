@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -363,6 +364,13 @@ func syncNow(k syncKind) error {
 		return fmt.Errorf("couldn't sync: %w", err)
 	}
 	return syncShow(k)
+}
+
+func host(address string) string {
+	if u, err := url.Parse(address); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return address
 }
 
 // syncShow is sync as Settings shows it, whichever kind is on: never the

@@ -211,11 +211,11 @@ func TestAutoBackupRoutes(t *testing.T) {
 	}
 	ok := func(path, body string) map[string]any {
 		t.Helper()
-		if code, v := call(path, body); code != 200 {
+		code, v := call(path, body)
+		if code != 200 {
 			t.Fatalf("%s: %d %v", path, code, v)
-		} else {
-			return v
 		}
+		return v
 	}
 	if v := ok("/api/autobackup", "-"); v["on"] != false || v["needsPassphrase"] != true || v["hours"] != 24.0 || v["keep"] != 7.0 || v["custom"] != false || v["signIns"] != true {
 		t.Fatalf("the defaults: %v", v)

@@ -570,10 +570,11 @@ func importAccounts(args []string) error {
 	if len(rest) < 2 {
 		return fmt.Errorf("%s", importUsage)
 	}
-	id, err := agentID(rest[0])
+	pp, err := pluginProvider(context.Background(), rest[0])
 	if err != nil {
 		return err
 	}
+	id := provider.PluginID(pp.ID)
 	if !provider.PluginImportable(id) {
 		return fmt.Errorf("%q: no plugin import for that provider; sign in with pica plugin login %s\n%s", rest[0], rest[0], importUsage)
 	}
