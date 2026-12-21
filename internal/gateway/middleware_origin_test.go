@@ -56,7 +56,7 @@ func (v *originVendor) seen() []string {
 
 type originTry struct{ to gwmw.To }
 
-func (r *originTry) Tried(body []byte, to gwmw.To) []byte {
+func (r *originTry) Tried(body []byte, to gwmw.To, _ gwmw.Target) []byte {
 	r.to = to
 	return body
 }

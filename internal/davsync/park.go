@@ -37,7 +37,7 @@ func withParked(c Config, b *backup.Bundle) error {
 	if !c.SignIns || !c.SignInsPark || b.SignIns == nil {
 		return nil
 	}
-	set, err := provider.Parkable(c.SignInsExcept)
+	set, err := provider.Parkable(nil)
 	if err != nil || len(set) == 0 {
 		return err
 	}
@@ -103,7 +103,7 @@ func park(c Config, st *state, local, remote *provider.SignIns, merged *backup.B
 	st.took = nil
 	if from := st.take; from != "" && from != me {
 		if p, ok := parked[from]; ok {
-			set := provider.WithoutExcept(p.Plugins, c.SignInsExcept)
+			set := provider.WithoutExcept(p.Plugins, nil)
 			res, err := provider.TakeParked(set)
 			if err != nil {
 				return changed, err
@@ -202,7 +202,7 @@ func offers(c Config, s *provider.SignIns) []Parked {
 	me, _ := usage.Computer()
 	var out []Parked
 	for id, p := range s.Parked {
-		set := provider.WithoutExcept(p.Plugins, c.SignInsExcept)
+		set := provider.WithoutExcept(p.Plugins, nil)
 		if id == me || len(set) == 0 {
 			continue
 		}

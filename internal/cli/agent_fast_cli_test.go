@@ -11,7 +11,7 @@ import (
 // An agent's fast pick, the bolt beside a model in its model list (#954),
 // could be switched only from the window: a user on a headless box had no
 // way to send only one agent's requests for a model in its vendor's fast
-// mode (magpie model tier sends it so for every agent) (#4860). magpie
+// mode (pica model tier sends it so for every agent) (#4860). magpie
 // <agent> fast <provider/model> on|off|ultra sets it through the
 // window's provider.SetFastTier, under the agent's own lists, and says
 // it; with no word after the model it says which, and with no model it
@@ -81,13 +81,13 @@ func TestAgentFastPick(t *testing.T) {
 
 	// help names it
 	out, err = printed(t, func() error { return run([]string{"codex", "--help"}) })
-	if err != nil || !strings.Contains(out, "magpie codex fast <provider/model> [on|off|ultra]") {
+	if err != nil || !strings.Contains(out, "pica codex fast <provider/model> [on|off|ultra]") {
 		t.Fatalf("magpie codex --help: %v\n%s", err, out)
 	}
 	// where the two words alone are Aside's fast field, help asks for
 	// the last word
 	out, err = printed(t, func() error { return run([]string{"aside", "--help"}) })
-	if err != nil || !strings.Contains(out, "magpie aside fast <provider/model> on|off|ultra ") {
+	if err != nil || !strings.Contains(out, "pica aside fast <provider/model> on|off|ultra ") {
 		t.Fatalf("magpie aside --help: %v\n%s", err, out)
 	}
 	// Aside's own field called fast (its fast role's model) is still

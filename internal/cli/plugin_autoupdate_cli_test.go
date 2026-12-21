@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
-// magpie plugin autoupdate shows a plugin's automatic updates, and keeps
+// pica plugin autoupdate shows a plugin's automatic updates, and keeps
 // the user's choice (@ApocalypseYun on X): off for a community plugin,
 // on for anyone else's, default for magpie's again. A flag or a value it
 // doesn't know is refused, never written.

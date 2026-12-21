@@ -6,7 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-const endpointRateUsage = "magpie provider endpoint-rate <id> [chat|responses|anthropic|gemini [rate|default]]"
+const endpointRateUsage = "pica provider endpoint-rate <id> [chat|responses|anthropic|gemini [rate|default]]"
 
 // endpointRateCmd shows, or sets, the price rate each of a provider's APIs
 // bills at (@iXerol on X: one router's key serves OpenAI's models and

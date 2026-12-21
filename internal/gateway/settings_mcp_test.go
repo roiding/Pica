@@ -104,12 +104,12 @@ func TestSettingsMCPRefusesAHeldKey(t *testing.T) {
 }
 
 // A key let use some MCP servers is held to them here as everywhere: one
-// let use the image server isn't given the settings one.
+// let use another MCP server isn't given the settings one.
 func TestSettingsMCPHeldToTheKeysServers(t *testing.T) {
 	fresh(t)
 	f := withSettingsTools(t)
-	keys, secrets := newCaller(t, "Image only")
-	if _, err := access.Update("mcp-key", access.Change{Key: keys[0].ID, MCP: []string{imageServerName}}); err != nil {
+	keys, secrets := newCaller(t, "Other MCP only")
+	if _, err := access.Update("mcp-key", access.Change{Key: keys[0].ID, MCP: []string{"github"}}); err != nil {
 		t.Fatal(err)
 	}
 	h := lanGuard(New().Handler())

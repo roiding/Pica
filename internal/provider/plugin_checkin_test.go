@@ -200,31 +200,22 @@ func TestPluginCheckinTakesOverTheVendors(t *testing.T) {
 	if _, err := plugin.Providers(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// a plugin without auth.checkin: magpie claims Qoder's credits itself
-	if n := len(qoderCheckinAccounts()); n != 1 || HasPluginCheckin() {
-		t.Fatalf("without the hook: %d Qoder accounts, plugins that check in %v", n, HasPluginCheckin())
-	}
-	// with it, the plugin does, and magpie's own lists none
+	// a qoder plugin that checks in itself owns its check-in
 	t.Setenv("FAKE_CHECKIN", filepath.Join(t.TempDir(), "presses"))
 	plugin.Restart()
 	if _, err := plugin.Providers(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(qoderCheckinAccounts()); n != 0 || !HasPluginCheckin() {
-		t.Fatalf("with the hook: %d Qoder accounts, plugins that check in %v", n, HasPluginCheckin())
+	if !HasPluginCheckin() {
+		t.Fatal("with the hook, no plugin checks in")
 	}
 	for _, c := range []struct {
 		s    settings.Settings
 		id   string
 		want bool
 	}{
-		{settings.Settings{QoderCheckin: true}, "qoder", true},
-		{settings.Settings{QoderCheckin: true}, QoderCNID, true},
-		{settings.Settings{QoderCheckin: true, PluginCheckins: map[string]bool{"qoder": false}}, "qoder", false},
-		{settings.Settings{WorkBuddyCheckin: true}, "workbuddy", true},
-		{settings.Settings{TraeCheckin: true}, TraeCNID, true},
-		{settings.Settings{MiniMaxCheckin: true}, MiniMaxCodeGlobalID, true},
-		{settings.Settings{QoderCheckin: true}, "fakeco", false},
+		{settings.Settings{PluginCheckins: map[string]bool{"qoder": true}}, "qoder", true},
+		{settings.Settings{PluginCheckins: map[string]bool{"qoder": false}}, "qoder", false},
 		{settings.Settings{PluginCheckins: map[string]bool{"fakeco": true}}, "fakeco", true},
 	} {
 		if got := PluginCheckinOn(c.s, c.id); got != c.want {

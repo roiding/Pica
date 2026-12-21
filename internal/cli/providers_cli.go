@@ -21,7 +21,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/yetone/magpie/internal/agent"
-	"github.com/yetone/magpie/internal/appscheme"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/daemon"
 	"github.com/yetone/magpie/internal/gateway"
@@ -29,24 +28,23 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/stats"
 	"github.com/yetone/magpie/internal/termsafe"
 )
 
 var amber = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#F2B544"})
 
 const providerUsage = `usage:
-  magpie providers                        list providers, keys and who uses them
+  pica providers                        list providers, keys and who uses them
   magpie presets                          list the vendors magpie knows out of the box
-  magpie provider <id>                    show one provider and its models
-  magpie provider show <id>               the same
-  magpie provider add <preset> <key|->    add a preset vendor   e.g. magpie provider add deepseek sk-… (- reads the key from stdin)
+  pica provider <id>                    show one provider and its models
+  pica provider show <id>               the same
+  pica provider add <preset> <key|->    add a preset vendor   e.g. pica provider add deepseek sk-… (- reads the key from stdin)
                                           again, it adds another (deepseek-2); k=v pairs too: id, name, header.X-Foo
-  magpie provider add <name> k=v…         add a custom vendor   k: url, anthropic, responses, gemini, decide, key, models, catalog, icon, header.X-Foo, balance, balance.path, balance.method, balance.token, models.url, media.url, media.api, list, search, user-agent,
+  pica provider add <name> k=v…         add a custom vendor   k: url, anthropic, responses, gemini, decide, key, models, catalog, icon, header.X-Foo, balance, balance.path, balance.method, balance.token, models.url, media.url, media.api, list, search, user-agent,
                                           access.key, access.secret (a Volcengine access key, or a Tencent Cloud SecretId and SecretKey, for its plan's windows;
                                           on Amazon Bedrock an AWS access key, which signs requests in place of an API key),
                                           access.token (a temporary AWS access key's session token)
-  magpie provider set <id> k=v…           change a provider's settings, with the same k=v pairs as add;
+  pica provider set <id> k=v…           change a provider's settings, with the same k=v pairs as add;
                                           quota.<name>.used=$data.month.used quota.<name>.limit=100
                                           quota.<name>.url=… quota.<name>.method=GET|POST quota.<name>.reset=…
                                           quota.<name>.period=day|week|month quota.<name>.models=a,b
@@ -107,199 +105,199 @@ const providerUsage = `usage:
                                           stream=off asks the vendor for every reply whole, for a relay
                                           whose streams hang; magpie streams it to an agent that asked
                                           for a stream; stream=on, the default, asks replies streamed
-  magpie provider key <id> <key|->        change the API key (- or --stdin reads it from stdin, out of the shell's history)
-  magpie provider keys <id> [add [key…|-]]   print every key, one a line, or add keys (as words,
+  pica provider key <id> <key|->        change the API key (- or --stdin reads it from stdin, out of the shell's history)
+  pica provider keys <id> [add [key…|-]]   print every key, one a line, or add keys (as words,
                                           or one a line on stdin), to carry them to another magpie
-  magpie provider icon <id> <file|name>   give a custom provider a picture (PNG, JPEG, SVG…) or a built-in icon
-  magpie provider fallback <id> <provider/model>…   where requests go when it's out of quota or down (none clears)
-  magpie provider models <id> [ids…]      fetch the vendor's model list, or choose which models to expose:
+  pica provider icon <id> <file|name>   give a custom provider a picture (PNG, JPEG, SVG…) or a built-in icon
+  pica provider fallback <id> <provider/model>…   where requests go when it's out of quota or down (none clears)
+  pica provider models <id> [ids…]      fetch the vendor's model list, or choose which models to expose:
                                           ids… replace the list, +id adds one, -id takes one out, all: the default,
                                           none: serve none of them, its balance and usage still shown,
                                           best: only the newest of each family it lists (Opus 5.6 replaces 5.5 once listed),
                                           free: only those it lists free, as they change (both fetch its list every 6h)
-  magpie provider refresh <id>            fetch the vendor's model list again (as the app's Fetch models)
-  magpie provider refresh-every <id> [6h|1d|off]
-                                          have the gateway (magpie serve, the app) fetch the list again by itself
+  pica provider refresh <id>            fetch the vendor's model list again (as the app's Fetch models)
+  pica provider refresh-every <id> [6h|1d|off]
+                                          have the gateway (pica serve, the app) fetch the list again by itself
                                           once it is that old (at least 10m; off: only when asked)
-  magpie provider auto-include <id> [rule…|none]
+  pica provider auto-include <id> [rule…|none]
                                           rules over a model's id, in any case (a glob with *, e.g. 'gpt-*' '*claude*',
                                           or 're:…' a regular expression, where (?-i) makes case matter): the listed models one matches are exposed
                                           now, and each one a later fetch newly lists; picks are only added to
-  magpie provider account-models <id> [account|key [ids…|all]]
+  pica provider account-models <id> [account|key [ids…|all]]
                                           the models one account or key alone serves; all: every model the provider has
-  magpie provider account-cap <id> [account [percent|off]]
+  pica provider account-cap <id> [account [percent|off]]
                                           use a subscription account up to a share of each usage window (e.g. 70):
                                           at it, routing takes the account for used up until the window renews
-  magpie provider account-cap <id> <account> --window <name> [percent|none|default]
+  pica provider account-cap <id> <account> --window <name> [percent|none|default]
                                           a share for one window alone (e.g. "5 hours" 50): none is no cap on it,
                                           default has it follow the account's cap
-  magpie provider account-cap <id> <account> --window <name> --amount <n|off>
+  pica provider account-cap <id> <account> --window <name> --amount <n|off>
                                           a fixed amount of a window counted in a unit (e.g. "Daily credits" 300),
                                           by the vendor's count, spending outside magpie included
-  magpie provider pool <id> [--accounts a,b,… [--for 7d]] [--cap percent|off] [--stop on|off] [--careful on|off]
+  pica provider pool <id> [--accounts a,b,… [--for 7d]] [--cap percent|off] [--stop on|off] [--careful on|off]
                                           a subscription's accounts as one pool: which are in use and in what order,
                                           each one's cap, --stop: answer 429 at the caps rather than go on to the
                                           fallbacks, --careful: read usage again near a cap, holding what can't be read,
                                           --for: the accounts left out are used again after that long (7d, 12h)
-  magpie provider account-concurrency <id> [account|key [n|off|default]]
+  pica provider account-concurrency <id> [account|key [n|off|default]]
                                           how many requests one account or key has out at once, over every model,
                                           routing group and agent: its own, off for none, default for the provider's
-  magpie provider spend-cap <id> [key [usd [day|month|total]|off]]
+  pica provider spend-cap <id> [key [usd [day|month|total]|off]]
                                           how much an API key may spend, in USD as the Usage page prices its calls,
                                           a day (the default), a month or in all from now: at it, routing takes the
                                           key for used up and goes on to the other keys and the fallbacks
-  magpie provider budget <id> [day|week|month <amount>|off]
+  pica provider budget <id> [day|week|month <amount>|off]
                                           how much a provider of API keys may spend a day, a week or a month, every
                                           key and model together, in USD (or ¥) as the Usage page prices its calls:
                                           at one, routing skips the provider until that period renews
-  magpie provider key-rate <id> [key [rate|default | factor <f>|default]]
+  pica provider key-rate <id> [key [rate|default | factor <f>|default]]
                                           the price rate one API key bills at against the official price, as a relay
                                           bills its key groups apart (e.g. 0.5): the Usage page counts that key's calls
                                           at it; default has it bill at the provider's rate. factor multiplies a rate
                                           read from the relay (top-up rate) for that key, e.g. 1.5; default for none
-  magpie provider endpoint-rate <id> [chat|responses|anthropic|gemini [rate|default]]
+  pica provider endpoint-rate <id> [chat|responses|anthropic|gemini [rate|default]]
                                           the price rate one API of a provider bills at against the official price,
                                           as a router bills each maker's models apart (e.g. gemini 0.5): the Usage
                                           page counts calls on that API at it; default has it bill at the provider's
                                           rate. A key's own rate (key-rate) stands over it
-  magpie provider key-balance <id> [key [usd|¥cny|off] [--refill monthly[:day]|weekly[:mon…sun]|daily|off] [--expiring amount@yyyy-mm-dd|off]… [--expiring-remove [amount@]yyyy-mm-dd]…]
+  pica provider key-balance <id> [key [usd|¥cny|off] [--refill monthly[:day]|weekly[:mon…sun]|daily|off] [--expiring amount@yyyy-mm-dd|off]… [--expiring-remove [amount@]yyyy-mm-dd]…]
                                           the balance on an API key whose vendor tells none, typed from its own page
                                           in USD or in yuan (¥100): the Usage page shows it less what magpie prices the
                                           key's calls at since; with --refill it is whole again each month or week;
                                           --expiring adds credit that counts through a day and is spent first
                                           (each one a grant, the soonest spent first; off takes every one off)
-  magpie provider key-balance-token <id> <key> <token|-> [user-id] | <id> <key> off
+  pica provider key-balance-token <id> <key> <token|-> [user-id] | <id> <key> off
                                           the access token (and new-api user ID) of the account an API key is of,
                                           where the provider's balance token is another account's: that key's balance
                                           is asked with them. - keeps the saved token; off asks it as the provider says
-  magpie provider key-access-key <id> <key> <access-key-id> <secret|-> | <id> <key> off
+  pica provider key-access-key <id> <key> <access-key-id> <secret|-> | <id> <key> off
                                           the Volcengine AccessKey ID and Secret of the account an API key is of,
                                           where the provider's access key is another account's: that key's plan usage
                                           is read with them, on a card of its own. - keeps the saved Secret; off reads
                                           it with the provider's
-  magpie provider account-weight <id> [account [n|default]]
+  pica provider account-weight <id> [account [n|default]]
                                           a subscription account's share of the requests with routing=weight:
                                           one weighing 3 takes three for each one weighing 1 takes (default 1)
-  magpie provider queue <id> [length [seconds] | refuse]
+  pica provider queue <id> [length [seconds] | refuse]
                                           how many may wait for each account or key past its limit, and how long;
                                           past either a request is turned away with a 429 (0: no bound). refuse
                                           queues none: past the limit a request goes to the next account, key or
                                           member at once, else is turned away with a 429
-  magpie provider rpm <id> [n|off]        how many requests each account or key sends the vendor in any minute;
+  pica provider rpm <id> [n|off]        how many requests each account or key sends the vendor in any minute;
                                           one more waits for room, up to 2 minutes, then is turned away with a 429
-  magpie provider sessions <id> [n|off]   how many conversations each account or key serves at once; a new one
+  pica provider sessions <id> [n|off]   how many conversations each account or key serves at once; a new one
                                           past them goes to the next account, idle 30 minutes frees one
-  magpie provider first-token <id> [seconds|off]
+  pica provider first-token <id> [seconds|off]
                                           how long a streamed reply may take to begin before the next account or key
                                           is asked; the last is asked again once, then waited for (off: the group's, or none)
-  magpie provider at-once <id> [n|off|default]
+  pica provider at-once <id> [n|off|default]
                                           how many of its accounts or keys take requests at the same time, the first
                                           in the list; the next takes over when one runs out or fails (off: no limit,
                                           default: what its plugin says)
-  magpie provider quota-rest <id> [30m|6h|7d|until 08:00|until 00:00+08:00|default]
+  pica provider quota-rest <id> [30m|6h|7d|until 08:00|until 00:00+08:00|default]
                                           how long a key sits out once the vendor says it is out of its allowance
                                           without saying when it is back (default: 15 minutes; at most 8 days),
                                           or until the time of day a daily allowance comes back, on this
                                           computer's clock or at the vendor's offset from UTC
-  magpie provider rest-cap <id> [1m|30m|6h|1d|off|default]
+  pica provider rest-cap <id> [1m|30m|6h|1d|off|default]
                                           the most a key or account sits out while it keeps failing or being
                                           rate limited, its rest doubling each time from a minute (default:
                                           10 minutes for a failure, 30 for a rate limit; at most 8 days);
                                           off: one that fails without saying why (a relay's 5xx) doesn't
                                           rest at all, while out of quota, its key refused or rate limited
                                           still rests it
-  magpie provider limit-rest-cap <id> [5m|30m|2h|1d|default]
+  pica provider limit-rest-cap <id> [5m|30m|2h|1d|default]
                                           the most a key or account sits out once the vendor says it is out of
                                           quota or credit or rate limited, a reset time it names included
                                           (default: as long as the vendor says)
-  magpie provider retry-in-place <id> yes|no
+  pica provider retry-in-place <id> yes|no
                                           no: the last one left isn't asked again after a 429, a busy moment
                                           or a dropped connection; the agent is told at once (default: yes)
-  magpie provider listed <id> yes|no      no: its models serve only through routing groups, not in the list
-  magpie provider this-device <id> yes|no
+  pica provider listed <id> yes|no      no: its models serve only through routing groups, not in the list
+  pica provider this-device <id> yes|no
                                           yes: kept on this computer; sync neither sends it out nor lets
                                           another computer's copy replace or remove it
-  magpie provider off|on <id>             switch it off (kept, but no agent or request uses it), or on again
-  magpie provider off <id> --for 1h       switch it off for a while (1h, 1d, 7d, 30d), then on again by itself
-  magpie provider test <id> [--as codex|claude-code] [model…]
+  pica provider off|on <id>             switch it off (kept, but no agent or request uses it), or on again
+  pica provider off <id> --for 1h       switch it off for a while (1h, 1d, 7d, 30d), then on again by itself
+  pica provider test <id> [--as codex|claude-code] [model…]
                                           send a tiny request through each endpoint, or to each model;
                                           --as asks it as that agent does, for a relay that serves only it
-  magpie provider rm <id>                 remove a provider
+  pica provider rm <id>                 remove a provider
 
-  e.g. magpie provider add "My Relay" url=https://relay.example.com/v1 key=sk-…
-       magpie provider add "Own Claude" anthropic=https://gw.example.com key=sk-… catalog=anthropic
-       magpie provider add "My Relay" url=https://relay.example.com/v1 key=sk-… header.X-Org-Id=acme
-       magpie provider add remote-magpie sk-magpie-… url=http://192.168.1.20:3425 id=office
+  e.g. pica provider add "My Relay" url=https://relay.example.com/v1 key=sk-…
+       pica provider add "Own Claude" anthropic=https://gw.example.com key=sk-… catalog=anthropic
+       pica provider add "My Relay" url=https://relay.example.com/v1 key=sk-… header.X-Org-Id=acme
+       pica provider add remote-magpie sk-magpie-… url=http://192.168.1.20:3425 id=office
                                    (another computer's magpie, shared on its network: its models and routing
                                     groups as office/…, each request sent on in the API the agent spoke)
-       magpie provider add bailian-decision sk-… workspace=<workspace id>   (or region=ap-southeast-1, or region=token-plan with an sk-sp- key)
-       magpie provider add bailian-token-plan sk-sp-…   (Bailian's Token Plan: its chat models, and its decision model for routing groups;
+       pica provider add bailian-decision sk-… workspace=<workspace id>   (or region=ap-southeast-1, or region=token-plan with an sk-sp- key)
+       pica provider add bailian-token-plan sk-sp-…   (Bailian's Token Plan: its chat models, and its decision model for routing groups;
                                     qwen-token-plan is the Qwen AI platform's, qwen-decision its pay-as-you-go decision model)
-       magpie provider add qwencloud sk-ws-… region=us-east-1   (Qwen Cloud, Alibaba's international platform, pay as you go;
+       pica provider add qwencloud sk-ws-… region=us-east-1   (Qwen Cloud, Alibaba's international platform, pay as you go;
                                     qwencloud-token-plan sk-sp-… is its Token Plan)
-       magpie provider add google-vertex project=my-project impersonate=vertex@my-project.iam.gserviceaccount.com
+       pica provider add google-vertex project=my-project impersonate=vertex@my-project.iam.gserviceaccount.com
                                    (Google Vertex AI in your Google Cloud project, with no key: signed with gcloud's
                                     Application Default Credentials (gcloud auth application-default login) unless
                                     credentials=<file> names another, a service account key too; impersonate= needs
                                     roles/iam.serviceAccountTokenCreator on that account; location= global (the
                                     default), us, eu or a region such as us-central1; set changes them, empty clears)
-       magpie provider add google-vertex AQ.Ab8R…   (Vertex AI express mode: an API key, no project or gcloud; Gemini
+       pica provider add google-vertex AQ.Ab8R…   (Vertex AI express mode: an API key, no project or gcloud; Gemini
                                     models only. project= beside it asks that project's address with the key;
                                     url=https://my-proxy.example.com asks a gateway that answers as Vertex AI does)
-       magpie provider add "My Decider" decide=https://decide.example.com/v1 key=sk-… models=my-decision-model
+       pica provider add "My Decider" decide=https://decide.example.com/v1 key=sk-… models=my-decision-model
                                    (a System One API, POST …/systemone: it routes groups, its models are never an agent's)
-       magpie provider add anthropic sk-… id=anthropic-ws2 name="Anthropic WS2" header.anthropic-workspace-id=wrkspc_…
-       magpie provider set my-relay models.url=https://relay.example.com/api/models catalog=
-       magpie provider set my-relay media.url=https://relay.example.com/v3 media.api=ark
+       pica provider add anthropic sk-… id=anthropic-ws2 name="Anthropic WS2" header.anthropic-workspace-id=wrkspc_…
+       pica provider set my-relay models.url=https://relay.example.com/api/models catalog=
+       pica provider set my-relay media.url=https://relay.example.com/v3 media.api=ark
                                    (its images and videos at /v3 in Volcengine Ark's format, chat at its url)
-       magpie provider set volcengine list=off models=ep-20261108-abcde
+       pica provider set volcengine list=off models=ep-20261108-abcde
                                    (its model list is never asked for: only the models given by id are served)
-       magpie provider set my-relay resolve.relay.example.com=10.0.0.5,dns:gw.corp.example
+       pica provider set my-relay resolve.relay.example.com=10.0.0.5,dns:gw.corp.example
                                    (Advanced › Connect to: connects to 10.0.0.5, then gw.corp.example's
                                     address, while TLS and Host still say relay.example.com)
-       magpie provider set office addresses=http://100.101.2.3:3425,http://10.144.0.2:3425
+       pica provider set office addresses=http://100.101.2.3:3425,http://10.144.0.2:3425
                                    (Advanced › Other addresses: the office magpie through Tailscale and
                                     EasyTier, asked when its own address takes no connection)
-       magpie provider set my-relay addresses=https://backup.relay.example.com/v1
+       pica provider set my-relay addresses=https://backup.relay.example.com/v1
                                    (Advanced › Other addresses: the relay's backup, asked at the same paths
                                     when its base URL takes no connection)
-       magpie provider set my-relay search=yes
+       pica provider set my-relay search=yes
                                    (the relay answers Claude Code's WebSearch and Codex's web search itself, web_search
                                     and web.run's /alpha/search: those go to it as sent, not through magpie's search)
-       magpie provider add lmstudio address=http://192.168.1.5:1234
-       magpie provider set lmstudio address=192.168.1.5:1234
+       pica provider add lmstudio address=http://192.168.1.5:1234
+       pica provider set lmstudio address=192.168.1.5:1234
                                    (Ollama, LM Studio, oMLX, MLX-Serve or llama.cpp on another port or computer: each
                                     of its URLs moves there, keeping its path; address= alone puts it back at the default)
-       magpie provider set ollama unmasked=yes
+       pica provider set ollama unmasked=yes
                                    (Settings' redaction leaves its requests as written, at any address: your call,
                                     so mind a relay that passes them on to a vendor; a subscription or a plugin's
                                     provider too, whose vendor gets them so; never another magpie)
-       magpie provider set claude fallback-for-others=no
+       pica provider set claude fallback-for-others=no
                                    (no other model's fallback, nor a routing group's next after one:
                                     a local model that is down or full doesn't send its requests on to it)
-       magpie provider set modelscope free=yes
+       pica provider set modelscope free=yes
                                    (every model of it counts as free, so a Free first routing spends it before
                                     paid ones, as a free daily quota; prices and Usage's costs stay as listed)
-       magpie provider set my-relay billing=plan
+       pica provider set my-relay billing=plan
                                    (marks it on a plan, or billing=payg pay as you go, on Providers and Routing;
                                     billing=auto goes back to magpie's reading of its endpoints)
-       magpie provider set 100milionseek max-images=8 max-images.gemini-3-flash=10
+       pica provider set 100milionseek max-images=8 max-images.gemini-3-flash=10
                                    (the most images one request to it may carry, counted over the whole
                                     conversation: past it the oldest are left out, each replaced by a line
                                     of text, the latest message's images kept; max-images.<model> for one
                                     of its models; 0 or empty clears it)
-       magpie provider set my-relay image-size=1024
+       pica provider set my-relay image-size=1024
                                    (every image of a request to it, the whole conversation's, fitted to 1024 px
                                     on its long edge and written again smaller before it is sent; an image at
                                     a URL, or one that wouldn't come out smaller, goes as it came;
                                     image-size=off, the default, sends them as they came)
-       magpie provider add "My Relay" url=https://relay.example.com/v1 key=sk-… balance=https://relay.example.com/api/usage/token balance.path='$data.total_available / 500000'
-       magpie provider set my-relay balance.path='(1 - credits.monthlyCredits / 70) %'
-       magpie provider set my-relay balance.path='剩余: $left; 重置: quota.resetsAt@'
+       pica provider add "My Relay" url=https://relay.example.com/v1 key=sk-… balance=https://relay.example.com/api/usage/token balance.path='$data.total_available / 500000'
+       pica provider set my-relay balance.path='(1 - credits.monthlyCredits / 70) %'
+       pica provider set my-relay balance.path='剩余: $left; 重置: quota.resetsAt@'
                                    (a part ending in "@" is a time, not an amount: Unix seconds or milliseconds, or a date, shown as its date)
-       magpie provider set my-relay balance.method=POST
+       pica provider set my-relay balance.method=POST
                                    (a balance endpoint that answers only a POST: asked with no body)
-       magpie provider set my-relay balance=https://relay.example.com/api/user/self balance.path='$data.quota / 500000' balance.token=<access token> header.New-Api-User=<user id>
+       pica provider set my-relay balance=https://relay.example.com/api/user/self balance.path='$data.quota / 500000' balance.token=<access token> header.New-Api-User=<user id>
                                    (a new-api relay's whole account: its access token and user id, from its personal settings)
                                    (balance.path: where the amount is in the reply, or a sum of those with + - * / and
                                     brackets; $ or ¥ in front adds the sign, % after it shows a percent of 1;
@@ -307,14 +305,14 @@ const providerUsage = `usage:
                                     a list's items are a.*.used, or a[status=active].used for those that match,
                                     in sum() max() min() count(): 'sum(a.*.used) / sum(a.*.cap) %'; one the reply
                                     hasn't shows — and the others still show)
-       magpie provider set my-relay context=272k context.gpt-6=1m
+       pica provider set my-relay context=272k context.gpt-6=1m
                                    (context: how long a request agents are told the models take, over what the
                                     vendor or models.dev says; context.<model> for one of them; empty clears)
-       magpie provider set opencode-go family=ocgo
-       magpie provider set my-relay id=relay   (renames it: groups and agents on my-relay/… move to relay/…)
-                                   (family: a tag for which agents are shown its models, see magpie visible)`
+       pica provider set opencode-go family=ocgo
+       pica provider set my-relay id=relay   (renames it: groups and agents on my-relay/… move to relay/…)
+                                   (family: a tag for which agents are shown its models, see pica visible)`
 
-// firstKeyShown is p's first key as magpie providers shows it: by the
+// firstKeyShown is p's first key as pica providers shows it: by the
 // name the user gave it (KeyShown), the mask muted beside it, else masked.
 func firstKeyShown(p provider.Provider) string {
 	if p.KeyName == "" {
@@ -323,7 +321,7 @@ func firstKeyShown(p provider.Provider) string {
 	return provider.KeyShown(p.KeyName, p.Key) + " " + muted.Render(provider.Mask(p.Key))
 }
 
-// keyColumn is what magpie providers says of p's key or account.
+// keyColumn is what pica providers says of p's key or account.
 func keyColumn(p provider.Provider) string {
 	switch {
 	case p.Off:
@@ -360,7 +358,7 @@ func keyColumn(p provider.Provider) string {
 // signedOut is Provider.SignedOut, for a test to stand in for.
 var signedOut = provider.Provider.SignedOut
 
-// providers: `magpie providers`
+// providers: `pica providers`
 func providers() error {
 	all := provider.All()
 	// a providers.json that can't be read is not "no providers yet": what
@@ -370,7 +368,7 @@ func providers() error {
 		if bad != nil {
 			return bad
 		}
-		fmt.Println(muted.Render("no providers yet ·"), "magpie provider add deepseek sk-…", muted.Render("· magpie presets lists the vendors"))
+		fmt.Println(muted.Render("no providers yet ·"), "pica provider add deepseek sk-…", muted.Render("· magpie presets lists the vendors"))
 		return nil
 	}
 	uses := usesByProvider()
@@ -395,7 +393,7 @@ func providers() error {
 		if p.Off {
 			// the user's own switch, kept as they set it: how to undo it
 			// is said beside it, never done for them
-			r.uses = strings.TrimSpace(muted.Render("magpie provider on "+p.ID) + "  " + r.uses)
+			r.uses = strings.TrimSpace(muted.Render("pica provider on "+p.ID) + "  " + r.uses)
 		}
 		if e := p.ListError(); e != "" {
 			r.uses += amber.Render("  ! couldn't list its models: " + e)
@@ -415,7 +413,7 @@ func providers() error {
 		name := x.Agent
 		if x.Name != "" {
 			name = x.Name
-		} else if a, err := agent.Find(x.Agent); err == nil {
+		} else if a, err := agent.FindIn(agent.Supported(), x.Agent); err == nil {
 			name = a.Name
 		}
 		fmt.Println()
@@ -425,7 +423,7 @@ func providers() error {
 		}
 		back := ""
 		if x.Provider != "" {
-			back = " · magpie provider add " + x.Provider + " brings it back"
+			back = " · pica provider add " + x.Provider + " brings it back"
 		}
 		fmt.Println(" ", muted.Render(name+" is signed in but not offered: "+x.Why+back))
 	}
@@ -435,7 +433,7 @@ func providers() error {
 // usesByProvider maps provider ids to the agents currently routed to them.
 func usesByProvider() map[string][]string {
 	out := map[string][]string{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		if len(a.Fields) == 0 {
 			continue
 		}
@@ -458,30 +456,18 @@ func presets() error {
 		have[p.ID], have[p.Preset] = true, true
 	}
 	kind := provider.Kind("")
-	// partners first, as the app lists them: their heading says they pay
-	all := []provider.PresetDef{}
-	var shown []string
-	for _, pa := range provider.PartnersNow(3 * time.Second) {
-		all = append(all, pa.PresetDef)
-		shown = append(shown, pa.ID)
-	}
-	provider.CountPartner(provider.PartnerShown, shown...)
-	provider.NoticePartners(shown...)
-	for _, pr := range append(all, provider.Presets()...) {
+	for _, pr := range provider.Presets() {
 		if pr.Kind != kind {
 			kind = pr.Kind
-			fmt.Println(faint.Render("  " + map[provider.Kind]string{provider.KindPartner: "partners (sponsors)", provider.KindVendor: "vendors", provider.KindRelay: "relays", provider.KindLocal: "local", provider.KindRemote: "another computer's magpie"}[kind]))
+			fmt.Println(faint.Render("  " + map[provider.Kind]string{provider.KindVendor: "vendors", provider.KindRelay: "relays", provider.KindLocal: "local", provider.KindRemote: "another computer's magpie"}[kind]))
 		}
 		name := bold.Render(pr.Name)
-		if pr.Sponsored && pr.Kind != provider.KindPartner {
-			name += " " + faint.Render("sponsored")
-		}
-		state := muted.Render("magpie provider add " + pr.ID + " <key>")
+		state := muted.Render("pica provider add " + pr.ID + " <key>")
 		if pr.NoKey {
-			state = muted.Render("magpie provider add " + pr.ID)
+			state = muted.Render("pica provider add " + pr.ID)
 		}
 		if pr.ID == provider.VertexPreset {
-			state = muted.Render("magpie provider add " + pr.ID + " project=<project id>")
+			state = muted.Render("pica provider add " + pr.ID + " project=<project id>")
 		}
 		if have[pr.ID] {
 			state = green.Render("✓ added")
@@ -491,7 +477,7 @@ func presets() error {
 	return nil
 }
 
-// models: `magpie models [<agent>]` — the catalog every agent sees, or the
+// models: `pica models [<agent>]` — the catalog every agent sees, or the
 // one agent is shown and what is kept from it
 func models(args []string) error {
 	entries := provider.Catalog()
@@ -503,7 +489,7 @@ func models(args []string) error {
 		if q == "--agent" && len(args) > 1 {
 			q = args[1]
 		}
-		a, err := agent.Find(q)
+		a, err := agent.FindIn(agent.Supported(), q)
 		if err != nil {
 			return err
 		}
@@ -511,14 +497,14 @@ func models(args []string) error {
 		entries, hidden = provider.CatalogFor(agentID)
 	}
 	if _, only := provider.PickedModels(agentID); len(entries) == 0 && agentID != "" && only {
-		fmt.Println(amber.Render("!"), agentID, "is shown none of them: it is shown only the models picked for it, and none is", muted.Render("· tick some in its list on the Agents page, or magpie visible "+agentID+" --show-new"))
+		fmt.Println(amber.Render("!"), agentID, "is shown none of them: it is shown only the models picked for it, and none is", muted.Render("· tick some in its list on the Agents page, or pica visible "+agentID+" --show-new"))
 	} else if len(entries) == 0 && agentID != "" {
 		names, _ := provider.VisibleTo(agentID)
-		fmt.Println(amber.Render("!"), agentID, "is shown none of them: nothing is in", strings.Join(names, ", "), muted.Render("· magpie visible "+agentID+" all shows it every model"))
+		fmt.Println(amber.Render("!"), agentID, "is shown none of them: nothing is in", strings.Join(names, ", "), muted.Render("· pica visible "+agentID+" all shows it every model"))
 	} else if len(entries) == 0 && bad != nil {
 		return bad
 	} else if len(entries) == 0 {
-		fmt.Println(muted.Render("no models yet · add a provider first:"), "magpie provider add deepseek sk-…")
+		fmt.Println(muted.Render("no models yet · add a provider first:"), "pica provider add deepseek sk-…")
 		return nil
 	}
 	w := 0
@@ -561,7 +547,7 @@ func models(args []string) error {
 		}
 		if ids, why := notExposed(p); len(ids) > 0 {
 			fmt.Println(faint.Render("  "+p.Name+": "+plural(len(ids), "more model")+" in its list, not exposed ("+why+"): ") + muted.Render(listSome(ids, 6)))
-			fmt.Println(faint.Render("    magpie provider models " + p.ID + " +<model> exposes one"))
+			fmt.Println(faint.Render("    pica provider models " + p.ID + " +<model> exposes one"))
 		}
 	}
 	fmt.Println(faint.Render("  " + advertisedURL() + "/v1"))
@@ -605,7 +591,7 @@ func listSome(ids []string, n int) string {
 	return strings.Join(ids, ", ")
 }
 
-// providerCmd: `magpie provider <verb> …`
+// providerCmd: `pica provider <verb> …`
 func providerCmd(args []string) error {
 	if len(args) < 2 {
 		return fmt.Errorf("%s", providerUsage)
@@ -621,7 +607,7 @@ func providerCmd(args []string) error {
 			return showProvider(*p)
 		}
 		if len(rest) != 1 {
-			return fmt.Errorf("magpie provider show <id>")
+			return fmt.Errorf("pica provider show <id>")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -633,7 +619,7 @@ func providerCmd(args []string) error {
 	case "set":
 		// the same k=v pairs as add, on a provider already here
 		if len(rest) < 2 {
-			return fmt.Errorf("magpie provider set <id> k=v…\n\n%s", providerUsage)
+			return fmt.Errorf("pica provider set <id> k=v…\n\n%s", providerUsage)
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -682,13 +668,13 @@ func providerCmd(args []string) error {
 		return nil
 	case "key":
 		if len(rest) != 2 {
-			return fmt.Errorf("magpie provider key <id> <key | ->")
+			return fmt.Errorf("pica provider key <id> <key | ->")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
 			return err
 		}
-		key, err := keyArg(rest[1], "magpie provider key <id> <key | ->")
+		key, err := keyArg(rest[1], "pica provider key <id> <key | ->")
 		if err != nil {
 			return err
 		}
@@ -700,7 +686,7 @@ func providerCmd(args []string) error {
 		return nil
 	case "icon":
 		if len(rest) != 2 {
-			return fmt.Errorf("magpie provider icon <id> <picture file | built-in name | \"\">")
+			return fmt.Errorf("pica provider icon <id> <picture file | built-in name | \"\">")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -725,7 +711,7 @@ func providerCmd(args []string) error {
 		// where requests go when this provider is out of quota, rate
 		// limited or down; "none" clears the list
 		if len(rest) < 1 {
-			return fmt.Errorf("magpie provider fallback <id> [provider/model… | group/<id>… | none]")
+			return fmt.Errorf("pica provider fallback <id> [provider/model… | group/<id>… | none]")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -738,7 +724,7 @@ func providerCmd(args []string) error {
 					// a routing group's id ("group/<id>") resolves too: the
 					// gateway sends the request through the group
 					if _, _, ok := provider.Resolve(id); !ok {
-						return fmt.Errorf("magpie knows no model or group %q (magpie models lists them)", id)
+						return fmt.Errorf("magpie knows no model or group %q (pica models lists them)", id)
 					}
 					p.Fallback = append(p.Fallback, id)
 				}
@@ -751,7 +737,7 @@ func providerCmd(args []string) error {
 			}
 		}
 		if len(p.Fallback) == 0 {
-			fmt.Println(p.Name, muted.Render("has no fallback · magpie provider fallback "+p.ID+" <provider/model>…"))
+			fmt.Println(p.Name, muted.Render("has no fallback · pica provider fallback "+p.ID+" <provider/model>…"))
 			return nil
 		}
 		fmt.Println(green.Render("✓"), p.Name, "falls back to", strings.Join(p.Fallback, muted.Render(" → ")),
@@ -759,7 +745,7 @@ func providerCmd(args []string) error {
 		return nil
 	case "rm", "remove", "delete":
 		if len(rest) != 1 {
-			return fmt.Errorf("magpie provider rm <id>")
+			return fmt.Errorf("pica provider rm <id>")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -786,7 +772,7 @@ func providerCmd(args []string) error {
 			}
 		}
 		if len(rest) < 1 {
-			return fmt.Errorf("magpie provider test <id> [--as codex|claude-code] [model…]")
+			return fmt.Errorf("pica provider test <id> [--as codex|claude-code] [model…]")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -870,7 +856,7 @@ func providerCmd(args []string) error {
 		// no: the last one left isn't asked again after a 429, a busy
 		// moment or a dropped connection (provider.RetryInPlaceOff, #1421)
 		if len(rest) != 2 || (rest[1] != "yes" && rest[1] != "no") {
-			return fmt.Errorf("magpie provider retry-in-place <id> yes|no")
+			return fmt.Errorf("pica provider retry-in-place <id> yes|no")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -890,7 +876,7 @@ func providerCmd(args []string) error {
 		// no: the provider's models leave the list agents see and serve
 		// only through the routing groups they are in
 		if len(rest) != 2 || (rest[1] != "yes" && rest[1] != "no") {
-			return fmt.Errorf("magpie provider listed <id> yes|no")
+			return fmt.Errorf("pica provider listed <id> yes|no")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -910,7 +896,7 @@ func providerCmd(args []string) error {
 		// yes: sync neither sends the provider out nor lets another
 		// computer's copy replace or remove it (treydtw on X)
 		if len(rest) != 2 || (rest[1] != "yes" && rest[1] != "no") {
-			return fmt.Errorf("magpie provider this-device <id> yes|no")
+			return fmt.Errorf("pica provider this-device <id> yes|no")
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
@@ -929,7 +915,7 @@ func providerCmd(args []string) error {
 		// off: kept with its keys, but agents are given none of its
 		// models and no request goes to it; with --for, for that long,
 		// then on again by itself (KaCli Core H on Discord)
-		const offUsage = "magpie provider off <id> [--for 1h|1d|7d|30d], or magpie provider on <id>"
+		const offUsage = "pica provider off <id> [--for 1h|1d|7d|30d], or pica provider on <id>"
 		var offFor time.Duration
 		var err error
 		switch {
@@ -969,14 +955,14 @@ func providerCmd(args []string) error {
 		return nil
 	case "models", "refresh", "fetch":
 		if len(rest) < 1 {
-			return fmt.Errorf("magpie provider %s <id> [model ids to expose…]", verb)
+			return fmt.Errorf("pica provider %s <id> [model ids to expose…]", verb)
 		}
 		p, err := provider.Find(rest[0])
 		if err != nil {
 			return err
 		}
 		if len(rest) > 1 && verb != "models" {
-			return fmt.Errorf("magpie provider %s <id> fetches its list · magpie provider models <id> <ids…> picks from it", verb)
+			return fmt.Errorf("pica provider %s <id> fetches its list · pica provider models <id> <ids…> picks from it", verb)
 		}
 		if len(rest) > 1 {
 			before := *p
@@ -1032,7 +1018,7 @@ func providerCmd(args []string) error {
 		}
 		return showProvider(*p)
 	}
-	// `magpie provider <id>`
+	// `pica provider <id>`
 	p, err := provider.Find(verb)
 	if err != nil {
 		return err
@@ -1040,10 +1026,10 @@ func providerCmd(args []string) error {
 	return showProvider(*p)
 }
 
-// addProvider: `magpie provider add <preset> [key]` or `magpie provider add <name> k=v…`
+// addProvider: `pica provider add <preset> [key]` or `pica provider add <name> k=v…`
 func addProvider(rest []string) error {
 	if len(rest) == 0 {
-		return fmt.Errorf("magpie provider add <preset> <key>   or   magpie provider add <name> k=v…\n\n%s", providerUsage)
+		return fmt.Errorf("pica provider add <preset> <key>   or   pica provider add <name> k=v…\n\n%s", providerUsage)
 	}
 	if len(rest) == 1 && slices.ContainsFunc(provider.Excluded(), func(x provider.Exclusion) bool { return x.Provider == strings.ToLower(rest[0]) }) {
 		// a signed-in account the user removed comes back with its picks
@@ -1056,7 +1042,7 @@ func addProvider(rest []string) error {
 	if pr, err := provider.FromPreset(strings.ToLower(rest[0])); err == nil {
 		p = pr
 		if len(rest) > 1 && !strings.Contains(rest[1], "=") {
-			key, err := keyArg(rest[1], fmt.Sprintf("magpie provider add %s <key | ->", rest[0]))
+			key, err := keyArg(rest[1], fmt.Sprintf("pica provider add %s <key | ->", rest[0]))
 			if err != nil {
 				return err
 			}
@@ -1067,7 +1053,7 @@ func addProvider(rest []string) error {
 		}
 	} else {
 		if strings.HasPrefix(rest[0], "-") {
-			return fmt.Errorf("magpie provider add <preset> <key>   or   magpie provider add <name> k=v…\n\n%s", providerUsage)
+			return fmt.Errorf("pica provider add <preset> <key>   or   pica provider add <name> k=v…\n\n%s", providerUsage)
 		}
 		p = provider.Provider{Name: rest[0]}
 		rest = rest[1:]
@@ -1080,7 +1066,7 @@ func addProvider(rest []string) error {
 	id, err := provider.Add(p)
 	if err != nil && p.IsVertex() && (p.Vertex == nil || strings.TrimSpace(p.Vertex.Project) == "") {
 		// the pair that gives the project, which Save's words don't name
-		return fmt.Errorf("%w · magpie provider add %s project=<your Google Cloud project's id>, or give an API key", err, p.Preset)
+		return fmt.Errorf("%w · pica provider add %s project=<your Google Cloud project's id>, or give an API key", err, p.Preset)
 	}
 	if err != nil {
 		return err
@@ -1166,14 +1152,14 @@ func announce(id string) error {
 	}
 	n := len(saved.Exposed())
 	if saved.DecideOnly() {
-		fmt.Println("  it routes groups: magpie group set <id> effort=auto classifier="+saved.ID+"/"+saved.Jev(),
+		fmt.Println("  it routes groups: pica group set <id> effort=auto classifier="+saved.ID+"/"+saved.Jev(),
 			muted.Render("· or a rule's intent=…"))
 		return nil
 	}
 	if n == 0 {
-		fmt.Println(amber.Render("!"), "no models exposed yet ·", "magpie provider models", saved.ID, "<ids…>")
+		fmt.Println(amber.Render("!"), "no models exposed yet ·", "pica provider models", saved.ID, "<ids…>")
 	} else {
-		fmt.Printf("  %d models in the catalog · %s\n", n, muted.Render("magpie models"))
+		fmt.Printf("  %d models in the catalog · %s\n", n, muted.Render("pica models"))
 	}
 	return nil
 }
@@ -1292,7 +1278,7 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 		}
 		project := v.Project
 		if !p.Ready() {
-			project = amber.Render(cmp.Or(project, "not set")) + muted.Render("  magpie provider set "+p.ID+" project=…")
+			project = amber.Render(cmp.Or(project, "not set")) + muted.Render("  pica provider set "+p.ID+" project=…")
 		}
 		if p.Key != "" {
 			// an API key: express mode, or the project's address
@@ -1318,7 +1304,7 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 	case p.Ready():
 		kv("key", muted.Render("none needed"))
 	default:
-		kv("key", amber.Render("not set")+muted.Render("  magpie provider key "+p.ID+" …"))
+		kv("key", amber.Render("not set")+muted.Render("  pica provider key "+p.ID+" …"))
 	}
 	kv("catalog", p.Catalog)
 	kv("website", p.Website)
@@ -1379,7 +1365,7 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 	}
 	kv("models", fmt.Sprintf("%d exposed of %d %s", len(ms), len(p.Available()), muted.Render("from "+src)))
 	if ids, why := notExposed(p); len(ids) > 0 {
-		kv("not shown", fmt.Sprintf("%s %s", listSome(ids, 8), muted.Render("· "+why+" · magpie provider models "+p.ID+" +<model> exposes one")))
+		kv("not shown", fmt.Sprintf("%s %s", listSome(ids, 8), muted.Render("· "+why+" · pica provider models "+p.ID+" +<model> exposes one")))
 	}
 	names := p.ModelNames()
 	for i, m := range ms {
@@ -1715,7 +1701,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 		case "errors":
 			// pass: its errors go to the agent as the vendor sent them,
 			// asked once, nothing inferred, no other provider tried and
-			// none rested for (ne9ko9 on Discord); magpie: handled by
+			// none rested for (ne9ko9 on Discord); pica: handled by
 			// magpie, the default
 			var on bool
 			switch strings.ToLower(v) {
@@ -1747,7 +1733,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			p.StreamOff = off
 		case "user-agent", "ua":
 			// agent, the default: a request goes with the User-Agent the
-			// agent that sent it gave (#1851); magpie: magpie's own. A
+			// agent that sent it gave (#1851); pica: magpie's own. A
 			// header.User-Agent the user set stands over both
 			var on bool
 			switch strings.ToLower(v) {
@@ -1774,7 +1760,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 		case "compaction":
 			// native: Codex's compaction_trigger goes to the provider as
 			// Codex sent it, its sealed compaction back to Codex as it
-			// came (#1099); magpie: magpie's summary, the default
+			// came (#1099); pica: magpie's summary, the default
 			switch strings.ToLower(v) {
 			case "native", "yes", "on":
 				p.NativeCompaction = true
@@ -2178,8 +2164,8 @@ func ago(t time.Time) string {
 }
 
 // refreshLive re-fetches the model list of every ready provider not
-// switched off; `magpie sync` calls it after the catalog download. A list
-// that changed says how, as `magpie provider <id> models` does.
+// switched off; `pica sync` calls it after the catalog download. A list
+// that changed says how, as `pica provider <id> models` does.
 func refreshLive(ctx context.Context) {
 	var names []string
 	for _, l := range provider.RefreshLists(ctx) {
@@ -2203,16 +2189,16 @@ func keyNote() string {
 	// that address too, never from loopback, so the token printed beside
 	// this is refused here as well (#8879)
 	if u, err := url.Parse(gateway.URL()); err == nil && gateway.OnNetwork() && !net.ParseIP(u.Hostname()).IsLoopback() {
-		return "(not taken here: it listens on " + u.Hostname() + " alone, so this machine needs an enabled gateway key too — magpie gateway-key add <name>)"
+		return "(not taken here: it listens on " + u.Hostname() + " alone, so this machine needs an enabled gateway key too — pica gateway-key add <name>)"
 	}
 	if gateway.KeyHere() {
 		return "(asked of this computer's apps too: Advanced › Require a key on this computer; from other machines, an enabled gateway key)"
 	}
 	if settings.Shared().LAN || gateway.OnNetwork() {
 		if gateway.InContainer() {
-			return "(anything works inside the container; from its host and other machines, an enabled gateway key — magpie gateway-key add <name>)"
+			return "(anything works inside the container; from its host and other machines, an enabled gateway key — pica gateway-key add <name>)"
 		}
-		return "(anything works from this machine; from others, an enabled gateway key — magpie gateway-key add <name>)"
+		return "(anything works from this machine; from others, an enabled gateway key — pica gateway-key add <name>)"
 	}
 	return "(anything works; the gateway only listens on localhost)"
 }
@@ -2268,10 +2254,9 @@ func advertisedURL() string {
 	return gateway.URL()
 }
 
-// serve: `magpie serve` — the gateway alone, in the foreground.
+// serve: `pica serve` — the gateway alone, in the foreground.
 func serve() error {
 	s := gateway.New()
-	go stats.Run(version, "serve")
 	catalog.Seed()         // the shipped copy, when models.dev can't be reached
 	go catalog.KeepFresh() // new models' prices, in a gateway left running
 	// ListenAndServe fetches missing account lists while serving, including
@@ -2300,9 +2285,9 @@ func serve() error {
 		fmt.Println(amber.Render("!"), err) // served without it, as no providers
 	}
 	if n == 0 {
-		fmt.Println(amber.Render("!"), "no models yet ·", "magpie provider add deepseek sk-…")
+		fmt.Println(amber.Render("!"), "no models yet ·", "pica provider add deepseek sk-…")
 	} else {
-		fmt.Printf("  %d models · %s\n", n, muted.Render("magpie models"))
+		fmt.Printf("  %d models · %s\n", n, muted.Render("pica models"))
 	}
 	for _, x := range provider.Excluded() {
 		if x.SignedOut {
@@ -2341,10 +2326,10 @@ func serve() error {
 	close(drained)
 	finish()
 	if exe := follow.restartTo(); exe != "" {
-		// the plugin hosts end, waited for, first, as magpie web's
+		// the plugin hosts end, waited for, first, as pica web's
 		// reexec does (#3285)
 		plugin.EndHosts()
-		log.Printf("magpie serve: restarting into %s", exe)
+		log.Printf("pica serve: restarting into %s", exe)
 		return serveReexec(exe, os.Args[1:], os.Environ())
 	}
 	return err
@@ -2365,11 +2350,6 @@ func importCmd(args []string) error {
 	}
 	if link == "" {
 		return errors.New("pica import [-y] 'pica://import?…'")
-	}
-	// a routing group shared on usemagpie.ai is added as a group, a copy
-	// the user can change or remove like any of theirs
-	if u, err := url.Parse(link); err == nil && appscheme.Is(u.Scheme) && strings.EqualFold(u.Host, "group") {
-		return groupImportCmd([]string{link})
 	}
 	// a plugin link installs nothing by itself, here too: it says how
 	if plugin.IsLink(link) {
@@ -2418,12 +2398,12 @@ func fetchedFrom(p provider.Provider) string {
 	return p.Name
 }
 
-// accountModelsCmd: `magpie provider account-models <id> [account|key
+// accountModelsCmd: `pica provider account-models <id> [account|key
 // [ids…|all]]` — the models one account or key of a provider alone serves
 // (#474), each account's with none named, all for every one the provider has.
 func accountModelsCmd(rest []string) error {
 	if len(rest) < 1 {
-		return fmt.Errorf("magpie provider account-models <id> [account|key [model ids…|all]]")
+		return fmt.Errorf("pica provider account-models <id> [account|key [model ids…|all]]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2509,7 +2489,7 @@ func keyLabel(k provider.KeyInfo) string {
 // alone (provider.AccountWindowCaps); with --amount too, a fixed amount of
 // that window's own unit, credits or requests (provider.AccountWindowAmounts).
 func accountCapCmd(rest []string) error {
-	usage := fmt.Errorf("magpie provider account-cap <id> [account [percent|off]]\n       magpie provider account-cap <id> <account> --window <name> [percent|none|default]\n       magpie provider account-cap <id> <account> --window <name> --amount <n|off>")
+	usage := fmt.Errorf("pica provider account-cap <id> [account [percent|off]]\n       pica provider account-cap <id> <account> --window <name> [percent|none|default]\n       pica provider account-cap <id> <account> --window <name> --amount <n|off>")
 	window, windowSet := "", false
 	amount, amountSet := "", false
 	for i := 0; i < len(rest); i++ {
@@ -2656,7 +2636,7 @@ func parseWindowCap(s string) (float64, error) {
 // /v1/magpie/concurrency and on the app's account rows.
 func accountConcurrencyCmd(rest []string) error {
 	if len(rest) < 1 {
-		return fmt.Errorf("magpie provider account-concurrency <id> [account|key [n|off|default]]")
+		return fmt.Errorf("pica provider account-concurrency <id> [account|key [n|off|default]]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2713,7 +2693,7 @@ func accountConcurrencyCmd(rest []string) error {
 // the requests, 1 when none is set.
 func accountWeightCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 3 {
-		return fmt.Errorf("magpie provider account-weight <id> [account [n|default]]")
+		return fmt.Errorf("pica provider account-weight <id> [account [n|default]]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2756,7 +2736,7 @@ func accountWeightCmd(rest []string) error {
 		}
 	}
 	if p.Routing != provider.Weighted {
-		fmt.Println(muted.Render("Weights count with routing=weight: magpie provider set " + p.ID + " routing=weight"))
+		fmt.Println(muted.Render("Weights count with routing=weight: pica provider set " + p.ID + " routing=weight"))
 	}
 	return nil
 }
@@ -2766,7 +2746,7 @@ func accountWeightCmd(rest []string) error {
 // (#892).
 func queueCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 3 {
-		return fmt.Errorf("magpie provider queue <id> [length [seconds] | refuse]")
+		return fmt.Errorf("pica provider queue <id> [length [seconds] | refuse]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2829,7 +2809,7 @@ func queueCmd(rest []string) error {
 // free models take 20).
 func rpmCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider rpm <id> [n|off]")
+		return fmt.Errorf("pica provider rpm <id> [n|off]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2864,7 +2844,7 @@ func rpmCmd(rest []string) error {
 // is sent to its next account.
 func sessionLimitCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider sessions <id> [n|off]")
+		return fmt.Errorf("pica provider sessions <id> [n|off]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2899,7 +2879,7 @@ func sessionLimitCmd(rest []string) error {
 // (GoForceX on X).
 func firstTokenCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider first-token <id> [seconds|off]")
+		return fmt.Errorf("pica provider first-token <id> [seconds|off]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -2934,7 +2914,7 @@ func firstTokenCmd(rest []string) error {
 // at once got the address refused with a 405, two didn't). The others wait
 // in reserve, in the list's order.
 func atOnceCmd(rest []string) error {
-	usage := fmt.Errorf("magpie provider at-once <id> [n|off|default]")
+	usage := fmt.Errorf("pica provider at-once <id> [n|off|default]")
 	if len(rest) < 1 || len(rest) > 2 {
 		return usage
 	}
@@ -2974,7 +2954,7 @@ func atOnceCmd(rest []string) error {
 // vendor says one is out of its allowance without saying when it is back
 // (#1772: Ollama Cloud's weekly limit, asked again every 15 minutes).
 func quotaRestCmd(rest []string) error {
-	usage := fmt.Errorf("magpie provider quota-rest <id> [30m|6h|7d|until 08:00|until 00:00+08:00|default]")
+	usage := fmt.Errorf("pica provider quota-rest <id> [30m|6h|7d|until 08:00|until 00:00+08:00|default]")
 	if len(rest) == 3 && (rest[1] == "until" || rest[1] == "at") {
 		rest = []string{rest[0], rest[2]}
 	}
@@ -3018,7 +2998,7 @@ func quotaRestCmd(rest []string) error {
 // while they keep failing or being rate limited (#2008).
 func restCapCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider rest-cap <id> [1m|30m|6h|1d|off|default]")
+		return fmt.Errorf("pica provider rest-cap <id> [1m|30m|6h|1d|off|default]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -3050,7 +3030,7 @@ func restCapCmd(rest []string) error {
 // sit out for a limit, a time the vendor names included (#1421).
 func limitRestCapCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider limit-rest-cap <id> [5m|30m|2h|1d|default]")
+		return fmt.Errorf("pica provider limit-rest-cap <id> [5m|30m|2h|1d|default]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -3137,7 +3117,7 @@ func printMoved(moved []agent.Move) {
 	}
 }
 
-// editPicks works out a provider's picks from `magpie provider models <id>
+// editPicks works out a provider's picks from `pica provider models <id>
 // args…`: plain ids replace them, all (or -) gives the default back, and
 // +id / -id add one to or take one out of the models exposed now, so a
 // user adding a model keeps the rest (MOMO on Discord: 35 exposed → 8).
@@ -3155,7 +3135,7 @@ func editPicks(p provider.Provider, args []string) ([]string, error) {
 		return slices.Clone(args), nil
 	}
 	if edits != len(args) {
-		return nil, fmt.Errorf("give either the whole list (magpie provider models %s a b c) or only changes (+a -b), not both", p.ID)
+		return nil, fmt.Errorf("give either the whole list (pica provider models %s a b c) or only changes (+a -b), not both", p.ID)
 	}
 	picks := slices.Clone(p.Models)
 	if len(picks) == 0 {
@@ -3180,7 +3160,7 @@ func editPicks(p provider.Provider, args []string) ([]string, error) {
 	}
 	if len(picks) == 0 {
 		// no picks means the default list, not none
-		return nil, fmt.Errorf("that leaves no model exposed · to serve none of %s's models: magpie provider models %s none; to keep them for routing groups alone: magpie provider listed %s no", p.Name, p.ID, p.ID)
+		return nil, fmt.Errorf("that leaves no model exposed · to serve none of %s's models: pica provider models %s none; to keep them for routing groups alone: pica provider listed %s no", p.Name, p.ID, p.ID)
 	}
 	return picks, nil
 }
@@ -3250,7 +3230,7 @@ func printPicksChange(before, after provider.Provider, args []string, groupsByMo
 		fmt.Println(" ", amber.Render("-"), list(gone))
 	}
 	if replaced && len(gone) > 0 && len(after.Models) > 0 {
-		fmt.Println(muted.Render("  the ids given are now the whole list · to add one and keep the rest: magpie provider models " + after.ID + " +<model>"))
+		fmt.Println(muted.Render("  the ids given are now the whole list · to add one and keep the rest: pica provider models " + after.ID + " +<model>"))
 	}
 	for _, id := range gone {
 		for _, group := range groupsByModel[id] {
@@ -3277,7 +3257,7 @@ func printPicksChange(before, after provider.Provider, args []string, groupsByMo
 // provider's list by itself (#2135).
 func refreshEveryCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
-		return fmt.Errorf("magpie provider refresh-every <id> [30m|6h|1d|off]")
+		return fmt.Errorf("pica provider refresh-every <id> [30m|6h|1d|off]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {
@@ -3292,9 +3272,9 @@ func refreshEveryCmd(rest []string) error {
 		}
 	}
 	if d := p.RefreshInterval(); d > 0 {
-		fmt.Printf("%s · its model list is fetched by the gateway every %s (magpie serve, or the app, running)\n", p.Name, p.RefreshSchedule())
+		fmt.Printf("%s · its model list is fetched by the gateway every %s (pica serve, or the app, running)\n", p.Name, p.RefreshSchedule())
 	} else {
-		fmt.Printf("%s · its model list is fetched only when asked (magpie provider refresh %s, or Fetch models)\n", p.Name, p.ID)
+		fmt.Printf("%s · its model list is fetched only when asked (pica provider refresh %s, or Fetch models)\n", p.Name, p.ID)
 	}
 	return nil
 }
@@ -3303,7 +3283,7 @@ func refreshEveryCmd(rest []string) error {
 // are exposed by (#2135); none clears them.
 func autoIncludeCmd(rest []string) error {
 	if len(rest) < 1 {
-		return fmt.Errorf("magpie provider auto-include <id> [rule…|none]")
+		return fmt.Errorf("pica provider auto-include <id> [rule…|none]")
 	}
 	p, err := provider.Find(rest[0])
 	if err != nil {

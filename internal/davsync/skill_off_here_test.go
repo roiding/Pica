@@ -17,8 +17,7 @@ import (
 // the off nor turns it on again, while what each agent is ticked for
 // still goes both ways.
 func TestSkillOffHereThroughSync(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	_, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) {

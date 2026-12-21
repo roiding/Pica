@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,22 +16,29 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// archivedOf reads every object in b back, by the call's provider.
-func archivedOf(t *testing.T, b *memBucket) map[string][]Archived {
+// archivedOf reads every local archived file back, by the call's provider.
+func archivedOf(t *testing.T) map[string][]Archived {
 	t.Helper()
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	out := map[string][]Archived{}
-	for name, data := range b.objs {
+	dir := filepath.Join(settings.Dir(), "request-archive")
+	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".json") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
 		var a Archived
 		if err := json.Unmarshal(data, &a); err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("%s: %v", path, err)
 		}
 		if strings.Contains(string(data), archiveKey) || strings.Contains(string(data), "magpie-gateway-key") || strings.Contains(string(data), "Bearer k") {
-			t.Errorf("a secret in %s:\n%s", name, data)
+			t.Errorf("a secret in %s:\n%s", path, data)
 		}
 		out[a.Call.Provider] = append(out[a.Call.Provider], a)
-	}
+		return nil
+	})
 	return out
 }
 
@@ -48,8 +57,7 @@ func TestArchiveKeepsSystemOne(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "load-a", Name: "A", Key: "ka-secret", Decide: jev.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
+	t.Setenv("TMPDIR", t.TempDir())
 	s := New()
 	post := func() {
 		t.Helper()
@@ -65,15 +73,15 @@ func TestArchiveKeepsSystemOne(t *testing.T) {
 	}
 
 	post()
-	if len(b.objs) != 0 || s.Recent()[0].Archive != "" {
-		t.Fatalf("archived while off: %v", keys(b.objs))
+	if len(archivedOf(t)) != 0 || s.Recent()[0].Archive != "" {
+		t.Fatalf("archived while off: %v", archivedOf(t))
 	}
 
-	settings.Save(settings.Settings{RequestArchive: true})
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	post()
-	got := archivedOf(t, b)["load-a"]
-	if len(got) != 1 || len(b.objs) != 1 {
-		t.Fatalf("uploaded %v", keys(b.objs))
+	got := archivedOf(t)["load-a"]
+	if len(got) != 1 {
+		t.Fatalf("kept %v", got)
 	}
 	a := got[0]
 	c := s.Recent()[0] // the newest first
@@ -106,17 +114,16 @@ func TestArchiveKeepsSystemOne(t *testing.T) {
 func TestArchiveKeepsJevClassifier(t *testing.T) {
 	s, _, _, j := jevved(t, "", provider.Rule{Use: "b/big", Intent: "debugging"})
 	j.choice, j.sure = "debugging", 0.7
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
-	settings.Save(settings.Settings{RequestArchive: true})
+	t.Setenv("TMPDIR", t.TempDir())
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	if _, r := postOK(t, s, "s1", chat("why does this crash?", nil, 0, "")); r.Rule.Classified.Intent != "debugging" {
 		t.Fatalf("classified %+v", r.Rule.Classified)
 	}
 	archivePending.Wait()
-	got := archivedOf(t, b)
+	got := archivedOf(t)
 	jev := got["ts"]
 	if len(jev) != 1 || len(got["b"]) != 1 {
-		t.Fatalf("uploaded %v", keys(b.objs))
+		t.Fatalf("kept %v", got)
 	}
 	a := jev[0]
 	if a.Request.Method != "POST" || a.Request.Path != "/v1/systemone" || a.Request.Headers["Authorization"][0] != "[REDACTED]" ||

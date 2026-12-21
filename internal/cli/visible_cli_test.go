@@ -108,7 +108,7 @@ func TestVisibleAllTakesOnlyPickedOut(t *testing.T) {
 	}
 }
 
-// magpie models and magpie visible take a WSL agent by its id, in the
+// pica models and pica visible take a WSL agent by its id, in the
 // distro's own case or any other: before, both lowered what was typed and
 // then matched it exactly against ids that keep the distro's case (#271).
 func TestWSLAgentByIDInModelsAndVisible(t *testing.T) {
@@ -132,7 +132,7 @@ func TestWSLAgentByIDInModelsAndVisible(t *testing.T) {
 	}
 }
 
-// visibleOut runs magpie visible with args and returns what it printed.
+// visibleOut runs pica visible with args and returns what it printed.
 func visibleOut(t *testing.T, args ...string) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -174,7 +174,7 @@ func TestVisibleOnlyPickedSaysItHidNone(t *testing.T) {
 	if !strings.Contains(out, "kept all 2 models dsh is shown now as its picks, so this hid none of them") {
 		t.Fatalf("doesn't say it hid none:\n%s", out)
 	}
-	if !strings.Contains(out, "magpie visible dsh <provider>,…") {
+	if !strings.Contains(out, "pica visible dsh <provider>,…") {
 		t.Fatalf("doesn't name the command that narrows it:\n%s", out)
 	}
 	if on, only := provider.PickedModels("dsh"); !only || len(on) != 2 || on["relay/m3"] {

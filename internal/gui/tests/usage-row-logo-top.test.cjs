@@ -1,7 +1,7 @@
 // A Usage breakdown row (by agent, model, account) is a logo beside its name
 // and the line under it, which wraps to two to four lines in the 180px
 // column. The logo's top meets the top of the name's letters, as the
-// partner tiles' does (partner-tile-top), not the middle of the whole block:
+// a separate lettered row does, not the middle of the whole block:
 // centred, it floated beside the second line of a long row (the owner,
 // 11-21: 这里的 Logo 应该与右边的文字区域靠顶部对齐). Measured on the rendered
 // pixels at 4x: the logo's ink against the name's ink, a Latin name and a

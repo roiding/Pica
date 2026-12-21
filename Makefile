@@ -48,13 +48,10 @@ endif
 # binary, and the scripts, styles and svgs are a quarter of their size packed.
 # The zip is not kept in git; every release target makes it first. The JSON
 # snapshots a packedassets file embeds as <name>.gz are gzipped beside
-# their tree's copy (build/datapack, ~0.9MB). The chat page's zip goes in
-# with its text as Zstandard and without the fonts no browser loads beside
-# their woff2 (build/chatpack, ~0.6MB).
+# their tree's copy (build/datapack, ~0.9MB).
 assets-pack:
 	@go run ./build/assetpack internal/gui/assets internal/gui/assets.zip
 	@go run ./build/datapack
-	@go run ./build/chatpack internal/gateway/chatpage/chat-demo-v0.1.1.zip internal/gateway/chatpage/chat-demo.packed.zip
 
 # The ConPTY a Windows release carries for Windows before 11 24H2
 # (internal/conptypair, #5205): Microsoft's, from nuget.org, checked against its pinned hashes and
@@ -75,18 +72,19 @@ OVERLAY = F=$$(sh build/darwin/footprint-overlay.sh .overlay) || exit 1;
 LEANDEPS = M=$$(sh build/leandeps.sh .leandeps) || exit 1;
 
 build:
-	$(OVERLAY) go build $$F -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o pica .
+	@echo "Local build target is disabled. Run the exact-SHA remote go runner in docs/testing.md." >&2
+	@exit 2
 
 cli:
-	$(OVERLAY) CGO_ENABLED=0 go build $$F -tags "nogui $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o pica .
+	@echo "Local build target is disabled. Run the exact-SHA remote go runner in docs/testing.md." >&2
+	@exit 2
 
 build-release: assets-pack
 	$(OVERLAY) $(LEANDEPS) go build $$M $$F -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o pica .
 
 install:
-	@bin=$$(go env GOBIN); [ -n "$$bin" ] || bin=$$(go env GOPATH)/bin; mkdir -p "$$bin"; \
-		ext=""; [ "$$(go env GOOS)" = windows ] && ext=.exe; \
-		go build -tags "$(TAGS) $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o "$$bin/pica$$ext" .
+	@echo "Local install target is disabled. Use the exact-SHA remote go runner in docs/testing.md to validate, or a release environment to package." >&2
+	@exit 2
 
 test test-ui:
 	@echo "Local test targets are disabled. Run the exact-SHA remote runners in docs/testing.md." >&2
@@ -172,7 +170,7 @@ release-linux: assets-pack
 	@$(LEANDEPS) go build $$M -tags "$(TAGS) packedassets $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/pica-linux-$(shell go env GOARCH) .
 
 clean:
-	rm -rf pica pica.exe Pica.app magpie magpie.exe magpie.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz internal/gateway/chatpage/chat-demo.packed.zip rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
+	rm -rf pica pica.exe Pica.app magpie magpie.exe magpie.app dist .overlay .leandeps internal/gui/assets.zip internal/*/*.json.gz rsrc_windows_*.syso internal/update/launcher-*.com internal/conptypair/amd64 internal/conptypair/arm64
 
 # Development: the UI is served from internal/gui/assets and the window
 # reloads itself when a file there is saved. With fswatch installed, the
@@ -189,5 +187,5 @@ dev:
 	else $(MAKE) --no-print-directory dev-once; fi
 
 dev-once:
-	@go build -tags dev -o magpie-dev . && echo "  magpie-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
-	@PICA_ADDR=$(DEV_ADDR) MAGPIE_DEV_UI=$(DEV_UI) ./magpie-dev app
+	@go build -tags dev -o pica-dev . && echo "  pica-dev · UI from internal/gui/assets, reload on save · gateway $(DEV_ADDR)"
+	@PICA_ADDR=$(DEV_ADDR) MAGPIE_DEV_UI=$(DEV_UI) ./pica-dev app

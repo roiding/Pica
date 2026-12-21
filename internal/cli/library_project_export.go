@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// projectExportCmd is magpie library project export <dir> [file] (#7278).
+// projectExportCmd is pica library project export <dir> [file] (#7278).
 func projectExportCmd(rest []string, usage func() error) error {
 	if len(rest) < 1 || len(rest) > 2 || strings.HasPrefix(rest[0], "-") {
 		return usage()
@@ -39,7 +39,7 @@ func projectExportCmd(rest []string, usage func() error) error {
 	return nil
 }
 
-// projectApplyCmd is magpie library project apply <file|-> <dir>.
+// projectApplyCmd is pica library project apply <file|-> <dir>.
 func projectApplyCmd(rest []string, usage func() error) error {
 	if len(rest) != 2 || rest[0] != "-" && strings.HasPrefix(rest[0], "-") || strings.HasPrefix(rest[1], "-") {
 		return usage()

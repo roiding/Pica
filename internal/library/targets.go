@@ -1326,10 +1326,10 @@ func targets(gone bool) []*Target {
 	return out
 }
 
-// detectAgents is agent.All, which finds each agent on PATH and in its
+// detectAgents is agent.Supported, which finds each agent on PATH and in its
 // folders: seconds on Windows, so a change finds them once, not once for
 // each skill it settles (zysicyj on X). A test counts the finds.
-var detectAgents = agent.All
+var detectAgents = agent.Supported
 
 // targetsAsleep is targets, and the agents in WSL distros that aren't
 // running now: none is a target, as its files can't be opened without
@@ -1458,7 +1458,7 @@ func (l *Library) held(have []*Target) []*Target {
 		return a != nil && (len(a.Skills) > 0 || len(a.MCP) > 0 || len(a.Hooks) > 0 || len(a.Env) > 0 || a.Router || len(a.RouterRules) > 0)
 	}
 	var out []*Target
-	for _, a := range append(apps(), agent.All()...) {
+	for _, a := range append(apps(), agent.Supported()...) {
 		if in[a.ID] || a.WSL != "" || !has(a.ID) {
 			continue
 		}
@@ -1778,7 +1778,7 @@ func Takes(q, kind string) (string, error) {
 	app := a != nil
 	if a == nil {
 		var err error
-		if a, err = agent.Find(q); err != nil {
+		if a, err = agent.FindIn(agent.Supported(), q); err != nil {
 			return "", err
 		}
 	}

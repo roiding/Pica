@@ -28,15 +28,16 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 	mux.HandleFunc("POST /api/backup/export", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Pass    string
-			Keys    bool
 			Library *bool // nil is yes
 			// Skills and MCP: the Library's skills and MCP servers, nil is
 			// yes; one left out keeps the importing computer's
 			Skills  *bool
 			MCP     *bool
 			Usage   *bool // nil is yes: the usage history
-			SignIns bool  // the subscriptions' and plugins' sign-ins too
-			// MoveSignIns: with SignIns, the sign-ins that work on one
+			// SignIns is accepted for older callers; every export carries
+			// the subscriptions' and plugins' sign-ins.
+			SignIns bool
+			// MoveSignIns: with an export's sign-ins, the ones that work on one
 			// computer at a time go into the file too, and this computer
 			// stops using them once it is written (provider.MoveSignIns)
 			MoveSignIns bool
@@ -48,7 +49,7 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			fail(rw, err)
 			return
 		}
-		b, err := backup.Collect(in.Keys, Version)
+		b, err := backup.Collect(true, Version)
 		if err != nil {
 			fail(rw, err)
 			return
@@ -63,17 +64,11 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 		}
-		if in.SignIns {
-			if err := backup.WithSignIns(&b); err != nil {
-				fail(rw, fmt.Errorf("the sign-ins couldn't be read, so no backup was made: %w", err))
-				return
-			}
-		}
 		if in.AgentFiles {
 			backup.WithAgentFiles(&b)
 		}
 		var mv *provider.SignInsMove
-		if in.SignIns && in.MoveSignIns {
+		if in.MoveSignIns {
 			if mv, err = provider.MoveSignIns(b.SignIns); err != nil {
 				fail(rw, fmt.Errorf("no backup was made: %w", err))
 				return
@@ -81,7 +76,9 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 		}
 		data, err := backup.Seal(b, in.Pass)
 		if err != nil {
-			mv.Done(false)
+				if mv != nil {
+					mv.Done(false)
+				}
 			fail(rw, err)
 			return
 		}
@@ -94,7 +91,9 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			name = filepath.Join(dir, fmt.Sprintf("magpie-%s-%d%s", time.Now().Format("2006-01-02"), i, backup.Ext))
 		}
 		if err := edit.WriteAtomic(name, data); err != nil {
-			mv.Done(false)
+			if mv != nil {
+				mv.Done(false)
+			}
 			fail(rw, err)
 			return
 		}
@@ -120,7 +119,7 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			Skills  *bool
 			MCP     *bool
 			Usage   *bool // nil is yes: merged with the usage history here
-			SignIns *bool // nil is yes: the backup's sign-ins, when it has them
+			SignIns *bool // kept for older callers; every backup's sign-ins are restored
 			// AgentFiles: nil is yes, the agents' own settings when the
 			// backup has them
 			AgentFiles *bool
@@ -145,7 +144,7 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 		parts.KeepKeysHere = true
 		parts.Agents = in.Agents
 		parts.Library = in.Library == nil || *in.Library
-		parts.SignIns = in.SignIns == nil || *in.SignIns
+		parts.SignIns = true
 		parts.Usage = in.Usage == nil || *in.Usage
 		parts.AgentFiles = in.AgentFiles == nil || *in.AgentFiles
 		res, err := backup.Restore(b, parts)
@@ -171,8 +170,8 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			// this computer (iTialx on X)
 			ICloud bool
 			Name   string
-			// SignIns puts the sign-ins in the backups, sealed with
-			// Passphrase ("" keeps the one set)
+			// SignIns is kept for older callers; every backup is sealed
+			// with Passphrase ("" keeps the one set) and carries sign-ins.
 			SignIns    *bool
 			Passphrase string
 			// Skills and MCP put the Library's skills and MCP servers in
@@ -200,6 +199,28 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 					break
 				}
 			}
+			if in.On != nil && *in.On && in.Passphrase == "" {
+				c, loadErr := backup.LoadAuto()
+				if loadErr != nil {
+					err = loadErr
+					break
+				}
+				if c.Passphrase == "" {
+					err = errors.New("automatic backups are sealed with a passphrase: set one")
+					break
+				}
+			}
+			if in.SignIns != nil && *in.SignIns && in.Passphrase == "" {
+				c, loadErr := backup.LoadAuto()
+				if loadErr != nil {
+					err = loadErr
+					break
+				}
+				if c.Passphrase == "" {
+					err = errors.New("automatic backups are sealed with a passphrase: set one")
+					break
+				}
+			}
 			err = set(func(c *backup.AutoConfig) {
 				if in.On != nil {
 					c.Off = !*in.On
@@ -216,14 +237,17 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 				if in.Passphrase != "" {
 					c.Passphrase = in.Passphrase
 				}
-				if in.SignIns != nil {
-					c.SignIns = *in.SignIns
-				}
 				if in.Skills != nil {
 					c.NoSkills = !*in.Skills
 				}
 				if in.MCP != nil {
 					c.NoMCP = !*in.MCP
+				}
+				// A setup saved on before every backup was sealed stays off
+				// until a passphrase is set; another change doesn't turn it
+				// on, nor fail for one it never had.
+				if c.Passphrase == "" && !c.Off {
+					c.Off = true
 				}
 			})
 		case "choose": // a folder from the system's picker, checked writable
@@ -362,31 +386,6 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 			writeJSON(rw, map[string]string{"text": text})
-			return
-		case "gdrive-signin": // Google's page for the browser; its token stays in magpie, never on the page
-			st, err := davsync.StartGDriveSignIn()
-			if err != nil {
-				fail(rw, err)
-				return
-			}
-			writeJSON(rw, st)
-			return
-		case "gdrive-signin-status", "gdrive-signin-cancel": // the sign-in the form started
-			var in struct{ ID string }
-			if err = json.NewDecoder(r.Body).Decode(&in); err != nil {
-				fail(rw, err)
-				return
-			}
-			if r.PathValue("action") == "gdrive-signin-cancel" {
-				davsync.CancelGDriveSignIn(in.ID)
-				writeJSON(rw, davsync.GDriveSignIn{ID: in.ID, Done: true})
-				return
-			}
-			st, ok := davsync.GDriveSignInStatus(in.ID)
-			if !ok {
-				st = davsync.GDriveSignIn{ID: in.ID, Done: true, Error: "the Google sign-in has ended: sign in with Google again"}
-			}
-			writeJSON(rw, st)
 			return
 		case "setup-open": // a setup pasted from another computer, for the form: nothing is saved
 			var in struct{ Text, Passphrase string }

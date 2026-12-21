@@ -3418,7 +3418,7 @@ func KimiCodeSessionPrice(s settings.Settings, model string) (catalog.Price, boo
 	members = append(members, rest...)
 	for _, p := range members {
 		if pr, ok := userPrice(s, p, id); ok {
-			pr.Peak = p.PeakOf(id)
+			pr = p.WithPeak(id, pr)
 			return pr, true, p.RateWindowsForModel(id)
 		}
 	}
@@ -3439,9 +3439,11 @@ func KimiCodeSessionPrice(s settings.Settings, model string) (catalog.Price, boo
 // the price MakerPrice gave model: DeepSeek's peak hours when pr is the
 // price DeepSeek's own API lists the model at (its off-peak one, as
 // models.dev gives it, catalog.Peak), else none. A model DeepSeek's API
-// doesn't list, or lists at another price than pr, is "". Usage asks it
-// of a call read from a session file (tariffOf), and the Sessions page of
-// a model a session names bare, which it prices at its maker's.
+// doesn't list, or lists at another price than pr, is "". This is only the
+// historical session fallback with no plugin context: tariffOf applies it
+// only for SessionFileProvider, and the Sessions page for a model a session
+// names bare. It is never applied to a plugin provider (whose peak data must
+// come from the plugin).
 func MakerPeak(model string, pr catalog.Price) catalog.Peak {
 	for _, m := range pricedNames(model) {
 		if ds, ok := catalog.PricedBy([]string{deepSeekCatalog}, m); ok {
@@ -3623,7 +3625,7 @@ func UserBasePriceIn(s settings.Settings, providerID, model string) (catalog.Pri
 	if !ok {
 		return catalog.Price{}, false, nil
 	}
-	pr.Peak = p.PeakOf(model)
+	pr = p.WithPeak(model, pr)
 	return pr, true, p.RateWindowsForModel(model)
 }
 
@@ -3677,16 +3679,16 @@ func (p Provider) PriceAtFree(s settings.Settings, model string, at time.Time, f
 
 // tariffOf is a price without a rate window's rate: what the user set
 // for the model as they set it, else the provider's list price, else its
-// maker's, each at the price rate. Either is doubled in the peak hours of
-// a vendor that bills by the hour (PeakOf).
+// maker's, each at the price rate. Either is multiplied in the peak hours
+// the provider declares (WithPeak): a built-in vendor rule (PeakOf) or a
+// plugin's explicit schedule.
 func tariffOf(s settings.Settings, p Provider, known bool, model string) (catalog.Price, bool) {
 	id := p.ID
 	if pr, ok := userPrice(s, p, model); ok {
 		// a vendor that bills by the hour doubles any price in its peak
 		// hours: the user's is the off-peak one, as its list price is, so
 		// setting one keeps the split (treeman on Discord)
-		pr.Peak = p.PeakOf(model)
-		return pr, true
+		return p.WithPeak(model, pr), true
 	}
 	if !known {
 		if p.codexReviewFree(model) { // signed out since: still a ChatGPT sign-in's
@@ -3703,12 +3705,16 @@ func tariffOf(s settings.Settings, p Provider, known bool, model string) (catalo
 			// hours, as DeepSeek bills it (迎风渡 on Discord). A provider
 			// removed since (WorkBuddy's DeepSeek models) bills by its own
 			// hours, not DeepSeek's.
-			k := p.PeakOf(model)
-			if k == "" && id == SessionFileProvider {
-				k = MakerPeak(model, pr)
-			}
-			if k != "" {
-				pr.Peak = k
+			if p.IsPlugin() {
+				pr = p.WithPeak(model, pr)
+			} else {
+				k := p.PeakOf(model)
+				if k == "" && id == SessionFileProvider {
+					k = MakerPeak(model, pr)
+				}
+				if k != "" {
+					pr.Peak = k
+				}
 			}
 		} else {
 			pr, ok = SamePriceIn(s, id, model)
@@ -3729,10 +3735,14 @@ func tariffOf(s settings.Settings, p Provider, known bool, model string) (catalo
 	}
 	if !ok {
 		pr, ok = SamePriceIn(s, id, model)
-	} else if k := p.PeakOf(model); k != "" {
+		if ok && p.IsPlugin() {
+			pr = p.WithPeak(model, pr)
+		}
+	} else {
 		// billed by the hour it is made at (PeakOf), as a price the user
-		// set above is, never the one of the model they said it is
-		pr.Peak = k
+		// set above is, never the one of the model they said it is. A
+		// plugin's explicit peak metadata is applied here too.
+		pr = p.WithPeak(model, pr)
 	}
 	// what the provider bills against it (#819)
 	if ok && (p.PriceRate > 0 || p.zeroRate) {

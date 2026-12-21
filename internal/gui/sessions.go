@@ -25,7 +25,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/provider"
@@ -52,10 +51,10 @@ type sessionsJSON struct {
 	Dirs     []string `json:"dirs"` // where they were read from
 }
 
-// gatewayExternal is a gateway session without its days: a list, a manage
-// page and a detail (MergeExternal) never read them, and copying every
-// session's days for each poll of an open Sessions page was ~1.8 GB in 4
-// minutes over ~720k calls (#2776). The stats add them (gatewayDays).
+// gatewayExternal is a gateway session without its days: a list and a
+// detail never read them, and copying every session's days for each poll
+// of an open Sessions page was ~1.8 GB in 4 minutes over ~720k calls
+// (#2776). The stats add them (gatewayDays).
 func gatewayExternal(g usage.GatewaySession) sessions.ExternalSession { return g.External() }
 
 // gatewayDays is a gateway session's usage by day, as the stats count it.
@@ -69,145 +68,95 @@ func gatewayDays(g usage.GatewaySession) []sessions.ExternalDayUsage {
 
 // gatewayListed is a gateway session as a list shows it, by the id its
 // requests reported.
-func gatewayListed(g usage.GatewaySession, _ func(agent, id string) string) sessions.ExternalSession {
-	e := gatewayExternal(g)
-	return e
+func gatewayListed(g usage.GatewaySession) sessions.ExternalSession {
+	return gatewayExternal(g)
 }
 
-// listedExternal are the gateway's sessions a list of n rows can show:
-// those native doesn't hold (nativeKeys), as listedGateway keeps them and
-// gatewayListed makes them, newest first as EachGatewaySession gives them,
-// and no more than n, as a merge with the natives shows the newest n at
-// most. Each of ~10k gateway sessions past the natives' cap was copied
-// three times on every poll while a session grew, ~20 MB of a poll's
-// ~150 MB.
-func listedExternal(nativeKeys map[string]bool, n int) []sessions.ExternalSession {
-	return usage.ListedGateway(nativeKeys, n)
+// listedExternal are the gateway's sessions a list of n rows can show,
+// newest first and no more than n.
+func listedExternal(n int) []sessions.ExternalSession {
+	return usage.ListedGateway(nil, n)
 }
 
 func gatewaySession(g usage.GatewaySession) sessions.Session {
-	return sessions.MergeExternal(nil, []sessions.ExternalSession{gatewayListed(g, nil)})[0]
+	return gatewayRow(gatewayListed(g))
+}
+
+// gatewayRow is an external gateway session as a read-only row with no
+// file, resume, transcript, or client-history capability.
+func gatewayRow(e sessions.ExternalSession) sessions.Session {
+	s := sessions.Session{
+		ReadOnly: true,
+		Gateway:  true,
+		Agent:    e.Agent,
+		ID:       e.ID,
+		Title:    cmp.Or(e.Title, e.ID),
+		Start:    e.Start,
+		Last:     e.Last,
+		Models:   make([]sessions.Model, 0, len(e.Models)),
+		Cost:     e.Cost,
+		Unpriced: e.Unpriced,
+	}
+	for _, m := range e.Models {
+		s.Models = append(s.Models, sessions.Model{Model: m.Model, Tokens: m.Tokens, Cost: m.Cost, Priced: m.Priced})
+		s.Input += m.Input
+		s.Output += m.Output
+		s.CacheRead += m.CacheRead
+		s.CacheWrite += m.CacheWrite
+		s.CacheWrite1h += m.CacheWrite1h
+	}
+	return s
 }
 
 func sessionRoutes(mux *http.ServeMux, w Windows) {
 	steadyGC()
-	mux.HandleFunc("GET /api/sessions", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		// the list and the Codex threads' effort each list every session file
-		defer sessions.OneListing()()
+	mux.HandleFunc("GET /api/sessions", func(rw http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		// The page draws a session count taken from every session
-		// (statsFor's Overview) beside this list, so the list is read as
-		// long as the count: at sessions.Limit the page said "238 sessions"
-		// over a list that stopped at 200, and the agents whose sessions
-		// were oldest fell off it whole — Codex had 121 and the list showed
-		// 7. Only a caller that asks for a number of its own gets one. The
-		// page draws this many rows in pages of its own (renderSessions).
 		if n <= 0 {
 			n = sessions.All
 		}
 		agents := map[string]agent.Look{}
-		// what a row is named and drawn as, beside the list, for listTag
-		var drawn strings.Builder
 		for _, a := range looksAll() {
 			agents[a.ID] = a
-			drawn.WriteString(a.ID + "\x00" + a.Shared + "\x00" + a.Icon + "\x00")
 		}
-		out := sessionsJSON{Sessions: []sessionJSON{}, Terminal: terminalHere() && !isWeb(w),
-			Dirs: []string{}}
-		for _, d := range sessions.Dirs() {
-			out.Dirs = append(out.Dirs, tilde(d))
-			drawn.WriteString("\x01" + out.Dirs[len(out.Dirs)-1])
-		}
-		// the page has this very answer when the listing, the usage log,
-		// the aliases and the agents are what they were when it was sent:
-		// told so without the rows being made, encoded and hashed again,
-		// ~60% of an unchanged poll's ~22 MB over ~17k real sessions
-		logV, logKnown := usage.LogVersion()
-		now := listTag{log: logV, drawn: drawn.String(), names: provider.UsageNamesKey() + sessions.HiddenStamp()}
-		made := -1
-		listTags.Lock()
-		if t, ok := listTags.m[n]; ok && logKnown && t.same(now) && r.Header.Get("X-Magpie-Had") == t.tag {
-			made = t.made
-		}
-		listTags.Unlock()
-		list, made, same := sessions.ListUnless(sessions.All, made)
-		if same {
-			rw.Header().Set("X-Magpie-Tag", r.Header.Get("X-Magpie-Had"))
-			rw.Header().Set("X-Magpie-Same", "1")
-			rw.WriteHeader(http.StatusOK)
-			return
-		}
-		// an uninstalled agent's rows that were taken off the list
-		list = sessions.ForgottenOut(list)
-		nativeKeys := make(map[string]bool, len(list))
-		for _, s := range list {
-			// its copies' and subagents' ids among them
-			for _, k := range sessions.GatewayKeys(s) {
-				nativeKeys[k] = true
-			}
-		}
-		ext := listedExternal(nativeKeys, n)
-		// made to size: up to sessions.All rows, grown by append each poll
-		// was copied through every size on the way, ~140 MB of eight (#2278).
-		// The rows are made from the list and the gateway's sessions as
-		// they merge, not from a merged copy of the list.
-		out.Sessions = make([]sessionJSON, 0, min(n, len(list)+len(ext)))
-		codex := false
-		sessions.EachMerged(list, ext, func(s *sessions.Session) bool {
-			if len(out.Sessions) == n {
-				return false
-			}
-			codex = codex || s.Agent == "codex"
-			out.Sessions = append(out.Sessions, sessionJSON{Session: *s})
-			return true
-		})
-		var modelEffort map[string][]sessions.ModelEffort
-		if codex {
-			modelEffort = usage.CodexModelEffort(usage.All)
-		}
+		out := sessionsJSON{Sessions: []sessionJSON{}, Terminal: false, Dirs: []string{}}
+		ext := listedExternal(n)
 		since := time.Now()
-		for i := range out.Sessions {
-			s := &out.Sessions[i].Session
-			addCodexModelEffort(s, modelEffort)
+		codex := false
+		for _, e := range ext {
+			s := gatewayRow(e)
+			codex = codex || s.Agent == "codex"
 			if !s.Start.IsZero() && s.Start.Before(since) {
 				since = s.Start
+			}
+			out.Sessions = append(out.Sessions, sessionJSON{Session: s})
+		}
+		if codex {
+			modelEffort := usage.CodexModelEffort(usage.All)
+			for i := range out.Sessions {
+				addCodexModelEffort(&out.Sessions[i].Session, modelEffort)
 			}
 		}
 		vias := usage.Vias(since.Add(-time.Minute))
 		for i := range out.Sessions {
 			j := &out.Sessions[i]
 			s := j.Session
-			// drawn as the agent it ran in: Claude Desktop's Code tab's
-			// sessions are in Claude Code's folder (Session.App)
 			j.Name, j.Icon, j.Via = s.Agent, "generic", viaOf(vias, s)
-			// plain claude's or claude-magpie's, by where its last turn went
-			sessions.ClaudeSide(&j.Session, usage.LastVia(j.Via))
 			if a, ok := agents[cmp.Or(s.App, s.Agent)]; ok {
 				j.Name, j.Icon = a.Shared, a.Icon
 			}
 			j.Name = wslName(j.Name, s)
 			j.Path = tilde(j.Path)
 		}
-		listsRowed.Add(1)
-		tag := writeJSONRows(rw, r, "sessions", out.Sessions, struct {
+		writeJSONRows(rw, r, "sessions", out.Sessions, struct {
 			Terminal bool     `json:"terminal"`
 			Dirs     []string `json:"dirs"`
 		}{out.Terminal, out.Dirs})
-		if tag != "" && logKnown {
-			now.made, now.tag = made, tag
-			listTags.Lock()
-			if listTags.m == nil || len(listTags.m) >= statsMemoMost {
-				listTags.m = map[int]listTag{}
-			}
-			listTags.m[n] = now
-			listTags.Unlock()
-		}
-	}))
+	})
 	// stats is every session's usage by day over the last ?days=N days
 	// (every day when 0 or none), cut by agent, folder and model for the
 	// page to filter; names are the agents' as the page shows them.
-	mux.HandleFunc("GET /api/sessions/stats", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		defer sessions.ShareListing()()
+	mux.HandleFunc("GET /api/sessions/stats", func(rw http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("days"))
 		st, gen := statsForGen(n)
 		names := map[string]string{}
@@ -243,32 +192,24 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			statsTags.m[n] = statsTag{gen, agents, tag}
 			statsTags.Unlock()
 		}
-	}))
+	})
 	// overview sums up the range's sessions under the page's filters:
 	// how many, what the middle one spent, how many each day, and the ones
 	// that spent the most.
-	mux.HandleFunc("GET /api/sessions/overview", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
-		defer sessions.ShareListing()()
+	mux.HandleFunc("GET /api/sessions/overview", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		n, _ := strconv.Atoi(q.Get("days"))
 		writeOverview(rw, max(0, n), q.Get("agent"), q.Get("model"), q.Get("cwd"))
-	}))
-	// progress is how far the reading of the session files has got, for
-	// the page to show while its first read takes a while.
-	mux.HandleFunc("GET /api/sessions/progress", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, sessions.Indexing())
 	})
-	// one is a session by its stats key, read however long ago it was at
-	// work: the page's top sessions reach past the latest List reads.
+	// one is a gateway-only session by its stats key.
 	mux.HandleFunc("GET /api/sessions/one", func(rw http.ResponseWriter, r *http.Request) {
 		key := r.URL.Query().Get("key")
-		s, ok := sessions.Get(key)
-		if !ok {
-			if a, id, found := strings.Cut(key, ":"); found {
-				if g, gok := usage.GatewaySessionByID(a, id, nil); gok {
-					s = gatewaySession(g)
-					ok = true
-				}
+		var s sessions.Session
+		ok := false
+		if a, id, found := strings.Cut(key, ":"); found {
+			if g, gok := usage.GatewaySessionByID(a, id, nil); gok {
+				s = gatewaySession(g)
+				ok = true
 			}
 		}
 		if !ok {
@@ -292,7 +233,6 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			since = s.Last
 		}
 		j.Via = viaOf(usage.Vias(since.Add(-time.Minute)), s)
-		sessions.ClaudeSide(&j.Session, usage.LastVia(j.Via))
 		j.Path = tilde(j.Path)
 		writeJSON(rw, j)
 	})
@@ -327,7 +267,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			return
 		}
 		run, name := "", ""
-		for _, a := range agent.Detected() {
+		for _, a := range agent.DetectedIn(agent.Supported()) {
 			if a.ID == in.Agent {
 				run, name = agentCommand(a), a.Name
 			}
@@ -357,7 +297,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 			return
 		}
 		path := ""
-		for _, a := range agent.Detected() {
+		for _, a := range agent.DetectedIn(agent.Supported()) {
 			if a.ID == in.Agent {
 				path = a.Path
 			}
@@ -388,10 +328,11 @@ func wslName(name string, s sessions.Session) string {
 	return name + " · WSL " + s.WSL
 }
 
-// statsFor is sessions.StatsFor for a range, kept: the page asks for the
-// stats and the overview one after the other, and for the same range again
-// each time it is shown. What was read is answered at once; when it is more
-// than a few seconds old it is read again behind, for the next ask.
+// statsFor is the gateway ledger's stats for a range, kept: the page asks
+// for the stats and the overview one after the other, and for the same
+// range again each time it is shown. What was read is answered at once;
+// when it is more than a few seconds old it is recomputed from the gateway
+// ledger.
 var statsMemo struct {
 	sync.Mutex
 	m    map[int]*statsKept
@@ -410,28 +351,19 @@ type statsKept struct {
 	at   time.Time
 	st   sessions.Stats
 	gen  uint64 // st's, new only when a read found st changed
-	busy bool
 	// used is the memo's ask count when this range was last asked: a count,
 	// not a clock, since Windows' clock can give two asks the same time.
 	used uint64
-	// base is what st's gateway sessions were merged onto; nil for stats
-	// kept without one
+	// base is the usage log version st was made at
 	base *statsBase
 }
 
-// statsBase is a range's stats from the session files alone, the native
-// keys the gateway's sessions were told from, and the usage log's version
-// they were merged at. A call written to the log since is merged again at
-// the next ask (gatewayNow), not by a read behind later: Usage › Sessions
-// lists only the stats' keys, and a gateway session's first call, in the
-// list at once, was left out of it until a later poll's read behind had
-// counted it; a Reload asked again only found the read before's (gakiclin1
-// on X).
+// statsBase is the usage log's version a range's gateway-only stats were
+// made at. A call written to the log since is merged again at the next ask
+// (gatewayNow), not by a read behind later.
 type statsBase struct {
-	native     sessions.Stats
-	nativeKeys map[string]bool
-	log        uint64
-	logKnown   bool
+	log      uint64
+	logKnown bool
 }
 
 // statsMade is a range's stats and what they were made from.
@@ -462,34 +394,9 @@ type statsTag struct {
 	tag    string
 }
 
-// listTags is, by ?limit, what the last list sent was made from and its
-// tag: an ask with that tag while all of it stands gets X-Magpie-Same
-// without the list being made. What a row shows beyond these (a Codex
-// thread's effort, a gateway session's title) is bounded by the listing,
-// made again at least once in sessions' listKeptFor.
-var listTags struct {
-	sync.Mutex
-	m map[int]listTag
-}
-
-// listsRowed counts the lists made into rows and sent, for tests.
-var listsRowed atomic.Int64
-
-type listTag struct {
-	made  int    // sessions.ListUnless's listing
-	log   uint64 // usage.LogVersion
-	drawn string // the agents' names and icons, and the folders
-	names string // usage aliases and found groups' public ids
-	tag   string
-}
-
-func (t listTag) same(u listTag) bool {
-	return t.log == u.log && t.drawn == u.drawn && t.names == u.names
-}
-
-// sameStats is whether a and b would be sent the same: a read again
-// behind finds the same stats most times, and keeping a's gen spares the
-// page's next ask the encoding.
+// sameStats is whether a and b would be sent the same: a recompute from the
+// gateway ledger finds the same stats most times, and keeping a's gen
+// spares the page's next ask the encoding.
 func sameStats(a, b sessions.Stats) bool {
 	return a.From == b.From && a.To == b.To && slices.Equal(a.Keys, b.Keys) && reflect.DeepEqual(a.Days, b.Days)
 }
@@ -600,49 +507,30 @@ func statsForGen(days int) (sessions.Stats, uint64) {
 	if k := statsMemo.m[days]; k != nil {
 		statsMemo.asks++
 		k.used = statsMemo.asks
-		if !k.busy && time.Since(k.at) > 10*time.Second {
-			// every range kept that is as old is read again with it, in
-			// one pass: the page asks for 7, 30 and every day, and each
-			// read alone listed and summed every session file (#2278)
-			var ranges []int
-			var kept []*statsKept
-			for d, o := range statsMemo.m {
-				if !o.busy && time.Since(o.at) > 10*time.Second {
-					o.busy = true
-					ranges, kept = append(ranges, d), append(kept, o)
-				}
-			}
-			// read beside the page's own reads: with their listing of
-			// the session files, and handed back once they all rest
-			shared, rest := sessions.ShareListing(), readingPage()
-			go func() {
-				defer rest()
-				defer shared()
-				made := combinedSessionStatsMade(ranges)
-				statsMemo.Lock()
-				for i, o := range kept {
-					if !sameStats(o.st, made[i].st) {
-						o.st, o.gen = made[i].st, statsGen.Add(1)
-					}
-					o.base = made[i].base
-					o.at, o.busy = time.Now(), false
-				}
-				statsMemo.Unlock()
-			}()
+		stale := time.Since(k.at) > 10*time.Second
+		if !stale {
+			statsMemo.Unlock()
+			return gatewayNow(days, k)
 		}
 		statsMemo.Unlock()
-		return gatewayNow(days, k)
+		made := combinedSessionStatsMade([]int{days})[0]
+		statsMemo.Lock()
+		if statsMemo.m[days] == k {
+			if !sameStats(k.st, made.st) {
+				k.st, k.gen = made.st, statsGen.Add(1)
+			}
+			k.base, k.at = made.base, time.Now()
+		}
+		st, gen := k.st, k.gen
+		statsMemo.Unlock()
+		return st, gen
 	}
 	statsMemo.Unlock()
 	return keepStats(days, combinedSessionStatsMade([]int{days})[0])
 }
 
-// gatewayNow is k's stats with the gateway's sessions merged again onto
-// the same native ones when a call was written to the usage log since
-// they were merged: what the gateway served is in the log at once, while
-// the session files are read again behind (statsForGen). The merge is
-// outside the memo's lock, which every ask takes, and kept only if no
-// read stored another base meanwhile.
+// gatewayNow is k's stats with the gateway ledger read again when a call
+// was written to the usage log since they were made.
 func gatewayNow(days int, k *statsKept) (sessions.Stats, uint64) {
 	statsMemo.Lock()
 	st, gen, base := k.st, k.gen, k.base
@@ -654,7 +542,7 @@ func gatewayNow(days int, k *statsKept) (sessions.Stats, uint64) {
 	if !known || log == base.log {
 		return st, gen
 	}
-	next := withGatewaySessions(base.native, days, base.nativeKeys)
+	next := gatewayStatsMade(days, log, known).st
 	statsMemo.Lock()
 	defer statsMemo.Unlock()
 	if k.base != base {
@@ -663,7 +551,7 @@ func gatewayNow(days int, k *statsKept) (sessions.Stats, uint64) {
 	if !sameStats(k.st, next) {
 		k.st, k.gen = next, statsGen.Add(1)
 	}
-	k.base = &statsBase{native: base.native, nativeKeys: base.nativeKeys, log: log, logKnown: true}
+	k.base = &statsBase{log: log, logKnown: true}
 	return k.st, k.gen
 }
 
@@ -693,41 +581,11 @@ func keepStats(days int, made statsMade) (sessions.Stats, uint64) {
 	return st, gen
 }
 
-// statsAndNative is sessions.StatsAndNativeAll, for a test that counts
-// the passes over the session files.
-var statsAndNative = sessions.StatsAndNativeAll
-
-// warmStats reads each of days' stats not kept yet in one pass over the
-// session files. The warm-up read every day and 30 days one after the
-// other, each listing every file, grouping the sessions and finding
-// Claude Code's copies and branches again: ~100 MB of garbage apiece
-// with a real account's history.
-func warmStats(days ...int) {
-	keepStatsWhileAsked()
-	statsMemo.Lock()
-	var todo []int
-	for _, d := range days {
-		if statsMemo.m[d] == nil {
-			todo = append(todo, d)
-		}
-	}
-	statsMemo.Unlock()
-	if len(todo) == 0 {
-		return
-	}
-	for i, made := range combinedSessionStatsMade(todo) {
-		keepStats(todo[i], made)
-	}
-}
-
 // statsIdle is how long the Sessions page's stats are kept after the last
 // ask. The page polls every 15 s while it is open; once it has been shut
-// for this long, every range's Stats (a Summary for each session ever:
-// ~15 MB of a 14k-session history), the overviews, the answers' tags and
+// for this long, every range's Stats, the overviews, the answers' tags and
 // the gateway sessions' projection (usage.ForgetGatewaySessions) go. The
-// parsed session files stay, so the next ask sums them up again (~0.1 s a
-// range) without reading a file; the projection is counted from the log
-// again.
+// next ask projects them from the gateway ledger again.
 const statsIdle = 2 * time.Minute
 
 var statsIdleTimer struct {
@@ -755,26 +613,15 @@ func keepStatsWhileAsked() {
 }
 
 // forgetIdleStats lets go of what statsForGen and writeOverview kept, and
-// hands the pages back to the system at once; a range being read again
-// puts it off.
+// hands the pages back to the system at once.
 func forgetIdleStats() {
-	if !letGoStats() {
-		keepStatsWhileAsked()
-		return
-	}
+	letGoStats()
 	debug.FreeOSMemory()
 }
 
-// letGoStats is forgetIdleStats' letting go, which a range being read
-// puts off: it says whether they went.
+// letGoStats is forgetIdleStats' letting go.
 func letGoStats() bool {
 	statsMemo.Lock()
-	for _, k := range statsMemo.m {
-		if k.busy {
-			statsMemo.Unlock()
-			return false
-		}
-	}
 	statsMemo.m = nil
 	statsMemo.Unlock()
 	overviews.Lock()
@@ -783,52 +630,35 @@ func letGoStats() bool {
 	statsTags.Lock()
 	statsTags.m = nil
 	statsTags.Unlock()
-	sessions.ForgetKeptRanges()
 	// what every range's gateway sessions are read out of, built for them
 	usage.ForgetGatewaySessions()
 	return true
 }
 
-func combinedSessionStats(days int) sessions.Stats {
-	return combinedSessionStatsAll([]int{days})[0]
-}
-
-// combinedSessionStatsAll is combinedSessionStats for each of days, the
-// session files read once for all of them.
-func combinedSessionStatsAll(days []int) []sessions.Stats {
-	made := combinedSessionStatsMade(days)
-	sts := make([]sessions.Stats, len(made))
-	for i := range made {
-		sts[i] = made[i].st
-	}
-	return sts
-}
-
-// combinedSessionStatsMade is combinedSessionStatsAll with what each
-// range's stats were made from. The log's version is read first: a call
-// written while the files are read is merged again at the next ask.
+// combinedSessionStatsMade projects the gateway ledger for each range.
 func combinedSessionStatsMade(days []int) []statsMade {
 	log, known := usage.LogVersion()
-	sts, nativeKeys := statsAndNative(days)
-	made := make([]statsMade, len(sts))
-	for i := range sts {
-		made[i] = statsMade{
-			st:   withGatewaySessions(sts[i], days[i], nativeKeys),
-			base: &statsBase{native: sts[i], nativeKeys: nativeKeys, log: log, logKnown: known},
-		}
+	made := make([]statsMade, len(days))
+	for i, d := range days {
+		made[i] = gatewayStatsMade(d, log, known)
 	}
 	return made
 }
 
-func withGatewaySessions(st sessions.Stats, days int, nativeKeys map[string]bool) sessions.Stats {
+// gatewayStatsMade projects the gateway ledger into a sessions.Stats range.
+func gatewayStatsMade(days int, log uint64, logKnown bool) statsMade {
+	now := time.Now()
 	var since time.Time
-	if days > 0 && st.From != "" {
-		since, _ = time.ParseInLocation(time.DateOnly, st.From, sessions.Local())
+	from := ""
+	if days > 0 {
+		since = now.AddDate(0, 0, 1-days)
+		from = since.Format(time.DateOnly)
 	}
-	gs, gd := usage.GatewaySessionWindowExcept(since, nativeKeys)
+	st := sessions.Stats{From: from, To: now.Format(time.DateOnly), Days: []sessions.Day{}, Sessions: []sessions.Summary{}, Keys: []string{}}
+	gs, gd := usage.GatewaySessionWindow(since)
 	ext := make([]sessions.ExternalSession, 0, len(gs))
 	for _, g := range gs {
-		e := gatewayListed(g, nil)
+		e := gatewayListed(g)
 		e.Daily = gatewayDays(g)
 		ext = append(ext, e)
 	}
@@ -836,29 +666,10 @@ func withGatewaySessions(st sessions.Stats, days int, nativeKeys map[string]bool
 	for _, d := range gd {
 		daily = append(daily, sessions.ExternalDayUsage{Date: d.Date, Agent: d.Agent, Model: d.Model, Tokens: d.Tokens, Cost: d.Cost, Priced: d.Priced})
 	}
-	return sessions.MergeExternalStats(st, daily, ext)
+	return statsMade{st: sessions.MergeExternalStats(st, daily, ext), base: &statsBase{log: log, logKnown: logKnown}}
 }
 
-// warmSessions reads every session file once the app's page is first
-// served, so the Sessions page opens on the kept index and not on a first
-// read of them all. Usage › Requests' whole history is read after it, not
-// beside it on the disk: a first All parsing 12k sessions kept that page a
-// skeleton for 40 s. Once a process: the app's page served to a browser
-// (apppage.go) is a second Handler beside the window's.
-//
-// Not at start: a magpie started at login, by `magpie tray` or as `magpie
-// web` with no page open read the history for nobody, ~0.6 s of CPU and a
-// rebuilt Requests index after an update, and what the reads kept went
-// two minutes later (statsIdle, requestIdle). The tray panel's page
-// doesn't start it: it shows neither page.
-func warmSessions() {
-	if testing.Testing() {
-		return
-	}
-	warmOnce.Do(warmStart)
-}
-
-var warmOnce, steadyOnce sync.Once
+var steadyOnce sync.Once
 
 // steadyGC is steadyGCStart, once a process and never in a test.
 func steadyGC() {
@@ -866,131 +677,6 @@ func steadyGC() {
 		return
 	}
 	steadyOnce.Do(steadyGCStart)
-}
-
-// warmsSessions tells the app's page from the panel's and from the files
-// it loads: the page that starts warmSessions.
-func warmsSessions(r *http.Request) bool {
-	return r.Method == http.MethodGet && (r.URL.Path == "/" || r.URL.Path == "/index.html") && r.URL.Query().Get("mode") != "panel"
-}
-
-func warmStart() {
-	steadyGC()
-	go func() {
-		time.Sleep(3 * time.Second)
-		// with few readers, as nobody waits on it yet: after an update
-		// that reads every file again, it held every core (#1665)
-		sessions.Warm(func() { warmUp(warmSteps()...) })
-	}()
-}
-
-// warmSteps are the reads the warm-up makes before any page asks for them.
-// The last is Codex's per-thread effort, when there are Codex sessions: a
-// first Codex page after a start read it from the whole ledger while it
-// waited (#2776), and every later ask is answered from what it kept.
-func warmSteps() []func() {
-	return []func(){
-		func() { warmStats(0, 30) },
-		func() { underTightGC(func() { usage.QueryPage(usage.All, usage.Filter{}, 0, 50) }) },
-		func() {
-			if slices.ContainsFunc(statsFor(0).Keys, func(k string) bool { return strings.HasPrefix(k, "codex:") }) {
-				underTightGC(warmCodexEffort)
-			}
-		},
-	}
-}
-
-// warmCodexEffort reads what the Sessions page's Codex rows ask for.
-var warmCodexEffort = func() { usage.CodexModelEffort(usage.All) }
-
-// warmUp runs the warm-up's reads, then hands what they threw away back to
-// the system at once. Reading a long history allocates many times what it
-// keeps (a 13k-session Codex and Claude Code history: ~830 MB allocated to
-// keep ~80 MB of indexes), and Go's scavenger returns those pages only over
-// the next minutes: a magpie that had just started read ~470 MB for its
-// first two minutes at rest.
-func warmUp(steps ...func()) {
-	// each file read looked at once a second, not for each session or row
-	// that asks: an empty sandbox's warm-up looked at settings.json ~300
-	// times on Windows (#1665); a write still reads the disk (edit.Read)
-	defer filememo.Hold()()
-	defer coldTurns.over.Store(true)
-	for _, step := range steps {
-		func() {
-			coldTurns.turn <- struct{}{}
-			defer coldTurnDone()
-			step()
-		}()
-	}
-	debug.FreeOSMemory()
-}
-
-// coldTurns has the warm-up's reads and the pages' first asks take turns
-// until the warm-up is over. A first start's window asks the Sessions
-// page's stats and the Usage page's requests and heatmap while the
-// warm-up reads the same history, each a first read of it held beside the
-// others: ~150 MB of the asks' and ~40 MB of the warm-up's at once, a
-// ~300 MB live heap and a 420–480 MB footprint (#2278). Each reads after
-// the one before it has kept what it read, and most then find it kept.
-var coldTurns = struct {
-	turn chan struct{}
-	over atomic.Bool
-}{turn: make(chan struct{}, 1)}
-
-// coldTurnDone ends a turn.
-func coldTurnDone() {
-	<-coldTurns.turn
-}
-
-// coldTurnMost is how long a page waits for its turn: a warm-up stuck on
-// one read never keeps the pages from answering.
-const coldTurnMost = 2 * time.Minute
-
-// coldTurnsTaken is false in tests, whose pages and warm-ups are their own.
-var coldTurnsTaken = !testing.Testing()
-
-// coldTurn is h taking its turn while the warm-up isn't over; the
-// warm-up's reading goes at full speed while it waits (held's
-// sessions.Ask).
-func coldTurn(h http.HandlerFunc) http.HandlerFunc {
-	return func(rw http.ResponseWriter, r *http.Request) {
-		if coldTurnsTaken && !coldTurns.over.Load() {
-			t := time.NewTimer(coldTurnMost)
-			select {
-			case coldTurns.turn <- struct{}{}:
-				defer coldTurnDone()
-			case <-t.C:
-			case <-r.Context().Done():
-				// the reader went while it waited: nothing to read for it
-				t.Stop()
-				return
-			}
-			t.Stop()
-		}
-		h(rw, r)
-	}
-}
-
-// underTightGC runs fn letting the heap grow by a tenth of what it holds,
-// or by tightGCRoom when that is more (tightPercent), before a
-// collection, not Go's default of all of it, and then puts back
-// what was set; a GOGC the user set lower, or off, is kept. The usage
-// page's read of the whole history holds every row of it at once (~270 MB
-// live for 390k calls), and a cold start that rests at ~200 MB peaked at
-// 555–587 MB in Activity Monitor there; under a quarter, 410–438 MB. That read
-// and Codex's effort, which reads the whole ledger again while the page
-// still holds its rows, run under it: the warm-up as a whole did too for
-// ~11 s more CPU.
-//
-// It sets no memory limit. It held the memory Go asked of the system to
-// what it held when fn began, and a cold start then reached the limit
-// with the heap all live: from ~11 s to ~24 s it collected every ~160 ms,
-// a core's worth, 3:39 of CPU in its first 60 s for 390k calls and 1166
-// collections. Without it, 2:03–2:06 and 618, and the footprint's peak
-// the same, 835–863 MB against 855 (#2278).
-func underTightGC(fn func()) {
-	defer tightenGC()()
-	fn()
 }
 
 // tightGC is what the reads under a tight GC hold: the first to begin sets

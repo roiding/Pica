@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/davsync"
+	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// fakeArchive is a bucket of archived calls in memory; size, when set,
-// is what it says an object's size is.
+// fakeArchive is the local archive's store in memory; size, when set, is
+// what it says a file's size is.
 type fakeArchive struct {
 	objs map[string][]byte
 	size int64
@@ -27,7 +27,7 @@ type fakeArchive struct {
 func (f fakeArchive) Open(_ context.Context, name string) (io.ReadCloser, int64, error) {
 	b, ok := f.objs[name]
 	if !ok {
-		return nil, 0, davsync.ErrNoObject
+		return nil, 0, gateway.ErrNotArchived
 	}
 	if f.size != 0 {
 		return io.NopCloser(bytes.NewReader(b)), f.size, nil
@@ -43,9 +43,9 @@ func archiveHome(t *testing.T, f fakeArchive) http.Handler {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	os.MkdirAll(filepath.Join(h, "Downloads"), 0o700)
-	was := archiveBucket
-	archiveBucket = func() (archiveStore, bool) { return f, true }
-	t.Cleanup(func() { archiveBucket = was })
+	was := localArchive
+	localArchive = func() archiveStore { return f }
+	t.Cleanup(func() { localArchive = was })
 	return Handler(nil, nil)
 }
 
@@ -147,27 +147,23 @@ func TestArchiveOldPreview(t *testing.T) {
 	}
 }
 
-// With sync not to S3 the switch turns on the archive on this computer,
-// its own setting, not the S3 one sync carries; the page is told the folder
-// and its size, and a call kept there is read back and downloaded from it
-// (CyberCaius on Discord).
+// The switch turns on the local request archive; the page gets its
+// status, and a call kept in the local archive is read back and downloaded.
 func TestArchiveSwitchKeepsOnThisComputer(t *testing.T) {
-	h := archiveHome(t, fakeArchive{objs: map[string][]byte{}})
-	archiveBucket = func() (archiveStore, bool) { return nil, false }
+	store := fakeArchive{objs: map[string][]byte{}}
+	h := archiveHome(t, store)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings/archive", strings.NewReader(`{"on":true}`)))
 	var a archiveJSON
 	json.Unmarshal(rec.Body.Bytes(), &a)
-	if rec.Code != 200 || !a.On || a.Bucket != "" || !strings.HasSuffix(a.Folder, "request-archive") || a.Cap != 1<<30 {
+	if rec.Code != 200 || !a.On || a.Folder == "" || a.Cap <= 0 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if s := settings.Load(); !s.RequestArchiveLocal || s.RequestArchive {
-		t.Fatalf("switched local %v, synced %v", s.RequestArchiveLocal, s.RequestArchive)
+	if s := settings.Load(); !s.RequestArchiveLocal || s.RequestDebug {
+		t.Fatalf("switched request archive %v, request debug %v", s.RequestArchiveLocal, s.RequestDebug)
 	}
 	obj := archivedCall(t, `{"q":"here"}`, `{"a":"kept"}`)
-	if err := gateway.LocalArchive().Put(context.Background(), archiveObject, obj); err != nil {
-		t.Fatal(err)
-	}
+	store.objs[archiveObject] = obj
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/archive"+archiveQuery, nil))
 	var p archivePreview
@@ -189,7 +185,92 @@ func TestArchiveSwitchKeepsOnThisComputer(t *testing.T) {
 	// and off again
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings/archive", strings.NewReader(`{"on":false}`)))
-	if s := settings.Load(); rec.Code != 200 || s.RequestArchiveLocal {
+	if s := settings.Load(); rec.Code != 200 || s.RequestArchiveLocal || s.RequestDebug {
 		t.Fatalf("off: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The local request archive and on-demand request debugging are separate
+// switches, statuses, routes and failure states. A failure reading the
+// debug folder is returned by its API instead of reading as no records.
+func TestArchiveAndRequestDebugAreSeparate(t *testing.T) {
+	h := archiveHome(t, fakeArchive{})
+	t.Cleanup(func() {
+		_ = RequestDebugSet(false)
+	})
+	post := func(path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		return rec
+	}
+
+	rec := post("/api/settings/archive", `{"on":true}`)
+	var archive archiveJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &archive); err != nil || rec.Code != 200 || !archive.On || archive.Folder == "" || archive.Cap <= 0 {
+		t.Fatalf("archive on: %d %s", rec.Code, rec.Body)
+	}
+	if s := settings.Load(); !s.RequestArchiveLocal || s.RequestDebug {
+		t.Fatalf("archive switch changed debug: archive %v, debug %v", s.RequestArchiveLocal, s.RequestDebug)
+	}
+
+	rec = post("/api/debug/status", `{"on":true}`)
+	var debug DebugStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &debug); err != nil || rec.Code != 200 || !debug.On || !debug.Local || debug.Error != "" {
+		t.Fatalf("debug on: %d %s", rec.Code, rec.Body)
+	}
+	if s := settings.Load(); !s.RequestArchiveLocal || !s.RequestDebug {
+		t.Fatalf("debug switch changed archive: archive %v, debug %v", s.RequestArchiveLocal, s.RequestDebug)
+	}
+
+	rec = post("/api/settings/archive", `{"on":false}`)
+	if rec.Code != 200 {
+		t.Fatalf("archive off: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/providers", nil))
+	var providers struct {
+		Gateway struct {
+			Archive      archiveJSON `json:"archive"`
+			RequestDebug DebugStatus `json:"requestDebug"`
+		} `json:"gateway"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &providers); err != nil || rec.Code != 200 {
+		t.Fatalf("providers: %d %s", rec.Code, rec.Body)
+	}
+	if providers.Gateway.Archive.On || !providers.Gateway.RequestDebug.On {
+		t.Fatalf("providers mixed archive and debug: %+v", providers.Gateway)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/debug/requests", nil))
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("empty debug list: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/debug/requests?id=missing", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing debug record: %d %s", rec.Code, rec.Body)
+	}
+
+	// A cache path that cannot be read as a folder is part of the visible
+	// debug status and fails list requests instead of reading as empty.
+	cache := appdir.Cache()
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache, "request-debug"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/debug/status", nil))
+	debug = DebugStatus{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &debug); err != nil || rec.Code != 200 || !debug.On || debug.Error == "" {
+		t.Fatalf("debug folder error not in status: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/debug/requests", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("debug list hid folder error: %d %s", rec.Code, rec.Body)
 	}
 }

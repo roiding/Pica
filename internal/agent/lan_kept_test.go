@@ -20,19 +20,13 @@ func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
-	os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
-	// Craft Agents, once it has run and saved its config
-	craftFixture(t, home)
-	t.Setenv("ASTRBOT_ROOT", "")
-	writeFile(t, filepath.Join(home, ".astrbot", "data", "cmd_config.json"), astrbotConfig)
-	// QwenPaw, once it has written its agents' settings
-	qwenpawFixture(t, home)
 	setPort(t, 3591)
-	for _, a := range All() {
-		// Alma and Shelley are told through their running apps, and Cursor's local
-		// gateway is started by launchctl: neither is in the sandbox
-		if a.Check == nil || a.Launch != nil || a.WSL != "" || a.Native != nil || a.ID == "alma" || a.ID == "shelley" || a.ID == "cursorlocal" {
+	for _, id := range supportedSix {
+		a, err := Find(id)
+		if err != nil {
+			t.Fatalf("Find(%q): %v", id, err)
+		}
+		if a.Check == nil || a.Launch != nil || a.WSL != "" || a.Native != nil {
 			continue
 		}
 		var key, want string
@@ -55,7 +49,7 @@ func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
 	}
 	// the user points each file at the NAS's magpie, with its key
 	moved := filesWith(home, "127.0.0.1:3591")
-	if len(moved) < 20 {
+	if len(moved) < 3 {
 		t.Fatalf("only %d files have the gateway's address: %v", len(moved), moved)
 	}
 	keys := map[string]int{}
@@ -141,12 +135,6 @@ func TestKeptAwayOnlyWhatIsSure(t *testing.T) {
 	if got, want := string(keeping().away(p, []byte(`{"o":{"baseUrl":"http://localhost:11434/v1"},"p":{"baseUrl":"http://127.0.0.1:3591/v1","apiKey":"magpie"}}`))),
 		`{"o":{"baseUrl":"http://localhost:11434/v1"},"p":{"baseUrl":"http://192.168.1.20:3425/v1","apiKey":"nas-key"}}`; got != want {
 		t.Errorf("beside Ollama: %s, want %s", got, want)
-	}
-	// Qwen Code writes its key on its own, before the models
-	p = filepath.Join(dir, "qwen.json")
-	os.WriteFile(p, []byte(`{"env":{"MAGPIE_QWEN_API_KEY":"nas-key"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`), 0o644)
-	if got := string(keeping().away(p, []byte(`{"env":{"MAGPIE_QWEN_API_KEY":"magpie"},"m":{"baseUrl":"http://192.168.1.20:3425/v1"}}`))); !strings.Contains(got, `"nas-key"`) {
-		t.Errorf("the key alone went back to magpie's: %s", got)
 	}
 	wsl.Lock()
 	wsl.seen = nil

@@ -16,7 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// healthcheck: magpie healthcheck [--addr host:port] — exits 0 when a
+// healthcheck: pica healthcheck [--addr host:port] — exits 0 when a
 // magpie gateway answers, for a container's HEALTHCHECK, which has no curl to
 // ask it with. It asks where --addr says, else PICA_ADDR, else where the
 // running gateway wrote down it listens (gateway.ClientURL), else the port in

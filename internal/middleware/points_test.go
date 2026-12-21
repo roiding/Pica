@@ -42,11 +42,16 @@ func seats(n int) []routes.Seat {
 
 func order(t *testing.T, routing string, n int) []int {
 	t.Helper()
+	return orderWithSeats(t, routing, seats(n))
+}
+
+func orderWithSeats(t *testing.T, routing string, list []routes.Seat) []int {
+	t.Helper()
 	s, ok := routes.Find(routing)
 	if !ok {
 		t.Fatalf("%s isn't served", routing)
 	}
-	return routes.Apply(s, "p1", seats(n))
+	return routes.Apply(s, "p1", list)
 }
 
 // until waits for ok, a state, never a fixed time.
@@ -233,6 +238,124 @@ func TestStrategyFailsOpen(t *testing.T) {
 	}
 	if st := States()[e.Spec]; st.Failures != 9 || !strings.Contains(st.Last, "busy") {
 		t.Fatalf("busy state %+v", st)
+	}
+}
+
+// A module's declared seat fields travel with its strategy: the router
+// registers them only while that strategy is served, and the strategy is
+// given only the requested fields beside the original seat JSON.
+func TestStrategySeatFields(t *testing.T) {
+	routes.ClearFields()
+	t.Cleanup(routes.ClearFields)
+	path := filepath.Join(t.TempDir(), "seat-fields.middleware.js")
+	if err := os.WriteFile(path, []byte(`
+export const scope = { fields: ["keep", "routingFields"] };
+export const strategies = {
+  first: (pool, seats) => {
+    if (seats[0].extra.keep !== "yes" || "secret" in seats[0].extra || "routingFields" in seats[0].extra) throw new Error("wrong fields " + JSON.stringify(seats[0].extra));
+    return [0, 1];
+  },
+};`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := plugin.Entry{Spec: path}
+	use(t, e)
+	o := serve(t)
+	routing := "x/first"
+	if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
+		t.Fatalf("fields served before the gateway: %+v %v", f, ok)
+	}
+	withField := seats(1)
+	withField[0].Extra = map[string]any{"keep": "yes", "secret": "no", "routingFields": "no"}
+	if got := orderWithSeats(t, routing, withField); !slices.Equal(got, []int{0}) {
+		t.Fatalf("fields not given to the strategy: %v", got)
+	}
+	f, ok := routes.FieldsFor(routing)
+	if !ok || !slices.Equal(f.Names, []string{"keep", "routingFields"}) {
+		t.Fatalf("fields registered: %+v %v", f, ok)
+	}
+	if st, ok := routes.Find(routing); !ok || !slices.Equal(st.Fields, []string{"keep", "routingFields"}) {
+		t.Fatalf("strategy fields: %+v %v", st, ok)
+	}
+
+	// off in plugins.json takes the fields away with the strategy
+	e.Off = true
+	use(t, e)
+	o.refresh()
+	if routes.Served(routing) {
+		t.Fatal("strategy served while off")
+	}
+	if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
+		t.Fatalf("fields served while off: %+v %v", f, ok)
+	}
+
+	// a reload with no declaration puts the old seat shape back
+	e.Off = false
+	use(t, e)
+	o.refresh()
+	if err := os.WriteFile(path, []byte(`export const strategies = { first: (p, s) => { if ("extra" in s[0]) throw new Error("extra after reload"); return [0, 1]; } };`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	Reload()
+	o.refresh()
+	if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
+		t.Fatalf("fields kept after a reload: %+v %v", f, ok)
+	}
+	if got := order(t, routing, 1); !slices.Equal(got, []int{0}) {
+		t.Fatalf("old plugin wasn't given the original seat: %v", got)
+	}
+}
+
+// A module's fields go to each of its strategies. A sibling module with
+// no declaration keeps the original seat shape, and taking the declaring
+// module away leaves no field registration behind.
+func TestStrategySeatFieldsPerRouting(t *testing.T) {
+	routes.ClearFields()
+	t.Cleanup(routes.ClearFields)
+	declared := filepath.Join(t.TempDir(), "declared.middleware.js")
+	if err := os.WriteFile(declared, []byte(`
+export const scope = { routingFields: ["a"] };
+export const strategies = {
+  asked: (p, s) => { if (s[0].extra.a !== 1) throw new Error("asked lost fields"); return [0, 1]; },
+  second: (p, s) => { if (s[0].extra.a !== 1) throw new Error("second lost fields"); return [0, 1]; },
+};`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(t.TempDir(), "plain.middleware.js")
+	if err := os.WriteFile(plain, []byte(`export const strategies = { plain: (p, s) => { if ("extra" in s[0]) throw new Error("plain got fields"); return [0, 1]; } };`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	declaredEntry := plugin.Entry{Spec: declared}
+	plainEntry := plugin.Entry{Spec: plain}
+	use(t, declaredEntry, plainEntry)
+	o := serve(t)
+	list := seats(1)
+	list[0].Extra = map[string]any{"a": 1}
+	for _, routing := range []string{"declared/asked", "declared/second"} {
+		if got := orderWithSeats(t, routing, list); !slices.Equal(got, []int{0}) {
+			t.Fatalf("%s: %v", routing, got)
+		}
+		if f, ok := routes.FieldsFor(routing); !ok || !slices.Equal(f.Names, []string{"a"}) {
+			t.Fatalf("%s fields: %+v %v", routing, f, ok)
+		}
+	}
+	if got := order(t, "plain/plain", 1); !slices.Equal(got, []int{0}) {
+		t.Fatalf("plain module: %v", got)
+	}
+	if f, ok := routes.FieldsFor("plain/plain"); ok || len(f.Names) != 0 {
+		t.Fatalf("plain module registered fields: %+v %v", f, ok)
+	}
+
+	declaredEntry.Off = true
+	use(t, declaredEntry, plainEntry)
+	o.refresh()
+	for _, routing := range []string{"declared/asked", "declared/second"} {
+		if routes.Served(routing) {
+			t.Fatalf("%s served while off", routing)
+		}
+		if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
+			t.Fatalf("%s fields while off: %+v %v", routing, f, ok)
+		}
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 // run: -h or --help anywhere, or help as the word after the command. It
 // is looked at before run does anything, since a command that took
 // --help for a value acted on it: `magpie snow --help` set Snow's model
-// to "--help", which took magpie out of it (#1457), and `magpie serve
+// to "--help", which took magpie out of it (#1457), and `pica serve
 // --help` started a gateway.
 func helpAsked(args []string) bool {
 	// what magpie is started with by others (Claude Code's MCP helper, the
@@ -27,8 +27,8 @@ func helpAsked(args []string) bool {
 	return len(args) > 1 && args[1] == "help"
 }
 
-// helpFor is what `magpie <command> --help` prints: the command's own
-// usage where it has one, its lines of magpie's usage otherwise, an
+// helpFor is what `pica <command> --help` prints: the command's own
+// usage where it has one, its lines of Pica's usage otherwise, an
 // agent's forms and fields for an agent, and the whole usage for
 // anything else.
 func helpFor(args []string) string {
@@ -59,9 +59,6 @@ func helpFor(args []string) string {
 	case "provider", "providers":
 		return providerUsage
 	case "agent", "agents":
-		if len(args) > 1 && args[1] == "uninstall" {
-			return agentUninstallUsage
-		}
 		if cmd == "agent" || len(args) > 1 && args[1] == "config" {
 			return agentConfigUsage
 		}
@@ -85,20 +82,10 @@ func helpFor(args []string) string {
 		return goroutinesUsage
 	case "log", "logs":
 		return logUsage
-	case "tool", "tools":
-		return toolUsage
 	case "visible":
 		return visibleUsage
 	case "webdav", "dav":
 		return webdavUsage
-	case "s3":
-		return s3Usage
-	case "github":
-		return githubUsage
-	case "azure":
-		return azureUsage
-	case "drive", "gdrive":
-		return driveUsage
 	case "claude-code":
 		return claudeCodeUsage
 	case "settings":
@@ -115,7 +102,7 @@ func helpFor(args []string) string {
 			return lines
 		}
 	}
-	if a, err := agent.Find(cmd); err == nil && cmd != "" {
+	if a, err := agent.FindIn(agent.Supported(), cmd); err == nil && cmd != "" {
 		return agentHelp(a)
 	}
 	return usage
@@ -139,45 +126,45 @@ func usageLines(cmd string) string {
 	return b.String()
 }
 
-// agentHelp is `magpie <agent> --help`: the forms that set it, and its
+// agentHelp is `pica <agent> --help`: the forms that set it, and its
 // fields.
 func agentHelp(a *agent.Agent) string {
 	var b strings.Builder
 	id := a.ID
 	fmt.Fprintf(&b, "%s\n\n", a.Name)
-	fmt.Fprintf(&b, "  magpie %s                  show its current settings\n", id)
+	fmt.Fprintf(&b, "  pica %s                  show its current settings\n", id)
 	if len(a.Fields) == 0 {
 		return b.String()
 	}
-	fmt.Fprintf(&b, "  magpie %s <model>          set its model   (magpie models %s lists them)\n", id, id)
-	fmt.Fprintf(&b, "  magpie %s <field>          show one field\n", id)
-	fmt.Fprintf(&b, "  magpie %s <field> <value>  set another field\n", id)
-	fmt.Fprintf(&b, "  magpie %s disconnect       take magpie out and restore its previous settings\n", id)
-	fmt.Fprintf(&b, "  magpie %s default          disconnect if connected, otherwise reset its model\n", id)
-	fmt.Fprintf(&b, "  magpie %s <field> default  that field back to its own default\n", id)
+	fmt.Fprintf(&b, "  pica %s <model>          set its model   (pica models %s lists them)\n", id, id)
+	fmt.Fprintf(&b, "  pica %s <field>          show one field\n", id)
+	fmt.Fprintf(&b, "  pica %s <field> <value>  set another field\n", id)
+	fmt.Fprintf(&b, "  pica %s disconnect       take magpie out and restore its previous settings\n", id)
+	fmt.Fprintf(&b, "  pica %s default          disconnect if connected, otherwise reset its model\n", id)
+	fmt.Fprintf(&b, "  pica %s <field> default  that field back to its own default\n", id)
 	// where fast is the agent's own (Aside's fast role), the two words
 	// alone set that field, so the last word is not left out
 	tier := "[on|off|ultra]"
 	if a.Field("fast") != nil || modelAlias(a, "fast") {
 		tier = "on|off|ultra"
 	}
-	fmt.Fprintf(&b, "  magpie %s fast <provider/model> %s   send its requests for that model in the vendor's fast mode, as the bolt in its model list does\n", id, tier)
+	fmt.Fprintf(&b, "  pica %s fast <provider/model> %s   send its requests for that model in the vendor's fast mode, as the bolt in its model list does\n", id, tier)
 	if a.Start != nil {
 		bin := a.Start().Bin
-		fmt.Fprintf(&b, "  magpie %s run [args…]      start %s, on magpie while its model is magpie's (what your shell's %s runs)\n", id, bin, bin)
-		fmt.Fprintf(&b, "  magpie %s env              the variables and model it is started with\n", id)
+		fmt.Fprintf(&b, "  pica %s run [args…]      start %s, on magpie while its model is magpie's (what your shell's %s runs)\n", id, bin, bin)
+		fmt.Fprintf(&b, "  pica %s env              the variables and model it is started with\n", id)
 	}
 	if a.ID == "claude" {
-		fmt.Fprintf(&b, "  magpie %s run [args…]      start Claude Code through magpie, a plain claude left as it is (what claude-magpie runs)\n", id)
-		fmt.Fprintf(&b, "  magpie %s launcher [add|remove]   the claude-magpie command\n", id)
+		fmt.Fprintf(&b, "  pica %s run [args…]      start Claude Code through magpie, a plain claude left as it is (what claude-magpie runs)\n", id)
+		fmt.Fprintf(&b, "  pica %s launcher [add|remove]   the claude-magpie command\n", id)
 	}
 	if a.ID == "claude-desktop" {
-		fmt.Fprintf(&b, "  magpie %s launcher [add|remove]   Claude Magpie.app (macOS): Desktop on magpie in a folder of its own, your own Claude Desktop left signed in\n", id)
+		fmt.Fprintf(&b, "  pica %s launcher [add|remove]   Claude Magpie.app (macOS): Desktop on magpie in a folder of its own, your own Claude Desktop left signed in\n", id)
 	}
 	// the tiers (Claude Code, Claude Desktop) and roles (omp) that take a
 	// model of their own, beside the main one (KoiLx0 on X)
 	if slots := slotKeys(a); len(slots) > 0 {
-		fmt.Fprintf(&b, "  magpie %s %s <model>   give one its own model (%s); default puts it back on the main model\n", id, slots[0], strings.Join(slots, ", "))
+		fmt.Fprintf(&b, "  pica %s %s <model>   give one its own model (%s); default puts it back on the main model\n", id, slots[0], strings.Join(slots, ", "))
 	}
 	var keys []string
 	for _, f := range a.Fields {
@@ -196,15 +183,15 @@ func agentHelp(a *agent.Agent) string {
 		if n > 1 {
 			names = strings.Join(both[:n-1], ", ") + " and " + both[n-1]
 		}
-		fmt.Fprintf(&b, "  %s alone name the %s: magpie %s %s sets its %s to %s\n", names, a.Fields[0].Label, id, both[0], a.Fields[0].Label, both[0])
+		fmt.Fprintf(&b, "  %s alone name the %s: pica %s %s sets its %s to %s\n", names, a.Fields[0].Label, id, both[0], a.Fields[0].Label, both[0])
 		// they are the agent's own models, not magpie's: setting one takes
 		// magpie out (#2000, read as a query of the tier)
-		fmt.Fprintf(&b, "  they are %s's own models, not magpie's: setting one takes magpie out; magpie %s alone shows each\n", a.Name, id)
+		fmt.Fprintf(&b, "  they are %s's own models, not magpie's: setting one takes magpie out; pica %s alone shows each\n", a.Name, id)
 	}
 	return b.String()
 }
 
-// flagArg is an argument to `magpie <agent> …` that is a flag, which no
+// flagArg is an argument to `pica <agent> …` that is a flag, which no
 // agent form takes: it is said to be one, rather than set as a model or a
 // field's value. A negative number is a value.
 func flagArg(args []string) string {

@@ -20,8 +20,9 @@ func TestLoopbackProviderStaysOnItsComputer(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 	pc, mac := newComputer(t), newComputer(t)
 	sync := func(c computer) {
 		t.Helper()
@@ -140,8 +141,9 @@ func TestServersLoopbackProvidersGoBackUp(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 	c := newComputer(t)
 	c.use(t)
 	sync := func() {

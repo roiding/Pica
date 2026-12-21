@@ -21,8 +21,9 @@ func TestSyncLibraryPlugins(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(ctx); err != nil {

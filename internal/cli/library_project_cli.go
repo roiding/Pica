@@ -12,61 +12,61 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-const libraryProjectUsage = `magpie library project [--json]      the projects (Library › Projects) and the skills each has
-  magpie library project add <dir>         add a folder whose agents can be given library skills
-  magpie library project rm <dir> [--keep-files]   take it off; --keep-files leaves what magpie put there, yours from then on
-  magpie library project skills <dir> [--json]     its skills, for which agents, and where each is placed
-  magpie library project skill add <dir> <skill…> [agents=a,b…]   give it skills: by default for the agents its skills
+const libraryProjectUsage = `pica library project [--json]      the projects (Library › Projects) and the skills each has
+  pica library project add <dir>         add a folder whose agents can be given library skills
+  pica library project rm <dir> [--keep-files]   take it off; --keep-files leaves what magpie put there, yours from then on
+  pica library project skills <dir> [--json]     its skills, for which agents, and where each is placed
+  pica library project skill add <dir> <skill…> [agents=a,b…]   give it skills: by default for the agents its skills
                                      are for already, or, with none yet, every agent here that reads a project's skills
-  magpie library project skill rm <dir> <skill…>   take skills out of it
-  magpie library project skill agents <dir> <skill> <a,b…|none>   the agents it has the skill for
-  magpie library project copy <dir> on|off copies of its skills in place of links to the library's
-  magpie library project main-only <dir> on|off keep its set to this checkout: the repository's other worktrees get none of it
-  magpie library project server [list] <dir> [--json]   its MCP servers and the agents each is for
-  magpie library project server add <dir> <server…> [agents=a,b…]   give it library servers: by default for the agents
+  pica library project skill rm <dir> <skill…>   take skills out of it
+  pica library project skill agents <dir> <skill> <a,b…|none>   the agents it has the skill for
+  pica library project copy <dir> on|off copies of its skills in place of links to the library's
+  pica library project main-only <dir> on|off keep its set to this checkout: the repository's other worktrees get none of it
+  pica library project server [list] <dir> [--json]   its MCP servers and the agents each is for
+  pica library project server add <dir> <server…> [agents=a,b…]   give it library servers: by default for the agents
                                      its servers are for already, or, with none yet, every agent here that reads a
                                      project's MCP file
-  magpie library project server rm <dir> <server…>   take servers out of it
-  magpie library project server agents <dir> <server> <a,b…|none>   the agents it has the server for
-  magpie library project subagent [list] <dir> [--json]   its subagents and the agents each is for
-  magpie library project subagent add <dir> <subagent…> [agents=a,b…]   the same for library subagents
-  magpie library project subagent rm <dir> <subagent…>   take subagents out of it
-  magpie library project subagent agents <dir> <subagent> <a,b…|none>   the agents it has the subagent for
-  magpie library project hook [list] <dir> [--json]   its own hooks and the agents each is for
-  magpie library project hook add <dir> <hook…> [agents=a,b…]   give it library hooks, one at a time, written into
+  pica library project server rm <dir> <server…>   take servers out of it
+  pica library project server agents <dir> <server> <a,b…|none>   the agents it has the server for
+  pica library project subagent [list] <dir> [--json]   its subagents and the agents each is for
+  pica library project subagent add <dir> <subagent…> [agents=a,b…]   the same for library subagents
+  pica library project subagent rm <dir> <subagent…>   take subagents out of it
+  pica library project subagent agents <dir> <subagent> <a,b…|none>   the agents it has the subagent for
+  pica library project hook [list] <dir> [--json]   its own hooks and the agents each is for
+  pica library project hook add <dir> <hook…> [agents=a,b…]   give it library hooks, one at a time, written into
                                      .claude/settings.local.json and .codex/hooks.json beside what's there
-  magpie library project hook rm <dir> <hook…>   take them out, only the entries magpie wrote
-  magpie library project hook agents <dir> <hook> <a,b…|none>   the agents it has the hook for
-  magpie library project plugin [list] <dir> [--json]   the library's plugins and Claude Code's own, and which are on
-  magpie library project plugin on <dir> <plugin…> [agents=a,b…]   turn plugins on in it: a library plugin's parts go
+  pica library project hook rm <dir> <hook…>   take them out, only the entries magpie wrote
+  pica library project hook agents <dir> <hook> <a,b…|none>   the agents it has the hook for
+  pica library project plugin [list] <dir> [--json]   the library's plugins and Claude Code's own, and which are on
+  pica library project plugin on <dir> <plugin…> [agents=a,b…]   turn plugins on in it: a library plugin's parts go
                                      where its agents read the project's own (by default the agents its plugins are
                                      for already, or every agent here that reads one); a plugin Claude Code installed
                                      (name@marketplace, or its name alone when only one has it) is turned on in
                                      .claude/settings.local.json, for this project alone
-  magpie library project plugin off <dir> <plugin…>   turn them off: only what magpie wrote for them comes out
-  magpie library project pi [list] <dir> [--json]   its packages for Pi (.pi/settings.json) and the project's own
-  magpie library project pi add|on <dir> <source…>   give it packages for Pi: npm:<name>[@version] or a git source; Pi
+  pica library project plugin off <dir> <plugin…>   turn them off: only what magpie wrote for them comes out
+  pica library project pi [list] <dir> [--json]   its packages for Pi (.pi/settings.json) and the project's own
+  pica library project pi add|on <dir> <source…>   give it packages for Pi: npm:<name>[@version] or a git source; Pi
                                      installs them when it next starts there
-  magpie library project pi off <dir> <source…>   keep them listed but loading nothing; on turns them on again
-  magpie library project pi rm <dir> <source…>   take them out, only what magpie wrote
-  magpie library project pi adopt <dir> <source…>   switch a package the project declares itself, left as written
-  magpie library project instructions <dir> [--json]   its own instructions, the agents they're for and the files
-  magpie library project instructions <dir> text <text…>|--file <f>|-   set them ("" takes them out); written, between
+  pica library project pi off <dir> <source…>   keep them listed but loading nothing; on turns them on again
+  pica library project pi rm <dir> <source…>   take them out, only what magpie wrote
+  pica library project pi adopt <dir> <source…>   switch a package the project declares itself, left as written
+  pica library project instructions <dir> [--json]   its own instructions, the agents they're for and the files
+  pica library project instructions <dir> text <text…>|--file <f>|-   set them ("" takes them out); written, between
                                      magpie's two marker lines, into the project file each agent reads: by default for
                                      the agents the shared instructions are on for, else every agent here that reads one
-  magpie library project instructions <dir> agents <a,b…|none>   the agents whose project file they're written into
-  magpie library project instructions <dir> with <dir…|none>   the other projects that share them: each takes the
+  pica library project instructions <dir> agents <a,b…|none>   the agents whose project file they're written into
+  pica library project instructions <dir> with <dir…|none>   the other projects that share them: each takes the
                                      text, and a change to it reaches them all; one left out keeps it as its own
-  magpie library project export <dir> [file]   what the project has, and the hooks, subagents and sources that
+  pica library project export <dir> [file]   what the project has, and the hooks, subagents and sources that
                                      takes, as JSON (to the file, or printed): no key, sign-in or other project
-  magpie library project apply <file|-> <dir>   give a folder (made a project) what an export has: added to what
+  pica library project apply <file|-> <dir>   give a folder (made a project) what an export has: added to what
                                      it has already, so again changes nothing; what this library lacks is named
                                      <dir> may be relative, or "." for the folder you're in. A skill that couldn't be
                                      placed (a folder there that isn't magpie's is left as it is) is named, and the
                                      command exits with status 1.
 `
 
-// libraryProjectCmd is magpie library project …: the window's Library ›
+// libraryProjectCmd is pica library project …: the window's Library ›
 // Projects page from a terminal (#5193), through the same library calls
 // its page makes.
 func libraryProjectCmd(args []string) error {
@@ -90,7 +90,7 @@ func libraryProjectCmd(args []string) error {
 			return err
 		}
 		fmt.Println(green.Render("✓"), dir, "is a project")
-		fmt.Println(muted.Render("  magpie library project skill add " + quoteArg(dir) + " <skill…> gives it skills"))
+		fmt.Println(muted.Render("  pica library project skill add " + quoteArg(dir) + " <skill…> gives it skills"))
 		return nil
 	case "rm", "remove":
 		keep := false
@@ -117,7 +117,7 @@ func libraryProjectCmd(args []string) error {
 		}
 		// what couldn't be taken out keeps the project listed
 		if p, _ := library.ProjectAt(dir); p != "" {
-			return fmt.Errorf("%s stays a project: magpie couldn't take everything it placed out of it (magpie library project skills %s)", dir, quoteArg(dir))
+			return fmt.Errorf("%s stays a project: magpie couldn't take everything it placed out of it (pica library project skills %s)", dir, quoteArg(dir))
 		}
 		if keep {
 			fmt.Println(green.Render("✓"), dir, "is no project now; what magpie put there is left as it is")
@@ -310,7 +310,7 @@ func projectDir(typed string) (string, error) {
 	}
 	if dir == "" {
 		abs, _ := library.ProjectPath(typed)
-		return "", fmt.Errorf("%s isn't a project: magpie library project add %s adds it", abs, quoteArg(abs))
+		return "", fmt.Errorf("%s isn't a project: pica library project add %s adds it", abs, quoteArg(abs))
 	}
 	return dir, nil
 }
@@ -419,7 +419,7 @@ func skillPlaces(p *library.ProjectView, name string) (placed []string, why stri
 	}
 	sort.Strings(placed)
 	if why = p.Problems[name]; why == "" && len(placed) < len(want) {
-		why = "not in the project (magpie library sync says why)"
+		why = "not in the project (pica library sync says why)"
 	}
 	return placed, why
 }
@@ -447,7 +447,7 @@ func listProjects(dir string, asJSON bool) error {
 		return e.Encode(ps)
 	}
 	if len(ps) == 0 {
-		fmt.Println(muted.Render("No projects yet · magpie library project add <dir>"))
+		fmt.Println(muted.Render("No projects yet · pica library project add <dir>"))
 		return nil
 	}
 	for _, p := range ps {
@@ -464,7 +464,7 @@ func listProjects(dir string, asJSON bool) error {
 		}
 		sort.Strings(names)
 		if len(names) == 0 {
-			fmt.Println(" ", muted.Render("no skills yet · magpie library project skill add "+quoteArg(p.Dir)+" <skill…>"))
+			fmt.Println(" ", muted.Render("no skills yet · pica library project skill add "+quoteArg(p.Dir)+" <skill…>"))
 		}
 		for _, n := range names {
 			placed, why := skillPlaces(&p, n)
@@ -486,7 +486,7 @@ func quoteArg(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// projectInstrCmd is magpie library project instructions …: the project's
+// projectInstrCmd is pica library project instructions …: the project's
 // own instructions, as the Instructions page's project card sets them.
 func projectInstrCmd(rest []string, usage func() error) error {
 	asJSON := slices.Contains(rest, "--json")
@@ -605,11 +605,11 @@ func showProjectInstr(dir string, asJSON bool) error {
 		return e.Encode(map[string]any{"dir": p.Dir, "text": p.Instr, "agents": p.InstrAgents, "files": p.InstrFiles, "with": p.InstrWith})
 	}
 	if p.Instr == "" {
-		fmt.Println(muted.Render("No instructions of its own · magpie library project instructions " + quoteArg(dir) + " text <text…>"))
+		fmt.Println(muted.Render("No instructions of its own · pica library project instructions " + quoteArg(dir) + " text <text…>"))
 		return nil
 	}
 	if len(p.InstrAgents) == 0 {
-		fmt.Println(muted.Render("for no agent · magpie library project instructions " + quoteArg(dir) + " agents <a,b…>"))
+		fmt.Println(muted.Render("for no agent · pica library project instructions " + quoteArg(dir) + " agents <a,b…>"))
 	} else {
 		fmt.Println(bold.Render(strings.Join(p.InstrAgents, ", ")), muted.Render(strings.Join(p.InstrFiles, " ")))
 	}

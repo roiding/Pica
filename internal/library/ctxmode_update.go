@@ -184,10 +184,7 @@ func ctxClaudeVersion(a *agent.Agent) string {
 func ctxClaudeUpdate(a *agent.Agent) error {
 	bin, env := ctxBin(a), ctxClaudeEnv(a)
 	if bin == "" {
-		var err error
-		if bin, err = ctxGetClaude(); err != nil {
-			return err
-		}
+		return fmt.Errorf("Claude Code's command isn't on this computer: install Claude Code first")
 	}
 	// the marketplace's copy first: `plugin update` compares the
 	// installed version with it, and an old copy says it is the latest

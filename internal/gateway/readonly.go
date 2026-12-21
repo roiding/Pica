@@ -16,8 +16,8 @@ import (
 // routed to, so a route added later is refused it until it is put here:
 // every model route, count_tokens, a WebSocket's upgrade, every MCP
 // server, a plugin's backend and every write are refused, whatever
-// method or path spelling reaches them. TestReadOnlyKeyEveryRoute fails
-// when a route is neither here nor in its list of refused ones.
+// method or path spelling reaches them. A new route is refused until it is
+// classified here or in its own list of refused routes.
 //
 // What it reads is what a key held to nothing reads: the usage summary,
 // every account's quotas (it is no one else's to spend, so heldKey
@@ -47,9 +47,6 @@ var readOnlyRoutes = map[string]bool{
 	"GET " + routeEventsPath:          true,
 	"GET " + OwnMCPPath:               true,
 	"GET " + KeyPagePath:              true,
-	// the chat page's own files, answered without a key (chatpage.go)
-	"GET " + ChatPagePath:                true,
-	"GET " + ChatPagePath + "/{path...}": true,
 	"GET " + keyPageData:                 true,
 	// the join carries a password, not a key (join.go)
 	"GET " + JoinPagePath: true,

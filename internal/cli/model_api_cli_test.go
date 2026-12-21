@@ -33,7 +33,7 @@ func apiHome(t *testing.T, chat, anthropic string) {
 	}
 }
 
-// magpie model api sets the API a model is asked on, as the provider
+// pica model api sets the API a model is asked on, as the provider
 // editor's picker does, for several models at once (yew_fence_931206 on
 // Discord: a script setting each model of one key's relay); apis lists
 // them, and --reset or auto takes them off. --help prints the usage, and a
@@ -98,7 +98,7 @@ func TestModelAPICmd(t *testing.T) {
 		{"model", "api", "-h"},
 		{"model", "apis", "--help"},
 	} {
-		if out, err := runOut(t, help...); err != nil || !strings.Contains(out, "magpie model api <provider/model>... <api>") {
+		if out, err := runOut(t, help...); err != nil || !strings.Contains(out, "pica model api <provider/model>... <api>") {
 			t.Errorf("%v: %q %v", help, out, err)
 		}
 	}
@@ -183,7 +183,7 @@ func TestModelAPIReachesTheRunningGateway(t *testing.T) {
 	ask("from chat", "/v1/chat/completions")
 }
 
-// magpie model api asks a Mistral preset key's kind of whoami before it
+// pica model api asks a Mistral preset key's kind of whoami before it
 // lists the APIs, as the editor's Save does (uk.jent on Discord): this
 // process has placed no key, so a Studio key's model was refused
 // Responses with "add another URL under More endpoints". A Studio key's

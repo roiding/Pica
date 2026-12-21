@@ -1736,6 +1736,9 @@ func (p Price) sane() bool {
 			return false
 		}
 	}
+	if p.PeakSchedule != nil && !p.PeakSchedule.Valid() {
+		return false
+	}
 	return true
 }
 

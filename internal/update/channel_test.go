@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -25,10 +26,9 @@ func stableFor(t *testing.T, channel string) {
 	t.Cleanup(func() { settings.Save(before) })
 }
 
-// The Stable channel (ssharpcc on X) and Daily (fishmagic80 on X): the
-// feed is asked with channel=stable or channel=daily, and only then; every version asks it as before. The
-// language goes with it either way.
-func TestLatestAsksTheChannel(t *testing.T) {
+// A configured custom feed still receives channel and lang in the query,
+// but Pica has one release stream: the response is not a channel pick.
+func TestLatestCustomFeedKeepsChannelAndLangQuery(t *testing.T) {
 	var (
 		mu    sync.Mutex
 		asked []string
@@ -37,26 +37,26 @@ func TestLatestAsksTheChannel(t *testing.T) {
 		mu.Lock()
 		asked = append(asked, r.URL.RawQuery)
 		mu.Unlock()
-		v := "0.1.1600"
-		switch r.URL.Query().Get("channel") {
-		case "stable":
-			v = "0.1.1550"
-		case "daily":
-			v = "0.1.1590"
-		}
-		json.NewEncoder(w).Encode(Release{Version: v})
+		json.NewEncoder(w).Encode(Release{
+			Version: "0.1.4000",
+			Assets: map[string]Asset{BinaryAsset(): {
+				URL:    "https://example.invalid/" + BinaryAsset(),
+				Size:   1,
+				SHA256: strings.Repeat("ab", 32),
+			}},
+		})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL+"/api/latest")
 	ctx := context.Background()
 
-	for _, c := range []struct{ channel, lang, query, version string }{
-		{"", "zh", "lang=zh", "0.1.1600"},
-		{"", "", "", "0.1.1600"},
-		{settings.UpdateStable, "zh", "channel=stable&lang=zh", "0.1.1550"},
-		{settings.UpdateStable, "", "channel=stable", "0.1.1550"},
-		{settings.UpdateDaily, "ja", "channel=daily&lang=ja", "0.1.1590"},
-		{settings.UpdateDaily, "", "channel=daily", "0.1.1590"},
+	for _, c := range []struct{ channel, lang, query string }{
+		{"", "zh", "lang=zh"},
+		{"", "", ""},
+		{settings.UpdateStable, "zh", "channel=stable&lang=zh"},
+		{settings.UpdateStable, "", "channel=stable"},
+		{settings.UpdateDaily, "ja", "channel=daily&lang=ja"},
+		{settings.UpdateDaily, "", "channel=daily"},
 	} {
 		t.Run(fmt.Sprintf("%q %q", c.channel, c.lang), func(t *testing.T) {
 			stableFor(t, c.channel)
@@ -72,8 +72,8 @@ func TestLatestAsksTheChannel(t *testing.T) {
 			if len(asked) != 1 || asked[0] != c.query {
 				t.Fatalf("asked %q, want %q", asked, c.query)
 			}
-			if rel.Version != c.version {
-				t.Fatalf("got %s, want %s", rel.Version, c.version)
+			if rel.Version != "0.1.4000" {
+				t.Fatalf("got %s, want the single Pica release", rel.Version)
 			}
 		})
 	}
@@ -105,28 +105,38 @@ func TestStableNotesAreAll(t *testing.T) {
 	}
 }
 
-// Stable's and Daily's release is the site's pick, which GitHub keeps a
-// copy of (fallback.go): a failed feed goes on to GitHub on every channel,
-// and GitHub only skips the feed on every channel (coldin04 on X: Daily
-// and Stable asked usemagpie.ai on GitHub only).
-func TestEveryChannelFollowsTheSource(t *testing.T) {
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
+// Every channel reads Pica's GitHub release by default. The test feed
+// override is used only when configured and falls back to GitHub on error.
+func TestEveryChannelUsesPicaGitHubByDefault(t *testing.T) {
+	ctx := context.Background()
 	for _, c := range []struct {
 		channel string
 		picked  bool
 	}{{"", false}, {settings.UpdateDaily, true}, {settings.UpdateStable, true}} {
-		stableFor(t, c.channel)
-		if Picked() != c.picked || Channel() != c.channel {
-			t.Fatalf("%q: Picked %v, Channel %q", c.channel, Picked(), Channel())
+		name := c.channel
+		if name == "" {
+			name = "every version"
 		}
-		sourceFor(t, "")
-		if !fallsBack(context.Background()) || githubOnly() {
-			t.Errorf("%q automatic: fallsBack %v, githubOnly %v", c.channel, fallsBack(context.Background()), githubOnly())
-		}
-		sourceFor(t, settings.UpdateSourceGitHub)
-		if fallsBack(context.Background()) || !githubOnly() {
-			t.Errorf("%q GitHub only: fallsBack %v, githubOnly %v", c.channel, fallsBack(context.Background()), githubOnly())
-		}
+		t.Run(name, func(t *testing.T) {
+			stableFor(t, c.channel)
+			if Picked() != c.picked || Channel() != c.channel {
+				t.Fatalf("%q: Picked %v, Channel %q", c.channel, Picked(), Channel())
+			}
+
+			// With no test feed configured, Pica reads GitHub directly.
+			t.Setenv("MAGPIE_UPDATE_FEED", "")
+			if fallsBack(ctx) || !githubOnly() {
+				t.Errorf("%q without custom feed: fallsBack %v, githubOnly %v",
+					c.channel, fallsBack(ctx), githubOnly())
+			}
+
+			// A failing test feed falls back to GitHub.
+			t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/api/latest")
+			if !fallsBack(ctx) || githubOnly() {
+				t.Errorf("%q custom feed: fallsBack %v, githubOnly %v",
+					c.channel, fallsBack(ctx), githubOnly())
+			}
+		})
 	}
 }
 

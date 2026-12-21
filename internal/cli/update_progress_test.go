@@ -20,7 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `magpie update` said "downloading …" and then nothing until the file
+// `pica update` said "downloading …" and then nothing until the file
 // was in (@ahz2ygnhjmIJ0E0 on X). It now draws how far along the download
 // is and how fast, through the real downloader from a fake release: on a
 // terminal one line redrawn in place and ended, elsewhere plain lines; a

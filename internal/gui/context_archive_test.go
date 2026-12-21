@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -24,8 +23,8 @@ import (
 // the reply beside it, masked as the copy in memory is; a request the
 // archive has no copy of says why.
 func TestContextTextFromTheArchive(t *testing.T) {
-	h := archiveHome(t, fakeArchive{objs: map[string][]byte{}})
-	archiveBucket = func() (archiveStore, bool) { return nil, false }
+	store := fakeArchive{objs: map[string][]byte{}}
+	h := archiveHome(t, store)
 	unmask := gwmw.Mask(masking.Masker{})
 	t.Cleanup(unmask)
 	prev := served.Swap(nil)
@@ -43,9 +42,7 @@ func TestContextTextFromTheArchive(t *testing.T) {
 	obj, _ := json.Marshal(gateway.Archived{ID: "2026-10-02/101010-00000000000000aa", Call: gateway.Call{Model: "p/m", Status: 200, From: provider.Anthropic},
 		Request:  gateway.ArchivePart{Method: "POST", Path: "/v1/messages", Body: req, Size: int64(len(req))},
 		Response: gateway.ArchivePart{Status: 200, Body: res, Size: int64(len(res))}})
-	if err := gateway.LocalArchive().Put(context.Background(), archiveObject, obj); err != nil {
-		t.Fatal(err)
-	}
+	store.objs[archiveObject] = obj
 	day := time.Date(2026, 10, 2, 10, 10, 10, 0, time.Local)
 	route := func(id int64, archive string) []byte {
 		r := ctxRoute(id, "claude", "s1", 3000, 1000, 200000, 0)

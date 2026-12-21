@@ -477,6 +477,8 @@ fi
 mode=$1
 sha=$2
 shift 2
+target_args=("$@")
+scope=full
 
 case "$mode" in
     go|go-vet|go-build|go-test|guards|site|ui) ;;
@@ -497,6 +499,9 @@ case "$mode" in
                 *"/../"*) die "$mode paths must stay inside the checkout: $arg" ;;
             esac
         done
+        if ((${#target_args[@]} > 0)); then
+            scope=targets
+        fi
         ;;
     go|go-build|guards|site)
         if (($# != 0)); then
@@ -508,6 +513,8 @@ esac
 command -v docker >/dev/null 2>&1 || die "docker CLI is required on the Linux host"
 command -v git >/dev/null 2>&1 || die "git is required on the Linux host"
 command -v tar >/dev/null 2>&1 || die "tar is required to snapshot the verified runner context"
+command -v flock >/dev/null 2>&1 \
+    || die "flock is required so runs sharing PICA_STATE_DIR cannot overlap"
 
 if [[ -n "$snapshot_invocation" ]]; then
     check_clean_absolute_path "PICA_RUNNER_SOURCE" "$launcher_source"
@@ -601,6 +608,9 @@ if [[ "$mode" == ui && -n "$ui_shard" ]]; then
         || die "PICA_UI_SHARD must be a 1-based I/N value, such as 2/10"
     (( BASH_REMATCH[1] <= BASH_REMATCH[2] )) \
         || die "PICA_UI_SHARD index must not exceed its shard count"
+    if ((${#target_args[@]} == 0)); then
+        scope=shard
+    fi
 fi
 
 go_timeout=${PICA_GO_TIMEOUT:-30m}
@@ -679,14 +689,12 @@ else
         || die "cannot create the state lock: $lock_file"
 fi
 chmod 0600 "$lock_file"
-if command -v flock >/dev/null 2>&1; then
-    exec 9>>"$lock_file"
-    if ! flock -n 9; then
-        printf 'pica-test: waiting for the active run on this host...\n' >&2
-        while ! flock -n 9; do
-            sleep 1
-        done
-    fi
+exec 9>>"$lock_file"
+if ! flock -n 9; then
+    printf 'pica-test: waiting for the active run on this host...\n' >&2
+    while ! flock -n 9; do
+        sleep 1
+    done
 fi
 
 if [[ -n "$cache_dir" ]]; then
@@ -749,7 +757,7 @@ publish_result_file() {
 }
 
 write_result() {
-    local rc=$1 result_tmp exit_tmp
+    local rc=$1 result_tmp exit_tmp target_index
     [[ -z "$result_written" ]] || return 0
     result_tmp=$(mktemp "$run_dir/.result.XXXXXXXX") \
         || {
@@ -774,6 +782,11 @@ write_result() {
         printf 'runner_sha=%s\n' "$runner_sha"
         printf 'repo_url=%s\n' "$repo_url"
         printf 'cache=%s\n' "$cache_desc"
+        printf 'scope=%s\n' "$scope"
+        printf 'target_count=%d\n' "${#target_args[@]}"
+        for target_index in "${!target_args[@]}"; do
+            printf 'target_%d=%q\n' "$((target_index + 1))" "${target_args[$target_index]}"
+        done
         printf 'cpus=%s\n' "$cpus"
         printf 'memory=%s\n' "$memory"
         printf 'pids=%s\n' "$pids"
@@ -1004,7 +1017,10 @@ set +e
 set -m
 (
     set +m
-    docker build --build-arg "PICA_RUNNER_SHA=$runner_sha" \
+    env \
+        http_proxy= https_proxy= ftp_proxy= all_proxy= no_proxy= \
+        HTTP_PROXY= HTTPS_PROXY= FTP_PROXY= ALL_PROXY= NO_PROXY= \
+        docker build --build-arg "PICA_RUNNER_SHA=$runner_sha" \
         -f "$runner_context/Dockerfile" -t "$image" "$runner_context" 2>&1 \
         | tee -a "$output_log"
     exit "${PIPESTATUS[0]}"

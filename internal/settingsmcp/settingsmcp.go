@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/requestdebug"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/settingsapi"
 )
@@ -37,6 +38,7 @@ const (
 	listSettingsTool  = "list_settings"
 	setSettingTool    = "set_setting"
 	setAgentModelTool = "set_agent_model"
+	requestDebugTool  = "request_debug"
 )
 
 // Hidden are the settings whose values are never read here: a proxy's
@@ -123,6 +125,16 @@ func (tools) Tools() []any {
 			}, "required": []string{"agent", "value"}},
 			"annotations": write,
 		},
+		map[string]any{
+			"name":        requestDebugTool,
+			"title":       "Gateway request debugging",
+			"description": "Turns on-demand local request debugging on or off, reports its status, shows a redacted request by id, and exports redacted diagnostics locally. Only gateway requests are recorded; nothing is sent. Debugging stays on until turned off.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
+				"action": map[string]any{"type": "string", "enum": []string{"status", "on", "off", "get", "list", "export"}, "description": "status, on, off, get a request by id, list recent request ids, or export redacted diagnostics to a local file"},
+				"id":     map[string]any{"type": "string", "description": "The request id for get or export; empty exports all recent records"},
+			}},
+			"annotations": write,
+		},
 	}
 }
 
@@ -169,6 +181,45 @@ func (tools) Call(ctx context.Context, name string, args json.RawMessage) (strin
 			return "", fmt.Errorf("the arguments don't read: %v", err)
 		}
 		return setAgentModel(strings.TrimSpace(in.Agent), strings.TrimSpace(in.Field), strings.TrimSpace(in.Value))
+	case requestDebugTool:
+		var in struct{ Action, ID string }
+		if err := json.Unmarshal(args, &in); err != nil {
+			return "", fmt.Errorf("the arguments don't read: %v", err)
+		}
+		switch strings.TrimSpace(in.Action) {
+		case "status", "":
+			return asJSON(requestdebug.Status())
+		case "on":
+			if err := requestdebug.Set(true); err != nil {
+				return "", err
+			}
+			return asJSON(requestdebug.Status())
+		case "off":
+			if err := requestdebug.Set(false); err != nil {
+				return "", err
+			}
+			return asJSON(requestdebug.Status())
+		case "get":
+			rec, err := requestdebug.Get(strings.TrimSpace(in.ID))
+			if err != nil {
+				return "", err
+			}
+			return asJSON(rec)
+		case "list":
+			rows, err := requestdebug.List()
+			if err != nil {
+				return "", err
+			}
+			return asJSON(rows)
+		case "export":
+			path, err := requestdebug.Export(strings.TrimSpace(in.ID))
+			if err != nil {
+				return "", err
+			}
+			return asJSON(map[string]string{"path": path})
+		default:
+			return "", fmt.Errorf("no request debug action %q", in.Action)
+		}
 	}
 	return "", fmt.Errorf("no tool %q", name)
 }
@@ -249,7 +300,7 @@ type Group struct {
 
 func config() Config {
 	c := Config{Agents: []Agent{}, Providers: []Provider{}, Groups: []Group{}}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		out := Agent{ID: a.ID, Name: a.Name, Wired: a.Wired()}
 		vals := a.Values()
 		for _, f := range a.Fields {
@@ -438,6 +489,9 @@ func typeWord(t reflect.Type) string {
 // other setting stays as it is, and a value that doesn't check out
 // writes nothing.
 func setSetting(key string, value json.RawMessage) (string, error) {
+	if key == "requestDebug" {
+		return "", errors.New("requestDebug is switched by the request_debug tool: nothing was changed")
+	}
 	if _, ok := Writable[key]; !ok {
 		if settingsapi.Known(key) {
 			return "", fmt.Errorf("%s is changed in magpie's Settings, not here: nothing was changed", key)
@@ -530,7 +584,7 @@ func setAgentModel(id, key, value string) (string, error) {
 	if id == "" {
 		return "", errors.New("say which agent (get_config gives their ids): nothing was changed")
 	}
-	a, err := agent.Find(id)
+	a, err := agent.FindIn(agent.Supported(), id)
 	if err != nil {
 		return "", fmt.Errorf("%v: nothing was changed", err)
 	}

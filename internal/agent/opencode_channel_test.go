@@ -39,9 +39,12 @@ func TestOpenCodeChannelBuilds(t *testing.T) {
 		if two && !openCodeDiscovers(v) {
 			t.Errorf("OpenCode %q doesn't load magpie's plugin", v)
 		}
-		if got, want := cliSpecs["opencode"].line(v), map[bool]string{true: "@opencode/cli", false: "opencode-ai"}[two || v == "2.5.1"]; got != want {
-			t.Errorf("an OpenCode %q from its installer is updated from %s, want %s", v, got, want)
-		}
+	}
+	// both of its npm packages are still read for the version: Pica updates
+	// neither, but an OpenCode installed from either is detected and told
+	// which one it is
+	if npm := cliSpecs["opencode"].npm; len(npm) != 2 || npm[0] != "@opencode/cli" || npm[1] != "opencode-ai" {
+		t.Errorf("OpenCode's npm packages = %v, want @opencode/cli and opencode-ai", npm)
 	}
 	// what an npm install of @opencode/cli@dev says, read whole
 	if got := parseVersion("opencode v0.0.0-dev-1431"); got != "0.0.0-dev-1431" {

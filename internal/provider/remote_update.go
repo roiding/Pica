@@ -86,7 +86,7 @@ func RemoteVersion(ctx context.Context, p Provider) string {
 		Name    string `json:"name"`
 		Version string `json:"version"`
 	}
-	if json.Unmarshal(b, &info) != nil || info.Name != "magpie" {
+	if json.Unmarshal(b, &info) != nil || (info.Name != "pica" && info.Name != "magpie") {
 		return ""
 	}
 	return info.Version

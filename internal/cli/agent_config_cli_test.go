@@ -11,7 +11,7 @@ import (
 )
 
 // configHomeFiles is every file under the sandbox's HOME and config dirs, by
-// path, with its content: `magpie agent config` must leave them as they
+// path, with its content: `pica agent config` must leave them as they
 // were.
 func configHomeFiles(t *testing.T) map[string]string {
 	t.Helper()
@@ -29,7 +29,7 @@ func configHomeFiles(t *testing.T) map[string]string {
 	return out
 }
 
-// `magpie agent config` (#7002, Geequlim on X) prints an agent's files
+// `pica agent config` (#7002, Geequlim on X) prints an agent's files
 // for another computer and writes nothing here; --help says how, and a
 // bad value is refused before anything is made.
 func TestAgentConfigCommand(t *testing.T) {
@@ -108,12 +108,12 @@ func TestAgentConfigCommand(t *testing.T) {
 	after := configHomeFiles(t)
 	for p, b := range after {
 		if before[p] != b {
-			t.Errorf("magpie agent config wrote %s", p)
+			t.Errorf("pica agent config wrote %s", p)
 		}
 	}
 	for p := range before {
 		if _, ok := after[p]; !ok {
-			t.Errorf("magpie agent config removed %s", p)
+			t.Errorf("pica agent config removed %s", p)
 		}
 	}
 }

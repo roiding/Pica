@@ -11,8 +11,8 @@
 // And 「脱敏这块字体……瘦长的比较别扭」: Insights › Masking's big number
 // was SF Pro Display at weight 100; it is the interface font at the weight
 // and tracking the app's other big numbers have.
-// 258a14 on X: the line under Usage › Context's "Tuned for you" was hard
-// to read over a light background image. The light theme's --faint was
+// 258a14 on X: a quiet help line was hard to read over a light background
+// image. The light theme's --faint was
 // #b9b9c2, 1.77:1 on the page; now both themes' quiet text reads at 4.5:1
 // on every ground of its theme, and over a picture appearance.go inks the
 // text again for the picture's own light or dark end (wallInkCSS,
@@ -79,8 +79,6 @@ function serve(lang, theme, opts = {}) {
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/groups") return json({ groups: [], models: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/tune") return json({ days: 7, agents: [{ agent: "claude", calls: 12, advice: [] }] });
-    if (url.pathname === "/api/context") return json({ days: 7, agents: [], sessions: [] });
     if (url.pathname === "/api/gateway/trace") {
       if (url.searchParams.get("wait")) return new Promise(() => {});
       return json({ mine: true, now: new Date().toISOString(), seq: 0, totals: { requests: 0, rerouted: 0, errors: 0 }, routes: [] });
@@ -118,7 +116,7 @@ async function launch(engine) {
 
 async function open(browser, lang, theme, width, where, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce", colorScheme: theme });
-  await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "mcp"); localStorage.setItem("magpie.usageTab", "context"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "mcp"); } catch {} });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.setDefaultNavigationTimeout(60000);
@@ -199,47 +197,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.ok(await sideways(page) <= 0, `${where}: sideways scroll`);
           assert.deepEqual(errors, [], where);
           await ctx.close();
-        }
-      }
-    }
-  });
-
-  test(`${engine}: Usage › Context's line under "Tuned for you" reads at 4.5:1 in light and dark, over a picture too`, async (t) => {
-    const browser = await launch(engine);
-    t.after(() => browser.close());
-    const veilPct = +INK.veil;
-    for (const theme of ["light", "dark"]) {
-      for (const wall of [null, "#ffffff", "#f2f2f2", "#808080", "#262626", "#000000"]) {
-        for (const lang of langs) {
-          for (const width of [1100, 420]) {
-            const where = `${theme} ${wall || "no picture"} ${lang} ${width}px`;
-            const { ctx, page, errors } = await open(browser, lang, theme, width, "?view=usage", { wall, ink: !!wall, web: width < 800 });
-            const note = page.locator("#view-usage .ctx-tune-note");
-            await note.waitFor();
-            await page.waitForFunction(() => { const e = document.querySelector("#view-usage .ctx-tune-note"); for (let x = e; x; x = x.parentElement) if (getComputedStyle(x).opacity !== "1") return false; return true; });
-            if (lang === "zh" && width === 1100) await shot(page, `${engine}-context-tune-${theme}-${wall ? wall.slice(1) : "plain"}`);
-            const k = await tokens(page);
-            const bg = rgb(k.bg);
-            const ground = wall ? [0, 1, 2].map((i) => bg[i] * veilPct / 100 + hex(wall)[i] * (1 - veilPct / 100)) : bg;
-            if (wall) assert.ok((await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).includes("api/appearance/wallpaper"), `${where}: the picture is drawn`);
-            // every note on the tab that sits on the page: the line under
-            // the heading and the one under it
-            const seen = await page.locator("#view-usage .usage-note").evaluateAll((es) => es.filter((e) => e.offsetParent).map((e) => {
-              let op = 1;
-              for (let x = e; x; x = x.parentElement) op *= parseFloat(getComputedStyle(x).opacity);
-              const onPage = (() => { for (let x = e; x && x !== document.body; x = x.parentElement) { const c = getComputedStyle(x).backgroundColor.match(/[\d.]+/g).map(Number); if ((c[3] ?? 1) > 0.05) return false; } return true; })();
-              return { text: e.textContent.trim().slice(0, 30), color: getComputedStyle(e).color, op, onPage, tune: e.classList.contains("ctx-tune-note") };
-            }));
-            assert.ok(seen.some((s) => s.tune && s.onPage), `${where}: the line under the heading sits on the page`);
-            for (const s of seen.filter((s) => s.onPage)) {
-              const c = rgb(s.color);
-              const r = ratio(over([c[0], c[1], c[2], c[3] * s.op], ground), ground);
-              assert.ok(r >= 4.5, `${where}: "${s.text}" ${s.color} reads at ${r.toFixed(2)}:1`);
-            }
-            assert.ok(await sideways(page) <= 0, `${where}: sideways scroll`);
-            assert.deepEqual(errors, [], where);
-            await ctx.close();
-          }
         }
       }
     }

@@ -112,7 +112,6 @@ func TestAdminAPILibrary(t *testing.T) {
 		{"POST", "/library/skills/here"},
 		{"POST", "/library/servers/save"},
 		{"POST", "/library/instructions/import"},
-		{"POST", "/library/instructions/from-market"},
 		{"GET", "/library"},
 		{"GET", "/library/skill"},
 	} {

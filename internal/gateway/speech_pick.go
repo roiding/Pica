@@ -14,8 +14,8 @@ import (
 // first one a provider that is on serves (FirstServing); "off"; or a
 // model's id (provider/model, group/<id>). A pick magpie can't find any
 // more is kept and said, and Automatic's serves in its place. Every route
-// that asks for no model in particular takes it: the chat page's voice
-// input and read-aloud, a page's dictation and tts, Quick check, and
+// that asks for no model in particular takes it: a page's dictation and
+// tts, Quick check, and
 // /v1/audio/* with no model. A request that names a model is served as
 // named.
 

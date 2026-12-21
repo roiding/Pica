@@ -15,8 +15,8 @@ let autoBackupView = null;
 let autoBackupAt = 0;
 let autoBackupLoad = null;
 let autoBackupSaid = null;
-// the passphrase asked for as the sign-ins are turned on, when none is set
-let autoBackupPhrase = false;
+// the interval asked for when backups are turned on without a passphrase
+let autoBackupPhrase = 0;
 // the versions listed under Versions (chen2652 on Discord: a long list,
 // folded to its count and newest until clicked), kept over redraws
 let autoBackupOpen = false, autoBackupRefocus = false;
@@ -74,26 +74,20 @@ function autoBackupRows(v) {
   const btn = (label, fn) => { const b = el("button", "text", label); b.type = "button"; b.onclick = (e) => fn(b, e); return b; };
   const on = !!v.on;
   const head = row(t("Back up by itself"), v.error ? t("Couldn't back up: {error}", { error: v.error })
-    : on ? (v.signIns ? t("Your providers, settings and profiles, without API keys, and the sign-ins sealed with a passphrase, into a folder on this computer")
-      : t("Your providers, settings and profiles, without API keys or sign-ins, into a folder on this computer")) : t("Off: no backups are made by themselves"),
+    : on ? t("Your providers, settings and profiles with their API keys, and the sign-ins, sealed with a passphrase, into a folder on this computer. Anyone with a backup and the passphrase can use those accounts and keys.")
+      : v.needsPassphrase ? t("Off until a passphrase is set: every backup is sealed with it")
+        : t("Off: no backups are made by themselves"),
   segs([[0, t("Off")], [1, t("1 hour")], [6, t("6 hours")], [24, t("1 day")], [168, t("1 week")]], on ? v.hours : 0,
-    (h) => autoBackupDo("set", h ? { on: true, hours: h } : { on: false })));
+    (h) => {
+      if (h && !v.passphrase) { autoBackupPhrase = h; renderSync(); return; }
+      autoBackupPhrase = 0;
+      autoBackupDo("set", h ? { on: true, hours: h } : { on: false });
+    }));
   if (v.error) head.querySelector(".sub").classList.add("bad", "wraps");
+  if (autoBackupPhrase && !v.passphrase) rows.push(autoBackupPhraseForm(autoBackupPhrase));
   if (on) {
     row(t("Versions kept"), t("The oldest is removed when a new one is made; one is made only when something changed"),
       segs([3, 7, 14, 30].map((n) => [n, String(n)]), v.keep, (n) => autoBackupDo("set", { keep: n })));
-    // the sign-ins (qianxunji, curtinp118 on Discord): off unless picked,
-    // and sealed with a passphrase asked for the first time
-    const asking = autoBackupPhrase && !v.signIns;
-    const said = [t("Off: after a restore on another computer, sign in again"), t("Subscription accounts and plugin sign-ins, sealed with the passphrase set here")];
-    const pick = segs([["off", t("Off")], ["on", t("On")]], v.signIns || asking ? "on" : "off", (x) => {
-      if (x === "on" && !v.passphrase) { autoBackupPhrase = true; renderSync(); return; }
-      autoBackupPhrase = false;
-      autoBackupDo("set", { signIns: x === "on" });
-    });
-    // pointed at, Off and On each say their own (coldin04 on X)
-    row(t("Sign-ins in backups"), said[v.signIns ? 1 : 0], segsSay(pick, said));
-    if (asking) rows.push(autoBackupPhraseForm());
     // the Library's skills and MCP servers, each left out on its own
     // (GenevaVelm7852 on X: Ubuntu and Windows 11, each with servers of
     // its own); a restore keeps this computer's of one left out
@@ -294,23 +288,23 @@ function autoBackupAsk(b, when) {
   cancel.focus(NO_SCROLL);
 }
 
-// autoBackupPhraseForm asks for the passphrase the backups' sign-ins are
-// sealed with, as they are turned on
-function autoBackupPhraseForm() {
+// autoBackupPhraseForm asks for the passphrase every backup is sealed with,
+// the first time backups are turned on
+function autoBackupPhraseForm(hours) {
   const ed = el("div", "editor sync-form auto-backup-phrase");
   const p1 = input("", t("passphrase"), "password");
   const p2 = input("", t("again"), "password");
-  ed.append(...field(t("Passphrase"), p1, t("The sign-ins in each backup are sealed with it. Anyone with a backup and the passphrase can use those accounts. Keep it: without it a backup's sign-ins can't be opened.")),
+  ed.append(...field(t("Passphrase"), p1, t("Every backup and its keys are sealed with it. Anyone with a backup and the passphrase can use those accounts and keys. Keep it: without it a backup can't be opened.")),
     ...field("", p2));
   const go = el("button", "text primary", t("Turn on"));
   const cancel = el("button", "text", t("Cancel"));
   const say = syncBar(ed, "", el("span", "grow"), cancel, go);
-  cancel.onclick = () => { autoBackupPhrase = false; renderSync(); };
+  cancel.onclick = () => { autoBackupPhrase = 0; renderSync(); };
   go.onclick = async () => {
     if (!p1.value) return say(t("Pick a passphrase: the file is sealed with it"));
     if (p1.value !== p2.value) return say(t("The two passphrases differ"));
-    autoBackupPhrase = false;
-    await autoBackupDo("set", { signIns: true, passphrase: p1.value }, go);
+    autoBackupPhrase = 0;
+    await autoBackupDo("set", { on: true, hours, passphrase: p1.value }, go);
   };
   return ed;
 }

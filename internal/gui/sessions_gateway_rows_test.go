@@ -68,25 +68,12 @@ func TestSessionsAPIProjectsGatewayRowsOnly(t *testing.T) {
 		return out.Sessions, after.TotalAlloc - before.TotalAlloc
 	}
 	want := func(n int) []sessions.Session {
-		list := sessions.List(sessions.All)
-		keys := map[string]bool{}
-		for _, s := range list {
-			for _, k := range sessions.GatewayKeys(s) {
-				keys[k] = true
-			}
-		}
-		var ext []sessions.ExternalSession
-		var title func(string, string) string
-		for _, g := range listedGateway(usage.GatewaySessions(time.Time{}, keys)) {
-			ext = append(ext, gatewayListed(g, title))
-		}
-		all := sessions.MergeExternal(list, ext)
-		all = all[:min(n, len(all))]
-		b, _ := json.Marshal(all)
-		var out []sessions.Session
-		json.Unmarshal(b, &out)
-		for i := range out {
-			out[i].Path = tilde(out[i].Path)
+		ext := usage.ListedGateway(nil, n)
+		out := make([]sessions.Session, 0, len(ext))
+		for _, e := range ext {
+			s := gatewayRow(e)
+			s.Path = tilde(s.Path)
+			out = append(out, s)
 		}
 		return out
 	}

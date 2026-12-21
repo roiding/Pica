@@ -92,11 +92,11 @@ type pauseJSON struct {
 // pause hooks, vars for the tests: the agents connected now, whether one
 // is, and an agent's Disconnect and connect.
 var (
-	pauseWired      = func() []*agent.Agent { return wiredOf(agent.Detected()) }
+	pauseWired      = func() []*agent.Agent { return wiredOf(agent.DetectedIn(agent.Supported())) }
 	pauseIsWired    = func(a *agent.Agent) bool { return a.Wired() }
 	pauseDisconnect = func(a *agent.Agent) error { return a.Disconnect() }
 	pauseConnect    = func(a *agent.Agent) error { _, err := a.ConnectHow(); return err }
-	pauseFind       = agent.Find
+	pauseFind       = func(id string) (*agent.Agent, error) { return agent.FindIn(agent.Supported(), id) }
 )
 
 // wiredOf is those of as with magpie in their config.

@@ -414,7 +414,7 @@ func (t *Term) LastScreen() string {
 }
 
 // Screen is the screen as it stands, row by row as drawn, for a person
-// to look at while it runs (magpie claude-code screen, #8075): the boxes
+// to look at while it runs (pica claude-code screen, #8075): the boxes
 // and the spaces between words kept, the blank rows under the last drawn
 // left out. None before the agent draws.
 func (t *Term) Screen() []string {

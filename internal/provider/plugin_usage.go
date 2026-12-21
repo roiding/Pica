@@ -146,9 +146,6 @@ func UsageUnread(agent string) string {
 		}
 		return why
 	}
-	if agent == "antigravity" && BuiltinRetired(agent) {
-		return "retired: these sign-ins serve nothing and aren't read; agy's accounts are agy-cli's (magpie accounts agy-cli)"
-	}
 	return ""
 }
 

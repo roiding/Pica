@@ -14,7 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// The Agents page's Install another agent says Plugins has more agents
+// The Agents page's plugin row says Plugins has more agents
 // (the owner: 因为我们支持Agent插件了，这里是不是也应该显示插件中有更多？):
 // /api/plugins/agents names the agents a suggested plugin adds, leaving
 // out every other kind and one installed here, turned off or pinned to a

@@ -6,32 +6,20 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 )
 
-// A release's files are trusted by one signature, not by the feed's word.
-// The feed (usemagpie.ai/api/latest) is only a courier: whoever can change
-// its answer, the site, a proxy, a mirror, could swap a file and the hash
-// beside it. Release CI signs "magpie release <version>\n" followed by the
-// release's SHA256SUMS with a private key that lives only as the
-// UPDATE_SIGNING_KEY secret of yetone/magpie-releases; the feed carries the
-// SHA256SUMS text and the signature (Release.Signed), and magpie checks it
-// against signingKey, below, which is built into the binary. A file's hash is
-// then the one the signed list gives, and a feed hash that differs is refused.
+// Legacy Magpie releases carry a signed SHA256SUMS list; Pica releases
+// use the SHA-256 digest GitHub computes for each asset and serves over
+// the API's TLS connection. Release.verify supports both: a release with
+// Signed is checked against the embedded Magpie key and the signed list
+// wins; an unsigned release must carry a valid digest for every
+// installable asset. MAGPIE_UPDATE_FEED is an explicitly configured test
+// feed, whose unsigned releases still need those digests.
 //
-// Versions from firstSigned on must carry a valid signature. A build that
-// holds the key is a release from firstSigned on and only moves to a newer
-// one, so every update it takes is of the signed era; the older releases
-// (and the first update into the signed era, taken by a binary that has no
-// key yet) are checked by SHA-256 from the feed as before.
-
 // signingKey is the public half (base64, raw 32 bytes) of the release
 // signing key. A var for tests.
 var signingKey = "3XuYQEohIRDF+zxGQry1iXGZ1cfKYFX3vsST6GSSbYQ="
-
-// firstSigned is the first release published with a SHA256SUMS.sig.
-const firstSigned = "0.1.3862"
 
 // Signed is a release's SHA256SUMS as published and its ed25519 signature
 // (base64).
@@ -40,25 +28,24 @@ type Signed struct {
 	Sig  string `json:"sig"`
 }
 
-// signedRequired reports whether version must carry a valid signature.
-// MAGPIE_UPDATE_FEED, which points updates at a server of one's own for
-// testing, lifts the requirement (that server can't sign with our key); a
-// signature it does give is still checked.
-func signedRequired(version string) bool {
-	if os.Getenv("MAGPIE_UPDATE_FEED") != "" {
-		return false
-	}
-	return !Newer(firstSigned, version)
-}
-
 // verify checks rel against the embedded key and, when it is signed, sets
 // each asset's SHA256 to the signed list's and drops the files that list
 // doesn't name. A release that must be signed and isn't, whose signature
-// fails, or whose feed hash differs from the signed one is an error.
+// fails, or whose feed hash differs from the signed one is an error. An
+// unsigned release must name at least one asset, each with a SHA-256;
+// its trust root is GitHub's API digest, not Magpie's signing key.
 func (rel *Release) verify() error {
+	if len(rel.Assets) == 0 {
+		return errors.New("release names no installable asset")
+	}
 	if rel.Signed == nil {
-		if signedRequired(rel.Version) {
-			return fmt.Errorf("release %s is not signed; not installed", rel.Version)
+		for name, a := range rel.Assets {
+			if len(a.SHA256) != 64 {
+				return fmt.Errorf("release %s: %s has no SHA-256 digest from GitHub; not installed", rel.Version, name)
+			}
+			if _, err := hex.DecodeString(a.SHA256); err != nil {
+				return fmt.Errorf("release %s: %s has an invalid SHA-256 digest; not installed", rel.Version, name)
+			}
 		}
 		return nil
 	}
@@ -95,7 +82,6 @@ func (rel *Release) verify() error {
 			return fmt.Errorf("release %s: the feed's checksum for %s is not the signed one; not installed", rel.Version, name)
 		}
 		a.SHA256 = want
-		a.attest = !Newer(firstAttested, rel.Version)
 		rel.Assets[name] = a
 	}
 	return nil

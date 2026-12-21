@@ -51,10 +51,10 @@ func sameSignIn(a, b json.RawMessage) bool {
 func noPluginInstalls(t *testing.T) *[]string {
 	t.Helper()
 	var asked []string
-	old := addPlugins
-	t.Cleanup(func() { addPlugins = old })
-	addPlugins = func(_ context.Context, es []plugin.Entry) ([]string, map[string]error) {
-		for _, e := range es {
+	old := addPluginState
+	t.Cleanup(func() { addPluginState = old })
+	addPluginState = func(_ context.Context, s plugin.State) ([]string, map[string]error) {
+		for _, e := range s.Plugins {
 			asked = append(asked, e.Spec)
 		}
 		return nil, nil

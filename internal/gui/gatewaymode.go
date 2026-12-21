@@ -12,7 +12,6 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gatewaymode"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -106,46 +105,21 @@ func gatewayModeRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		// the Sessions page lists this computer's agents' sessions, or
-		// stops, at once (ownSessionsOff)
+		// the gateway-only Sessions page drops what it kept at once
 		ownSessionsOff()
 		forgetOwnSessions()
 		writeJSON(rw, settingsState())
 	})
 }
 
-// ownSessionsOff is gatewayMode as the sessions' gate asks it
-// (sessions.OwnOff; paultian on Discord): in gateway mode the Sessions page
-// and Usage › Sessions list what came through this gateway, never this
-// computer's own agents' session files, which a machine put in gateway
-// mode with agents installed still listed. It is asked on every read of a
-// session, so it reads the shared settings and an agents look kept a while
-// (agentsHereKept) rather than gatewayMode's own. When its answer turns,
-// what was read under the other answer is dropped (ownTurned).
+// ownSessionsOff reports gateway mode for callers that ask whether this
+// computer's agents should be shown. Usage › Sessions is gateway-only
+// regardless, so it reads no client session files.
 func ownSessionsOff() bool {
-	on := gatewayModeKept()
-	ownTurned(on)
-	return on
-}
-
-// ownWas is ownSessionsOff's last answer: 0 none yet, 1 off, 2 on.
-var ownWas atomic.Int32
-
-// ownTurned drops the sessions read, and the stats made, under the other
-// answer, off the caller's goroutine: the gate is asked under the
-// sessions' own lock, which Reset takes.
-func ownTurned(on bool) {
-	v := int32(1)
-	if on {
-		v = 2
-	}
-	if was := ownWas.Swap(v); was != 0 && was != v {
-		go forgetOwnSessions()
-	}
+	return gatewayModeKept()
 }
 
 func forgetOwnSessions() {
-	sessions.Reset()
 	forgetStats()
 }
 
@@ -170,8 +144,6 @@ func agentsHereKept() bool {
 }
 
 func init() {
-	f := ownSessionsOff
-	sessions.OwnOff.Store(&f)
 	// the browser page in gateway mode ticks a skill or the prompts for
 	// no agent: a magpie that uses this one's Library gives them to its own
 	library.NoAgentsShown = func() bool { on, _ := gatewayMode(true); return on }

@@ -406,11 +406,6 @@
    accounts beside it, German ran 38px past a 560px window (#6669) */
 #view-routing > .row-head .note { min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
 .rt-gnew { display: inline-flex; align-items: center; gap: 4px; }
-/* the way to the gallery, beside Import: a globe and its words; the globe
-   alone where the toolbar is tight (German and Japanese ran past a 560px page) */
-.rt-togallery { display: inline-flex; align-items: center; gap: 5px; }
-.rt-togallery svg { flex: none; }
-:where(.rt-gpage.max720) .rt-togallery > span { display: none; }
 .rt-gsmartbtn { display: inline-flex; align-items: center; gap: 5px; }
 .rt-gsmartbtn svg { flex: none; }
 :where(.rt-gpage.max720) .rt-gsmartbtn > span { display: none; }
@@ -458,8 +453,7 @@
 .rt-groups.rt-noplans .rt-grest, .rt-groups:not(.rt-noplans) .rt-gall { display: none; }
 /* the groups page's toolbar: the filter first, then how many */
 .rt-gsec > .row-head:first-child .rt-gfilter { flex: 0 1 300px; width: auto; margin: 0; }
-/* the count gives way first, as Routing's note does (#6669): with the
-   gallery's globe beside Import, Japanese ran 1px past a 560px page */
+/* the count gives way first, as Routing's note does (#6669) */
 .rt-gsec > .row-head:first-child .rt-gcount { margin-left: 10px; white-space: nowrap; min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; }
 .rt-gsec > .row-head:first-child > .grow ~ * { flex: none; }
 .rt-gsec > .row-head:first-child .rt-gfilter + .rt-gcount { margin-left: 10px; }
@@ -479,7 +473,7 @@ body.side-nav #view-groups .rt-gacts.afloat {
 }
 body.side-nav.mac #view-groups .rt-gacts.afloat { padding-top: calc(2px / var(--zoom, 1)); }
 body.side-nav #view-groups .rt-gacts.afloat > * { pointer-events: auto; --wails-draggable: no-drag; }
-body.side-nav.tools-tight #view-groups .rt-gacts.afloat :is(.rt-togallery, .rt-gsmartbtn) > span { display: none; }
+body.side-nav.tools-tight #view-groups .rt-gacts.afloat :is(.rt-gsmartbtn) > span { display: none; }
 /* a narrow window has no room in its bar: the toolbar stays at the top of
    the page, frosted once the groups pass under it */
 body:not(.side-nav) #view-groups .rt-gsec > .row-head:first-child { position: sticky; top: 0; z-index: 5; }
@@ -1719,85 +1713,8 @@ li.rt-gsmart-ghost { position: absolute; box-sizing: border-box; margin: 0; list
 .rt-gimp-pick span { overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .rt-gimp-cls .note, .rt-gimp-m .note { flex: none; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 .rt-gimp-sub { margin: 2px 0 -6px; }
-/* the groups others shared on usemagpie.ai, a page of their own (galSec) */
-.rt-gal { display: grid; gap: 10px; min-width: 0; }
-.rt-gal-head { gap: 8px; }
-.rt-gal-head .rt-gal-q { flex: 0 1 240px; width: auto; min-width: 0; margin: 0; }
-/* back to the groups (galUp), at the toolbar's leading edge */
-.rt-gal-head .rt-gal-up { flex: none; }
-.rt-gal-head .pm-pop { flex: none; }
-.proto-menu.rt-sharemenu .pm-note:empty { display: none; }
-.rt-gal.open .rt-gal-head { display: none; }
-/* narrow: back, Sort and Share… on one line, the search the whole width under them */
-.rt-galpage.max520 .rt-gal-head { flex-wrap: wrap; height: auto; min-height: 26px; row-gap: 8px; }
-.rt-galpage.max520 .rt-gal-head .rt-gal-q { order: 1; flex: 1 1 100%; }
-.rt-galpage.max520 .rt-gal-detail { padding: 14px; }
-.rt-gal-body { display: grid; gap: 10px; min-width: 0; transition: opacity .15s ease; }
-.rt-gal-body.busy { opacity: .6; }
-.rt-gal-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-/* each card the same parts in the same places: what it says about itself
-   on top, how it stands here at its foot, the feet of a row level */
-.rt-gal-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color .15s ease; }
-@media (hover: hover) and (pointer: fine) { .rt-gal-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); } }
-.rt-gal-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.rt-gal-card .hd, .rt-gal-detail .hd { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-.rt-gal-card .hd b { flex: 1; min-width: 0; font-size: 13px; font-weight: calc(600 + var(--ui-shift, 0)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rt-gal-card .by, .rt-gal-detail .by { margin-top: -4px; font-size: 11.5px; color: var(--muted); overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.rt-gal-card .about { font-size: 12px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rt-gal-card .mem { font-size: 12px; line-height: 1.45; color: var(--fg-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rt-gal-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; font-size: 11.5px; color: var(--muted); }
-.rt-gal-card .rt-gal-facts { margin-top: auto; padding-top: 4px; }
-.rt-gal-facts .here { display: inline-flex; align-items: center; gap: 6px; }
-.rt-gal-facts .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; }
-.rt-gal-facts .here.some .dot { background: var(--amber); }
-.rt-gal-facts .here.all .dot { background: var(--green); }
-.rt-gal-facts .tag { margin-left: auto; }
-.rt-gal-card.none { opacity: .72; }
-.rt-gal-like { display: inline-flex; align-items: center; gap: 3px; flex: none; margin: -2px -4px 0 0; padding: 2px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; cursor: pointer; transition: color .15s ease, transform .12s cubic-bezier(.23, 1, .32, 1); }
-.rt-gal-like:active { transform: scale(.97); }
-.rt-gal-like.on { color: var(--red); }
-.rt-gal-like.on svg path { fill: currentColor; }
-.rt-gal-none { font-size: 12px; padding: 6px 0; }
-/* the first page on its way: cards of bars where a card's parts go,
-   a class of their own so .rt-gal-card is only ever a group */
-/* each bar sits in the line box of the part it stands for (.hd b, .by,
-   .about, .mem, .rt-gal-facts), so a card is as tall as the one after it */
-.rt-gal-skcard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.rt-gal-skcard .hd { display: flex; align-items: center; gap: 8px; height: 18px; }
-.rt-gal-skcard .skeleton { height: 9px; border-radius: 4px; }
-.rt-gal-skcard .sk-title { width: 58%; height: 12px; border-radius: 5px; }
-.rt-gal-skcard .sk-like { width: 26px; margin-left: auto; }
-.rt-gal-skcard .sk-by { width: 32%; height: 8px; margin: -1px 0 4px; }
-.rt-gal-skcard .sk-line { width: 92%; margin: 4px 0; }
-.rt-gal-skcard .sk-line.short { width: 64%; }
-.rt-gal-skcard .sk-facts { width: 46%; height: 8px; margin: 8px 0 4px; }
-/* the next page: room under it, so it never sits on the window's edge */
-.rt-gal-more { justify-self: center; margin-bottom: 12px; overflow-anchor: none; }
-.rt-gal-more.busy { color: var(--muted); cursor: default; }
-/* a group opened: what it is, how it routes, its models as they'd be here */
-.rt-gal-dhead { display: flex; align-items: center; height: 26px; }
-.rt-gal-back { white-space: nowrap; }
-/* as wide as the cards it opened from: its stage needs the room; only its
-   words keep a reading width */
-.rt-gal-detail { display: grid; gap: 10px; padding: 16px 18px; }
-.rt-gal-detail h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: calc(600 + var(--ui-shift, 0)); line-height: 1.35; overflow-wrap: anywhere; }
-.rt-gal-detail .by { margin-top: -6px; white-space: normal; }
-.rt-gal-detail .about { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; max-width: 72ch; }
-.rt-gal-how { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 12.5px; }
-.rt-gal-how dt { color: var(--muted); }
-.rt-gal-how dd { margin: 0; }
-/* the classifier beside its label: where the column is narrow, "picked by magpie" goes under it */
-.rt-gal-how .rt-gimp-cls { flex-wrap: wrap; row-gap: 2px; min-height: 0; font-size: inherit; }
-.rt-gal-how .rt-gimp-pick { font-size: inherit; }
-.rt-gal-sub { margin-top: 4px; font-size: 11px; font-weight: calc(600 + var(--ui-shift, 0)); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-.rt-gal-models .rt-gimp-m.wait .dot { background: var(--line); }
-.rt-gal-models .rt-gimp-m .from { max-width: 50%; }
-.rt-gal-models .rt-gimp-m .to { min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
-button.rt-gal-sub { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; transition: color .15s ease; }
-button.rt-gal-sub svg { transition: transform .2s cubic-bezier(.23, 1, .32, 1); }
-button.rt-gal-sub[aria-expanded="true"] svg { transform: rotate(90deg); }
-@media (hover: hover) and (pointer: fine) { button.rt-gal-sub:hover { color: var(--fg); } }
-/* galFlow: a shared group played as the Routing page plays a request */
+.rt-gimp-caption { margin-top: 4px; font-size: 11px; font-weight: calc(600 + var(--ui-shift, 0)); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+/* galFlow: an imported group's routing played as the Routing page plays a request */
 .rt-gf { position: relative; }
 /* a rule reads with its model: the rows stop at a reading width, however
    wide the card */
@@ -1855,24 +1772,11 @@ button.rt-gal-sub[aria-expanded="true"] svg { transform: rotate(90deg); }
   .rt-gf-cap.in { animation: rtfade .2s ease; }
   .rt-gf-rows .tag { transform: none; }
   .rt-gf-rows .bar > i { transition: background-color .2s ease; }
-  button.rt-gal-sub svg { transition: none; }
 }
 :root[data-motion="reduce"] :is(.rt-gf-rows li.hit, .rt-gf-rows li.land .rt-gf-mc, .rt-gf .rt-hub.tick, .rt-gf .rt-src.tick, .rt-gf .rt-wires path.live) { animation: none; }
 :root[data-motion="reduce"] .rt-gf-cap.in { animation: rtfade .2s ease; }
-.rt-gal-detail .acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-/* Import reads as a button where a phone's taps make it 44px tall too */
-.rt-gal-import { padding-inline: 16px; }
-/* under a group its author shared a newer version of */
-/* the words keep their width: a long language puts its buttons on the next line */
-.rt-group .mem.rt-gupdate { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; white-space: normal; overflow: visible; }
-.rt-group .mem.rt-gupdate > span { flex: 0 1 auto; min-width: min(12em, 100%); overflow-wrap: normal; }
-.rt-group .mem.rt-gupdate > .acts { flex: none; min-width: 0; display: flex; gap: 4px; }
-.rt-gupdate .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
-.rt-gupdate button { padding: 0 4px; font-size: 12px; white-space: nowrap; flex: none; }
-/* Share…: its link, and what goes out */
-.rt-gshare-link { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rt-gshare-link code { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
-.rt-gshare-json { max-height: 220px; margin: 6px 0; padding: 8px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--card); font-size: 11px; line-height: 1.4; white-space: pre; }
+/* Share…: the group as text, copied here and pasted into another magpie */
+.rt-gshare-text { width: 100%; box-sizing: border-box; max-height: 220px; margin: 6px 0; padding: 8px; resize: vertical; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--card); font-family: var(--code-font, var(--code)); font-size: 11px; line-height: 1.4; white-space: pre; }
 .rt-gtpl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .rt-gtpl-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .rt-gtpl-card .hd { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1893,10 +1797,6 @@ button.rt-gal-sub[aria-expanded="true"] svg { transform: rotate(90deg); }
 .rt-acts-foot button.text { font-size: 11px; color: var(--muted); min-width: 0; overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; }
 .rt-acts-foot button.text:hover { color: var(--fg); }
 .rt-acts-foot button.text[hidden] { display: none; }
-/* the share sheet's words: the window's own font, across the field */
-.rt-gshare input:not([type]), .rt-gshare textarea { width: 100%; box-sizing: border-box; }
-.rt-gshare textarea { font: inherit; resize: vertical; }
-
 /* ---- what the routing groups saved (saved.js) -------------------------- */
 /* one quiet figure in large type, green only where it says less: at the
    top of the sidebar's foot, over the tray panel's tabs' lists, and over

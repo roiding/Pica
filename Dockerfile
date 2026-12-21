@@ -11,7 +11,7 @@ COPY . .
 ARG VERSION=dev
 # grpcnotrace: as LEAN in the Makefile.
 RUN CGO_ENABLED=0 go build -tags nogui,grpcnotrace -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie . \
+      -ldflags "-s -w -X main.version=${VERSION}" -o /out/pica . \
     && mkdir -p /config/home /config/cache /config/data /config/state
 
 # The runtimes the Library's MCP servers start with: npx (most of them,
@@ -47,7 +47,7 @@ RUN apt-get update \
 # cache) leaves them as they were. With docker.yml's fixed
 # SOURCE_DATE_EPOCH and rewrite-timestamp, a layer whose files are the same
 # is the same blob, and an image update downloads only the layer that
-# changed: /magpie's, not 60MB of node and uv again (chen on Discord).
+# changed: /pica's, not 60MB of node and uv again (chen on Discord).
 COPY --link --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --link --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --link --from=uv /uv /uvx /usr/local/bin/
@@ -61,17 +61,17 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && chmod 755 /usr/local/bin/python3 \
     && ln -s python3 /usr/local/bin/python
 
-COPY --link --from=build /out/magpie /magpie
-# magpie on PATH, so `magpie accounts add …` works in that terminal
-RUN ln -s /magpie /usr/local/bin/magpie
+COPY --link --from=build /out/pica /pica
+# pica on PATH, so `pica accounts add …` works in that terminal
+RUN ln -s /pica /usr/local/bin/pica
 USER nonroot
 COPY --link --from=build --chown=65532:65532 /config /config
 
-# Everything magpie and the sign-ins it manages write goes into the volume:
-# its own files (/config/magpie, with the Bun plugins run on in
+# Everything pica and the sign-ins it manages write goes into the volume:
+# its own files (/config/pica, with the Bun plugins run on in
 # runtimes/bun), sign-ins kept where an agent keeps them (~/.codex,
 # ~/.claude…, under HOME), and the cache holding the model catalog.
-# magpie makes the folders a volume from an older image lacks.
+# pica makes the folders a volume from an older image lacks.
 ENV HOME=/config/home \
     XDG_CONFIG_HOME=/config \
     XDG_CACHE_HOME=/config/cache \
@@ -85,9 +85,9 @@ ENV HOME=/config/home \
 VOLUME /config
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/magpie", "healthcheck"]
+    CMD ["/pica", "healthcheck"]
 
 EXPOSE 4425 4430
 
-ENTRYPOINT ["/magpie"]
+ENTRYPOINT ["/pica"]
 CMD ["serve"]

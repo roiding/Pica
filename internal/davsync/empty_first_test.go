@@ -22,9 +22,10 @@ func TestSyncEmptyFirstKeepsLaterSetups(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
 	lib := true // the library alone, as the reporter had it
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Library: &lib}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Library: &lib}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(ctx); err != nil {

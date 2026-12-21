@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider key-rate gives a key a price rate of its own (by its
+// pica provider key-rate gives a key a price rate of its own (by its
 // name or id, @tnt12231 on X), and default has it bill at the provider's
 // again. With no rate it lists the keys' rates. A key the provider
 // hasn't, a rate that isn't one and --help as a value are refused, and
@@ -67,7 +67,7 @@ func TestKeyRateCmd(t *testing.T) {
 	}
 }
 
-// magpie provider key-rate <id> <key> factor F sets what the key's rate
+// pica provider key-rate <id> <key> factor F sets what the key's rate
 // read from its relay is multiplied by (@YIXIE233 on X), and its line
 // says it; default takes it off. A bad factor, a factor with no value
 // and --help are refused with nothing written.

@@ -52,11 +52,9 @@ func TestMarkedLinesEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	startAlma(t)
-	startShelley(t)
 	host := strings.TrimPrefix(gateway.URL(), "http://")
 	var marked []string
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if a.Launch != nil || a.Native != nil || a.WSL != "" || len(a.Fields) == 0 {
 			continue
 		}

@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie quota's table holds what a vendor or plugin said: its plan, a
+// pica quota's table holds what a vendor or plugin said: its plan, a
 // window's name and text, a balance in its own words. An ESC in any of
 // them reached the terminal as it came, so it could set the clipboard
 // (OSC 52) or the title, or clear the screen.

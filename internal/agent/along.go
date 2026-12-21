@@ -113,8 +113,11 @@ type Linked struct {
 	on    map[string]bool
 }
 
-// LinkedOf is a's Linked now, among the agents on this machine.
-func LinkedOf(a *Agent) Linked { return linkedIn(a, local()) }
+// LinkedOf is a's Linked now, among the agents Pica offers on this
+// machine: the six built-in clients and the agents enabled plugins add.
+// Adapters kept only for migration records have no product row, so they
+// are neither detected as a's runner nor named in the change's notice.
+func LinkedOf(a *Agent) Linked { return linkedIn(a, supportedLocal()) }
 
 func linkedIn(a *Agent, all []*Agent) Linked {
 	l := Linked{agent: a, on: map[string]bool{}}

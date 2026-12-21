@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 )
 
-// magpie claude-desktop display_name says it takes effect when Desktop
+// pica claude-desktop display_name says it takes effect when Desktop
 // next starts, as the Agents page does, and never Desktop's connect
 // advice: set before a connect, that told the user to sign in with
 // Anthropic again; set after, to import their chats.

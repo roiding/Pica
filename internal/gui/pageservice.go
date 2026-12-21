@@ -15,9 +15,9 @@ import (
 )
 
 // A plugin's page can be the way into a local service its host part runs
-// (package.json's magpie.page.service, plugin.ServiceSpec): the community
-// chat page (@magpie-community/page-chat) sends its frame to the chat
-// server on 127.0.0.1. In the desktop window that is this computer. In a
+// (package.json's magpie.page.service, plugin.ServiceSpec): a page sends
+// its frame to a local server on 127.0.0.1. In the desktop window that is
+// this computer. In a
 // browser on another computer, opening `magpie web` (aigcfree on Discord:
 // a server behind nginx, a Windows PC's browser), 127.0.0.1 is that
 // computer, and the frame showed "127.0.0.1 refused to connect".

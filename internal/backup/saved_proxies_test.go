@@ -11,12 +11,12 @@ import (
 )
 
 // A provider that names a saved proxy ("@id") works on the computer it is
-// carried to with no setup: the list goes with the providers, the passwords
-// only when their keys do. One that still names a proxy this computer lacks
-// fails, and says which (@tsingchao on X).
+// carried to with no setup: the list and its passwords go with every whole
+// backup, whatever the old keys bool says. One that still names a proxy
+// this computer lacks fails, and says which (@tsingchao on X).
 func TestSavedProxiesTravelWithProviders(t *testing.T) {
 	for _, keys := range []bool{false, true} {
-		t.Run(map[bool]string{false: "keyless", true: "keys"}[keys], func(t *testing.T) {
+		t.Run(map[bool]string{false: "legacy false", true: "true"}[keys], func(t *testing.T) {
 			home(t)
 			s := settings.Load()
 			s.Proxies = []settings.NamedProxy{{ID: "px1", Name: "Office", URL: "http://10.0.0.1:8080", User: "me", Pass: "hunter2"}}
@@ -37,8 +37,8 @@ func TestSavedProxiesTravelWithProviders(t *testing.T) {
 			if b.Settings != nil && len(b.Settings.Proxies) != 0 {
 				t.Fatal("the list rides in Settings too, passwords and all")
 			}
-			if got := (*b.Proxies)[0].Pass; keys != (got != "") {
-				t.Fatalf("password in the bundle = %q with keys=%v", got, keys)
+			if got := (*b.Proxies)[0].Pass; got != "hunter2" {
+				t.Fatalf("password in the bundle = %q with legacy keys=%v", got, keys)
 			}
 
 			home(t) // the other computer, which has no proxies
@@ -52,8 +52,8 @@ func TestSavedProxiesTravelWithProviders(t *testing.T) {
 			if err != nil || u.Host != "10.0.0.1:8080" {
 				t.Fatalf("Parse(@px1) = %v, %v", u, err)
 			}
-			if pass, _ := u.User.Password(); keys != (pass == "hunter2") {
-				t.Fatalf("restored password %q with keys=%v", pass, keys)
+			if pass, _ := u.User.Password(); pass != "hunter2" {
+				t.Fatalf("restored password %q with legacy keys=%v", pass, keys)
 			}
 
 			// no list came (an older magpie): fails closed, naming the proxy it was
@@ -143,10 +143,9 @@ func TestMergeProxies(t *testing.T) {
 	}
 }
 
-// The update webhook of a magpie in a container is its own: a backup, with
-// keys or without, never carries its address or token (a redeploy
-// webhook's path is its key), and a restore keeps the one set here.
-func TestUpdateHookStaysHome(t *testing.T) {
+// A whole backup carries a container's update webhook address and token
+// too, sealed with everything else, whatever the old keys bool says.
+func TestUpdateHookTravelsWithWholeBackup(t *testing.T) {
 	for _, keys := range []bool{false, true} {
 		home(t)
 		s := settings.Load()
@@ -158,24 +157,21 @@ func TestUpdateHookStaysHome(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b.Settings == nil || b.Settings.UpdateHook != "" || b.Settings.UpdateHookToken != "" {
-			t.Fatalf("keys=%v: the bundle carries the update webhook: %+v", keys, b.Settings)
+		if b.Settings == nil || b.Settings.UpdateHook != "http://watchtower:8080/v1/update/s3cr3t-path" || b.Settings.UpdateHookToken != "s3cr3t-token" {
+			t.Fatalf("legacy keys=%v: the bundle left the update webhook out: %+v", keys, b.Settings)
 		}
-		// restored over another container's: that one's is kept
+		// restored over another container's: the backup's comes back
 		home(t)
 		s = settings.Load()
 		s.UpdateHook, s.UpdateHookToken = "http://watchtower:8080/v1/update", "here"
 		if err := settings.Save(s); err != nil {
 			t.Fatal(err)
 		}
-		incoming := *b.Settings
-		incoming.UpdateHook, incoming.UpdateHookToken = "http://elsewhere/hook", "theirs"
-		b.Settings = &incoming
 		if _, err := Restore(b, Parts{Settings: true}); err != nil {
 			t.Fatal(err)
 		}
-		if s := settings.Load(); s.UpdateHook != "http://watchtower:8080/v1/update" || s.UpdateHookToken != "here" {
-			t.Fatalf("keys=%v: a restore changed this container's webhook: %q %q", keys, s.UpdateHook, s.UpdateHookToken)
+		if s := settings.Load(); s.UpdateHook != "http://watchtower:8080/v1/update/s3cr3t-path" || s.UpdateHookToken != "s3cr3t-token" {
+			t.Fatalf("legacy keys=%v: a restore did not bring the backup's webhook: %q %q", keys, s.UpdateHook, s.UpdateHookToken)
 		}
 	}
 }

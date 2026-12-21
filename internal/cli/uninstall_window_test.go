@@ -31,6 +31,6 @@ func TestInstalledAppsUninstallOpensTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(shown) != 1 || !shown[0] {
-		t.Fatalf("the app's window wasn't opened on Uninstall magpie: %v", shown)
+		t.Fatalf("the app's window wasn't opened on Uninstall pica: %v", shown)
 	}
 }

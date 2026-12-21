@@ -47,11 +47,11 @@ func TestRTK(t *testing.T) {
 		}
 		return m
 	}
-	want := func(claude, opencode, cursor bool) {
+	want := func(claude, opencode bool) {
 		t.Helper()
 		s := state()
-		if s["claude"] != claude || s["opencode"] != opencode || s["cursor"] != cursor {
-			t.Fatalf("claude, opencode, cursor = %v, %v, %v; want %v, %v, %v", s["claude"], s["opencode"], s["cursor"], claude, opencode, cursor)
+		if s["claude"] != claude || s["opencode"] != opencode {
+			t.Fatalf("claude, opencode = %v, %v; want %v, %v", s["claude"], s["opencode"], claude, opencode)
 		}
 	}
 	set := func(id string, on bool) {
@@ -65,22 +65,28 @@ func TestRTK(t *testing.T) {
 	if v.Version != "9.9.9" || v.Gain == nil || v.Gain.Saved != 60 {
 		t.Fatalf("version %q, gain %+v", v.Version, v.Gain)
 	}
-	want(false, false, false)
-	// OpenCode's and Cursor's installers leave Claude Code as it was
+	want(false, false)
+	// OpenCode's installer leaves Claude Code as it was
 	set("opencode", true)
-	set("cursor", true)
-	want(false, true, true)
+	want(false, true)
 	set("claude", true)
-	want(true, true, true)
-	// taking it out of Claude Code leaves the other two as they are
+	want(true, true)
+	// taking it out of Claude Code leaves OpenCode as it is
 	set("claude", false)
-	want(false, true, true)
+	want(false, true)
 	set("claude", true)
 	set("opencode", false)
-	want(true, false, true)
-	set("cursor", false)
-	want(true, false, false)
+	want(true, false)
 
+	if _, err := SetRTK("cursor", true); err == nil {
+		t.Fatal("cursor is not a Pica client, yet RTK switched it on")
+	}
+	if _, err := RTKTakes("cursor"); err == nil {
+		t.Fatal("RTK resolved cursor, an adapter kept only for migration records")
+	}
+	if s := state(); s["cursor"] {
+		t.Fatal("RTK listed Cursor, an adapter kept only for migration records")
+	}
 	if _, err := SetRTK("goose", true); err == nil {
 		t.Fatal("goose has no rtk hook, yet it was switched on")
 	}
@@ -93,7 +99,7 @@ func TestRTK(t *testing.T) {
 	}
 	// the hook of an rtk since removed can still be taken out
 	set("claude", false)
-	want(false, false, false)
+	want(false, false)
 }
 
 // TestRTKRemove: switching an agent off takes out just what rtk's installer
@@ -157,7 +163,7 @@ func TestRTKRemove(t *testing.T) {
 	write(t, filepath.Join(h, ".pi", "agent", "extensions", "rtk.ts"), "x")
 	write(t, filepath.Join(h, ".config", "opencode", "plugins", "rtk.ts"), "x")
 
-	ids := []string{"claude", "codex", "gemini", "cursor", "copilot", "pi", "opencode"}
+	ids := []string{"claude", "codex", "gemini", "pi", "opencode"}
 	v := ReadRTK()
 	if v.Path != "" {
 		t.Fatalf("rtk found at %s", v.Path)
@@ -172,6 +178,14 @@ func TestRTKRemove(t *testing.T) {
 		}
 		if _, err := SetRTK(id, false); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"cursor", "copilot"} {
+		if _, ok := on[id]; ok {
+			t.Fatalf("RTK listed %s, an adapter kept only for migration records", id)
+		}
+		if _, err := SetRTK(id, false); err == nil {
+			t.Fatalf("RTK switched off %s, an adapter kept only for migration records", id)
 		}
 	}
 	for _, a := range ReadRTK().Agents {
@@ -193,20 +207,26 @@ func TestRTKRemove(t *testing.T) {
 	jsonIs(filepath.Join(claude, "settings.json"), `{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"lint"}]}]}}`)
 	jsonIs(filepath.Join(codex, "hooks.json"), `{}`)
 	jsonIs(filepath.Join(gemini, "settings.json"), `{"theme":"dark"}`)
-	jsonIs(filepath.Join(h, ".cursor", "hooks.json"), `{"version":1}`)
 	for p, want := range map[string]string{
-		filepath.Join(claude, "CLAUDE.md"):                  "# mine\n",
-		filepath.Join(copilot, "copilot-instructions.md"):   "# c\n",
-		filepath.Join(gemini, "GEMINI.md"):                  "# g\n",
-		filepath.Join(claude, "RTK.md"):                     "",
-		filepath.Join(codex, "AGENTS.md"):                   "",
-		filepath.Join(codex, "RTK.md"):                      "",
-		sh:                                                  "",
-		filepath.Join(copilot, "hooks", "rtk-rewrite.json"): "",
+		filepath.Join(claude, "CLAUDE.md"): "# mine\n",
+		filepath.Join(gemini, "GEMINI.md"): "# g\n",
+		filepath.Join(claude, "RTK.md"):    "",
+		filepath.Join(codex, "AGENTS.md"):  "",
+		filepath.Join(codex, "RTK.md"):     "",
+		sh:                                 "",
 	} {
 		if got := read(t, p); got != want {
 			t.Errorf("%s = %q, want %q", p, got, want)
 		}
+	}
+	if got := read(t, filepath.Join(h, ".cursor", "hooks.json")); !strings.Contains(got, "rtk hook cursor") {
+		t.Errorf("unsupported Cursor hook was changed: %q", got)
+	}
+	if got := read(filepath.Join(copilot, "copilot-instructions.md")); !strings.Contains(got, "rtk-instructions") {
+		t.Errorf("unsupported Copilot instructions were changed: %q", got)
+	}
+	if got := read(t, filepath.Join(copilot, "hooks", "rtk-rewrite.json")); got != "{}" {
+		t.Errorf("unsupported Copilot hook was changed: %q", got)
 	}
 }
 
@@ -626,12 +646,8 @@ echo "Hermes will now rewrite terminal commands through rtk. Restart Hermes."
 echo "Test with: git status"
 `
 
-// TestRTKHermesHome (新v学员 on Discord, native Windows): Hermes's folder is
-// %LOCALAPPDATA%\hermes there, and rtk's installer wrote its plugin into it,
-// while magpie looked for the plugin in ~/.hermes: "rtk's installer didn't
-// add its hook to Hermes Agent". The plugin is looked for, and taken out,
-// in Hermes's own folder (appdir.HermesHome), and the installer is told
-// that folder, since rtk itself knows only $HERMES_HOME and ~/.hermes.
+// Hermes is no longer a product client: its RTK well-known files must not
+// bring a dormant row back or let Pica run rtk's installer for it.
 func TestRTKHermesHome(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake rtk is a shell script")
@@ -641,105 +657,62 @@ func TestRTKHermesHome(t *testing.T) {
 	testenv.Program(t, filepath.Join(bin, "rtk"), fakeRTKHermes)
 	holdCLI(t, h, "hermes") // the config alone is gone (#2254)
 	t.Setenv("PATH", bin)
-	for _, c := range []struct{ name, env string }{
-		// the reporter's layout: Hermes's folder isn't ~/.hermes
-		{"elsewhere", filepath.Join(h, "AppData", "Local", "hermes")},
-		// Hermes's default here: rtk is still told it, which on Windows
-		// is the one way it writes where Hermes reads
-		{"default", ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("HERMES_HOME", c.env)
-			dir := appdir.HermesHome()
-			if c.env != "" && dir != c.env {
-				t.Fatalf("Hermes's folder is %s, want %s", dir, c.env)
-			}
-			cfg := filepath.Join(dir, "config.yaml")
-			write(t, cfg, "model:\n  default: x\n")
-			if _, err := SetRTK("hermes", true); err != nil {
-				t.Fatal(err)
-			}
-			if got := strings.TrimSpace(read(t, filepath.Join(h, "given"))); got != dir {
-				t.Errorf("rtk was given HERMES_HOME=%q, want %q", got, dir)
-			}
-			if !exists(filepath.Join(dir, "plugins", "rtk-rewrite", "plugin.yaml")) {
-				t.Fatalf("no plugin in %s", dir)
-			}
-			if c.env != "" && exists(filepath.Join(h, ".hermes")) {
-				t.Error("~/.hermes was made beside Hermes's own folder")
-			}
-			on := false
-			for _, a := range ReadRTK().Agents {
-				if a.ID == "hermes" {
-					on = a.On
-				}
-			}
-			if !on {
-				t.Fatal("Hermes isn't seen with rtk on")
-			}
-			if _, err := SetRTK("hermes", false); err != nil {
-				t.Fatal(err)
-			}
-			if exists(filepath.Join(dir, "plugins", "rtk-rewrite")) {
-				t.Error("rtk's plugin is still in Hermes's folder")
-			}
-			if got := read(t, cfg); got != "model:\n  default: x\n" {
-				t.Errorf("config.yaml = %q", got)
-			}
-			os.RemoveAll(dir)
-		})
+	t.Setenv("HERMES_HOME", filepath.Join(h, "AppData", "Local", "hermes"))
+	dir := appdir.HermesHome()
+	cfg := filepath.Join(dir, "config.yaml")
+	write(t, cfg, "model:\n  default: x\n")
+	for _, a := range ReadRTK().Agents {
+		if a.ID == "hermes" {
+			t.Fatal("RTK listed Hermes, an adapter kept only for migration records")
+		}
+	}
+	if _, err := SetRTK("hermes", true); err == nil {
+		t.Fatal("RTK switched on Hermes, an adapter kept only for migration records")
+	}
+	if _, err := RTKTakes("hermes"); err == nil {
+		t.Fatal("RTK resolved Hermes, an adapter kept only for migration records")
+	}
+	if exists(filepath.Join(h, "given")) || exists(filepath.Join(dir, "plugins", "rtk-rewrite")) {
+		t.Fatal("rtk's installer ran for Hermes")
+	}
+	if got := read(t, cfg); got != "model:\n  default: x\n" {
+		t.Errorf("config.yaml = %q", got)
 	}
 }
 
-// Grok App is listed on the RTK tab with the switch unable to turn on:
-// rtk init has no Grok agent, so there is nothing to install.
+// Grok App is not a product client, so RTK neither lists nor resolves it.
 func TestRTKNoHookGrokApp(t *testing.T) {
 	h := sandbox(t)
 	root := filepath.Join(h, "grok-app-data")
 	t.Setenv("GROK_APP_HOME", root)
 	write(t, filepath.Join(root, "agent-home", "config.toml"), "")
-	var app *RTKAgent
 	for _, a := range ReadRTK().Agents {
 		if a.ID == "grok-app" {
-			app = &a
+			t.Fatal("Grok App is listed although it is not a Pica client")
 		}
 	}
-	if app == nil {
-		t.Fatal("Grok App isn't listed")
+	if _, err := SetRTK("grok-app", true); err == nil {
+		t.Fatal("Grok App switched on although it is not a Pica client")
 	}
-	if b, _ := json.Marshal(app); app.On || !strings.Contains(string(b), `"noHook":true`) || !strings.Contains(app.Blocked, "no Grok or Grok App agent") {
-		t.Fatalf("listed as %s", b)
-	}
-	if _, err := SetRTK("grok-app", true); err == nil || !strings.Contains(err.Error(), "Grok App") {
-		t.Fatalf("switched on: %v", err)
-	}
-	if _, err := RTKTakes("grok-app"); err == nil || !strings.Contains(err.Error(), "no Grok or Grok App agent") {
-		t.Fatalf("magpie library rtk on grok-app: %v", err)
+	if _, err := RTKTakes("grok-app"); err == nil {
+		t.Fatal("RTK resolved Grok App although it is not a Pica client")
 	}
 }
 
-// Grok Build, which Grok App runs, has no rtk agent either (#1625's
-// sibling): it is listed with the switch off, never switched on.
+// Grok Build is not a product client either.
 func TestRTKNoHookGrokBuild(t *testing.T) {
 	h := sandbox(t)
 	write(t, filepath.Join(h, ".grok", "config.toml"), "")
-	var grok *RTKAgent
 	for _, a := range ReadRTK().Agents {
 		if a.ID == "grok" {
-			grok = &a
+			t.Fatal("Grok Build is listed although it is not a Pica client")
 		}
 	}
-	if grok == nil {
-		t.Fatal("Grok Build isn't listed")
+	if _, err := SetRTK("grok", true); err == nil {
+		t.Fatal("Grok Build switched on although it is not a Pica client")
 	}
-	if b, _ := json.Marshal(grok); grok.On || !strings.Contains(string(b), `"noHook":true`) || !strings.Contains(grok.Blocked, "no Grok agent") {
-		t.Fatalf("listed as %s", b)
-	}
-	if _, err := SetRTK("grok", true); err == nil || !strings.Contains(err.Error(), "Grok Build") {
-		t.Fatalf("switched on: %v", err)
-	}
-	if _, err := RTKTakes("grok"); err == nil || !strings.Contains(err.Error(), "no Grok agent") {
-		t.Fatalf("magpie library rtk on grok: %v", err)
+	if _, err := RTKTakes("grok"); err == nil {
+		t.Fatal("RTK resolved Grok Build although it is not a Pica client")
 	}
 }
 

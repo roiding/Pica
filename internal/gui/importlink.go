@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/appscheme"
-	"github.com/yetone/magpie/internal/groupshare"
-	"github.com/yetone/magpie/internal/libshare"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -41,10 +39,12 @@ func stashImport(link string) string {
 		if _, err := plugin.ParseLink(link); err != nil {
 			in.Error = err.Error()
 		}
-	} else if _, ok := groupView(link, time.Time{}); !ok && isGroupLink(link) {
-		in.Error = "this link names no routing group shared on usemagpie.ai: copy it again from the group's page"
-	} else if _, id := libshare.LinkID(link); id == "" && isLibLink(link) {
-		in.Error = "this link names nothing shared on usemagpie.ai: copy it again from its page"
+	} else if u, err := url.Parse(strings.TrimSpace(link)); err == nil && appscheme.Is(u.Scheme) && strings.EqualFold(u.Host, "group") {
+		in.Error = "this link isn't opened any more: copy the group as text from its magpie and Import it on the Routing page"
+	} else if u, err := url.Parse(strings.TrimSpace(link)); err == nil && appscheme.Is(u.Scheme) && (strings.EqualFold(u.Host, "rule") || strings.EqualFold(u.Host, "instructions")) {
+		// rules and instruction sets are local only: they are written and
+		// edited in the Library, with nothing shared or imported as text
+		in.Error = "this link isn't opened any more: rules and instruction sets are kept in this magpie's Library, where you can edit or add them"
 	} else if p, err := provider.ParseImport(link); err != nil {
 		in.Error = err.Error()
 	} else {
@@ -85,69 +85,6 @@ func pluginView(link string, now time.Time) (view string, ok bool) {
 	}
 	pluginLinks.at = now
 	return "plugins&plugin=" + url.QueryEscape(name), true
-}
-
-// groupView is the window's address for a link to a routing group shared
-// on usemagpie.ai (pica://group?id=…, the Open in pica of its page):
-// Routing, with its import preview over it (routing's client.js). ok is
-// false for any other link, and, opening nothing, for one that came too
-// soon after the last, as pluginView.
-func groupView(link string, now time.Time) (view string, ok bool) {
-	if !isGroupLink(link) {
-		return "", false
-	}
-	id := groupshare.LinkID(link)
-	if id == "" {
-		return "", false // stashImport says it can't be read
-	}
-	pluginLinks.Lock()
-	defer pluginLinks.Unlock()
-	if d := now.Sub(pluginLinks.at); !pluginLinks.at.IsZero() && d >= 0 && d < pluginLinkGap {
-		return "", true
-	}
-	pluginLinks.at = now
-	return "groups&shared=" + id, true
-}
-
-// libView is the window's address for a link to a rule or a set of
-// instructions shared on usemagpie.ai (pica://rule?id=…,
-// pica://instructions?id=…, the Open in pica of its page): the
-// Library's tab of that kind with its market open on the item (the
-// library's client.js). ok is false for any other link, and, opening
-// nothing, for one that came too soon after the last, as pluginView.
-func libView(link string, now time.Time) (view string, ok bool) {
-	if !isLibLink(link) {
-		return "", false
-	}
-	kind, id := libshare.LinkID(link)
-	if id == "" {
-		return "", false // stashImport says it can't be read
-	}
-	pluginLinks.Lock()
-	defer pluginLinks.Unlock()
-	if d := now.Sub(pluginLinks.at); !pluginLinks.at.IsZero() && d >= 0 && d < pluginLinkGap {
-		return "", true
-	}
-	pluginLinks.at = now
-	return "library&libshared=" + kind + ":" + id, true
-}
-
-// isLibLink reports whether link is a pica://rule or
-// pica://instructions link, one that names an item or not.
-func isLibLink(link string) bool {
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || !appscheme.Is(u.Scheme) {
-		return false
-	}
-	host := strings.ToLower(u.Host + strings.Trim(u.Opaque+u.Path, "/"))
-	return host == "rule" || host == "instructions"
-}
-
-// isGroupLink reports whether link is a pica://group link, one that
-// names a group or not.
-func isGroupLink(link string) bool {
-	u, err := url.Parse(strings.TrimSpace(link))
-	return err == nil && appscheme.Is(u.Scheme) && strings.EqualFold(u.Host+strings.Trim(u.Opaque+u.Path, "/"), "group")
 }
 
 // ImportLink is the link among a launch's arguments, if any.

@@ -5,6 +5,8 @@ package provider
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/yetone/magpie/internal/plugin"
@@ -158,107 +160,133 @@ func mirror(ps []Provider, gs []Group, settingsHere bool) error {
 		}
 	}
 	f.Providers = out
-	before := f.Groups
 	f.Groups = slices.DeleteFunc(slices.Clone(gs), func(g Group) bool { return g.ID == "" || g.ID != GroupSlug(g.ID) })
 	// each as edited on the computer it came from, not here now
 	f.stamps = stampGiven
 	if err := store(f); err != nil {
 		return err
 	}
-	// the groups the other computer doesn't have are gone here too
-	var gone []string
-	for _, g := range before {
-		if !g.Hidden && !slices.ContainsFunc(f.Groups, func(n Group) bool { return n.ID == g.ID && !n.Hidden }) {
-			gone = append(gone, g.ID)
-		}
-	}
-	groupsGone(gone)
 	return nil
 }
 
-// Carried is the plugins a backup or a sync carries: those added from npm
-// or a git repository, on or off as the user left them, with their options:
-// without keys, those whose names look like a key are left out, as a
-// provider's secret headers are. A plugin added from a file or folder is
-// this computer's alone, and a plugin's sign-ins (plugin-auth.json) stay
-// here, as a subscription's do. A list that can't be read is an error:
-// carried as none, a sync takes every plugin away on the other side, and
-// a backup put back has none to install.
-func Carried(keys bool) ([]plugin.Entry, error) {
+// Carried is the plugins.json a backup or a sync carries: each entry on or
+// off as the user left it, with its options, the source a path plugin's
+// package.json names, the config the plugins are handed and the provider
+// bindings the user picked; without keys, the option and config values
+// whose names look like a key are left out, as a provider's secret headers
+// are. A path with no known package or Git source keeps its name and
+// options so it is listed as needing to be relinked, never silently
+// dropped. A plugin's sign-ins (plugin-auth.json) stay here, as a
+// subscription's do. A list that can't be read is an error: carried as
+// none, a sync takes every plugin away on the other side, and a backup put
+// back has none to install.
+func Carried(keys bool) (plugin.State, error) {
 	l, err := plugin.LoadNow()
 	if err != nil {
-		return nil, err
+		return plugin.State{}, err
 	}
-	var out []plugin.Entry
-	for _, e := range l.Plugins {
-		if plugin.IsPath(e.Spec) {
-			continue
-		}
-		if !keys {
-			e.Options = withoutSecretOptions(e.Options)
-		}
-		out = append(out, e)
+	if l.Plugins == nil {
+		l.Plugins = []plugin.Entry{}
 	}
-	return out, nil
+	return plugin.WithState(plugin.State{Plugins: l.Plugins, Config: l.Config, Prefer: l.Prefer}, keys), nil
 }
 
-// withoutSecretOptions is opts without the values whose names look like a
-// key, at any depth: nil when nothing is left.
-func withoutSecretOptions(opts map[string]any) map[string]any {
-	var strip func(v any) any
-	strip = func(v any) any {
-		switch x := v.(type) {
-		case map[string]any:
-			out := map[string]any{}
-			for k, v := range x {
-				if !SecretHeader(k) {
-					out[k] = strip(v)
+// AddPlugins installs the plugin entries another computer has. It is the
+// entry-only form kept for callers and tests made before plugins.json's
+// config and provider bindings travelled; AddPluginState is the whole
+// list. A removal is davsync's, which tracks the plugins both sides had at
+// the last sync.
+func AddPlugins(ctx context.Context, es []plugin.Entry) (added []string, failed map[string]error) {
+	return addPluginState(ctx, plugin.State{Plugins: es}, false)
+}
+
+// AddPluginState installs the plugins.json another computer has (Carried)
+// that aren't here, the way the Plugins page adds one, and hands each a
+// deprecated built-in it serves (HandOver). A path plugin is installed
+// from the exact npm package and version its package.json named, else its
+// Git repository; one with neither is reported, not skipped. A plugin
+// already here keeps its files but takes the backed-up on/off, options and
+// update choice. Its config and provider bindings go in after the entries.
+// It returns the specs added and why the others couldn't be.
+func AddPluginState(ctx context.Context, s plugin.State) (added []string, failed map[string]error) {
+	return addPluginState(ctx, s, true)
+}
+
+func addPluginState(ctx context.Context, s plugin.State, exact bool) (added []string, failed map[string]error) {
+	es := s.Plugins
+	here := plugin.Load().Plugins
+	for _, e := range es {
+		if e.Spec == "" {
+			continue
+		}
+
+		// A path names this computer's folder. Where that folder is gone, the
+		// package.json it carried is all that can put the plugin back: the
+		// exact npm version or the Git repository. Without either, the entry
+		// needs relinking by hand, and saying so is the only honest outcome.
+		name := plugin.Name(e.Spec)
+		got, kept := plugin.Entry{}, false
+		// An exact spec is the entry that spec, even when another install
+		// has the same package name (a path checkout beside its npm one).
+		if plugin.IsPath(e.Spec) {
+			for _, h := range here {
+				if h.Spec == e.Spec {
+					got, kept = h, true
+					break
 				}
 			}
-			return out
-		case []any:
-			out := make([]any, len(x))
-			for i, v := range x {
-				out[i] = strip(v)
-			}
-			return out
 		}
-		return v
-	}
-	out, _ := strip(map[string]any(opts)).(map[string]any)
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// AddPlugins installs the plugins another computer has (Carried) that
-// aren't here, the way the Plugins page adds one, and hands each a
-// deprecated built-in it serves (HandOver). It never takes a plugin away
-// or changes one already here; a removal is davsync's, which tracks the
-// plugins both sides had at the last sync. It returns the specs added and why the others couldn't be.
-func AddPlugins(ctx context.Context, es []plugin.Entry) (added []string, failed map[string]error) {
-	here := map[string]bool{}
-	for _, e := range plugin.Load().Plugins {
-		here[plugin.Name(e.Spec)] = true
-	}
-	for _, e := range es {
-		if e.Spec == "" || plugin.IsPath(e.Spec) || here[plugin.Name(e.Spec)] {
+		for _, h := range here {
+			if kept {
+				break
+			}
+			if h.Spec == e.Spec || plugin.Name(h.Spec) == name || plugin.Match(e, h) {
+				got, kept = h, true
+				break
+			}
+		}
+		if kept && !exact {
 			continue
 		}
-		here[plugin.Name(e.Spec)] = true
-		// the package that computer installed, as it has it: never
-		// taken for a community plugin's name, or held while the
-		// community's list can't be read
-		got, err := addPluginWith(ctx, e.Spec, addPluginExact)
-		if err == nil && e.Off {
-			err = plugin.SetOff(got.Spec, true)
+		var err error
+		if !kept {
+			sources := plugin.InstallSources(e)
+			if len(sources) == 0 {
+				if failed == nil {
+					failed = map[string]error{}
+				}
+				failed[plugin.WithoutUser(e.Spec)] = errors.New("its package or Git repository can't be found, so relink it by hand")
+				continue
+			}
+			// the package that computer installed, as it has it: never
+			// taken for a community plugin's name, or held while the
+			// community's list can't be read. A path's npm package comes
+			// first, its Git repository after it if npm can't serve it.
+			var errs []error
+			for _, source := range sources {
+				got, err = addPluginWith(ctx, source, addPluginExact)
+				if err == nil {
+					break
+				}
+				errs = append(errs, fmt.Errorf("%s: %w", source, err))
+			}
+			if err == nil {
+				here = append(here, got)
+			} else {
+				err = errors.Join(errs...)
+			}
 		}
-		if err == nil && len(e.Options) > 0 {
+		if err == nil && (exact || e.Off) {
+			err = plugin.SetOff(got.Spec, e.Off)
+		}
+		if err == nil && (exact || len(e.Options) > 0) {
 			err = plugin.SetOptions(got.Spec, e.Options)
 		}
-		// whether it updates by itself, as the user set it there
-		if err == nil && e.AutoUpdate != "" && !plugin.Pinned(got.Spec) {
+		// whether it updates by itself, as the user set it there. An empty
+		// value is magpie's default, written back over a different local
+		// choice; an installed version is not the user's pin, so it does
+		// not stand in the way of the choice that came with the backup.
+		if err == nil && exact && !plugin.IsPath(got.Spec) && !plugin.IsGit(got.Spec) {
 			err = plugin.SetAutoUpdate(got.Spec, e.AutoUpdate)
 		}
 		if err != nil {
@@ -268,7 +296,17 @@ func AddPlugins(ctx context.Context, es []plugin.Entry) (added []string, failed 
 			failed[plugin.WithoutUser(e.Spec)] = err
 			continue
 		}
-		added = append(added, e.Spec)
+		if !kept {
+			added = append(added, got.Spec)
+		}
+	}
+	if exact {
+		if err := plugin.PutState(s); err != nil {
+			if failed == nil {
+				failed = map[string]error{}
+			}
+			failed["plugins.json"] = err
+		}
 	}
 	if len(added) > 0 {
 		handOver(ctx, false)

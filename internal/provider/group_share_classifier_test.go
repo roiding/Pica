@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-// kawa_tsura on X: a group from the gallery named a classifier this magpie
-// has but can't ask (its provider switched off), the import offered no way
-// to change it, and it failed with "magpie knows no model ... to classify
-// with". The group is imported with a classifier the user can ask: their
-// own pick, the classifier of their group it replaces, or magpie's, and
-// its rules by intent stay.
+// kawa_tsura on X: a group copied from another magpie named a classifier
+// this magpie has but can't ask (its provider switched off), the import
+// offered no way to change it, and it failed with "magpie knows no model
+// ... to classify with". The group is imported with a classifier the user
+// can ask: their own pick, the classifier of their group it replaces, or
+// magpie's, and its rules by intent stay.
 func classifierShared(t *testing.T, classifier string) SharedGroup {
 	t.Helper()
 	return SharedGroup{Magpie: ShareMark, Version: ShareVersion, Group: Group{

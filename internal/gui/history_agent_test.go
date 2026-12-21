@@ -14,18 +14,15 @@ import (
 // A route kept before usage.AgentOf knew Kimi Code 2.x's User-Agent
 // ("kimi-code-cli/…") carries that raw name. The ledger names its records
 // again as it reads them, so the Usage page's request list showed Kimi
-// Code; the Routing page's request list and the Context tab's agent cards
-// read the kept routes and drew a "kimi-code-cli" of their own with the
-// cube (jiabubu on Discord). Both read the routes as AgentOf names them
-// now: "kimi", Kimi Code's id, which /api/state's clients give its icon.
+// Code; the Routing page's request list read the kept routes and drew a
+// "kimi-code-cli" of its own with the cube (jiabubu on Discord). It reads
+// the routes as AgentOf names them now: "kimi", Kimi Code's id, which
+// /api/state's clients give its icon.
 func TestKeptRoutesNameTheirAgentAgain(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	mux := keptMux(t)
 	traceRoutes(mux)
-	ctxKept.Lock()
-	ctxKept.days, ctxKept.key = map[string]ctxDay{}, ""
-	ctxKept.Unlock()
 
 	dir := gateway.HistoryDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -59,21 +56,6 @@ func TestKeptRoutesNameTheirAgentAgain(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("history's agents %v, want %v", got, want)
-		}
-	}
-
-	var ctx ctxJSON
-	getJSON(t, mux, "/api/context?days=1", &ctx)
-	cards := map[string]int{}
-	for _, a := range ctx.Agents {
-		cards[a.Agent] = a.Calls
-	}
-	if cards["kimi-code-cli"] != 0 || cards["kimi"] != 2 {
-		t.Fatalf("the Context tab's agent cards: %v, want kimi's two requests on one card", cards)
-	}
-	for _, s := range ctx.Sessions {
-		if s.Agent == "kimi-code-cli" {
-			t.Fatalf("a session under the raw name: %+v", s)
 		}
 	}
 }

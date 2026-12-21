@@ -16,7 +16,7 @@ import (
 // real one for up to 30s (#1922).
 //
 // With MAGPIE_CLI_TEST_SERVE set, inside a test's sandbox, the test binary
-// is `magpie serve` of a released version (serve_update_test.go).
+// is `pica serve` of a released version (serve_update_test.go).
 func TestMain(m *testing.M) {
 	if os.Getenv("MAGPIE_CLI_TEST_SERVE") != "" {
 		if os.Getenv(testenv.Marker) == "" {
@@ -30,8 +30,8 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	// With MAGPIE_CLI_TEST_SOFT_LIMIT set, it is `magpie serve` or
-	// `magpie web` setting its memory limit (softlimit_test.go).
+	// With MAGPIE_CLI_TEST_SOFT_LIMIT set, it is `pica serve` or
+	// `pica web` setting its memory limit (softlimit_test.go).
 	if which := os.Getenv(softLimitEnv); which != "" {
 		if os.Getenv(testenv.Marker) == "" {
 			os.Exit(2)

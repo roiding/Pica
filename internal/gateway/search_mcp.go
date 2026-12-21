@@ -16,7 +16,6 @@ import (
 // names `magpie tools` lists their tools under, in the order a tool name
 // two of them have is looked for.
 var OwnMCPServers = []struct{ Name, Path string }{
-	{"image", ImageMCPPath},
 	{"settings", SettingsMCPPath},
 	{"tools", ToolsMCPPath},
 }

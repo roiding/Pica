@@ -65,7 +65,7 @@ func TestGroupShareAndImport(t *testing.T) {
 	}
 
 	// why, for the page to say in the reader's language
-	if code, _, body = post("import", map[string]string{"text": "a group, honest"}); code == 200 || !strings.Contains(body, "not a routing group shared from magpie") ||
+	if code, _, body = post("import", map[string]string{"text": "a group, honest"}); code == 200 || !strings.Contains(body, "not a routing group copied from magpie") ||
 		!strings.Contains(body, `"share":"not_shared"`) {
 		t.Fatalf("bad text: %d %s", code, body)
 	}

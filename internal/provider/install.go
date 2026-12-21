@@ -1,7 +1,7 @@
 package provider
 
-// Some subscriptions are used through the vendor's own CLI — Claude
-// Code, Cursor's, Grok's, Devin's — and signed in with it too. One that isn't installed is
+// Some subscriptions are used through the vendor's own CLI — Cursor's,
+// Grok's, Devin's — and signed in with it too. One that isn't installed is
 // installed with the vendor's own installer when its sign-in starts, as the
 // vendor's page tells a person to, rather than leaving the sign-in to fail
 // or, as Devin's did, to finish with nothing to show for it.
@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/proc"
 )
@@ -27,7 +26,7 @@ import (
 // installer ends by running the CLI's own setup, which asks how to sign in;
 // magpie signs in itself once the CLI is there. manual, when set, is how
 // a person installs it, told when the install fails, where a CLI with no
-// one-liner (Claude Code's, which magpie downloads itself) has native only.
+// one-liner has native only.
 type agentCLI struct {
 	Name   string
 	find   func() string
@@ -40,19 +39,6 @@ type agentCLI struct {
 
 func cliFor(agent string) (agentCLI, bool) {
 	switch agent {
-	case "claude":
-		// Kabubu01 (X): the GUI's Claude sign-in failed with "install
-		// Claude Code first … or run `magpie claude-code install`". The
-		// sign-in now downloads it as that command does: Anthropic's own
-		// build, checked against its manifest, kept in magpie's cache and
-		// not put on PATH
-		return agentCLI{Name: "Claude Code", find: func() string {
-			c, ok := findClaudeCLI()
-			if ok && c.wsl != nil {
-				return "wsl:" + c.wsl.Distro
-			}
-			return c.path
-		}, native: fetchClaudeCode, manual: "magpie claude-code install"}, true
 	case "devin":
 		return agentCLI{Name: "Devin CLI", find: func() string { return DevinExecutable() },
 			sh:    "curl -fsSL https://cli.devin.ai/install.sh | bash",
@@ -72,12 +58,11 @@ func cliFor(agent string) (agentCLI, bool) {
 }
 
 // missingCLI is the CLI an agent's sign-in needs and this machine lacks.
-// Claude Code isn't one while the user turned magpie's download of it off
-// (claudecode.DownloadOff): the sign-in then fails at once, saying to
-// install it (startClaudeSignIn), with nothing downloaded.
+// Claude Code is never installed automatically: its sign-in only uses a
+// Claude Code the user installed.
 func missingCLI(agent string) (agentCLI, bool) {
 	c, ok := cliFor(agent)
-	if !ok || c.find() != "" || agent == "claude" && claudecode.DownloadOff() {
+	if !ok || c.find() != "" {
 		return agentCLI{}, false
 	}
 	return c, true
@@ -162,18 +147,6 @@ func runUntilInstalled(ctx context.Context, cmd *exec.Cmd, c agentCLI) ([]byte, 
 	err = t.Wait()
 	close(ended)
 	return out.Bytes(), err
-}
-
-// downloadClaudeCode downloads the newest Claude Code into magpie's cache
-// (claudecode.Install), where claudecode.Find, and so the sign-in, finds
-// it; a var so tests never reach the network.
-var downloadClaudeCode = func(ctx context.Context) error {
-	r, err := claudecode.Latest(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = claudecode.Install(ctx, r, nil)
-	return err
 }
 
 // shellInstallerRuns is whether a vendor's `curl … | bash` can run here:

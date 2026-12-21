@@ -1,6 +1,6 @@
 // Package netguard is the one rule for where a download of a URL magpie
 // didn't choose may connect: the gateway's (a caller's image, web_fetch, a
-// vendor's image or video, generate_image's download) and a provider's
+// vendor's image or video, an image download) and a provider's
 // icon. It judges addresses only; each caller decides what to do with a
 // name's answers (pin them, or hand a proxy the name).
 package netguard

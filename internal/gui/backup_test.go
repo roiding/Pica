@@ -70,7 +70,7 @@ func TestBackupLibraryRoundTrip(t *testing.T) {
 	}
 	export := func(lib bool) []byte {
 		t.Helper()
-		out := post("/api/backup/export", map[string]any{"pass": "pw", "keys": true, "library": lib})
+		out := post("/api/backup/export", map[string]any{"pass": "pw", "library": lib})
 		if out["library"] != lib {
 			t.Fatalf("export: %v", out)
 		}
@@ -126,7 +126,7 @@ func TestBackupImportKeepsGatewayKeysHere(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &out)
 		return out
 	}
-	out := post("/api/backup/export", map[string]any{"pass": "pw", "keys": true})
+	out := post("/api/backup/export", map[string]any{"pass": "pw"})
 	p, _ := out["path"].(string)
 	data, err := os.ReadFile(filepath.Join(h, strings.TrimPrefix(p, "~")))
 	if err != nil {
@@ -192,16 +192,17 @@ type pickFolder struct {
 
 func (p pickFolder) ChooseFolder(string) (string, error) { return p.dir, nil }
 
-// Settings' Back up by itself (jwaitq on Discord): a change sends only what
-// it changes, so the rest stays as the user set it; Change… takes a folder
-// from the picker; a backup made now is listed, and restoring it says which
-// backup of what was here undoes it.
+// Settings' Back up by itself (jwaitq on Discord): every backup is sealed,
+// so turning it on asks for a passphrase first; then a change sends only
+// what it changes, so the rest stays as the user set it; Change… takes a
+// folder from the picker; a backup made now is listed, and restoring it says
+// which backup of what was here undoes it.
 func TestAutoBackupRoutes(t *testing.T) {
 	sandboxHome(t)
 	picked := t.TempDir()
 	mux := http.NewServeMux()
 	backupRoutes(mux, pickFolder{dir: picked})
-	call := func(path, body string) map[string]any {
+	call := func(path, body string) (int, map[string]any) {
 		t.Helper()
 		w := httptest.NewRecorder()
 		method := "POST"
@@ -209,25 +210,45 @@ func TestAutoBackupRoutes(t *testing.T) {
 			method, body = "GET", ""
 		}
 		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
-		if w.Code != 200 {
-			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
-		}
 		var out map[string]any
 		json.Unmarshal(w.Body.Bytes(), &out)
-		return out
+		return w.Code, out
 	}
-	if v := call("/api/autobackup", "-"); v["on"] != true || v["hours"] != 24.0 || v["keep"] != 7.0 || v["custom"] != false {
+	ok := func(path, body string) map[string]any {
+		t.Helper()
+		if code, v := call(path, body); code != 200 {
+			t.Fatalf("%s: %d %v", path, code, v)
+		} else {
+			return v
+		}
+	}
+	if v := ok("/api/autobackup", "-"); v["on"] != false || v["needsPassphrase"] != true || v["hours"] != 24.0 || v["keep"] != 7.0 || v["custom"] != false || v["signIns"] != true {
 		t.Fatalf("the defaults: %v", v)
 	}
-	call("/api/autobackup/set", `{"hours":168}`)
-	call("/api/autobackup/set", `{"keep":14}`)
-	if v := call("/api/autobackup/set", `{"on":false}`); v["on"] != false || v["hours"] != 168.0 || v["keep"] != 14.0 {
+	if v := ok("/api/autobackup/set", `{"signIns":false}`); v["on"] != false || v["signIns"] != true {
+		t.Fatalf("an old signIns:false payload without a passphrase failed or changed sign-ins: %v", v)
+	}
+	if code, v := call("/api/autobackup/set", `{"on":true}`); code != 400 || !strings.Contains(v["error"].(string), "passphrase") {
+		t.Fatalf("on with no passphrase: %d %v", code, v)
+	}
+	if code, v := call("/api/autobackup/set", `{"signIns":true}`); code != 400 || !strings.Contains(v["error"].(string), "passphrase") {
+		t.Fatalf("sign-ins on with no passphrase: %d %v", code, v)
+	}
+	if v := ok("/api/autobackup/set", `{"on":true,"passphrase":"pw"}`); v["on"] != true || v["passphrase"] != true || v["signIns"] != true || v["needsPassphrase"] != nil {
+		t.Fatalf("on with a passphrase: %v", v)
+	}
+	if v := ok("/api/autobackup/set", `{"signIns":false}`); v["on"] != true || v["signIns"] != true {
+		t.Fatalf("an old signIns:false payload changed automatic backups: %v", v)
+	}
+	ok("/api/autobackup/set", `{"hours":168}`)
+	ok("/api/autobackup/set", `{"keep":14}`)
+	if v := ok("/api/autobackup/set", `{"on":false}`); v["on"] != false || v["hours"] != 168.0 || v["keep"] != 14.0 {
 		t.Fatalf("off kept the rest? %v", v)
 	}
-	if v := call("/api/autobackup/choose", ""); v["custom"] != true || v["dir"] != tilde(picked) {
+	if v := ok("/api/autobackup/choose", ""); v["custom"] != true || v["dir"] != tilde(picked) {
 		t.Fatalf("chosen: %v", v)
 	}
-	v := call("/api/autobackup/now", "")
+	v := ok("/api/autobackup/now", "")
 	list, _ := v["backups"].([]any)
 	if len(list) != 1 {
 		t.Fatalf("after Back up now: %v", v)
@@ -236,12 +257,12 @@ func TestAutoBackupRoutes(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(picked, name)); err != nil {
 		t.Fatal(err)
 	}
-	r := call("/api/autobackup/restore", `{"name":"`+name+`"}`)
+	r := ok("/api/autobackup/restore", `{"name":"`+name+`"}`)
 	before, _ := r["before"].(string)
 	if !strings.HasSuffix(before, "-restore.json") || len(r["view"].(map[string]any)["backups"].([]any)) != 2 {
 		t.Fatalf("restore: %v", r)
 	}
-	if v := call("/api/autobackup/set", `{"dir":""}`); v["custom"] != false || v["hours"] != 168.0 {
+	if v := ok("/api/autobackup/set", `{"dir":""}`); v["custom"] != false || v["hours"] != 168.0 {
 		t.Fatalf("back to the default folder: %v", v)
 	}
 }

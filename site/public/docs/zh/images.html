@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>让 DeepSeek、GLM 等不能识图的模型看图，并在 Agent 里生成图片和视频 · magpie</title>
-<meta name="description" content="通过 magpie，不能识图的模型也能处理截图和图片：识图模型先把每张图描述一遍，描述代替图片交给模型。识图模型的选择、自动与关闭、识图 MCP 服务器 analyze_image，以及用 Magpie Image 工具让 Claude Code、Codex 等 Agent 生成图片和视频并保存到项目里。">
+<title>原生图片输入与生成接口 · magpie</title>
+<meta name="description" content="Pica 保留模型原生图片输入，以及网关的生图/编辑和视频生成接口；内置 analyze_image、generate_image、generate_video、generation_result 工具及其 MCP/CLI 入口已移除；第三方 MCP 服务器仍可使用。">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa">
 <script>
@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/docs.css">
 <meta property="og:site_name" content="magpie">
 <meta property="og:title" content="让任意模型识图，并在 Agent 里生成图片">
-<meta property="og:description" content="通过 magpie，不能识图的模型也能处理截图和图片：识图模型先把每张图描述一遍，描述代替图片交给模型。识图模型的选择、自动与关闭、识图 MCP 服务器 analyze_image，以及用 Magpie Image 工具让 Claude Code、Codex 等 Agent 生成图片和视频并保存到项目里。">
+<meta property="og:description" content="Pica 保留模型原生图片输入，以及网关的生图/编辑和视频生成接口；内置 analyze_image、generate_image、generate_video、generation_result 工具及其 MCP/CLI 入口已移除；第三方 MCP 服务器仍可使用。">
 <meta property="og:image" content="https://usemagpie.ai/img/og.png">
 <meta property="og:url" content="https://usemagpie.ai/docs/zh/images">
 <meta name="twitter:card" content="summary_large_image">
@@ -46,7 +46,7 @@
   {
    "@type": "TechArticle",
    "headline": "让任意模型识图，并在 Agent 里生成图片",
-   "description": "通过 magpie，不能识图的模型也能处理截图和图片：识图模型先把每张图描述一遍，描述代替图片交给模型。识图模型的选择、自动与关闭、识图 MCP 服务器 analyze_image，以及用 Magpie Image 工具让 Claude Code、Codex 等 Agent 生成图片和视频并保存到项目里。",
+   "description": "Pica 保留模型原生图片输入，以及网关的生图/编辑和视频生成接口；内置 analyze_image、generate_image、generate_video、generation_result 工具及其 MCP/CLI 入口已移除；第三方 MCP 服务器仍可使用。",
    "inLanguage": "zh-CN",
    "url": "https://usemagpie.ai/docs/zh/images",
    "about": {
@@ -85,7 +85,7 @@
      "name": "怎么让 Claude Code 生成图片？",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "在资源库里把 Magpie Image 添加给 Claude Code，它就有 generate_image 工具，用 设置 › 模型 › 生图模型 里的模型画图，图片保存在项目的 generated-images 文件夹。"
+      "text": "Pica 不内置生图 MCP 工具。请使用网关的 /v1/images/generations 和 /v1/images/edits 接口，或第三方 MCP 服务器。"
      }
     },
     {
@@ -93,7 +93,7 @@
      "name": "Cursor 能用 magpie 识图吗？",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "能。把 /mcp/magpie/vision 作为 MCP 服务器（Streamable HTTP）添加到 Cursor，就有 analyze_image 工具。"
+      "text": "只能通过第三方 MCP 服务器。Pica 已移除内置 analyze_image MCP 服务器；请改用支持原生图片输入的模型。"
      }
     }
    ]
@@ -178,26 +178,16 @@
 
   <article>
     <p class="eyebrow" id="overview">文档 · 指南</p>
-    <h1>让任意模型识图，并在 Agent 里生成图片</h1>
-    <p class="lede">DeepSeek、GLM 等很多模型不能看图。在 Claude Code 或 Codex 里粘贴截图后，换到这样的模型，请求通常会被拒绝。通过 magpie 用它们时，magpie 会让一个能看图的模型先把图片描述出来，再把描述放在图片的位置交给模型：当前这一轮、之前的轮次和工具结果里的图片都一样处理。所以换成任何模型，截图照样能用。反过来，Agent 还能通过 Magpie Image 工具生成图片和视频。</p>
-    <h2 id="vision"><a class="anchor" href="#vision">识图模型</a></h2>
-    <p>在 <span class="ui">设置</span> › <span class="ui">模型</span> › <span class="ui">识图模型</span> 里选择由哪个模型描述图片：</p>
-    <ul><li><b><span class="ui">自动</span>：</b>默认值，由 magpie 从你已配置的、能看图的模型里挑一个，优先挑还有额度的。</li><li><b>选一个模型：</b>固定用它。它所在的供应商被删除或关闭后，这一行会提示，并由自动挑选的模型代替。</li><li><b>关闭：</b>不再描述图片，不能看图的模型收到最新一条消息带图的请求时会拒绝。</li></ul>
-    <p>每张图只描述一次，描述会被缓存，Agent 每轮重发同一张图时不会重复花钱。一个请求里的多张图同时描述，最多 4 张并行。模型旁边可以选思考强度，不选时用该模型最低的一档。</p>
-    <p>能看图的模型收到的仍是原图，不经过描述。</p>
-    <h2 id="mcp"><a class="anchor" href="#mcp">识图 MCP 服务器</a></h2>
-    <p>识图也是一个 MCP 服务器（Streamable HTTP），只有一个 analyze_image 工具，用识图模型读图。地址在 <span class="ui">识图 MCP 服务器</span> 一行，默认是：</p>
-    <div class="code"><span class="lang">终端</span><button class="copy" data-copy="img-mcp">复制</button><pre id="img-mcp">http://127.0.0.1:3425/mcp/magpie/vision</pre></div>
-    <ol class="steps">
-      <li><b>把地址作为 MCP 服务器添加到 Agent</b>Cursor、Claude Desktop 或任何支持 Streamable HTTP 的 Agent 都行。</li>
-      <li><b>调用 analyze_image</b>image 可以是 http(s) URL、data URL，或本机文件的绝对路径（支持 <code>~/</code> 和 <code>file://</code>，最大 20 MB）。可选的 prompt 用来就图片提问；不给时就描述图片。</li>
-    </ol>
-    <p>本机文件路径只对本机的调用有效。从其他电脑访问时（magpie 开着局域网共享），以 <code>Authorization: Bearer &lt;key&gt;</code> 发送网关密钥，图片用 URL 或 data URL。识图模型关闭或没有能看图的模型时，工具会返回错误，说明去哪里选。</p>
-    <h2 id="draw"><a class="anchor" href="#draw">生成图片和视频</a></h2>
-    <p>Magpie Image 是 magpie 自带的 MCP 工具（<code>magpie mcp image</code>，stdio），在 <span class="ui">资源库</span> 里添加给 Agent，也可以在 <span class="ui">设置</span> › <span class="ui">模型</span> › <span class="ui">生图模型</span> 里点 <span class="ui">把 Magpie Image 添加给 Agent…</span>。它有三个工具：</p>
-    <ul><li><b>generate_image：</b>按提示词生成图片，或用 reference_images 编辑、合成图片。可选 size（如 1024x1024 或 16:9）、n（1 到 4 张）、quality、background。</li><li><b>generate_video：</b>按提示词生成 1 到 15 秒的短视频，可以给一张图作为第一帧，或给参考图。</li><li><b>generation_result：</b>图片或视频还没做完时，用返回的 id 等它完成，拿到保存位置。</li></ul>
-    <p>图片默认保存在项目的 <code>generated-images</code> 文件夹，视频在 <code>generated-videos</code>，也可以用 path 指定，已有的文件不会被覆盖。生图用 <span class="ui">生图模型</span> 里选的模型（<span class="ui">自动</span> 时由 magpie 挑），视频用 magpie 找到的第一个视频模型。</p>
-    <p>很多 Agent 的工具调用只等 30 到 60 秒，生图常常要一分钟以上。所以每次调用最多等 20 秒：没做完就先返回 id，任务在后台继续，做完照样保存。</p>
+    <h1>原生图片输入与生成接口</h1>
+    <p class="lede">Pica 不再调用另一个模型代为识图，也不再内置图片/视觉 MCP 工具。请使用支持原生图片输入的模型、网关图片与视频接口，或第三方 MCP 服务器。</p>
+    <h2 id="vision"><a class="anchor" href="#vision">原生图片输入</a></h2>
+    <p>只有当模型本身支持原生图片输入时，Pica 才会把图片交给它；不支持时请求会明确报错。</p>
+    <p>截图和工具结果中的图片应交给支持视觉输入的模型。不支持图片输入的模型不会静默改走另一个识图模型。</p>
+    <h2 id="mcp"><a class="anchor" href="#mcp">MCP 工具</a></h2>
+    <p>内置 <code>analyze_image</code> MCP 服务器已移除。Agent 仍可使用同名的第三方 MCP 服务器。</p>
+
+    <h2 id="draw"><a class="anchor" href="#draw">生成接口</a></h2>
+    <p>内置 <code>generate_image</code>、<code>generate_video</code>、<code>generation_result</code> 工具及其 MCP/CLI 入口已移除。网关图片生成/编辑和视频生成接口仍可用。</p>
     <h2 id="api"><a class="anchor" href="#api">图片 API</a></h2>
     <p>网关本身也提供 OpenAI 格式的图片接口，会转换成所选模型自己的图片 API：</p>
     <div class="code"><span class="lang">终端</span><button class="copy" data-copy="img-api">复制</button><pre id="img-api">/v1/images/generations
@@ -212,9 +202,9 @@
     <h3>识图要另外花钱吗？</h3>
     <p>描述图片用的是识图模型的额度或费用。每张图只描述一次，结果会缓存。</p>
     <h3>怎么让 Claude Code 生成图片？</h3>
-    <p>在资源库里把 Magpie Image 添加给 Claude Code，它就有 generate_image 工具，用 设置 › 模型 › 生图模型 里的模型画图，图片保存在项目的 generated-images 文件夹。</p>
-    <h3>Cursor 能用 magpie 识图吗？</h3>
-    <p>能。把 /mcp/magpie/vision 作为 MCP 服务器（Streamable HTTP）添加到 Cursor，就有 analyze_image 工具。</p>
+    <p>使用提供图片工具的第三方 MCP 服务器，或直接调用网关的 <code>/v1/images/generations</code> 接口。</p>
+    <h3>Cursor 能用 Pica 内置识图吗？</h3>
+    <p>不能。内置 <code>analyze_image</code> MCP 服务器已移除；请使用支持视觉输入的模型或第三方 MCP 服务器。</p>
 
     <p style="margin-top:48px">相关页面：<a href="/docs/zh/web-search">让任意模型联网搜索</a>、<a href="/docs/zh/deepseek">DeepSeek 接入 Claude Code、Codex、Gemini CLI 和 OpenCode</a>。遇到报错？见 <a href="/docs/zh/troubleshooting">常见错误排查：401、429、502、504 等</a>，或到 <a href="https://discord.gg/vGSnD3ZKQF">Discord</a> 提问。</p>
   </article>

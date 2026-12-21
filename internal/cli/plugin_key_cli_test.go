@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
-// magpie provider login asks a plugin's key by its method's label, with
+// pica provider login asks a plugin's key by its method's label, with
 // the placeholder the plugin gives as its hint (Lemon on Discord).
 func TestPluginKeyPrompt(t *testing.T) {
 	p := keyPrompt("Lemon", plugin.Method{Type: "api", Label: "Lemon API key (from lemon.example/keys)", Placeholder: "sk-lemon-…"})

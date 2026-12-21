@@ -1,12 +1,12 @@
-// Settings' WebDAV/S3 row against a setup changed behind the window (#305):
-// the terminal's magpie webdav / magpie s3 writes sync.json under a page
-// that has already read it, and the page kept the first view it ever read,
-// so its row, its status and the form's ticks showed what the process had
-// started with until a restart. Coming back to the settings page or the
-// window's focus re-reads it now (a form open is never rebuilt under
-// whoever is typing in it, #104), and the off-state description names only
-// what the view's toggles turn on, as the CLI does. The API is faked;
-// nothing is synced.
+// Settings' 坚果云 WebDAV row against a setup changed behind the window
+// (#305): the terminal's pica webdav writes sync.json under a page that has
+// already read it, and the page kept the first view it ever read, so its
+// row, its status and the form's ticks showed what the process had started
+// with until a restart. Coming back to the settings page or the window's
+// focus re-reads it now (a form open is never rebuilt under whoever is
+// typing in it, #104), and the off-state description names only what the
+// view's toggles turn on, as the CLI does. The API is faked; nothing is
+// synced.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -91,7 +91,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await seen(), true, "the page must be visible, as a window's is");
 
       // off, nothing changed by anything: the description of the whole lot
-      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV / S3 / GitHub / Azure 同步" : "WebDAV, S3, GitHub or Azure sync");
+      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV 同步" : "WebDAV sync");
       const all = await first.locator(".sub").textContent();
       assert.equal(all, zh
         ? "让每台电脑上的供应商（含 API Key）、设置、Profile、agent 的模型、资源库保持一致"
@@ -103,23 +103,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await first.locator(".val button").click();
       const form = list.locator(".sync-form");
       await form.waitFor({ state: "visible" });
-      const address = form.locator(":scope > label:visible", { hasText: zh ? "地址" : "Address" }).locator("xpath=following-sibling::div[1]").locator("input");
-      await address.fill("https://dav.example.com/dav/");
-      await address.evaluate((e) => { e.dataset.typed = "1"; });
+      const user = form.locator("input").first();
+      await user.fill("me");
+      await user.evaluate((e) => { e.dataset.typed = "1"; });
       await focus();
       await page.waitForTimeout(600);
       assert.equal(await form.isVisible(), true, "the open form must stay");
-      assert.equal(await address.evaluate((e) => e.dataset.typed), "1", "the form must be the same element, not redrawn");
-      assert.equal(await address.inputValue(), "https://dav.example.com/dav/", "what was typed must stay");
+      assert.equal(await user.evaluate((e) => e.dataset.typed), "1", "the form must be the same element, not redrawn");
+      assert.equal(await user.inputValue(), "me", "what was typed must stay");
 
       // what the terminal leaves behind: on, with agents and the library
       // taken out. The focus of a window back on the page re-reads it.
       await first.locator(".val button", { hasText: zh ? "关闭" : "Close" }).click();
       await form.waitFor({ state: "detached" });
-      sync.value = { on: true, kind: "webdav", url: "https://dav.example.com/dav/", user: "me", passwordSet: true, passphraseSet: true,
+      sync.value = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true,
         keys: true, agents: false, library: false };
       await focus();
-      assert.equal(await settle(async () => (await first.locator(".sub.say").textContent()) === (zh ? "尚未同步 · dav.example.com" : "Not synced yet · dav.example.com")), true,
+      assert.equal(await settle(async () => (await first.locator(".sub.say").textContent()) === (zh ? "尚未同步 · dav.jianguoyun.com" : "Not synced yet · dav.jianguoyun.com")), true,
         "the row must say what the CLI left, not what the page first read");
       // and the parts it left out, under it (#6428)
       assert.equal(await first.locator(".sync-left").textContent(), zh ? "每台电脑各自保留：agent 的模型、资源库" : "Stays as it is on each computer: agents' models, library");
@@ -128,20 +128,26 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the form's ticks come from that fresh view
       await first.locator(".val button", { hasText: zh ? "编辑" : "Edit" }).click();
       await form.waitFor({ state: "visible" });
-      const tick = (word) => form.locator("label.tick", { hasText: word }).locator("input");
-      assert.equal(await tick(zh ? "连同它们的 API Key" : "With their API keys").isChecked(), true);
+      const exact = (s) => new RegExp("^" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
+      const tick = (word) => form.locator("label.tick").filter({ hasText: exact(word) }).locator("input");
+      assert.equal(await tick(zh ? "供应商" : "Providers").isChecked(), true);
+      const keysSay = form.locator(".sync-keys-say");
+      assert.equal(await keysSay.isVisible(), true, "the always-carried keys hint shows");
+      assert.equal(await keysSay.textContent(), zh ? "每次同步都会带上 API 密钥；旧设置会被忽略。" : "Every sync carries API keys; the old setting is ignored.");
+      assert.equal(await form.locator("label.tick", { hasText: zh ? "连同它们的 API Key" : "With their API keys" }).count(), 0, "the removed keys tick is still shown");
       assert.equal(await tick(zh ? "各 agent 选的模型" : "Agents' models").isChecked(), false, "agents' models must be unticked, as the CLI left it");
-      assert.equal(await tick(zh ? "资源库" : "Library").isChecked(), false, "the library must be unticked, as the CLI left it");
+      assert.equal(await form.locator("label.tick", { hasText: zh ? "资源库" : "Library" }).locator("input").isChecked(), false, "the library must be unticked, as the CLI left it");
       await first.locator(".val button", { hasText: zh ? "关闭" : "Close" }).click();
       await form.waitFor({ state: "detached" });
 
-      // S3 behind the window: the same re-read, and the row keeps its kind
-      sync.value = { on: true, kind: "s3", url: "s3://bucket/prefix", endpoint: "https://s3.example.com", region: "auto",
-        user: "key-id", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true };
+      // a WebDAV setup changed behind the window again: the same re-read
+      sync.value = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true,
+        keys: true, agents: true, library: true, last: new Date(Date.now() - 3600e3).toISOString() };
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      assert.equal(await settle(async () => (await first.locator(".sub.say").textContent()) === (zh ? "尚未同步 · s3://bucket/prefix · s3.example.com" : "Not synced yet · s3://bucket/prefix · s3.example.com")), true,
-        "an S3 setup changed behind the window must reach the page too");
-      assert.equal(await first.locator(".name").textContent(), zh ? "S3 同步" : "S3 sync");
+      assert.equal(await settle(async () => (await first.locator(".sync-left").count()) === 0), true,
+        "a WebDAV setup changed behind the window must reach the page too");
+      assert.ok((await first.locator(".sub.say").textContent()).includes("dav.jianguoyun.com"), "the row names the Nutstore host");
+      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV 同步" : "WebDAV sync");
 
       // off again, keys and agents out: the description names what is on,
       // as the CLI's list does
@@ -151,7 +157,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         ? "让每台电脑上的供应商（不含 API Key）、设置、Profile、资源库保持一致"
         : "Keeps providers without their API keys, settings, profiles, library the same on every computer")), true,
         "the description must be built from the view's toggles");
-      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV / S3 / GitHub / Azure 同步" : "WebDAV, S3, GitHub or Azure sync");
+      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV 同步" : "WebDAV sync");
 
       // a view that says nothing of the toggles (a read that failed) is
       // the whole lot, as Status' off view is
@@ -163,6 +169,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await settle(async () => (await first.locator(".sub").textContent()) === fallback), true,
         "a view with no toggles must read as the defaults");
       assert.equal(/memory|记忆/i.test(await first.locator(".sub").textContent()), false, "Pica's default sync description keeps no memory part");
+      assert.equal(await first.locator(".name").textContent(), zh ? "WebDAV 同步" : "WebDAV sync");
 
       assert.deepEqual(errors, []);
     });

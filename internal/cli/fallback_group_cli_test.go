@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider fallback takes a routing group's id ("group/<id>") as a
+// pica provider fallback takes a routing group's id ("group/<id>") as a
 // fallback beside models (01huadalang on Discord); a group that isn't
 // there is an error, as a model none serves is.
 func TestFallbackCmdTakesGroup(t *testing.T) {

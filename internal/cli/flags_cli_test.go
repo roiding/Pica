@@ -93,7 +93,7 @@ func TestKnownFlagsCoverParsers(t *testing.T) {
 func TestEveryCommandRefusesUnknownFlags(t *testing.T) {
 	root := helpHome(t)
 	cmds := runCommands(t)
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		cmds = append(cmds, a.ID)
 	}
 	before := tree(t, root)
@@ -124,7 +124,7 @@ func TestEveryCommandRefusesUnknownFlags(t *testing.T) {
 }
 
 // What stays a value: "-" (stdin), a number, a word after "--", and the
-// words of a command that passes them on to another program, a tool or a
+// words of a command that passes them on to another program or a
 // provider's model edits (-id takes one out).
 func TestStrayFlagLeavesValues(t *testing.T) {
 	for _, args := range [][]string{
@@ -134,13 +134,26 @@ func TestStrayFlagLeavesValues(t *testing.T) {
 		{"provider", "models", "fake", "-m1", "+m2"},
 		{"library", "mcp", "add", "fs", "npx", "-y", "@modelcontextprotocol/server-filesystem", "--root"},
 		{"library", "mcp", "here", "fs", "npx", "-y", "server", "--port"},
-		{"tool", "generate_image", "--whatever", "x"},
-		{"mcp", "image", "--anything"},
 		{"-Embedding"},
 		{"gateway-key", "add", "work", "--key=sk-1"},
 	} {
 		if f := strayFlag(args); f != "" {
 			t.Errorf("magpie %s: %s refused", strings.Join(args, " "), f)
+		}
+	}
+}
+
+// The deleted tool and image MCP entry points no longer pass their words
+// through: a flag they take is refused like any other unknown flag.
+func TestRemovedToolAndImageMCPDoNotPassFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"tool", "generate_image", "--whatever", "x"},
+		{"tools", "generate_image", "--whatever", "x"},
+		{"mcp", "image", "--anything"},
+		{"mcp", "settings", "--anything"},
+	} {
+		if f := strayFlag(args); f == "" {
+			t.Errorf("magpie %s: unknown flag was let through", strings.Join(args, " "))
 		}
 	}
 }
@@ -194,8 +207,7 @@ func TestKnownFlagNeverSavedAsValue(t *testing.T) {
 		{"model", "wire", "fake/m1", "--json"},
 		{"model", "id", "fake/m1", "--json"},
 		{"model", "alias", "fake/m1", "--json"},
-		{"accounts", "alias", "claude", "a@example.com", "--json"},
-		{"accounts", "project", "gemini", "a@example.com", "--json"},
+		{"accounts", "--json", "a@example.com"},
 	} {
 		_, err := stdoutOf(t, func() error { return call(args) })
 		if err == nil {
@@ -211,8 +223,8 @@ func TestKnownFlagNeverSavedAsValue(t *testing.T) {
 	}
 }
 
-// `magpie provider add <preset> -` and `--stdin` read the key from stdin,
-// as `magpie provider key <id> -` does: neither is saved as the key.
+// `pica provider add <preset> -` and `--stdin` read the key from stdin,
+// as `pica provider key <id> -` does: neither is saved as the key.
 func TestProviderAddReadsKeyFromStdin(t *testing.T) {
 	for _, word := range []string{"-", "--stdin"} {
 		t.Run(word, func(t *testing.T) {

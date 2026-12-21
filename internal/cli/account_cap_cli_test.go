@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider account-cap caps a subscription account at a share of
+// pica provider account-cap caps a subscription account at a share of
 // each usage window (70, 70%), off lifts it; a share out of 1–99, an
 // account the subscription hasn't, or a provider with keys is an error.
 func TestAccountCapCmd(t *testing.T) {

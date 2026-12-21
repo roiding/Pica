@@ -214,7 +214,7 @@ a line fails only its own call (#7306): a plugin's error text, an RPC result.
   request carries again byte for byte is left out where it came earlier
   first (`imageShownLater`, the latest copy kept); then the oldest go,
   with every earlier copy of one; the latest user message's are kept, and
-  a request with no cap or within it goes as the same bytes. Session files are never touched.
+  a request with no cap or within it goes as the same bytes. Agent session files are never read.
   A provider given an image size (`ImageSide`, the editor's Advanced ›
   Image size, `magpie provider set <id> image-size=1024`; loved0ln on X)
   has every inline image of its requests fitted to that long edge and
@@ -247,8 +247,9 @@ a line fails only its own call (#7306): a plugin's error text, an RPC result.
   and `TestRevokedAccountToldToHooksOnce` (a revoked ChatGPT account told
   once, not before a hook is installed, with no token) guard sign-ins.
 
-Follow [provider plugin verification](provider-plugins.md#verification) to use
-isolated HOME and resolved Go/Bun executables. Targeted race acceptance:
+Follow [provider plugin verification](provider-plugins.md#validation) for the
+exact-SHA remote runner; do not run this on the local Mac. Targeted race
+acceptance:
 
 ```sh
 go test -race -tags nogui ./internal/plugin ./internal/gateway -run '^TestGateway|^TestAsyncGateway' -count=1

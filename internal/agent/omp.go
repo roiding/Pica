@@ -854,7 +854,7 @@ func ompProviderAt(gw, version string) ompProviderEntry {
 	}
 	// whqtian on Discord: a WSL omp under NAT asks Windows' address, where
 	// the gateway turns a request without a named key away
-	// on loopback too once an image model is listed: omp's generate_image
+	// on loopback too once an image model is listed: omp's image tool
 	// skips a model of a keyless provider as "credentials unavailable"
 	// (image-gen.ts, isAuthenticated turns auth: none's kNoAuth away; omp
 	// 18.15.0 run against a stand-in gateway), where chat goes without one
@@ -877,8 +877,8 @@ const ompImageCountBudgetSince = "18.11.3"
 const ompKindSince = "18.7.0"
 
 // ompImageModels are magpie's image models (Settings › Models › Images, as
-// generate_image offers them) as omp's image role takes them (treeman_26897
-// on Discord): kind image on openai-images, which omp's generate_image
+// an image tool offers them) as omp's image role takes them (treeman_26897
+// on Discord): kind image on openai-images, which omp's image role
 // posts to the provider's baseUrl + /images/generations, or /images/edits
 // with images to change (pi-ai images/openai-images.ts, omp 18.7.0 to
 // 18.15.0), the gateway's /v1/images. The role accepts a model of kind

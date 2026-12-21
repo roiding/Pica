@@ -6,7 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider endpoint-rate gives an API of a provider a price rate of
+// pica provider endpoint-rate gives an API of a provider a price rate of
 // its own (@iXerol on X), by its name or an alias of it, and default has
 // it bill at the provider's again. With no rate it lists the APIs' rates.
 // An API the provider hasn't, a word that names no API, a rate that isn't

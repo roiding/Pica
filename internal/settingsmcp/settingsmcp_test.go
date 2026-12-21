@@ -264,7 +264,106 @@ func TestGivenToTheGateway(t *testing.T) {
 	for _, x := range (tools{}).Tools() {
 		names = append(names, x.(map[string]any)["name"].(string))
 	}
-	if !slices.Equal(names, []string{getConfigTool, listModelsTool, listSettingsTool, setSettingTool, setAgentModelTool}) {
+	if !slices.Equal(names, []string{getConfigTool, listModelsTool, listSettingsTool, setSettingTool, setAgentModelTool, requestDebugTool}) {
 		t.Fatalf("tools %v", names)
+	}
+}
+
+// The Settings MCP request_debug tool drives the real shared request-debug
+// state in every build, keeps the local request archive untouched, returns
+// local file operations for callers, and reports a blocked cache folder.
+func TestRequestDebugToolIsRealAndSeparateFromArchive(t *testing.T) {
+	root := home(t)
+	s := settings.Load()
+	s.RequestArchiveLocal = true
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := call(t, requestDebugTool, `{"action":"on"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		On    bool   `json:"on"`
+		Local bool   `json:"local"`
+		Count int    `json:"count"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(out), &status); err != nil || !status.On || !status.Local || status.Error != "" {
+		t.Fatalf("request_debug on: %s, %v", out, err)
+	}
+	if got := settings.Load(); !got.RequestDebug || !got.RequestArchiveLocal {
+		t.Fatalf("request_debug changed settings: %+v", got)
+	}
+	if out, err := call(t, setSettingTool, `{"key":"requestDebug","value":false}`); err == nil || !strings.Contains(err.Error(), "request_debug") {
+		t.Fatalf("set_setting bypassed request_debug: %q %v", out, err)
+	}
+	if got := settings.Load(); !got.RequestDebug {
+		t.Fatal("set_setting changed requestDebug after being refused")
+	}
+
+	out, err = call(t, requestDebugTool, `{"action":"status"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status = struct {
+		On    bool   `json:"on"`
+		Local bool   `json:"local"`
+		Count int    `json:"count"`
+		Error string `json:"error"`
+	}{}
+	if err := json.Unmarshal([]byte(out), &status); err != nil || !status.On || !status.Local || status.Error != "" {
+		t.Fatalf("request_debug status: %s, %v", out, err)
+	}
+	if out, err := call(t, requestDebugTool, `{"action":"list"}`); err != nil || strings.TrimSpace(out) != "[]" {
+		t.Fatalf("request_debug list: %q, %v", out, err)
+	}
+	if _, err := call(t, requestDebugTool, `{"action":"get","id":"missing"}`); err == nil {
+		t.Fatal("request_debug get hid a missing record")
+	}
+	out, err = call(t, requestDebugTool, `{"action":"export"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal([]byte(out), &exported); err != nil || exported.Path == "" {
+		t.Fatalf("request_debug export: %s, %v", out, err)
+	}
+	if _, err := os.Stat(exported.Path); err != nil {
+		t.Fatalf("exported file %s: %v", exported.Path, err)
+	}
+
+	cache := filepath.Join(root, ".cache", "pica")
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache, "request-debug"), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = call(t, requestDebugTool, `{"action":"status"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status = struct {
+		On    bool   `json:"on"`
+		Local bool   `json:"local"`
+		Count int    `json:"count"`
+		Error string `json:"error"`
+	}{}
+	if err := json.Unmarshal([]byte(out), &status); err != nil || status.Error == "" {
+		t.Fatalf("request_debug status hid folder error: %s, %v", out, err)
+	}
+	if out, err := call(t, requestDebugTool, `{"action":"list"}`); err == nil {
+		t.Fatalf("request_debug list hid folder error: %s", out)
+	}
+
+	if _, err := call(t, requestDebugTool, `{"action":"off"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings.Load(); got.RequestDebug || !got.RequestArchiveLocal {
+		t.Fatalf("request_debug off changed settings: %+v", got)
 	}
 }

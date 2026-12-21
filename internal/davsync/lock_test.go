@@ -90,7 +90,8 @@ func TestLockedSetup(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", Passphrase: "correct horse"}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, Passphrase: "correct horse"}
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}

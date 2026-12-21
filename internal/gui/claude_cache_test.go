@@ -29,7 +29,7 @@ func TestClaudeCacheRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := claudeCacheState()
-	want := []claudeCacheJSON{{Knob: agent.TuneCache, Value: "1h"}, {Knob: agent.TuneSubCache}}
+	want := []claudeCacheJSON{{Knob: agent.ClaudeCacheKnob, Value: "1h"}, {Knob: agent.ClaudeSubagentCacheKnob}}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("read %+v; want %+v", got, want)
 	}
@@ -37,17 +37,17 @@ func TestClaudeCacheRoute(t *testing.T) {
 		t.Fatalf("reading wrote the user's file:\n%s", b)
 	}
 	mux := http.NewServeMux()
-	tuneRoutes(mux)
+	claudeSettingsRoutes(mux)
 	post := func(knob, value string) int {
 		body, _ := json.Marshal(map[string]string{"knob": knob, "value": value})
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings/claude-cache", bytes.NewReader(body)))
 		return rec.Code
 	}
-	if c := post(agent.TuneSubCache, "5m"); c != 200 {
+	if c := post(agent.ClaudeSubagentCacheKnob, "5m"); c != 200 {
 		t.Fatalf("5m for subagents: %d", c)
 	}
-	if c := post(agent.TuneCache, ""); c != 200 {
+	if c := post(agent.ClaudeCacheKnob, ""); c != 200 {
 		t.Fatalf("default: %d", c)
 	}
 	got = claudeCacheState()
@@ -57,7 +57,7 @@ func TestClaudeCacheRoute(t *testing.T) {
 	if b, _ := os.ReadFile(path); bytes.Contains(b, []byte(`"promptCacheTtl"`)) || !bytes.Contains(b, []byte(`"theme"`)) {
 		t.Fatalf("default left the key, or lost the user's theme:\n%s", b)
 	}
-	if c := post(agent.TuneCache, "2h"); c == 200 {
+	if c := post(agent.ClaudeCacheKnob, "2h"); c == 200 {
 		t.Fatal("took 2h")
 	}
 }
@@ -81,7 +81,7 @@ func TestClaudeSettingsWSL(t *testing.T) {
 		}
 	}
 	mux := http.NewServeMux()
-	tuneRoutes(mux)
+	claudeSettingsRoutes(mux)
 	request := func(method, route, body string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -100,7 +100,7 @@ func TestClaudeSettingsWSL(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		want := []claudeCacheJSON{{Knob: agent.TuneCache, Value: main}, {Knob: agent.TuneSubCache, Value: sub}}
+		want := []claudeCacheJSON{{Knob: agent.ClaudeCacheKnob, Value: main}, {Knob: agent.ClaudeSubagentCacheKnob, Value: sub}}
 		if len(got.ClaudeCache) != 2 || got.ClaudeCache[0] != want[0] || got.ClaudeCache[1] != want[1] || got.ClaudeAttribution != attribution {
 			t.Fatalf("settings = %+v, want %+v and attribution %q", got, want, attribution)
 		}

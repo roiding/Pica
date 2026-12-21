@@ -381,6 +381,11 @@ func Reload() {
 	loadMu.Unlock()
 }
 
+// ListStamp is the stamp of the agent list now loaded, rebuilt at most
+// once a second as List does. Users of the list that cache a list of
+// their own (internal/agent's WSL probe script) rebuild when it changes.
+func ListStamp() string { return current().stamp }
+
 func current() *set {
 	s := cur.Load()
 	now := time.Now().UnixNano()

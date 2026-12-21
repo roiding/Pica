@@ -147,7 +147,7 @@ func TestHubSavedReadsKeepLocalRepairs(t *testing.T) {
 	write(t, here, "")
 	thisMagpie(t, here)
 	library := Library{MCPHub: true, MCP: []*Server{
-		{Name: selfServerName, Transport: "stdio", Command: "/gone/Magpie.app/Contents/MacOS/magpie", Args: []string{"mcp", "image"}, Agents: []string{"codex"}},
+		{Name: settingsServerName, Transport: "stdio", Command: "/gone/Magpie.app/Contents/MacOS/magpie", Args: []string{"mcp", "settings"}, Agents: []string{"codex"}},
 		{Name: "own", Transport: "stdio", Command: "my-image-tool", Args: []string{"mcp", "image"}, Agents: []string{"codex"}, Hub: HubDirect},
 	}}
 	if err := library.save(); err != nil {

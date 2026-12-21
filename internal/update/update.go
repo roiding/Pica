@@ -1,6 +1,6 @@
-// Package update keeps magpie current. Builds are published as GitHub
-// releases of yetone/magpie-releases; usemagpie.ai/api/latest describes the
-// newest one: its version, notes, and every file with its SHA-256.
+// Package update keeps Pica current. Builds are published as GitHub
+// releases of roiding/Pica. The GitHub API gives the newest release, its
+// notes, and each asset's browser address and SHA-256 digest.
 //
 // The macOS app replaces its own bundle: the new zip is downloaded, checked
 // against its hash, unpacked, and accepted only if it is signed by the same
@@ -43,8 +43,8 @@ import (
 	"github.com/yetone/magpie/internal/winarm"
 )
 
-// Site is Magpie's home; its /api/latest is the update feed.
-const Site = "https://usemagpie.ai"
+// Site is Pica's GitHub releases page.
+const Site = "https://github.com/roiding/Pica/releases"
 
 // Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
 // it elsewhere, for testing an update against a local server.
@@ -52,7 +52,7 @@ func Feed() string {
 	if f := os.Getenv("MAGPIE_UPDATE_FEED"); f != "" {
 		return f
 	}
-	return siteFeed
+	return ""
 }
 
 // Release is one published version.
@@ -146,34 +146,29 @@ func LatestEvery(ctx context.Context, lang string) (*Release, error) {
 	return latestAt(ctx, withLang(Feed(), lang), lang, "")
 }
 
-// LatestStable is the Stable channel's release, whatever Settings'
-// channel: what a fresh install compares itself with, to stay on Stable
-// when it is Stable's version (the site's Stable download). The site picks
-// it; GitHub keeps a copy of the pick (fallback.go), which GitHub only
-// reads and a failed feed goes on to.
+// LatestStable is the newest GitHub release, whatever Settings' channel
+// says. Pica publishes no separate Stable stream; the method remains so
+// a fresh install can compare itself with the same release as everything
+// else.
 func LatestStable(ctx context.Context) (*Release, error) {
-	u, err := url.Parse(Feed())
-	if err != nil {
-		return nil, err
-	}
-	q := u.Query()
-	q.Set("channel", settings.UpdateStable)
-	u.RawQuery = q.Encode()
-	return latestAt(ctx, u.String(), "", settings.UpdateStable)
+	return latestAt(ctx, Feed(), "", "")
 }
 
 // latestAt is channel's release ("" every version) from feed, which asks
 // for it, or from GitHub as Settings' update source says (fallback.go).
 func latestAt(ctx context.Context, feed, lang, channel string) (*Release, error) {
+	if feed == "" {
+		return githubLatest(ctx, lang, channel)
+	}
 	if githubOnly() {
 		return githubLatest(ctx, lang, channel)
 	}
 	if !fallsBack(ctx) {
 		return latestFrom(ctx, feed, lang)
 	}
-	// the site may be unreachable where github.com is (a company's allow
-	// list): after a failed feed, GitHub's own release is read and held
-	// to the same signature (fallback.go)
+	// a custom feed may be unreachable where github.com is: after a
+	// failed feed, GitHub's own release is read and checked against its
+	// asset digests (fallback.go)
 	fctx, cancel := context.WithTimeout(ctx, feedWait)
 	defer cancel()
 	rel, err := latestFrom(fctx, feed, lang)
@@ -1460,15 +1455,8 @@ func download(ctx context.Context, a Asset, path string) error {
 	on, viaAPI := a, false
 	toGitHub := a.GitHub != "" && a.GitHub != a.URL
 	toAPI := mirrorOf(ctx) == ""
-	// Settings' update source (source.go): GitHub only starts at github.com
-	// and goes on to its API route; the site only goes to no other
-	switch Source() {
-	case settings.UpdateSourceGitHub:
-		if toGitHub {
-			on.URL, toGitHub = a.GitHub, false
-		}
-	case settings.UpdateSourceSite:
-		toGitHub, toAPI = false, false
+	if toGitHub {
+		on.URL, toGitHub = a.GitHub, false
 	}
 	var before []string // each route left, and how it failed
 	for try := 0; try <= len(retryWaits); try++ {
@@ -1770,7 +1758,7 @@ func fetch(ctx context.Context, a Asset, path string) error {
 	if !strings.EqualFold(fileHash(path), a.SHA256) {
 		err = fmt.Errorf("%s does not match its checksum", name)
 		if u != a.URL {
-			err = fmt.Errorf("%s from the mirror %s does not match its checksum from %s; not installed", name, mirror, Site)
+			err = fmt.Errorf("%s from the mirror %s does not match its checksum from GitHub; not installed", name, mirror)
 		}
 		return fail(err)
 	}

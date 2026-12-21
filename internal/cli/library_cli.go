@@ -15,76 +15,76 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-const libraryUsage = `magpie library                     what the library gives each agent: instructions, MCP servers, skills
-  magpie library sync                write it into the agents again (after one is installed, or edited by hand)
-  magpie library instructions        print the shared instructions
-  magpie library instructions set <file|->   replace them with a file's text (- for stdin)
-  magpie library instructions agents <a,b…|none>   the agents that get them
-  magpie library instructions extra [--json]   the agents that get instructions of their own besides them
-  magpie library instructions extra <agent> [--json]   what that agent gets besides them
-  magpie library instructions extra <agent> <text…>|--file <f>|-|none   set it ("" or none takes it out; a text
+const libraryUsage = `pica library                     what the library gives each agent: instructions, MCP servers, skills
+  pica library sync                write it into the agents again (after one is installed, or edited by hand)
+  pica library instructions        print the shared instructions
+  pica library instructions set <file|->   replace them with a file's text (- for stdin)
+  pica library instructions agents <a,b…|none>   the agents that get them
+  pica library instructions extra [--json]   the agents that get instructions of their own besides them
+  pica library instructions extra <agent> [--json]   what that agent gets besides them
+  pica library instructions extra <agent> <text…>|--file <f>|-|none   set it ("" or none takes it out; a text
                                      with a word starting with - goes after --); agents reading one file share it
-  magpie library mcp add <name> <url | command args…> [agents=a,b…] [header=K=V…] [env=K=V…] [timeout=SECS] [call-timeout=SECS] [idle=SECS|never] [--local]
+  pica library mcp add <name> <url | command args…> [agents=a,b…] [header=K=V…] [env=K=V…] [timeout=SECS] [call-timeout=SECS] [idle=SECS|never] [--local]
                                      header= is for a URL, env= for a command; the program's own words go after --
-  magpie library mcp set <name> header=K=V | header-=K | env=K=V | env-=K | timeout=SECS | call-timeout=SECS | idle=SECS|never   change one setting of a server
+  pica library mcp set <name> header=K=V | header-=K | env=K=V | env-=K | timeout=SECS | call-timeout=SECS | idle=SECS|never   change one setting of a server
                                      timeout= is how long an agent waits for the server to start, call-timeout= for one of its tools
                                      idle= is how long a server magpie runs (the router's, Codex's) is kept unused, never to keep it
-  magpie library mcp show <name>     print the server as the library keeps it, as JSON
-  magpie library mcp agents <name> <a,b…|none>
-  magpie library mcp local <name> on|off   keep it to this computer: a sync or a backup never carries it, and one
+  pica library mcp show <name>     print the server as the library keeps it, as JSON
+  pica library mcp agents <name> <a,b…|none>
+  pica library mcp local <name> on|off   keep it to this computer: a sync or a backup never carries it, and one
                                      coming in neither takes it away nor puts another computer's in its place
-  magpie library mcp here <name> <command args…> | off   start a synced server with this command on this computer alone,
+  pica library mcp here <name> <command args…> | off   start a synced server with this command on this computer alone,
                                      the others keeping the synced one (its name, agents and note still sync); off goes back to it
-  magpie library mcp off|on <name>   take it from every agent, project and app, keeping its settings; on gives it back as it was
-  magpie library mcp rm <name>
-  magpie library mcp router on|off   give each agent one MCP server, magpie, in place of the library's (magpie runs them, once for every agent)
-  magpie library mcp router <name> shared|direct   with the router on, share the server through it (the default) or keep it each
+  pica library mcp off|on <name>   take it from every agent, project and app, keeping its settings; on gives it back as it was
+  pica library mcp rm <name>
+  pica library mcp router on|off   give each agent one MCP server, magpie, in place of the library's (magpie runs them, once for every agent)
+  pica library mcp router <name> shared|direct   with the router on, share the server through it (the default) or keep it each
                                      agent's own entry, as with the router off: for one that reads its project from the folder it starts in
-  magpie library skill agents <name> <a,b…|none>
-  magpie library skill router on|off   give each agent one skill, magpie-skills, that lists the library's: it reads the one a task needs
-  magpie library skill router-name <name>|--default   call that skill <name> in place of magpie-skills (lowercase letters,
+  pica library skill agents <name> <a,b…|none>
+  pica library skill router on|off   give each agent one skill, magpie-skills, that lists the library's: it reads the one a task needs
+  pica library skill router-name <name>|--default   call that skill <name> in place of magpie-skills (lowercase letters,
                                      digits and hyphens), in every agent at once; --default for magpie-skills again
-  magpie library skill router <name> routed|direct   with the router on, list the skill there (the default) or keep it each agent's own
-  magpie library skill off-here <name>   turn it off on this computer only: a sync neither carries that nor turns it back on
-  magpie library skill on-here <name>    …and on again here
-  magpie library skill hand-over <name…>|--all   move skills kept in ~/.agents/skills into the library's folder: the agents that read them
+  pica library skill router <name> routed|direct   with the router on, list the skill there (the default) or keep it each agent's own
+  pica library skill off-here <name>   turn it off on this computer only: a sync neither carries that nor turns it back on
+  pica library skill on-here <name>    …and on again here
+  pica library skill hand-over <name…>|--all   move skills kept in ~/.agents/skills into the library's folder: the agents that read them
                                      there keep them, ticked, and you can turn each off
-  magpie library skill hand-back <name>  …and back into ~/.agents/skills, where those agents read it whatever is ticked
-  magpie library skill take-over <name…>|--new   bring skills found in the agents into the library, out of ~/.agents/skills too:
+  pica library skill hand-back <name>  …and back into ~/.agents/skills, where those agents read it whatever is ticked
+  pica library skill take-over <name…>|--new   bring skills found in the agents into the library, out of ~/.agents/skills too:
                                      each goes to the agents that had it and the agents most skills are ticked for
-  magpie library skill rm <name> [--no-backup]   (skills are installed from the app's Library page)
+  pica library skill rm <name> [--no-backup]   (skills are installed from the app's Library page)
                                      its folder goes to magpie's backups; --no-backup deletes it (a folder of yours it links to stays)
-  magpie library skill rm --all [--yes] [--no-backup]   every skill out of the library and the agents (asks first; --yes doesn't)
-  magpie library skill rm --gone [--yes] [--no-backup]  every skill an update found removed from its source (asks first; --yes doesn't)
-  magpie library skill update [name] fetch a skill from GitHub again; with no name, every one from there
+  pica library skill rm --all [--yes] [--no-backup]   every skill out of the library and the agents (asks first; --yes doesn't)
+  pica library skill rm --gone [--yes] [--no-backup]  every skill an update found removed from its source (asks first; --yes doesn't)
+  pica library skill update [name] fetch a skill from GitHub again; with no name, every one from there
                                      (one changed here is left as it is; update it by name with --replace-edits)
-  magpie library skill how link|copy [agent]   give skills as links to the library's or as copies: every agent's way, or one agent's
-  magpie library skill how default <agent>     the agent goes the library's way again
-  magpie library skill where agents|shared     skills go to the agents ticked, or also into ~/.agents/skills for every agent and tool that reads it
-  magpie library skill auto-update on|off      fetch each skill from GitHub or git again by itself when it changes there (one changed here stays)
-  magpie library skill skip-found <agent,…>|none   the agents whose own skills aren't listed or offered to take over (none: every agent's are)
-  magpie library skill use-library <name> <agent>   an agent's own skill by that name is in the way: set it aside, link the library's
-  magpie library skill keep-own <name> <agent>      …or keep the agent's, and take the agent off the library's
-  magpie library skill own-way keep|library|ask     from now on, an agent's own skill by a library skill's name is kept (the library's
+  pica library skill how link|copy [agent]   give skills as links to the library's or as copies: every agent's way, or one agent's
+  pica library skill how default <agent>     the agent goes the library's way again
+  pica library skill where agents|shared     skills go to the agents ticked, or also into ~/.agents/skills for every agent and tool that reads it
+  pica library skill auto-update on|off      fetch each skill from GitHub or git again by itself when it changes there (one changed here stays)
+  pica library skill skip-found <agent,…>|none   the agents whose own skills aren't listed or offered to take over (none: every agent's are)
+  pica library skill use-library <name> <agent>   an agent's own skill by that name is in the way: set it aside, link the library's
+  pica library skill keep-own <name> <agent>      …or keep the agent's, and take the agent off the library's
+  pica library skill own-way keep|library|ask     from now on, an agent's own skill by a library skill's name is kept (the library's
                                      not put over it, and unsaid), set aside for the library's, or asked about each time
-  magpie library skill diff <name> <path>           what differs between the library's skill and an agent's own copy at <path>
-  magpie library skill pick <name> library|<path>   the library's wins, or the agent's copy at <path> becomes the library's
+  pica library skill diff <name> <path>           what differs between the library's skill and an agent's own copy at <path>
+  pica library skill pick <name> library|<path>   the library's wins, or the agent's copy at <path> becomes the library's
                                      (the library's kept with the backups); every agent's own copy goes to the backups
-  magpie library plugin [list]       the library's plugins (Library › Claude plugins): magpie library plugin help
-  magpie library plugin import <folder | owner/repo | git address> [plugin…] [agents=a,b…|none]   put a source's plugins in the library, as Library › Claude plugins does
-  magpie library plugin update|on|off|rm <plugin>, agents <plugin> a,b…|none   fetch it again, switch it, set its agents, remove it
-  magpie library project …           a project folder's own skills (Library › Projects): magpie library project help
-  magpie library native              what plugins Codex and Claude Code and packages Pi installed themselves declare (read only; the agent loads them)
-  magpie library native copy <server> [agent]   one of their MCP servers into the library, to give to other agents (not one that works only inside its agent)
-  magpie library rtk                 which agents run their shell commands through RTK (rtk-ai.app), to save tokens
-  magpie library rtk on|off <agent>  switch it (on with RTK's own installer; off works with RTK gone)
-  magpie library rtk install         install RTK (Homebrew, winget, or RTK's own script)
-  magpie library rtk install <distro>  install RTK in a WSL distro, for the agents there (RTK's own script, run there)
-  magpie library rtk upgrade         bring RTK up to its latest release, the way it was installed
-  magpie library rtk path            put RTK on the PATH the agents get, when it isn't (their hooks run it by name)
+  pica library plugin [list]       the library's plugins (Library › Claude plugins): pica library plugin help
+  pica library plugin import <folder | owner/repo | git address> [plugin…] [agents=a,b…|none]   put a source's plugins in the library, as Library › Claude plugins does
+  pica library plugin update|on|off|rm <plugin>, agents <plugin> a,b…|none   fetch it again, switch it, set its agents, remove it
+  pica library project …           a project folder's own skills (Library › Projects): pica library project help
+  pica library native              what plugins Codex and Claude Code and packages Pi installed themselves declare (read only; the agent loads them)
+  pica library native copy <server> [agent]   one of their MCP servers into the library, to give to other agents (not one that works only inside its agent)
+  pica library rtk                 which agents run their shell commands through RTK (rtk-ai.app), to save tokens
+  pica library rtk on|off <agent>  switch it (on with RTK's own installer; off works with RTK gone)
+  pica library rtk install         install RTK (Homebrew, winget, or RTK's own script)
+  pica library rtk install <distro>  install RTK in a WSL distro, for the agents there (RTK's own script, run there)
+  pica library rtk upgrade         bring RTK up to its latest release, the way it was installed
+  pica library rtk path            put RTK on the PATH the agents get, when it isn't (their hooks run it by name)
 `
 
-// libraryCmd is magpie library …: the instructions, MCP servers and skills
+// libraryCmd is pica library …: the instructions, MCP servers and skills
 // magpie keeps once and writes into every agent.
 func libraryCmd(args []string) error {
 	if len(args) < 2 {
@@ -300,11 +300,11 @@ func libraryCmd(args []string) error {
 			if res, err = library.UpdateSkill(rest[1], len(rest) == 3); err == nil {
 				fmt.Println(green.Render("✓"), rest[1], "is up to date")
 			} else if errors.As(err, &edited) {
-				err = fmt.Errorf("%w\n  magpie library skill update %s --replace-edits  takes the fetched one in its place, keeping yours with the backups", err, rest[1])
+				err = fmt.Errorf("%w\n  pica library skill update %s --replace-edits  takes the fetched one in its place, keeping yours with the backups", err, rest[1])
 			} else if errors.As(err, &gone) {
 				// removed there: said, with how to take it out; it's kept till then
 				fmt.Println(amber.Render("!"), err)
-				fmt.Println(muted.Render("  magpie library skill rm " + rest[1] + "  takes it out (its folder goes to the backups)"))
+				fmt.Println(muted.Render("  pica library skill rm " + rest[1] + "  takes it out (its folder goes to the backups)"))
 				return nil
 			}
 		case len(rest) == 1 && rest[0] == "update":
@@ -373,14 +373,14 @@ func libraryCmd(args []string) error {
 		// a server added with no agents= is given to none, which isn't
 		// every agent having it already
 		fmt.Println(green.Render("✓"), unused, "is in the library, given to no agent yet")
-		fmt.Println(muted.Render("  magpie library mcp agents " + unused + " <a,b…> gives it to them"))
+		fmt.Println(muted.Render("  pica library mcp agents " + unused + " <a,b…> gives it to them"))
 		return nil
 	}
 	printLibraryResult(res, assigned)
 	return nil
 }
 
-// removeEverySkill is magpie library skill rm --all [--yes] (#449): every
+// removeEverySkill is pica library skill rm --all [--yes] (#449): every
 // skill out of the library, each as rm takes one. It asks first on a
 // terminal; with no terminal to ask on, only --yes takes them. A library
 // with no skills is said, and answers a nil result.
@@ -438,7 +438,7 @@ func removeEverySkill(args []string) (*library.Result, error) {
 	return res, nil
 }
 
-// removeGoneSkills is magpie library skill rm --gone: every skill an
+// removeGoneSkills is pica library skill rm --gone: every skill an
 // update or a check found its source without, asked about first, naming
 // the ones changed here.
 func removeGoneSkills(args []string) (*library.Result, error) {
@@ -471,7 +471,7 @@ func removeGoneSkills(args []string) (*library.Result, error) {
 		}
 	}
 	if len(names) == 0 {
-		fmt.Println(green.Render("✓"), "no skill is removed from its source", muted.Render("(magpie library skill update finds them)"))
+		fmt.Println(green.Render("✓"), "no skill is removed from its source", muted.Render("(pica library skill update finds them)"))
 		return nil, nil
 	}
 	if !yes {
@@ -544,8 +544,8 @@ func printLibraryResult(res *library.Result, assigned bool) {
 	for _, p := range res.Problems {
 		fmt.Println(amber.Render("!"), p.Agent, muted.Render(p.What+":"), p.Error)
 		if n, ok := strings.CutPrefix(p.What, "skill:"); ok && p.Own {
-			fmt.Println(muted.Render("  use the library's (the agent's kept aside): magpie library skill use-library " + n + " " + p.Agent))
-			fmt.Println(muted.Render("  or keep the agent's:                       magpie library skill keep-own " + n + " " + p.Agent))
+			fmt.Println(muted.Render("  use the library's (the agent's kept aside): pica library skill use-library " + n + " " + p.Agent))
+			fmt.Println(muted.Render("  or keep the agent's:                       pica library skill keep-own " + n + " " + p.Agent))
 		}
 	}
 	if len(res.Updated) > 0 {
@@ -556,7 +556,7 @@ func printLibraryResult(res *library.Result, assigned bool) {
 	}
 	if len(res.Gone) > 0 {
 		fmt.Println(amber.Render("!"), "removed from their source:", strings.Join(res.Gone, ", "))
-		fmt.Println(muted.Render("  kept here till you take them out: magpie library skill rm --gone"))
+		fmt.Println(muted.Render("  kept here till you take them out: pica library skill rm --gone"))
 	}
 	for _, p := range res.Unremoved {
 		fmt.Println(amber.Render("!"), strings.TrimPrefix(p.What, "skill:"), muted.Render("not removed:"), p.Error)
@@ -612,7 +612,7 @@ func libraryStatus() error {
 		}
 	}
 	if strings.TrimSpace(v.Instructions.Shared) == "" {
-		fmt.Println(" ", muted.Render("none yet · magpie library instructions set <file>"))
+		fmt.Println(" ", muted.Render("none yet · pica library instructions set <file>"))
 	} else {
 		fmt.Printf("  %d lines → %s\n", strings.Count(strings.TrimRight(v.Instructions.Shared, "\n"), "\n")+1, on(to))
 	}
@@ -632,13 +632,13 @@ func libraryStatus() error {
 		}
 		fmt.Printf("  %s %s → %s\n", bold.Render(s.Name), muted.Render(what), on(here(s.Agents, mcpOf)))
 		if s.Local {
-			fmt.Println("   ", muted.Render("not synced: a sync never carries it to your other computers · magpie library mcp local "+s.Name+" off"))
+			fmt.Println("   ", muted.Render("not synced: a sync never carries it to your other computers · pica library mcp local "+s.Name+" off"))
 		}
 		if sh := s.Shared; sh != nil {
-			fmt.Println("   ", muted.Render("this computer's own command; the others run "+strings.TrimSpace(sh.Command+" "+strings.Join(sh.Args, " "))+" · magpie library mcp here "+s.Name+" off"))
+			fmt.Println("   ", muted.Render("this computer's own command; the others run "+strings.TrimSpace(sh.Command+" "+strings.Join(sh.Args, " "))+" · pica library mcp here "+s.Name+" off"))
 		}
 		if s.Hub == library.HubDirect {
-			fmt.Println("   ", muted.Render("direct: each agent's own entry, never through the hub · magpie library mcp hub "+s.Name+" shared"))
+			fmt.Println("   ", muted.Render("direct: each agent's own entry, never through the hub · pica library mcp hub "+s.Name+" shared"))
 		}
 		for a, e := range s.Problems {
 			fmt.Println("   ", amber.Render("!"), a, muted.Render(e))
@@ -694,17 +694,17 @@ func libraryStatus() error {
 			fmt.Println("   ", amber.Render("!"), muted.Render("its folder is gone"))
 		}
 		if s.Gone != "" {
-			fmt.Println("   ", amber.Render("!"), muted.Render("removed from "+s.Source+" · magpie library skill rm --gone"))
+			fmt.Println("   ", amber.Render("!"), muted.Render("removed from "+s.Source+" · pica library skill rm --gone"))
 		}
 		if s.OffHere {
-			fmt.Println("   ", muted.Render("off on this computer · magpie library skill on-here "+s.Name))
+			fmt.Println("   ", muted.Render("off on this computer · pica library skill on-here "+s.Name))
 		}
 	}
-	fmt.Println(muted.Render("  kept in " + v.Dir + " · magpie library help"))
+	fmt.Println(muted.Render("  kept in " + v.Dir + " · pica library help"))
 	return nil
 }
 
-// rtkCmd is magpie library rtk …: RTK's hook in each agent.
+// rtkCmd is pica library rtk …: RTK's hook in each agent.
 func rtkCmd(args []string) error {
 	var v *library.RTKView
 	switch {
@@ -747,7 +747,7 @@ func rtkCmd(args []string) error {
 	if v.Path == "" {
 		fmt.Println(amber.Render("!"), "rtk isn't installed —", v.URL)
 		if v.Install != "" {
-			fmt.Println(muted.Render("  magpie library rtk install runs: " + v.Install))
+			fmt.Println(muted.Render("  pica library rtk install runs: " + v.Install))
 		}
 	} else {
 		fmt.Println(bold.Render("RTK"), muted.Render(v.Version+" · "+v.Path))
@@ -761,7 +761,7 @@ func rtkCmd(args []string) error {
 			up := "update it the way it was installed"
 			switch {
 			case v.Upgrade != "":
-				up = "magpie library rtk upgrade runs: " + v.Upgrade
+				up = "pica library rtk upgrade runs: " + v.Upgrade
 			case v.NoUpgrade == "cargo":
 				up = "it was installed with cargo, but magpie can't find cargo: install Rust from https://rustup.rs, or run " + v.Manual
 			}
@@ -775,9 +775,9 @@ func rtkCmd(args []string) error {
 			case v.PathDir == "":
 				fmt.Println(muted.Render("  add " + filepath.Dir(v.Path) + " to PATH in your shell profile"))
 			case v.PathLink:
-				fmt.Println(muted.Render("  magpie library rtk path links it into " + v.PathDir))
+				fmt.Println(muted.Render("  pica library rtk path links it into " + v.PathDir))
 			default:
-				fmt.Println(muted.Render("  magpie library rtk path adds " + v.PathDir + " to your user PATH"))
+				fmt.Println(muted.Render("  pica library rtk path adds " + v.PathDir + " to your user PATH"))
 			}
 		}
 		switch g := v.Gain; {
@@ -801,7 +801,7 @@ func rtkCmd(args []string) error {
 		case d.Asleep:
 			fmt.Println(muted.Render("  WSL " + d.Name + " isn't running: its agents are left as they are, and magpie doesn't start it"))
 		case d.Path == "" && d.Install != "":
-			fmt.Println(amber.Render("  rtk isn't installed in WSL "+d.Name), muted.Render("— magpie library rtk install "+d.Name+" runs there: "+d.Install))
+			fmt.Println(amber.Render("  rtk isn't installed in WSL "+d.Name), muted.Render("— pica library rtk install "+d.Name+" runs there: "+d.Install))
 		case d.Path == "":
 			fmt.Println(amber.Render("  magpie couldn't look for rtk in WSL " + d.Name))
 		case d.OffPath:
@@ -846,7 +846,7 @@ func rtkCmd(args []string) error {
 	return nil
 }
 
-// takeOverSkills is magpie library skill take-over: the skills named, or
+// takeOverSkills is pica library skill take-over: the skills named, or
 // with --new every one found in the agents that the Library page offers
 // to take over, brought into the library's folder. Each taken over is
 // said, and where it went.
@@ -883,7 +883,7 @@ func takeOverSkills(args []string) (*library.Result, error) {
 	return res, nil
 }
 
-// handOverSkills is magpie library skill hand-over: the skills named, or
+// handOverSkills is pica library skill hand-over: the skills named, or
 // with --all every one the library keeps in ~/.agents/skills, moved into
 // the library's folder. Each moved is said, and where it went.
 func handOverSkills(args []string) (*library.Result, error) {
@@ -972,7 +972,7 @@ func printSkillDiff(name, path string) error {
 
 func libraryUsageErr() error { return fmt.Errorf("usage:\n  %s", libraryUsage) }
 
-// instrExtraCmd is magpie library instructions extra …: what one agent
+// instrExtraCmd is pica library instructions extra …: what one agent
 // gets besides the shared instructions, listed, shown, set or taken out.
 // Agents reading one file (Same) are one row, and the text is kept for
 // the row's agent, whose part the file holds.
@@ -1010,12 +1010,12 @@ func instrExtraCmd(args []string) error {
 			return e.Encode(extraJSON(row))
 		}
 		if row.Extra == "" {
-			fmt.Println(muted.Render("Nothing for " + row.Agent + " besides the shared instructions · magpie library instructions extra " + row.Agent + " <text…>"))
+			fmt.Println(muted.Render("Nothing for " + row.Agent + " besides the shared instructions · pica library instructions extra " + row.Agent + " <text…>"))
 			return nil
 		}
 		fmt.Println(bold.Render(row.Name), muted.Render(row.Path))
 		if !row.On {
-			fmt.Println(amber.Render("!"), muted.Render("not switched on for instructions, so not written into its file · magpie library instructions agents …"))
+			fmt.Println(amber.Render("!"), muted.Render("not switched on for instructions, so not written into its file · pica library instructions agents …"))
 		}
 		fmt.Println(row.Extra)
 		return nil
@@ -1051,7 +1051,7 @@ func instrExtraCmd(args []string) error {
 	}
 	if !row.On {
 		fmt.Println(amber.Render("!"), row.Agent, "isn't switched on for instructions, so nothing is written into its file till it is:")
-		fmt.Println(muted.Render("  magpie library instructions agents <a,b…>  (the agents on now, and " + row.Agent + ")"))
+		fmt.Println(muted.Render("  pica library instructions agents <a,b…>  (the agents on now, and " + row.Agent + ")"))
 	}
 	return printInstrResult(res)
 }
@@ -1138,7 +1138,7 @@ func instrRow(v *library.InstructionsView, a string) (library.AgentInstructions,
 			return r, nil
 		}
 	}
-	return library.AgentInstructions{}, fmt.Errorf("magpie writes no instructions file for %s here (magpie library instructions extra lists the agents that have one): nothing was changed", a)
+	return library.AgentInstructions{}, fmt.Errorf("magpie writes no instructions file for %s here (pica library instructions extra lists the agents that have one): nothing was changed", a)
 }
 
 func extraJSON(r library.AgentInstructions) map[string]any {
@@ -1166,7 +1166,7 @@ func listInstrExtra(v *library.InstructionsView, asJSON bool) error {
 		return e.Encode(out)
 	}
 	if len(rows) == 0 {
-		fmt.Println(muted.Render("No agent gets anything besides the shared instructions · magpie library instructions extra <agent> <text…>"))
+		fmt.Println(muted.Render("No agent gets anything besides the shared instructions · pica library instructions extra <agent> <text…>"))
 		return nil
 	}
 	for _, r := range rows {

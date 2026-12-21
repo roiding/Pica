@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie model disable, disabled and enable (#1867): a glob and an id are
+// pica model disable, disabled and enable (#1867): a glob and an id are
 // saved as written, each said with the models it turns off now, listed,
 // and taken off again; one not on the list is said so.
 func TestModelDisableCmd(t *testing.T) {

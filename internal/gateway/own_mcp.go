@@ -10,19 +10,15 @@ import (
 	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
-// OwnMCPPath lists the MCP servers magpie serves itself (image generation,
-// the plugins' tools) that are on
-// now, for an app that gives a model the Library's servers and wants
-// magpie's own beside them: the community chat page (ferock on Discord),
-// which read only library.json. A server is listed while an agent that
-// mounts it would get its tools to work: image generation while a model
-// draws (drawer: not Off), the plugin tools while plugins/tools serves
-// and a plugin that is on gives a tool. Each is named as its own
-// initialize names it, with its path on this gateway; nothing in it is a
-// secret.
+// OwnMCPPath lists the MCP servers magpie serves itself (the plugins'
+// tools) that are on now, for an app that gives a model the Library's
+// servers and wants magpie's own beside them. A server is listed
+// while an agent that mounts it would get its tools to work: the plugin
+// tools while plugins/tools serves and a plugin that is on gives a tool.
+// Each is named as its own initialize names it, with its path on this
+// gateway; nothing in it is a secret.
 const OwnMCPPath = "/v1/magpie/mcp"
 
 // OwnMCP is one of magpie's own MCP servers, as OwnMCPPath lists it.
@@ -39,9 +35,6 @@ var toolsOn = plugin.ToolsOn
 // ownMCP are magpie's own MCP servers that are on now.
 func ownMCP() []OwnMCP {
 	out := []OwnMCP{}
-	if _, ok := drawer(); ok {
-		out = append(out, OwnMCP{imageServerName, "Magpie Image", ImageMCPPath})
-	}
 	// and the settings, where this build has their tools
 	if SettingsMCP != nil {
 		out = append(out, OwnMCP{settingsServerName, "Magpie Settings", SettingsMCPPath})
@@ -70,7 +63,7 @@ func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 
 // SignedInMCP is a server magpie is signed in to, as OwnMCPPath lists it
 // for an app that reads the Library's servers from library.json itself
-// (the community chat page, plugins#873): it showed Signed in in the
+// (plugins#873): it showed Signed in in the
 // Library and failed to connect from the chat, which sent the server no
 // sign-in. The app matches a Library entry by its name and its URL both
 // (a sign-in to another URL under the same name is not that entry's) and,
@@ -110,8 +103,6 @@ func OwnMCPTools(ctx context.Context) []OwnMCPServer {
 	for _, o := range ownMCP() {
 		s := OwnMCPServer{Name: o.Name, Title: o.Title}
 		switch o.Name {
-		case imageServerName:
-			s.Tools = []string{GenerateImageTool, GenerateVideoTool, GenerationResultTool}
 		case settingsServerName:
 			s.Tools = settingsToolNames()
 		case "magpie-tools":
@@ -130,65 +121,4 @@ type OwnMCPServer struct {
 	Name  string   `json:"name"`
 	Title string   `json:"title"`
 	Tools []string `json:"tools"`
-}
-
-// OwnToolDead is whether tool, at magpie's own route (ImageMCPPath), can
-// only answer now with how to set it up: generate_image while none draws. One the user turned off
-// (Plugins › Built-in, Settings › Models › Images) is not: it says it
-// is off, as they chose. The other tools of the same servers (the video tools) answer either way. The hub gives a Remote magpie's
-// copy of a dead one in its place (library/bridge_mcp.go).
-func OwnToolDead(route, tool string) bool {
-	switch {
-	case route == ImageMCPPath && tool == GenerateImageTool:
-		_, ok := drawer()
-		return !ok && settings.Shared().ImageGen != "off"
-	}
-	return false
-}
-
-// ownDeadable are the route and tool of each one OwnToolDead can find
-// dead.
-var ownDeadable = [][2]string{{ImageMCPPath, GenerateImageTool}}
-
-// OwnDeadTools are the tools at magpie's own route that OwnToolDead
-// finds dead now, for the Library's page to say a Remote magpie's router
-// gives its copy of them.
-func OwnDeadTools(route string) []string {
-	var out []string
-	for _, rt := range ownDeadable {
-		if rt[0] == route && OwnToolDead(rt[0], rt[1]) {
-			out = append(out, rt[1])
-		}
-	}
-	return out
-}
-
-// OwnDeadState is which of OwnToolDead's tools are dead now, for the
-// hub's Version: a change gives its clients the list again.
-func OwnDeadState() string {
-	b := []byte("000")
-	for i, rt := range ownDeadable {
-		if OwnToolDead(rt[0], rt[1]) {
-			b[i] = '1'
-		}
-	}
-	return string(b)
-}
-
-// OwnUnready is why magpie's own server name (Magpie Image) can't answer
-// yet, in English for the Library's Discover to say on its row: "" while
-// ownMCP lists it, and for any other name. Its tools answer all the same,
-// with how to set it up.
-func OwnUnready(name string) string {
-	switch name {
-	case imageServerName:
-		if _, ok := drawer(); ok {
-			return ""
-		}
-		if settings.Shared().ImageGen == "off" {
-			return "Image generation is off in Settings › Models › Images: its tools say so until a model is picked there"
-		}
-		return "No model that draws images is set up yet: it draws once a provider with an image model is added, and says so until then"
-	}
-	return ""
 }

@@ -301,6 +301,9 @@ func addGoogleLogin(agent, user, plan string, a googleAuth) error {
 // go to, "" to let Code Assist pick; Code Assist Standard and Enterprise
 // need one.
 func SetGoogleProject(agent, user, project string) error {
+	if !serveAccountID(agent) {
+		return errAccountDiscoveryOff
+	}
 	if _, ok := googleAppOf(agent); !ok {
 		return fmt.Errorf("only Gemini CLI and Antigravity accounts have a Google Cloud project")
 	}
@@ -772,11 +775,11 @@ func (g googleAccount) geminiProject(ctx context.Context) (googleProject, error)
 // needsProject says a Code Assist Standard or Enterprise account needs a
 // Google Cloud project named, with Google's reason when it gave one.
 func (g googleAccount) needsProject(why string) error {
-	msg := "Google serves Gemini CLI's sign-in only to Gemini Code Assist Standard and Enterprise, which bill a Google Cloud project: name it with `magpie accounts project gemini " + g.user + " <project-id>`"
+	msg := "Google serves Gemini CLI's sign-in only to Gemini Code Assist Standard and Enterprise, which bill a Google Cloud project: name it in ~/.gemini/.env with GOOGLE_CLOUD_PROJECT=<project-id>"
 	if g.own {
-		msg += " or GOOGLE_CLOUD_PROJECT in ~/.gemini/.env"
+		msg += " (set by Gemini CLI itself)"
 	}
-	msg += ". A personal Google account is served to Antigravity instead: add it to " + AgyTUIName + ", from magpie's Plugins page or with `magpie accounts add antigravity`"
+	msg += ". A personal Google account is served to Antigravity instead: add it to " + AgyTUIName + " from Pica's Plugins page or with `pica accounts add antigravity`"
 	if why != "" {
 		msg = why + " — " + msg
 	}

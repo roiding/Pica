@@ -21,7 +21,6 @@ func TestSettingsSaveKeepsCorruptFile(t *testing.T) {
 		{"/api/settings", `{"theme":"light"}`},
 		{"/api/settings/quota-left", `{"on":true}`},
 		{"/api/settings/savings", `{"on":false}`},
-		{"/api/settings/claude-code-download", `{"on":false}`},
 		{"/api/plugin-pages/fold", `{"folded":true}`},
 		{"/api/nav/fold", `{"group":"models","folded":true}`},
 		{"/api/providers/groups", `{"groups":[{"id":"g1","name":"Relays","members":["relay"]}]}`},
@@ -130,7 +129,6 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		UltraPicks:              map[string][]string{"codex": {"p/n"}},
 		AgentEfforts:            map[string]string{"cursor-local": "high"},
 		PluginCheckins:          map[string]bool{"fakeco": true},
-		RelayCheckins:           map[string]bool{"relay": true},
 		CheckinAtOf:             map[string]string{"relay:relay": "07:30"},
 		PluginOptions:           map[string]map[string]bool{"fakeco": {"auto": true}},
 		CheckinOff:              []string{"workbuddy|u1"},
@@ -176,9 +174,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		GitHubToken:             "ghp_kept",
 		HideRequestText:         true,
 		ShowRequestText:         true,
-		RequestArchive:          true,
 		RequestArchiveMaxMB:     64,
-		RequestArchiveMB:        2048,
 		QuotaLeft:               true,
 		NoSavings:               true,
 		UsageOrder:              []string{"kimi", "codex"},
@@ -247,7 +243,6 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		RedactModel:             true,
 		RedactModelName:         "astrlink-guard",
 		RedactModelScore:        map[string]float64{"astrlink-guard": 0.9},
-		RedactRouteTo:           "fake/m1",
 	}
 	was.RedactModelOff, was.RedactModelAuto = true, true
 	was.DesktopSubagentEffort = "high"
@@ -292,18 +287,10 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.QuotaEvery = 15                           // Settings > Usage's Advanced › Background refresh, settings/quota-every
 	gpuOn := true
 	was.GPURendering = &gpuOn // Settings > General's Advanced › GPU rendering, sent by that row alone
-	// Settings > Usage's Bark row has its own route (settings/bark)
-	was.BarkServer, was.BarkKey, was.BarkDaily = "https://bark.example.com", "kept", "21:30"
-	// the zones Bark's and an account's own time were set in, by their own
-	// routes (plugins#1346); a theme save sends the browser's zone and
+	// the zone an account's own time was set in, by its own route
+	// (plugins#1346); a theme save sends the browser's zone and
 	// changes neither time
-	was.ClockZones = map[string]string{settings.ClockBarkDaily: "Asia/Tokyo", settings.ClockCodexWarmOf("me@example.com"): "America/New_York"}
-	// and Telegram, Discord, Pushover, DingTalk and ServerChan theirs
-	// (settings/alert-channels)
-	was.TelegramToken, was.TelegramChat, was.DiscordWebhook = "1:kept", "12345", "https://discord.com/api/webhooks/1/kept"
-	was.PushoverToken, was.PushoverUser = "aKeptPushoverTokenForTests0001", "uKeptPushoverUserKeyForTest001"
-	was.DingTalkWebhook, was.DingTalkSecret, was.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=kept", "SECkept", "SCT1TkeptSendKey"
-	was.TelegramAPI = "https://tg.example.com/bot-api"
+	was.ClockZones = map[string]string{settings.ClockCodexWarmOf("me@example.com"): "America/New_York"}
 	// and the update webhook a container calls, its own (settings/update-hook)
 	was.UpdateHook, was.UpdateHookToken = "http://watchtower:8080/v1/update?key=kept", "kept-watchtower-token"
 	// the Routing groups page's defaults for every group (groups/defaults)
@@ -315,8 +302,6 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.NoGroupTokens = true  // a group's Tokens row's Hide this line, settings/group-tokens
 	was.OpenInTray = true     // General's Advanced Show window when magpie opens, settings/open-window
 	was.TranslateOK = true    // the listings' Translate, and Translation's Automatic, each sent alone (freefcw on X)
-	// the Claude subscription's Advanced › Download Claude Code automatically, settings/claude-code-download
-	was.ClaudeCodeNoDownload = true
 	if err := settings.Save(was); err != nil {
 		t.Fatal(err)
 	}

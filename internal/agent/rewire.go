@@ -20,7 +20,7 @@ import (
 // gateway at its address now: none of their wiring is off.
 func OnGateway() []*Agent {
 	var out []*Agent
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if len(a.Fields) == 0 || !a.Wired() || foreignOwnerChecked(a) != nil {
 			continue
 		}

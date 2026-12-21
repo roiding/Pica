@@ -345,6 +345,22 @@ func kimiIn(at place) *Agent {
 			}
 			return writeMagpie()
 		},
+		// joined: Kimi Code's /model lists the user's own models beside
+		// magpie's, so a lead of their own leaves magpie's provider and
+		// models in place. A move of the gateway or a Reconnect joins it
+		// that way: writeMagpie puts back the address and models magpie
+		// wrote without moving the lead the user picked (yingxianyu on X).
+		Join: func() (bool, error) {
+			// joined is the provider in the config; a lead of magpie's or
+			// no provider yet is Connect's to set, not this
+			if !joined() || usesMagpie(get()) {
+				return false, nil
+			}
+			if err := writeMagpie(); err != nil {
+				return false, err
+			}
+			return true, nil
+		},
 		Joined: joined,
 		// Disconnect on a lead of the user's own takes magpie out and
 		// leaves the lead; one of magpie's goes back by the model field
@@ -362,15 +378,21 @@ func kimiIn(at place) *Agent {
 		},
 		Check: func() string {
 			v := get()
-			if !usesMagpie(v) {
+			// joined: the provider is magpie's whichever model the
+			// sessions start on (see joined), so its address and key are
+			// checked there too; a lead of the user's own has no model
+			// table of magpie's to check
+			if !usesMagpie(v) && !joined() {
 				return ""
 			}
-			m, err := kimiModelTableForKey(path, v)
-			if err != nil {
-				return err.Error()
-			}
-			if m == nil {
-				return "Kimi Code's [models." + strconv.Quote(v) + "] (config.toml) is gone, so it no longer reaches magpie"
+			if usesMagpie(v) {
+				m, err := kimiModelTableForKey(path, v)
+				if err != nil {
+					return err.Error()
+				}
+				if m == nil {
+					return "Kimi Code's [models." + strconv.Quote(v) + "] (config.toml) is gone, so it no longer reaches magpie"
+				}
 			}
 			t, err := edit.GetTOMLTable(path, providerTable)
 			if err != nil {

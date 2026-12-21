@@ -6,7 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// `magpie provider set <id> flex=on|off` sets Ark's Flex, and a value it
+// `pica provider set <id> flex=on|off` sets Ark's Flex, and a value it
 // doesn't know is refused, never saved.
 func TestApplyFlex(t *testing.T) {
 	p := provider.Provider{ID: "volcengine"}

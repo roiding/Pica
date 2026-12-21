@@ -137,8 +137,9 @@ func TestSyncHealsAWriteCutOffByQuitting(t *testing.T) {
 			srv := &cutPUT{fakeDAV: fake}
 			hs := httptest.NewServer(srv)
 			defer hs.Close()
+			useNutstoreServer(t, hs)
 			bg := context.Background()
-			cfg := Config{URL: hs.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 
 			a, b := newComputer(t), newComputer(t)
 			a.use(t)
@@ -234,8 +235,9 @@ func TestSyncHealsAFirstWriteCutOffByQuitting(t *testing.T) {
 	srv := &cutPUT{fakeDAV: fake}
 	hs := httptest.NewServer(srv)
 	defer hs.Close()
+	useNutstoreServer(t, hs)
 	bg := context.Background()
-	cfg := Config{URL: hs.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 
 	a := newComputer(t)
 	a.use(t)

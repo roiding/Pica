@@ -58,7 +58,6 @@ function server(lang, posts) {
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light", agentsHidden: hidden } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/library") return json(fixture());
-    if (url.pathname === "/api/library/share/state") return json({ shared: {}, from: {}, liked: [] });
     if (url.pathname.startsWith("/api/library/") && req.method() === "POST") {
       posts.push({ path: url.pathname, ...req.postDataJSON() });
       return json({ part: "instructions", instructions: instructions(), result: { changed: [], problems: [] } });

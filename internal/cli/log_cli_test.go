@@ -13,7 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/applog"
 )
 
-// logOut runs `magpie log` with args and returns what it printed.
+// logOut runs `pica log` with args and returns what it printed.
 func logOut(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -43,20 +43,20 @@ func writeLog(t *testing.T, s string) {
 	t.Cleanup(func() { os.Remove(applog.Path()) })
 }
 
-// `magpie log` says where the app's log is, there or not yet; --path
+// `pica log` says where the app's log is, there or not yet; --path
 // prints the path alone, for a script or a reply to paste it in.
 func TestLogSaysWhere(t *testing.T) {
 	os.Remove(applog.Path())
 	out, err := logOut(t)
 	if err != nil || !strings.HasPrefix(out, applog.Path()+"\n") || !strings.Contains(out, "nothing yet") {
-		t.Fatalf("magpie log, no log yet: %v\n%s", err, out)
+		t.Fatalf("pica log, no log yet: %v\n%s", err, out)
 	}
 	writeLog(t, "one\n")
 	if out, err = logOut(t); err != nil || !strings.Contains(out, "Settings › About › Log") {
-		t.Errorf("magpie log: %v\n%s", err, out)
+		t.Errorf("pica log: %v\n%s", err, out)
 	}
 	if out, err = logOut(t, "--path"); err != nil || out != applog.Path()+"\n" {
-		t.Errorf("magpie log --path: %v, %q, want the path alone", err, out)
+		t.Errorf("pica log --path: %v, %q, want the path alone", err, out)
 	}
 }
 
@@ -65,12 +65,12 @@ func TestLogLastLines(t *testing.T) {
 	writeLog(t, "one\ntwo\nthree\nfour\n")
 	for n, want := range map[string]string{"2": "three\nfour\n", "0": "", "9": "one\ntwo\nthree\nfour\n"} {
 		if out, err := logOut(t, "-n", n); err != nil || out != want {
-			t.Errorf("magpie log -n %s: %v, %q, want %q", n, err, out, want)
+			t.Errorf("pica log -n %s: %v, %q, want %q", n, err, out, want)
 		}
 	}
 	os.Remove(applog.Path())
 	if _, err := logOut(t, "-n", "5"); err == nil || !strings.Contains(err.Error(), "isn't there yet") {
-		t.Errorf("magpie log -n with no log: %v", err)
+		t.Errorf("pica log -n with no log: %v", err)
 	}
 }
 
@@ -78,11 +78,11 @@ func TestLogLastLines(t *testing.T) {
 func TestLogRefusesWhatItDoesntKnow(t *testing.T) {
 	for _, args := range [][]string{{"--bogus"}, {"-n"}, {"-n", "many"}, {"-n", "-3"}, {"--path", "-f"}, {"app.log"}} {
 		if out, err := logOut(t, args...); err == nil {
-			t.Errorf("magpie log %v: no error\n%s", args, out)
+			t.Errorf("pica log %v: no error\n%s", args, out)
 		}
 	}
-	if !strings.Contains(helpFor([]string{"log", "--help"}), "usage: magpie log") {
-		t.Errorf("magpie log --help: %q", helpFor([]string{"log", "--help"}))
+	if !strings.Contains(helpFor([]string{"log", "--help"}), "usage: pica log") {
+		t.Errorf("pica log --help: %q", helpFor([]string{"log", "--help"}))
 	}
 }
 

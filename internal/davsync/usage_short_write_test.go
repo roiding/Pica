@@ -84,7 +84,8 @@ func usageShortServer(t *testing.T, cut int) (*shortUsageDAV, Config) {
 	}}, cut: cut}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	return f, Config{URL: srv.URL + "/dav", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
+	useNutstoreServer(t, srv)
+	return f, Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
 }
 
 // A day is marked sent only after a complete write. A persistently short

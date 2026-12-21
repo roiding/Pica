@@ -241,6 +241,12 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 		Unwire: func() error {
 			restored = false
 			if usesMagpie(dshGet(dir, "")) {
+				if len(dshProfiles(dir)) > 0 {
+					if err := dshSet(at, dir, "", gw()); err != nil {
+						return err
+					}
+					restored = true
+				}
 				return nil // the model set back does it all
 			}
 			dshWrites.Lock()
@@ -290,7 +296,14 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 						}
 					}
 				}
-				return dshSet(at, dir, v, gw())
+				wasMagpie := v == "" && usesMagpie(dshGet(dir, lead()))
+				if err := dshSet(at, dir, v, gw()); err != nil {
+					return err
+				}
+				if wasMagpie {
+					restored = true
+				}
+				return nil
 			},
 			// a start on a model magpie gives no longer: dsh's own back,
 			// magpie's route kept with the models it still gives

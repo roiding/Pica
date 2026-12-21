@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -143,67 +142,23 @@ func TestOmoDir(t *testing.T) {
 	}
 }
 
-// The WSL probe asks after OmO too.
+// OmO is kept as an adapter, but Pica's WSL probe asks only after the six
+// clients and enabled WSL plugin agents.
 func TestWSLProbeFindsOmo(t *testing.T) {
 	for _, want := range []string{`[ -d "$HOME/.omo" ] && echo dir:.omo`, `p=$(wslcmd omo) && echo "bin:omo $p"`} {
-		if !strings.Contains(wslProbeScript(), want) {
-			t.Errorf("probe lacks %q", want)
+		if strings.Contains(wslProbeScript(), want) {
+			t.Errorf("probe asks a retired adapter %q", want)
 		}
 	}
 	if d := parseProbe("U", "home:/home/me\nbin:omo\n"); d == nil || !wslFound(*d) {
-		t.Fatalf("%+v", d)
+		t.Fatalf("wslFound took a retired adapter: %+v", d)
 	}
 }
 
-// omo --version names the engine after OmO's own version; omo update is
-// its updater, however it was installed.
+// omo --version names the engine after OmO's own version, which is the
+// version the Agents page shows.
 func TestOmoCLI(t *testing.T) {
 	if v := parseVersion("omo 5.1.4 (engine: senpi 2026.9.29-5)\n"); v != "5.1.4" {
 		t.Fatalf("version %q", v)
-	}
-	u := howInstalled(cliSpecs["omo"], "/home/me/.bun/bin/omo")
-	if u == nil || u.via != "self" || u.pkg != "omo-ai" || strings.Join(u.cmd, " ") != "/home/me/.bun/bin/omo update" {
-		t.Fatalf("%+v", u)
-	}
-}
-
-// omo update runs npm by its bare name, so it is given the npm (and node)
-// of the prefix OmO was installed in first on PATH: a system node's npm in
-// /usr/local/bin, which magpie's PATH holds before a version manager's
-// (fnm), would install into a folder only root may change (#2021, ggbdpq).
-func TestOmoUpdateTakesItsOwnNpm(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlinks and sh scripts")
-	}
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
-	ran := filepath.Join(tmp, "ran")
-	// the system's npm, found first on magpie's PATH
-	sys := filepath.Join(tmp, "usr/local/bin")
-	file(t, filepath.Join(sys, "npm"), "#!/bin/sh\necho system >> "+ran+"\nexit 1\n")
-	// fnm's node, where OmO is
-	prefix := filepath.Join(tmp, "fnm/node-versions/v24.21.0/installation")
-	file(t, filepath.Join(prefix, "bin/npm"), "#!/bin/sh\necho fnm >> "+ran+"\n")
-	file(t, filepath.Join(prefix, "bin/node"), "#!/bin/sh\n")
-	file(t, filepath.Join(prefix, "lib/node_modules/omo-ai/bin/omo.js"), "#!/bin/sh\n[ \"$1\" = update ] && npm i -g omo-ai@5.1.32\n")
-	omoBin := link(t, "../lib/node_modules/omo-ai/bin/omo.js", filepath.Join(prefix, "bin/omo"))
-	t.Setenv("PATH", sys+string(os.PathListSeparator)+"/usr/bin:/bin")
-
-	u := howInstalled(cliSpecs["omo"], omoBin)
-	if u == nil || u.via != "self" || u.path != filepath.Join(prefix, "bin") {
-		t.Fatalf("%+v", u)
-	}
-	if out, err := runUpdate(t.Context(), u); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	if b, _ := os.ReadFile(ran); string(b) != "fnm\n" {
-		t.Fatalf("omo update ran npm of %q, want fnm's", b)
-	}
-	// bun's OmO (bun add -g) keeps bun's folder first the same way
-	bunHome := filepath.Join(tmp, ".bun")
-	file(t, filepath.Join(bunHome, "bin/bun"), "#!/bin/sh\n")
-	file(t, filepath.Join(bunHome, "install/global/node_modules/omo-ai/bin/omo.js"), "")
-	bunOmo := link(t, "../install/global/node_modules/omo-ai/bin/omo.js", filepath.Join(bunHome, "bin/omo"))
-	if u := howInstalled(cliSpecs["omo"], bunOmo); u == nil || u.via != "self" || u.path != filepath.Join(bunHome, "bin") {
-		t.Fatalf("bun: %+v", u)
 	}
 }

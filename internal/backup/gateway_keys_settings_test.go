@@ -18,6 +18,10 @@ func TestCollectSettingsKeysCompatibility(t *testing.T) {
 	if err := access.ConfigureLAN(true, false); err != nil {
 		t.Fatal(err)
 	}
+	cur := settings.Load()
+	if cur.LANKey == "" || cur.LANKeyID == "" {
+		t.Fatalf("test setup has no default LAN key: %+v", cur)
+	}
 	for _, keys := range []bool{false, true} {
 		b, err := Collect(keys, "test")
 		if err != nil {
@@ -36,11 +40,11 @@ func TestCollectSettingsKeysCompatibility(t *testing.T) {
 				t.Errorf("a whole backup added a sync-only %s marker", field)
 			}
 		}
-		if b.Keys != keys {
-			t.Error("a whole backup changed its existing credential policy")
+		if !b.Keys {
+			t.Errorf("Collect(%v) was not marked as whole", keys)
 		}
-		if !keys && (b.GatewayKeys != nil || b.Settings.LANKey != "" || b.Settings.LANKeyID != "") {
-			t.Error("a keyless backup included settings credentials")
+		if b.GatewayKeys == nil || b.Settings == nil || b.Settings.LANKey != cur.LANKey || b.Settings.LANKeyID != cur.LANKeyID {
+			t.Errorf("Collect(%v) left gateway credentials out: keys=%v settings=%+v", keys, b.GatewayKeys, b.Settings)
 		}
 	}
 }

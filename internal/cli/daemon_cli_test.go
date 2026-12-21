@@ -11,7 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// magpie daemon: status before an install says how to install; start
+// pica daemon: status before an install says how to install; start
 // says to install first; a word it doesn't take prints its usage; and a
 // `go test` or `go run` build, which Go deletes, is never installed as the
 // service. None of them runs the system's service tool.
@@ -47,7 +47,7 @@ func TestDaemonCmd(t *testing.T) {
 	}
 }
 
-// magpie daemon's words for the page the service serves beside the
+// pica daemon's words for the page the service serves beside the
 // gateway (HuanCheng on Discord): --web on loopback by default, --lan on
 // every interface, --addr where told; a command that says nothing of it
 // leaves it as it is, and one that contradicts itself is refused.
@@ -132,7 +132,7 @@ func TestWebOptions(t *testing.T) {
 	}
 }
 
-// magpie daemon status and magpie daemon web print the page's link, with
+// pica daemon status and pica daemon web print the page's link, with
 // the key, read from the service's file, and say the page is open to
 // anyone with the link when it is served on the network.
 func TestDaemonStatusPrintsPage(t *testing.T) {
@@ -165,12 +165,12 @@ func TestDaemonStatusPrintsPage(t *testing.T) {
 	}
 }
 
-// magpie serve takes --web and --web=host:port alone; anything else is
+// pica serve takes --web and --web=host:port alone; anything else is
 // refused before a gateway is started.
 func TestServeArgs(t *testing.T) {
 	helpHome(t)
 	for _, args := range [][]string{{"serve", "--lan"}, {"serve", "--web=3430"}, {"serve", "web"}} {
-		if _, err := runOut(t, args...); err == nil || !strings.Contains(err.Error(), "magpie serve") {
+		if _, err := runOut(t, args...); err == nil || !strings.Contains(err.Error(), "pica serve") {
 			t.Errorf("%q: %v", args, err)
 		}
 	}

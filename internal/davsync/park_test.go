@@ -20,7 +20,8 @@ func parkSetup(t *testing.T) (cfg Config, a, b computer, server func(*testing.T)
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	cfg = Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
+	useNutstoreServer(t, srv)
+	cfg = Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
 	const file = "/dav/magpie/magpie.magpie-backup"
 	server = func(t *testing.T) backup.Bundle {
 		t.Helper()
@@ -197,70 +198,6 @@ func TestParkedSignInRenewedSinceTakeStays(t *testing.T) {
 	syncHere(t)
 	if got := miniHere(t); !strings.Contains(got, "mini-refresh-2-") {
 		t.Fatalf("a let go of a sign-in renewed after the take: %q", got)
-	}
-}
-
-// Nothing is kept for a computer that didn't choose it, a subscription
-// left out of sync is neither kept nor offered, and a computer that only
-// follows the server can't take a set, since the one it came from would
-// never be told.
-func TestParkedSignInsOnlyWhenChosen(t *testing.T) {
-	cfg, a, b, server, _ := parkSetup(t)
-	if err := Configure(cfg); err != nil {
-		t.Fatal(err)
-	}
-	syncHere(t)
-	if got := server(t).SignIns; got != nil && len(got.Parked) > 0 {
-		t.Fatalf("a's sign-ins went up without the switch: %+v", got.Parked)
-	}
-	left := cfg
-	left.SignInsPark, left.SignInsExcept = true, []string{"minimax-code"}
-	if err := Configure(left); err != nil {
-		t.Fatal(err)
-	}
-	syncHere(t)
-	if got := server(t).SignIns; got != nil && len(got.Parked) > 0 {
-		t.Fatalf("a sign-in left out of sync was kept in the file: %+v", got.Parked)
-	}
-	park := cfg
-	park.SignInsPark = true
-	if err := Configure(park); err != nil {
-		t.Fatal(err)
-	}
-	syncHere(t)
-	aID, _ := usage.Computer()
-	if got := server(t).SignIns; got == nil || len(got.Parked[aID].Plugins) != 1 {
-		t.Fatal("a's set isn't kept once chosen")
-	}
-
-	b.use(t)
-	notHere := cfg
-	notHere.SignInsExcept = []string{"minimax-code"}
-	if err := Configure(notHere); err != nil {
-		t.Fatal(err)
-	}
-	syncHere(t)
-	if v := Status(); len(v.Parked) != 0 {
-		t.Fatalf("b is offered %+v, a subscription it leaves out", v.Parked)
-	}
-	if err := Configure(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetFollowServer(true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := TakeParked(context.Background(), aID); err == nil || miniHere(t) != "" {
-		t.Fatal("a computer following the server took a set")
-	}
-
-	// a turns it off: its set leaves the file
-	a.use(t)
-	if err := Configure(cfg); err != nil {
-		t.Fatal(err)
-	}
-	syncHere(t)
-	if got := server(t).SignIns; got != nil && len(got.Parked) > 0 {
-		t.Fatalf("a's set stayed in the file after it turned keeping off: %+v", got.Parked)
 	}
 }
 

@@ -27,8 +27,9 @@ type Note struct {
 	Pending bool `json:"pending,omitempty"`
 }
 
-// NotesFeed is where the notes of past releases are listed: beside the
-// update feed, on magpie's site. MAGPIE_NOTES_FEED points it elsewhere.
+// NotesFeed is where the notes of past releases are listed: a custom
+// notes feed, when one is configured. Pica reads release notes from the
+// GitHub API by default; MAGPIE_NOTES_FEED points it elsewhere.
 func NotesFeed() string {
 	if f := os.Getenv("MAGPIE_NOTES_FEED"); f != "" {
 		return f
@@ -36,13 +37,13 @@ func NotesFeed() string {
 	return notesFeed
 }
 
-// notesFeed is the site's notes; a var for tests.
-var notesFeed = Site + "/api/notes"
+// notesFeed is a custom notes feed; empty means the GitHub release list.
+var notesFeed = ""
 
 // ReleasePage is version's page on GitHub, where its notes are when the
 // site can't give them (#661).
 func ReleasePage(version string) string {
-	return "https://github.com/yetone/magpie-releases/releases/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
+	return Site + "/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
 }
 
 // NotesBetween asks the site for the notes of every release after after
@@ -89,13 +90,13 @@ func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, er
 // GitHub's (githubNotes) when the site's fails on Automatic; on Settings'
 // GitHub only, GitHub's, and the site isn't asked.
 func askNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
-	if os.Getenv("MAGPIE_NOTES_FEED") == "" && Source() == settings.UpdateSourceGitHub {
+	if NotesFeed() == "" {
 		return githubNotes(ctx, q, lang)
 	}
 	notes, err := siteNotes(ctx, q, lang)
-	// Automatic: the site's notes failing goes on to GitHub's release
-	// list, as the release itself does (fallsBack, #8225)
-	if err != nil && os.Getenv("MAGPIE_NOTES_FEED") == "" && fallsBack(ctx) {
+	// a custom notes feed failing falls back only when the release source
+	// is explicitly GitHub
+	if err != nil {
 		gh, gerr := githubNotes(ctx, q, lang)
 		if gerr != nil {
 			return nil, fmt.Errorf("%w; %w", err, gerr)

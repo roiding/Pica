@@ -37,8 +37,8 @@ func askWith(t *testing.T, id, answer string) (string, error) {
 	return <-got, err
 }
 
-// agy-cli's sign-in from the CLI (`magpie accounts add agy-cli`, `magpie
-// plugin login agy-cli`) says Antigravity's risk and asks first, as the
+// agy-cli's sign-in from the CLI (`pica plugin login agy-cli`) says
+// Antigravity's risk and asks first, as the
 // window's risk step does (WdBlink_ on X: an agy-cli account was suspended
 // after use from Claude Code).
 func TestAgyCLISignInSaysTheRiskFirst(t *testing.T) {

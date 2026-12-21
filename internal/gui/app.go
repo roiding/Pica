@@ -32,7 +32,6 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/shortcut"
-	"github.com/yetone/magpie/internal/stats"
 	"github.com/yetone/magpie/internal/update"
 	"github.com/yetone/magpie/internal/webview2env"
 )
@@ -168,13 +167,7 @@ func (h *host) MainShown() bool { return application.InvokeSyncWithResult(h.main
 
 // Import opens the window on an import link, for the user to confirm.
 func (h *host) Import(link string) {
-	view, ok := groupView(link, time.Now())
-	if !ok {
-		view, ok = libView(link, time.Now())
-	}
-	if !ok {
-		view, ok = pluginView(link, time.Now())
-	}
+	view, ok := pluginView(link, time.Now())
 	if ok {
 		if view != "" {
 			h.whenReady(func() { h.ShowMain(view) })
@@ -443,7 +436,6 @@ func Run(version string, showMain bool, link string) error {
 	// the app has started (applyZoom)
 	h.textSize.Store(int64(settings.Shared().TextSize))
 	zoom := h.zoom()
-	go stats.Run(version, "app")
 	handler := devShell(h)
 	ownPage := handler == nil
 	var gw *gateway.Server

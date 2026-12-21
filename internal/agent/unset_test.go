@@ -19,7 +19,7 @@ func TestUnsetAgentsReadEmpty(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
-	for _, a := range All() {
+	for _, a := range Supported() {
 		for _, f := range a.Fields {
 			if v := f.Get(); v != "" {
 				t.Errorf("%s: %s reads %q with nothing set", a.ID, f.Key, v)

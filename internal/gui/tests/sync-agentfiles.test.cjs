@@ -27,7 +27,7 @@ const tr = (lang, k, vars = {}) => {
   return s.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
 };
 
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: new Date(Date.now() - 60000).toISOString() };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: new Date(Date.now() - 60000).toISOString() };
 const backupDir = "/home/me/.config/magpie/backups/20261129-101500";
 const agentFilesResult = { written: ["claude", "codex"], backup: backupDir, problems: [{ agent: "pi", what: "settings", error: "settings.json: unexpected end of JSON input" }] };
 
@@ -129,6 +129,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await say.waitFor({ state: "visible" });
         assert.equal(await say.textContent(), w("Without keys, sign-ins, models or magpie's own entries. Nothing here is taken out, and a file is copied aside before it changes."));
         await noneWider(page);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         const saved = await waitPost("/api/davsync/save");
         assert.equal(saved?.agentFiles, true);
@@ -143,6 +144,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // unticked, it is sent as off
         await click(afTick);
         assert.equal(await say.isVisible(), false);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         for (let i = 0; i < 250 && posts.filter((p) => p.path === "/api/davsync/save").length < 2; i++) await page.waitForTimeout(20);
         assert.equal(posted("/api/davsync/save")?.agentFiles, false);
@@ -161,7 +163,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await click(form.locator("button.primary"));
         const exported = await waitPost("/api/backup/export");
         assert.equal(exported?.agentFiles, true);
-        assert.equal(exported?.signIns, false);
+        assert.equal(exported?.signIns, undefined, "export no longer sends a removed sign-ins flag");
         await form.locator(".done").waitFor();
         await click(exportRow.locator("button"));
 

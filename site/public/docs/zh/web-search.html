@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>让 DeepSeek、GLM、Kimi、Qwen 等任意模型联网搜索：Claude Code 的 WebSearch 和 Codex 的 web_search 都能用 · magpie</title>
-<meta name="description" content="通过 magpie 让不能联网的模型也能搜索：Claude Code 的 WebSearch、Codex 的 web_search 发到 DeepSeek、GLM、Qwen 等模型时，magpie 代为搜索并把结果交给模型。代搜供应商、失败时依次换用、搜索 API（Tavily、Brave、Exa、SearXNG 等）、每次搜索的结果条数，以及把搜索作为 MCP 服务器给 Cursor、Claude Desktop 用。">
+<title>Native web search only · magpie</title>
+<meta name="description" content="Pica 只保留当前供应商/模型的原生联网搜索。网关代搜、搜索源配置与回退、内置搜索 MCP 服务和搜索 CLI 均已移除；不支持的搜索请求会明确报错，第三方 MCP 搜索工具不受影响。">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa">
 <script>
@@ -34,8 +34,8 @@
 <link rel="canonical" href="https://usemagpie.ai/docs/zh/web-search">
 <link rel="stylesheet" href="/docs.css">
 <meta property="og:site_name" content="magpie">
-<meta property="og:title" content="让任意模型联网搜索">
-<meta property="og:description" content="通过 magpie 让不能联网的模型也能搜索：Claude Code 的 WebSearch、Codex 的 web_search 发到 DeepSeek、GLM、Qwen 等模型时，magpie 代为搜索并把结果交给模型。代搜供应商、失败时依次换用、搜索 API（Tavily、Brave、Exa、SearXNG 等）、每次搜索的结果条数，以及把搜索作为 MCP 服务器给 Cursor、Claude Desktop 用。">
+<meta property="og:title" content="Native web search only">
+<meta property="og:description" content="Pica 只保留当前供应商/模型的原生联网搜索。网关代搜、搜索源配置与回退、内置搜索 MCP 服务和搜索 CLI 均已移除；不支持的搜索请求会明确报错，第三方 MCP 搜索工具不受影响。">
 <meta property="og:image" content="https://usemagpie.ai/img/og.png">
 <meta property="og:url" content="https://usemagpie.ai/docs/zh/web-search">
 <meta name="twitter:card" content="summary_large_image">
@@ -45,8 +45,8 @@
  "@graph": [
   {
    "@type": "TechArticle",
-   "headline": "让任意模型联网搜索",
-   "description": "通过 magpie 让不能联网的模型也能搜索：Claude Code 的 WebSearch、Codex 的 web_search 发到 DeepSeek、GLM、Qwen 等模型时，magpie 代为搜索并把结果交给模型。代搜供应商、失败时依次换用、搜索 API（Tavily、Brave、Exa、SearXNG 等）、每次搜索的结果条数，以及把搜索作为 MCP 服务器给 Cursor、Claude Desktop 用。",
+   "headline": "Native web search only",
+   "description": "Pica 只保留当前供应商/模型的原生联网搜索。网关代搜、搜索源配置与回退、内置搜索 MCP 服务和搜索 CLI 均已移除；不支持的搜索请求会明确报错，第三方 MCP 搜索工具不受影响。",
    "inLanguage": "zh-CN",
    "url": "https://usemagpie.ai/docs/zh/web-search",
    "about": {
@@ -60,43 +60,6 @@
     "name": "magpie",
     "url": "https://usemagpie.ai/"
    }
-  },
-  {
-   "@type": "FAQPage",
-   "mainEntity": [
-    {
-     "@type": "Question",
-     "name": "DeepSeek 能联网搜索吗？",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "DeepSeek 的 API 本身不联网。通过 magpie 用它时，Claude Code 的 WebSearch 或 Codex 的 web_search 会由 magpie 代搜：用能搜索的供应商，或你添加的搜索 API。"
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "没有能搜索的供应商怎么办？",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "在 设置 › 模型 › 联网搜索 里添加一个搜索 API，比如 Tavily 或 Brave Search。You.com 不填 Key 也能用，每天 100 次；也可以填自建 SearXNG 的地址。"
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "代搜要花钱吗？",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "代搜用的是所选服务的额度：代搜供应商会消耗它的额度或产生费用，搜索 API 按各自的价格计费。"
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Cursor 能用 magpie 的联网搜索吗？",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "能。把 /mcp/magpie/web-search 作为 MCP 服务器（Streamable HTTP）添加到 Cursor，就有 web_search 和 web_fetch 两个工具。"
-     }
-    }
-   ]
   },
   {
    "@type": "BreadcrumbList",
@@ -116,7 +79,7 @@
     {
      "@type": "ListItem",
      "position": 3,
-     "name": "让任意模型联网搜索",
+     "name": "Native web search only",
      "item": "https://usemagpie.ai/docs/zh/web-search"
     }
    ]
@@ -169,62 +132,28 @@
   <aside class="toc">
     <p>Web search</p>
     <a href="#overview">工作原理</a>
-    <a href="#on">设置</a>
-    <a href="#providers">代搜供应商</a>
-    <a href="#apis">搜索 API</a>
+    <a href="#on">支持的搜索</a>
+    <a href="#providers">不支持的模型</a>
+    <a href="#apis">第三方工具</a>
     <a href="#own">自带联网搜索的模型</a>
-    <a href="#mcp">作为 MCP 服务器</a>
+    <a href="#mcp">内置搜索 MCP 已移除</a>
     <a href="#routing">谁搜的</a>
   </aside>
 
   <article>
     <p class="eyebrow" id="overview">文档 · 指南</p>
-    <h1>让任意模型联网搜索</h1>
-    <p class="lede">Claude Code 有 WebSearch，Codex 有 web_search，但这些工具要模型的供应商自己会搜索才有用。DeepSeek、GLM、Qwen 等很多模型的 API 并不联网，通过 magpie 用它们时，magpie 会代为搜索：模型拿到 magpie 的 web_search 工具，调用时 magpie 去搜，把找到的网页交回给模型，回复里的搜索结果和来源也按 Agent 认识的格式返回。所以在 Claude Code 或 Codex 里换成任何模型，联网搜索都照常可用。</p>
-    <h2 id="on"><a class="anchor" href="#on">设置</a></h2>
-    <p>搜索的来源有两类：能搜索的供应商（代搜供应商），和你配置的搜索 API。都在 <span class="ui">设置</span> › <span class="ui">模型</span> › <span class="ui">联网搜索</span>。</p>
-    <ol class="steps">
-      <li><b>有能搜索的供应商就不用设置</b>magpie 会自己挑一个代搜供应商，比如 Google 登录、ChatGPT 账号（Codex 登录）、Kimi Code、GLM Coding Plan 或 WorkBuddy 的计划。</li>
-      <li><b>或者添加一个搜索 API</b>在 <span class="ui">搜索 API</span> 里加上 Tavily、Brave Search 等的 Key。没有能搜索的供应商时，就由这些 API 来搜。</li>
-      <li><b>用 <span class="ui">优先使用</span> 选先用哪一类</b>另一类在前一类失败时再用。</li>
-    </ol>
-    <p>代搜可能消耗所用服务的额度或产生费用。</p>
-    <h2 id="providers"><a class="anchor" href="#providers">代搜供应商</a></h2>
-    <p>代搜供应商是自带联网搜索的供应商，由它替不能搜索的模型去搜。在 <span class="ui">代搜供应商</span> 里可以选一个，不选就由 magpie 挑：</p>
-    <ul><li><b>magpie 挑的：</b>它失败或没找到结果时，magpie 换下一个能搜索的供应商，最多试三个。</li><li><b>你选的：</b>它失败时，只换成你在 <span class="ui">失败时依次换用</span> 里排在它后面的供应商，按顺序。只有它完全搜不了（额度用完或被限流）时，才再试其他可用的来源，最后用你的搜索 API。</li><li>所有来源都失败时，错误作为工具结果交回模型，这一轮继续。</li></ul>
-    <p>有几个供应商会先给自己的模型搜索：Kimi Code 计划用它自己的搜索服务，GLM Coding Plan 用计划自带的 Web Search MCP 服务器（用同一个 Key，不用另外配置），WorkBuddy 计划用它的搜索服务，Google 登录用 Google 搜索。ChatGPT 账号用 ChatGPT 后台自己的搜索，也就是 Codex 的 web.run 发的那个请求。</p>
-    <p>想只用搜索 API，可以把供应商代搜关掉：这时所有模型都只用已配置的搜索 API，一个都没有时 magpie 不添加搜索工具。供应商自带的联网搜索不受影响。</p>
-    <h2 id="apis"><a class="anchor" href="#apis">搜索 API</a></h2>
-    <p>可以添加的搜索 API：Tavily、Brave Search、Exa、Firecrawl、You.com、DeepSeek、Ollama、Doubao Search (Volcengine)、Yuanbao Search (Tencent Cloud)、TinyFish、Jina、Context.dev、SearXNG，以及插件提供的。它们按列表顺序调用，可以拖动排序，也可以单独关闭（保留它和它的密钥，但不再调用）。命令行也能设置：</p>
-    <div class="code"><span class="lang">终端</span><button class="copy" data-copy="ws-cli">复制</button><pre id="ws-cli">magpie search add tavily <key>
-magpie search add you              # You.com: free with no key (100 searches a day)
-magpie search add searxng url=<address>
-magpie search                      # the search APIs, in the order they are asked
-magpie search move <api> <n>
-magpie search count 10             # results per search, 1 to 20, 6 by default</pre></div>
-    <ul><li>一个 API 可以填多个 Key，用逗号隔开，搜索时轮流使用；加 <code>pick=order</code> 则一直用第一个，直到它被拒绝。</li><li>SearXNG 必须填地址。其他 API 也可以用 <code>url=</code> 指向你自己的、和该 API 接口一致的端点，Key 只发给那个地址。</li><li><span class="ui">每次搜索的结果条数</span>：客户端没指定条数时（Claude Code 的 WebSearch、Codex 的 web_search）用这个值，1 到 20，默认 6。每条最多带 1500 字节的网页正文，条数越多模型要读的越多。</li><li><code>magpie search mix &lt;api&gt;,&lt;api&gt;</code> 让几个 API 同时搜，合并后最多给 12 个网页。这会消耗每个 API 的额度。</li></ul>
-    <h2 id="own"><a class="anchor" href="#own">自带联网搜索的模型</a></h2>
-    <p>Grok、Gemini 等供应商的模型自己会搜索，客户端的联网搜索默认按原样交给它们。<span class="ui">自带联网搜索的模型</span> 一项可以改成 <span class="ui">magpie 代搜</span>，让它们也像其他模型一样用 magpie 的代搜供应商和搜索 API；选 <span class="ui">自带搜索</span> 则保持原样。</p>
+    <h1>Native web search only</h1>
+    <p class="lede">只有当所选供应商/模型支持原生联网搜索时，Pica 才会透传 Claude Code 的 WebSearch、Codex 的 web_search 和 Codex web.run；否则会明确报错，不会由 Pica 代为搜索。</p>
+    <h2 id="on"><a class="anchor" href="#on">支持的搜索</a></h2>
+    <p>原生联网搜索是供应商/模型的能力。Pica 不保留搜索来源配置和回退列表。</p>
+    <h2 id="providers"><a class="anchor" href="#providers">不支持的模型</a></h2>
+    <p>API 本身不带联网搜索的模型无法靠 Pica 获得搜索能力。请改用支持原生搜索的模型、使用 Agent 自己的第三方 MCP 搜索工具，或换到声明了搜索能力的供应商。</p>
+    <h2 id="apis"><a class="anchor" href="#apis">第三方工具</a></h2>
+    <p>通用 MCP 服务器仍受支持；Pica 不再内置搜索 MCP 服务器。</p>
     <h2 id="mcp"><a class="anchor" href="#mcp">作为 MCP 服务器</a></h2>
-    <p>同样的搜索也是一个 MCP 服务器，Cursor、Claude Desktop 或任何 Agent 都能添加。它提供 web_search 工具，还有按 URL 读取网页的 web_fetch 工具，给没有自带抓取工具的 Agent 用。地址在 <span class="ui">联网搜索</span> 页的 <span class="ui">MCP 服务器</span> 一行，默认是：</p>
-    <div class="code"><span class="lang">终端</span><button class="copy" data-copy="ws-mcp">复制</button><pre id="ws-mcp">http://127.0.0.1:3425/mcp/magpie/web-search</pre></div>
-    <p>它只支持 Streamable HTTP。只支持 stdio 的客户端可以通过 <code>mcp-remote</code> 挂载。从其他电脑访问时（magpie 开着局域网共享），以 <code>Authorization: Bearer &lt;key&gt;</code> 发送网关密钥。web_fetch 只读公网地址，单次最多 30 秒、5 MiB。</p>
+    <p>内置 <code>/mcp/magpie/web-search</code> 服务器已移除。</p>
     <h2 id="routing"><a class="anchor" href="#routing">谁搜的</a></h2>
-    <p>每次代搜都会出现在 <span class="ui">路由</span> 页。换了来源时，会写明是谁替它搜的。</p>
-
-    <p><a href="/docs/zh/images">让任意模型识图，并在 Agent 里生成图片</a>：不能看图的模型也能用截图，Agent 也能生成图片和视频。</p>
-
-    <h2 id="faq"><a class="anchor" href="#faq">常见问题</a></h2>
-    <h3>DeepSeek 能联网搜索吗？</h3>
-    <p>DeepSeek 的 API 本身不联网。通过 magpie 用它时，Claude Code 的 WebSearch 或 Codex 的 web_search 会由 magpie 代搜：用能搜索的供应商，或你添加的搜索 API。</p>
-    <h3>没有能搜索的供应商怎么办？</h3>
-    <p>在 设置 › 模型 › 联网搜索 里添加一个搜索 API，比如 Tavily 或 Brave Search。You.com 不填 Key 也能用，每天 100 次；也可以填自建 SearXNG 的地址。</p>
-    <h3>代搜要花钱吗？</h3>
-    <p>代搜用的是所选服务的额度：代搜供应商会消耗它的额度或产生费用，搜索 API 按各自的价格计费。</p>
-    <h3>Cursor 能用 magpie 的联网搜索吗？</h3>
-    <p>能。把 /mcp/magpie/web-search 作为 MCP 服务器（Streamable HTTP）添加到 Cursor，就有 web_search 和 web_fetch 两个工具。</p>
-
-    <p style="margin-top:48px">相关页面：<a href="/docs/zh/deepseek">DeepSeek 接入 Claude Code、Codex、Gemini CLI 和 OpenCode</a>、<a href="/docs/zh/agent-drift">Agent 没走 magpie 怎么办</a>。遇到报错？见 <a href="/docs/zh/troubleshooting">常见错误排查：401、429、502、504 等</a>，或到 <a href="https://discord.gg/vGSnD3ZKQF">Discord</a> 提问。</p>
+    <p>请求只发给所选供应商/模型；Pica 不会另找搜索供应商。</p>
   </article>
 </main>
 

@@ -74,7 +74,7 @@ func TestUninstallRefusesWhileMagpieRuns(t *testing.T) {
 	if err := uninstallCmd([]string{"--yes"}); err != nil || *ran != 1 {
 		t.Fatalf("err %v, ran %d", err, *ran)
 	}
-	// a magpie serve beside an installed service is another one
+	// a pica serve beside an installed service is another one
 	ran = fakeUninstall(t, gateway.Served{Running: true, Pid: 4242, Serves: "serve"}, daemon.Status{Installed: true, Running: true, PID: 99})
 	if err := uninstallCmd([]string{"--yes"}); err == nil || *ran != 0 {
 		t.Fatalf("err %v, ran %d", err, *ran)

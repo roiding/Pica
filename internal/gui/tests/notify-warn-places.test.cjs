@@ -1,12 +1,9 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// When the system blocks magpie's notifications, or can't show them, every
+// When the system blocks notifications, or can't show them, every
 // row that sets an alert says so beside it: Settings › Usage's alerts did,
 // the Masking alert in Settings › Privacy didn't, and on a computer with
-// a pointer both were held out of sight with the line explaining the row,
-// for the card the pointer brings. And Bark's row says it gets every
-// notification magpie shows, even while the system's are off, since
-// sendAs pushes to Bark whatever the system does with it. Every
-// language, wide and narrow, both engines; the API is faked here.
+// a pointer both are visible. Every language, wide and narrow, both engines;
+// the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -43,13 +40,11 @@ function server(lang, notifyProblem) {
 }
 
 const words = {
-  en: { denied: "Notifications are turned off for magpie in the system's settings", unavailable: "Notifications can't be shown on this system",
-    bark: "Every notification magpie shows goes here too, even while the system's notifications are off" },
-  zh: { denied: "系统设置里关闭了 magpie 的通知", bark: "magpie 显示的每条通知也会发到这里，系统通知关闭时也照发" },
-  "zh-TW": { denied: "系統設定裡關閉了 magpie 的通知", bark: "magpie 顯示的每則通知也會發到這裡，系統通知關閉時也照發" },
-  ja: { denied: "システム設定で magpie の通知がオフになっています", bark: "magpie が表示する通知はすべてここにも届きます。システムの通知がオフでも届きます" },
-  de: { denied: "Benachrichtigungen für magpie sind in den Systemeinstellungen ausgeschaltet",
-    bark: "Jede Benachrichtigung von magpie kommt auch hierher, auch wenn die des Systems aus sind" },
+  en: { denied: "Notifications are turned off for magpie in the system's settings", unavailable: "Notifications can't be shown on this system" },
+  zh: { denied: "系统设置里关闭了 magpie 的通知" },
+  "zh-TW": { denied: "系統設定裡關閉了 magpie 的通知" },
+  ja: { denied: "システム設定で magpie の通知がオフになっています" },
+  de: { denied: "Benachrichtigungen für magpie sind in den Systemeinstellungen ausgeschaltet" },
 };
 
 // shown on the page: a line held out of sight for the hover card is 1px
@@ -74,7 +69,7 @@ async function open(browser, width, lang, problem, tab) {
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of (process.env.LANGS ? process.env.LANGS.split(",") : Object.keys(words))) {
-    test(`${engine} ${lang}: every alert row says when notifications won't show, and Bark says it gets them all`, async (t) => {
+    test(`${engine} ${lang}: every alert row says when notifications won't show`, async (t) => {
       const w = words[lang];
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
       t.after(() => browser.close());
@@ -93,10 +88,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.locator("#usageAlertSub .warn").waitFor({ state: "attached" });
           assert.equal(await page.locator("#usageAlertSub .warn").textContent(), w.denied, "usage alert");
           assert.ok(await seen(page, "#usageAlertSub .warn"), "the usage alert's warning in sight");
-          assert.equal((await page.locator("#barkRow .sub").textContent()).trim(), w.bark, "Bark's row");
-          const over = await page.evaluate(() => [...document.querySelectorAll("#barkRow *")]
-            .filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className || e.id));
-          assert.deepEqual(over, [], "nothing past the edge");
           assert.deepEqual(errors, []);
           await context.close();
 

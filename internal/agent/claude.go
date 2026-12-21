@@ -2170,11 +2170,27 @@ func claudeIn(at place) *Agent {
 		forgetValues(peeked)
 		return nil
 	}
+	// claudeKeepsOwnModel says "model" in settings.json at path is still the
+	// word Pica wrote, or the versioned alias Claude Code migrated it to.
+	// A different model picked after Pica's last write is the user's, so
+	// restoring the stashed model over it would lose that pick.
+	claudeKeepsOwnModel := func() bool {
+		m, _ := edit.GetJSON(path, "model")
+		if m == "" || wroteAlias() {
+			return true
+		}
+		if w := stashShared()[mainWordKey]; w != "" {
+			return m == w
+		}
+		was := strings.TrimSuffix(stashShared()[mainKey], "[1m]")
+		return was == "" || claudeSameModel(claudeMain(path), was)
+	}
 	// unroute takes magpie's endpoint and models out of Claude Code's env
 	// and puts back the endpoint and token the stash kept from before magpie
 	// was wired in; it answers the model Claude Code was on then, for
 	// Unwire to go back to
 	unroute := func() (string, error) {
+		kept := claudeKeepsOwnModel()
 		unonboard()
 		if err := dropOutput(); err != nil {
 			return "", err
@@ -2277,6 +2293,9 @@ func claudeIn(at place) *Agent {
 			if err := edit.SetJSON(path, back...); err != nil {
 				return "", err
 			}
+		}
+		if !kept {
+			was = ""
 		}
 		// what was put back is taken out of the stash; the model stays for
 		// the caller's write

@@ -101,11 +101,6 @@ let advanced = null; // { of, open }: the editor's Advanced as it was opened or 
 // what the editor edits (editing), not its draft: a move to the plugin or a
 // refresh made under it starts a new draft, and the fold stays as left
 let adding = false; // the preset sheet is open
-// the partners counted as shown since the sheet opened: once an opening,
-// however often it is drawn (countPartner)
-let partnersCounted = null;
-// the Partners heading's light has run since the sheet opened (shinePartners)
-let partnersShone = false;
 // a magpie://import link waiting for a yes: { provider, error, replaces }
 let importing = null;
 let importingApps = null; // the Import from other apps dialog: { sources, picks }
@@ -186,7 +181,6 @@ async function api(path, body, heads, signal) {
       err.message = t("magpie can't save into {path}: it belongs to another user", { path: data.blocked });
       setTimeout(() => configBlockedAsk(data.blocked), 0);
     }
-    if (data?.output) err.output = data.output; // what an agent's uninstall printed
     if (data?.why) err.why = data.why; // a failed move's reason, said in the reader's language
     if (data?.changed) err.changed = data.changed; // an undo's parts changed since (davsync/undo-sync)
     if (data?.said) err.message = t(data.said, data); // an i18n.js key (api.go)
@@ -207,7 +201,7 @@ async function api(path, body, heads, signal) {
         no_format: t("This shared group says no format it is in: copy it again with Copy as text"),
         unreadable: t("This shared group can't be read: copy it again with Copy as text"),
         none_here: t("None of the group's models is in your magpie: {models}", { models: data.models }),
-      }[data.share] || t("This is not a routing group shared from magpie: paste its link, or the text from Copy as text");
+      }[data.share] || t("This is not a routing group copied from magpie: paste the text from Copy as text");
     }
     // an agent's npm update whose global folder (Program Files) needs an
     // administrator, or RTK's winget for every user, the prompt declined or
@@ -301,9 +295,6 @@ const CHEV_R = "m6.5 4.5 3 3.5-3 3.5";
 const CHECK = "m3.5 8.5 3 3 6-7";
 const CROSS = "M4.5 4.5l7 7M11.5 4.5l-7 7";
 const PLUS = "M8 3.5v9M3.5 8h9";
-const HEART = "M8 13.2S2.5 9.9 2.5 6.1A2.8 2.8 0 0 1 8 5a2.8 2.8 0 0 1 5.5 1.1C13.5 9.9 8 13.2 8 13.2Z";
-// internal/gui/providers.go's sponsorMail, the one mailto: /api/open opens
-const SPONSOR_MAIL = "mailto:yetoneful@gmail.com?subject=Sponsoring%20magpie";
 const OUT = "M6.5 3.5h-3v9h9v-3M9 3.5h3.5V7M12.5 3.5 7.5 8.5";
 const PLAY_ICON = "M5.5 3.75v8.5L12.25 8z";
 const COPY_ICON = "M5.5 5.5V3.5h7v7h-2M3.5 5.5h7v7h-7z";
@@ -525,12 +516,15 @@ function renderAgents() {
     warning.append(el("b", "", state.foreignError ? t("The agent ownership record could not be read") : t("Some agents still use another gateway")));
     if (state.foreignError) warning.append(el("div", "", state.foreignError));
     for (const a of state.foreignAgents) warning.append(el("div", "", t("{agent} points to {endpoint}; switch it by hand before connecting it to Pica.", { agent: a.agent, endpoint: a.endpoint })));
+    if ((state.foreignAgents || []).some((a) => /(^|\/\/)(127\.0\.0\.1|localhost):4410(\b|\/)/.test(a.endpoint || ""))) {
+      warning.append(el("div", "", t("A client is connected to Magpie at 127.0.0.1:4410. Switch it by hand before connecting it to Pica; Pica will not take over a Magpie client.")));
+    }
     list.before(warning);
   }
   self.gatewaySkewLine?.(list);
   if (!state.agents.length) {
     const e = el("div", "empty-state");
-    e.append(el("b", "", t("No agents found")), el("span", "", t("Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here.")));
+    e.append(el("b", "", t("No agents found")), el("span", "", t("Open Codex, Claude Code, OpenCode, Gemini CLI, Pi or DeepSeek Harness, or add an Agent plugin, and Pica will list it here.")));
     list.append(e);
   }
   const { shown: used, folded } = arrangeAgents();
@@ -897,8 +891,7 @@ function renderAgents() {
 
   agentsManageButton(list);
   confirmAsk?.refreshAgents?.();
-  paintUpdateAll();
-  paintInstalls();
+  paintPluginAgents();
   renderProfiles();
   fit(0, agentsGlide);
   agentsGlide = null;
@@ -1973,7 +1966,7 @@ function guideCard(g) {
   // 2: an agent, those found here named, each connected in a click
   const found = state.agents.filter((a) => connectKind(a) === "ok" || connectKind(a) === "empty");
   const two = guideStep(2, g.agent, t("Connect an agent"),
-    g.agent ? "" : found.length ? t("magpie found these on this computer. Click one to connect it:") : t("Install Claude Code, Codex, Gemini CLI, OpenCode… and magpie will list them here."));
+    g.agent ? "" : found.length ? t("magpie found these on this computer. Click one to connect it:") : t("Open Codex, Claude Code, OpenCode, Gemini CLI, Pi or DeepSeek Harness, or add an Agent plugin, and Pica will list it here."));
   two.li.dataset.step = "agent";
   if (!g.agent && found.length) {
     const chips = el("div", "guide-agents");
@@ -2619,36 +2612,34 @@ async function reapplyAgent(a, btn) {
   }
 }
 
-// ---------- the agents' CLIs (#202) ----------
-// Each agent's CLI shows its version after its name; a newer one out and its
-// installer known (its updater, npm, bun, pnpm, Homebrew), a pill updates
-// it. The versions come after the rows are drawn, never holding them up.
+// ---------- the agents' CLIs ----------
+// Each agent's CLI shows its version after its name, and where it was found
+// when that is off the terminal's PATH. Pica neither installs nor updates
+// one: the user's package manager or the vendor's own updater does. The
+// versions come after the rows are drawn, never holding them up.
 
-let cliInfo = {}; // agent id → { version, latest, via, command, update }
-const cliBusy = new Set(); // the ones being updated now
-const CLI_UP = "M8 2.5v8M4.5 7 8 10.5 11.5 7M3.5 13.5h9";
-const CLI_SPIN = "M13.5 8a5.5 5.5 0 1 1-5.5-5.5";
+let cliInfo = {}; // agent id → { version, app, path, offPath, inDesktop }
+const SPIN = "M13.5 8a5.5 5.5 0 1 1-5.5-5.5";
 
 // glyphBusy shows an icon button at work with the spinner the others turn
-// (saving, a CLI's update): its glyph is put aside for the arc and comes
+// (saving, a session's delete): its glyph is put aside for the arc and comes
 // back when it is done. A glyph turning on itself said nothing but that
 // it was turning (a skill's update arrow went round, @wiirhan on X).
 function glyphBusy(b, on) {
   const g = b?.querySelector("svg");
   if (!g) return;
   b.classList.toggle("busy", on);
-  if (on) b.held ||= (g.replaceWith(svg(CLI_SPIN, g.getAttribute("width"))), g);
+  if (on) b.held ||= (g.replaceWith(svg(SPIN, g.getAttribute("width"))), g);
   else if (b.held) g.replaceWith(b.held), b.held = 0;
 }
 
 function cliTag(a) {
   const box = el("span", "ag-cli");
   // its settings are here, its CLI isn't: uninstalled, its folder left
-  // behind (#843); Install another agent has it again
+  // behind (#843)
   if (a.cliMissing) {
     const m = el("span", "ag-missing", t("CLI not found"));
-    // said as the pointer comes: Install another agent's list comes after
-    // the rows
+    // said as the pointer comes
     m.title = goneSaid(a);
     m.onmouseenter = () => { m.title = goneSaid(a); };
     box.append(m);
@@ -2659,9 +2650,7 @@ function cliTag(a) {
   if (c.version) {
     // beside its desktop app's version, the CLI's says it is the CLI's
     const v = el("span", "ag-ver", c.app ? t("CLI {v}", { v: c.version }) : c.version);
-    v.title = !c.via ? t("{agent} {v} · magpie can't tell how it was installed — update it the way you installed it", { agent: a.name, v: c.version })
-      : c.update ? t("{agent} {v} is installed · {latest} is out", { agent: a.name, v: c.version, latest: c.latest })
-      : t("{agent} {v} · up to date", { agent: a.name, v: c.version });
+    v.title = t("{agent} {v} · Pica leaves it to your package manager or the vendor's updater", { agent: a.name, v: c.version });
     box.append(v);
     // found in a folder magpie adds to its own PATH that a terminal's
     // doesn't have (an npm install under a Node nvm no longer uses):
@@ -2673,15 +2662,6 @@ function cliTag(a) {
       o.title = v.title = t("magpie found {agent} {v} at {path}. That folder is one magpie looks in, but your terminal's PATH doesn't have it, so a terminal won't find {agent} there. If it was left behind by an uninstall, delete it.", { agent: a.name, v: c.version, path: c.path });
       box.append(o);
     }
-  }
-  if (c.update || cliBusy.has(a.id)) {
-    const b = el("button", "ag-up");
-    b.type = "button";
-    // npm's global folder under Program Files: Windows asks first
-    b.title = c.admin ? t("Updates with {cmd}, as administrator: Windows asks first", { cmd: c.command }) : t("Updates with {cmd}", { cmd: c.command });
-    paintCLIButton(b, c, cliBusy.has(a.id));
-    b.onclick = (e) => { e.stopPropagation(); updateCLI(a, b); };
-    box.append(b);
   }
   // the desktop app (the Codex app, #1334): its version, which updates
   // itself; one connection serves the app and the CLI
@@ -2699,17 +2679,6 @@ function cliTag(a) {
     box.append(v);
   }
   return box;
-}
-
-function paintCLIButton(b, c, busy) {
-  b.classList.toggle("busy", busy);
-  b.setAttribute("aria-busy", String(busy));
-  // beside its app's version, it says it updates the CLI: "Update to
-  // 0.2.2-rc.1" next to "App 0.2.2-rc.2" read as a step back (roger1huh on X)
-  const text = busy ? t("Updating…") : t(c.app ? "Update CLI to {v}" : "Update to {v}", { v: c.latest });
-  // named even where a tight row shows only the arrow
-  b.setAttribute("aria-label", text);
-  b.replaceChildren(svg(busy ? CLI_SPIN : CLI_UP, 11, 1.8), el("span", "", text));
 }
 
 // paintCLI draws an agent's CLI again where it is, the row left as it is
@@ -2731,196 +2700,40 @@ async function loadCLIs(again = 0) {
     for (const id of new Set([...Object.keys(was), ...Object.keys(next)])) {
       if (JSON.stringify(was[id]) !== JSON.stringify(next[id])) paintCLI(id);
     }
-    paintUpdateAll();
     // some were still being asked: they are ready in a moment
     if (r?.pending && again < 3) setTimeout(() => loadCLIs(again + 1), 4000);
   })();
   try { await cliLoading; } finally { cliLoading = null; }
 }
 
-// updateCLI updates one agent's CLI (agentcli.js); "" when it went well,
-// else why not
-const updateCLI = (...x) => import("./agentcli.js").then(() => updateCLINow(...x), (e) => (status(e.message, "err"), e.message));
-// askUninstall: the ask before an agent's CLI is uninstalled (agentcli.js)
-const askUninstall = (a) => import("./agentcli.js").then(() => askUninstallNow(a), statusErr);
-
-// "Pi 1.0.9 → 1.1.0", or the name and the version now when the one before
-// isn't known or is the same
-const versionChange = (name, from, to) => from && to && from !== to ? `${name} ${from} → ${to}` : [name, to].filter(Boolean).join(" ");
-
-// ---------- Update all (#727) ----------
-// Two or more agents' CLIs behind: a line updates them all, one at a time
-// (parallel npm installs collide); it stays until the agents are read again.
-
-let cliAll = null; // { n, done, now, failed: [{ name, msg }], changed: ["Pi 1.0.9 → 1.1.0"] } once Update all is clicked
-
-const updatable = () => (state?.agents || []).filter((a) => cliInfo[a.id]?.update && !cliBusy.has(a.id));
-
-// fresh: the agents were read again, so a line with nothing to offer goes
-function paintUpdateAll(fresh = false) {
-  const list = $("#agents");
-  if (mode === "panel" || !list) return;
-  let bar = $("#agentsUpdates");
-  const ups = updatable();
-  const running = !!cliAll && cliAll.done < cliAll.n;
-  if (!running && ups.length < 2 && (fresh || !bar)) { bar?.remove(); return; }
-  if (!bar) {
-    bar = el("div", "ag-updates");
-    bar.id = "agentsUpdates";
-    bar.setAttribute("role", "status");
-    list.before(bar);
-  }
-  const say = el("span", "ag-updates-say");
-  const parts = [say];
-  bar.classList.toggle("failed", !running && !!cliAll?.failed.length);
-  if (running) {
-    say.textContent = t("Updating {agent}… ({i} of {n})", { agent: cliAll.now, i: cliAll.done + 1, n: cliAll.n });
-    const b = el("button", "ag-up ag-up-all busy");
-    b.type = "button";
-    b.setAttribute("aria-busy", "true");
-    b.append(svg(CLI_SPIN, 11, 1.8), el("span", "", t("Updating…")));
-    parts.push(b);
-  } else if (cliAll) {
-    say.textContent = updatedSay(); // agentsupdateall.js, which set cliAll
-    // one line, cut short when narrow: every change and error in full here
-    say.title = [...cliAll.changed, ...cliAll.failed.map((f) => f.msg)].join("\n");
-  } else {
-    // what is behind now, the ones being updated by their own pill too
-    const behind = (state?.agents || []).filter((a) => cliInfo[a.id]?.update || cliBusy.has(a.id));
-    say.textContent = behind.length >= 2 ? t("{n} agents have updates: {names}", { n: behind.length, names: behind.map((a) => a.name).join(", ") })
-      : behind.length ? t("{agent} has an update", { agent: behind[0].name })
-      : t("Every agent is up to date");
-  }
-  if (!running && ups.length >= 2) {
-    const b = el("button", "ag-up ag-up-all");
-    b.type = "button";
-    b.title = ups.map((a) => `${a.name}: ${cliInfo[a.id].version} → ${cliInfo[a.id].latest}`).join("\n");
-    b.append(svg(CLI_UP, 11, 1.8), el("span", "", t("Update all")));
-    b.onclick = (e) => { e.stopPropagation(); updateAllCLIs(); };
-    parts.push(b);
-  }
-  bar.replaceChildren(...parts);
-}
-
-// Update all updates every agent behind in turn (updateAllNow, in
-// agentsupdateall.js, loaded when it is clicked)
-const updateAllCLIs = () => import("./agentsupdateall.js").then(() => updateAllNow(), statusErr);
-
-// ---------- installing the agents not here (#727) ----------
-// Under the list, the agents magpie knows that aren't on this machine, each
-// with its vendor's install commands to copy into a terminal: the vendor's
-// installer first, then the package's, installed with the Node.js package
-// manager this machine has. magpie doesn't run them — a new computer may
-// have no package manager yet, and an installer may ask for things in the
-// terminal. Folded unless no agent is here at all.
-
-let installInfo = []; // [{ id, name, icon, commands: [{ via, command }] }]
-// installPM: the Node.js package manager the npm commands run with here
-// (bun, yarn, pnpm or npm); "" when none is, and the commands are npm's,
-// with the note saying to get Node.js first
-let installPM = "";
-
-// goneSaid: why an agent whose CLI is gone has nothing to set, and where
-// it is installed again, when Install another agent knows (Hermes has no
-// command there)
+// goneSaid: why an agent whose CLI is gone has nothing to set, and that it
+// is listed again once the user installs one
 function goneSaid(a) {
-  return installInfo.some((x) => x.id === a.id)
-    ? t("{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Install another agent, below the list, has its install command.", { agent: a.name, path: a.path })
-    : t("{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Its settings are offered here again once it is installed.", { agent: a.name, path: a.path });
+  return t("{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Its settings are offered here again once it is installed.", { agent: a.name, path: a.path });
 }
-let installsOpen = null; // null: as the list has it (open with no agents)
-const VIA = { script: "Installer", powershell: "PowerShell", brew: "Homebrew", npm: "npm" };
-// the VIA values a Node.js package manager gives, whose commands need one here
-const PM_VIAS = ["npm", "pnpm", "yarn", "bun"];
 
-let pluginAgents = []; // the names of the agents a suggested plugin adds, not installed
+// ---------- the agents plugins add ----------
+// The agents a plugin adds are installed with the plugin, from Plugins as
+// every plugin is: a line under the list says which, and opens Plugins.
 
-async function loadInstalls() {
+let pluginAgents = []; // the names of the agents a plugin adds
+
+async function loadPluginAgents() {
   if (mode === "panel") return;
-  // the plugins' agents come from the market, which may be fetched: the
-  // commands aren't held for them
-  api("plugins/agents").then((r) => { pluginAgents = Array.isArray(r) ? r : []; paintInstalls(); }, () => {});
-  let r;
-  try { r = await api("agents/install"); } catch { return; } // it just isn't shown
-  installInfo = Array.isArray(r.agents) ? r.agents : [];
-  installPM = r.packageManager || "";
-  paintInstalls();
+  api("plugins/agents").then((r) => { pluginAgents = Array.isArray(r) ? r : []; paintPluginAgents(); }, () => {});
 }
 
-// installNote: what the commands want. With no Node.js package manager here
-// the npm commands can't run until Node.js is installed, and the note says
-// to get it from nodejs.org (Sun1090: "curl xxx && npm xxxx").
-function installNote(items) {
-  // npm's global folder is Node.js's own under Program Files (新v学员 on
-  // Discord): npm install -g there wants a terminal opened as administrator
-  const admin = items.flatMap((x) => x.commands).find((c) => c.admin)?.admin;
-  const note = installNoteFor(items);
-  return admin ? note + " " + t("npm installs into {prefix} here, which only an administrator can change: run the npm commands in a terminal opened as administrator, or first move npm's global folder to one of your own (npm config set prefix \"%APPDATA%\\npm\").", { prefix: admin }) : note;
-}
-
-function installNoteFor(items) {
-  const after = t("Run a command in a terminal, then come back: magpie lists the agent here once it is installed.");
-  const npm = items.some((x) => x.commands.some((c) => PM_VIAS.includes(c.via)));
-  if (!npm || installPM) return after;
-  return t("No Node.js was found here, and no npm, pnpm, yarn or bun either: install Node.js from nodejs.org (npm comes with it), then run one of the commands below in a terminal: magpie lists the agent here once it is installed.");
-}
-
-function paintInstalls() {
+function paintPluginAgents() {
   const list = $("#agents");
   if (mode === "panel" || !list) return;
-  let box = $("#agentsInstall");
-  const here = new Set((state?.agents || []).map((a) => a.id));
-  // one listed above by its settings alone, its CLI gone (#843), is
-  // offered again too
-  const items = installInfo.filter((x) => x.missing || !here.has(x.id));
-  if (!items.length && !pluginAgents.length) { box?.remove(); return; }
+  let box = $("#agentsPlugins");
+  if (!pluginAgents.length) { box?.remove(); return; }
   if (!box) {
     box = el("section", "ag-install");
-    box.id = "agentsInstall";
+    box.id = "agentsPlugins";
     list.after(box);
   }
-  const open = installsOpen ?? !(state?.agents || []).length;
-  const head = el("button", "ag-install-head");
-  head.type = "button";
-  head.setAttribute("aria-expanded", String(open));
-  head.dataset.unrolls = ""; // it stays put, and its commands open beneath it
-  head.append(el("span", "", t("Install another agent ({n})", { n: items.length })), el("span", "chev", svg(CHEV, 10, 1.8)));
-  head.onclick = (e) => {
-    e.stopPropagation();
-    installsOpen = !open;
-    paintInstalls();
-    $("#agentsInstall .ag-install-head")?.focus(NO_SCROLL);
-  };
-  const parts = items.length ? [head] : [];
-  if (open) {
-    if (items.length) parts.push(el("p", "ag-install-note", installNote(items)));
-    for (const x of items) {
-      const r = el("div", "ag-install-row");
-      r.dataset.id = x.id;
-      const who = el("div", "ag-install-who");
-      // one whose settings are left (#843) says so under its name
-      const name = el("span", "ag-install-name");
-      name.append(el("b", "", x.name));
-      if (x.missing) {
-        const m = el("span", "ag-install-missing", t("CLI not found"));
-        m.title = t("{agent}'s settings are still here, but its command-line program isn't found", { agent: x.name });
-        name.append(m);
-      }
-      who.append(icon(x.icon || x.id), name);
-      const cmds = el("div", "ag-install-cmds");
-      for (const c of x.commands) {
-        const line = el("div", "ag-install-cmd");
-        line.append(el("span", "ag-install-via", t(VIA[c.via] || c.via)), el("code", "", c.command), copyBtn(c.command, t("{agent}'s install command", { agent: x.name })));
-        cmds.append(line);
-      }
-      r.append(who, cmds);
-      parts.push(r);
-    }
-  }
-  // the agents plugins add, installed from Plugins as every plugin is: in
-  // sight with the commands folded (the owner: not folded away with them)
-  if (pluginAgents.length) parts.push(pluginAgentsRow());
-  box.replaceChildren(...parts);
+  box.replaceChildren(pluginAgentsRow());
 }
 
 function pluginAgentsRow() {
@@ -2934,7 +2747,7 @@ function pluginAgentsRow() {
   who.append(ic, name);
   const names = el("span", "ag-install-pnames", pluginAgents.join(t(", ")));
   r.append(who, names, el("span", "chev", svg(CHEV_R, 11, 1.6)));
-  r.title = t("Agents magpie has no setup of its own for: install a plugin for one in the Plugins tab, and it is listed here");
+  r.title = t("Agents a plugin adds: install the plugin in the Plugins tab, and its agent is listed here");
   r.onclick = (e) => openPluginAgents(e);
   return r;
 }
@@ -4048,8 +3861,6 @@ function openAgentMenu(anchor, a, inFold, at) {
         // everything magpie wrote comes out, what the user had goes back (Fate on Discord)
         ...(a.wired ? [{ name: "Disconnect from magpie", icon: UNPLUG, sep: !reapply, tip: t(DISCONNECT_TIP, { agent: a.name }), run: () => askDisconnect(a) }] : []),
         { name: "Hide", icon: EYE_OFF, sep: true, run: () => setAgentHidden(a, true) },
-        // its CLI, by the package manager that installed it (haha1897 on X)
-        ...cliInfo[a.id]?.uninstall && mode != "panel" && !web ? [{ name: "Uninstall…", icon: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 9h6l.5-9", sep: true, run: () => askUninstall(a) }] : [],
         ...magpie.actions?.("agent", { agent: { id: a.id, name: a.name } }) || [],
       ];
   openRowMenu(anchor, acts, at);
@@ -4563,11 +4374,8 @@ async function load(again) {
     readLoads(true);
     redrawSuffix();
     redrawNoNames();
-    // Update all's outcome stays until the agents are read again
-    if (cliAll && cliAll.done >= cliAll.n) cliAll = null;
-    paintUpdateAll(true);
     loadCLIs(); // after the rows, never holding them up
-    loadInstalls();
+    loadPluginAgents();
     // the window back on Plugins: what's installed and its sign-ins read
     // again too, quietly and at most every 15 s (plugins.js pluginsBack)
     if (again && view === "plugins") window.pluginsBack?.();
@@ -4592,6 +4400,7 @@ async function load(again) {
   load.at = performance.now(); // when the agents were last read (show)
   renderUpdateBadge();
   cliBehindOnce();
+  magpieImportOnce();
   if (state?.configBlocked && !configBlockedAsked && $("#modal").hidden) configBlockedAsk(state.configBlocked);
   whatsNewOnce();
   recoveredOnce();
@@ -4833,6 +4642,14 @@ function cliBehindOnce() {
   cliBehindAsked = true;
   // the advice's dialog is in clibehind.js, loaded when there is one
   if (state?.cliBehind) import("./clibehind.js").then(() => window.cliBehindAsk(state.cliBehind), () => {});
+}
+// magpieImportOnce: the one-time chooser for old Magpie files, loaded
+// only when /api/state says there is something to choose.
+let magpieImportAsked = false;
+function magpieImportOnce() {
+  if (magpieImportAsked || mode === "panel" || !$("#modal").hidden || !state?.magpieImport) return;
+  magpieImportAsked = true;
+  import("./magpieimport.js").then(() => window.magpieImportAsk(state.magpieImport), () => {});
 }
 // configBlockedAsk: a folder magpie can't write (a ~/.config sudo made root's,
 // YouWhat); its Repair dialog is in cfgblocked.js, loaded when needed
@@ -6213,7 +6030,6 @@ function prefetchProviders() {
   const e = providersEarly = { read: api("providers") };
   e.read.then((s) => {
     e.got = s;
-    markNewPartners();
     if (state?.agents?.some(switchesAccounts)) renderAgents();
   }, () => { if (providersEarly === e) providersEarly = null; });
 }
@@ -6287,7 +6103,7 @@ async function loadProvidersNow() {
     magpie.call(view, "render", was);
     backAfterLoad($("#view-" + view));
   // under Routing: drawn when opened (#4652)
-  } else if (rtView(view)) { providersBehind = true; markNewPartners(); }
+  } else if (rtView(view)) { providersBehind = true; }
   else renderProviders();
   renderArchive();
   providersWhileFetching();
@@ -6442,7 +6258,6 @@ function renderProviders(quiet) {
   providersBehind = false;
   // a rebuild clamps the scroll to the top: put it back
   const view = $("#view-providers"), top = view.scrollTop;
-  markNewPartners();
   // with groups, the list of the ones in none is in #pvGroups: once, or two rows share a logo
   keepIcons($("#pvGroups") || $("#providers"), $("#offProviders"), $("#addSheet"), $("#excluded"));
   view.classList.remove("loading");
@@ -6463,11 +6278,9 @@ function renderProviders(quiet) {
     row.dataset.id = p.id;
     const who = el("div", "who");
     const name = el("div", "name", p.name);
-    if (p.sponsored) name.append(el("span", "badge", t("sponsored")));
     // off for a while: when it is on again by itself (offfor.js)
     if (p.off) name.append(el("span", "badge off", p.offUntil ? t("Back at {time}", { time: restBack(p.offUntil) }) : t("Switched off")));
     if (p.self) name.append(Object.assign(el("span", "badge" + (p.keepSelf ? "" : " off"), t("This magpie")), { title: selfNote(p) }));
-    if (p.move && p.move.state !== "plugin") name.append(deprecatedBadge());
     // its vendor may suspend the account (riskmark.js, MichaelRyanWX on X)
     window.riskMark?.(name, !p.keptTo && p.account?.agent);
     if (p.proxyGone) name.append(Object.assign(el("span", "badge off", t("Proxy missing: {name}", { name: p.proxyGone })), { title: t("This provider's proxy isn't on this computer, so its requests fail until another is picked") }));
@@ -6554,7 +6367,6 @@ function renderProviders(quiet) {
   // the sign-ins magpie leaves alone, drawn by excluded.js
   modDraw("renderExcluded", () => import("./excluded.js"), () => renderExcluded());
   renderFileError();
-  renderMovable();
   renderProviderDiscovery();
   dialog = renderAdd() || dialog;
   if (importing) dialog = renderImport(importing);
@@ -6769,84 +6581,22 @@ function renderFileError() {
   box.append(r);
 }
 
-// DEPRECATED_WHY: why a built-in subscription a community plugin can run
-// is deprecated, said wherever it is marked so.
-const DEPRECATED_WHY = "Some subscriptions are reached in ways their vendors' terms may not allow. So that magpie itself isn't banned over them, subscription providers are being decoupled from magpie and run by community plugins instead.";
-// deprecatedSub: a built-in subscription with a plugin, not moved onto it
-const deprecatedSub = (agent) => providers?.movable?.includes(agent) && !movedSub(agent);
-// unusedSub: a deprecated built-in, or one whose plugin magpie gives
-// nobody new (noNew: Antigravity), with no account in magpie, which the
-// add sheet leaves to the Plugins page
-const unusedSub = (agent) => (deprecatedSub(agent) || providers?.noNew?.includes(agent)) && !providers?.providers?.some((p) => p.account?.agent === agent);
-// replacedSub: a deprecated built-in whose plugin is installed and serves
-// it, under the plugin's own id (the built-in's with "-plugin") until moved;
-// its accounts, if any, still work, and its plugin's Move brings them over
-const replacedSub = (agent) => deprecatedSub(agent) && providers?.plugins?.some((x) => x.pid === agent);
-function deprecatedBadge() {
-  const b = el("span", "badge deprecated", t("Deprecated"));
-  b.title = t(DEPRECATED_WHY);
-  return b;
-}
-
-// renderMovable: over the list, the signed-in built-in subscriptions that
-// are deprecated, why, and the way to their plugins: for one, its editor
-// at its Runs on; for several, the Plugins tab, where each has its own Move
-// (opening the first one's editor read as if the notice were about it
-// alone). Hidden, it stays hidden until another one is signed in.
+// depLine: one quiet line over the Providers list: an amber dot, what
+// happened and why, and its buttons on the right
 function renderMovable() {
   const box = $("#movable");
   if (!box) return;
   box.replaceChildren();
-  const ps = providers.providers.filter((p) => p.move && p.move.state !== "plugin" && p.account);
-  let hid = "";
-  try { hid = localStorage.getItem("magpie.deprecatedHidden") || ""; } catch {}
-  const ids = ps.map((p) => p.id).join(",");
-  const unmoved = providers.unmoved || [], wd = providers.withdrawn || [];
-  const noSubs = !!(state?.settings?.noAccountDiscovery || prefs?.noAccountsEnv);
-  // the line moving Antigravity's accounts to agy is in agymove.js,
-  // imported when there are any (@tongzhenbao on X); while it is drawn it
-  // says what the withdrawn plugin's line would, with the Move itself
-  const agy = providers.agyMove?.length && (window.agyMoveLine ? agyMoveLine() : void import("./agymove.js").then(renderMovable, () => {}));
-  // the Claude accounts' way out in a region Anthropic doesn't list
-  // (egress.js, @alterxyz4 on X), and retired built-ins whose accounts
-  // haven't moved (unmoved.js): each imported when there are any
-  const eg = providers.providers.some((p) => p.egress?.state === "unsupported") && (window.egressLine ? egressLine() : void import("./egress.js").then(renderMovable, () => {}));
-  box.hidden = (!ps.length || hid === ids) && !unmoved.length && !wd.length && !noSubs && !agy && !eg;
-  if (noSubs) box.append(discoveryOffLine());
-  for (const p of unmoved) window.unmovedLine ? box.append(unmovedLine(p)) : import("./unmoved.js").then(renderMovable, () => {});
-  if (eg) box.append(eg);
+  const unmoved = providers?.unmoved || [], wd = providers?.withdrawn || [];
+  const agy = providers?.agyMove?.length && (window.agyMoveLine ? agyMoveLine() : void import("./agymove.js").then(renderMovable, () => {}));
+  const eg = providers?.providers?.some((p) => p.egress?.state === "unsupported") && (window.egressLine ? egressLine() : void import("./egress.js").then(renderMovable, () => {}));
+  box.hidden = !unmoved.length && !wd.length && !agy && !eg;
+  for (const p of unmoved) window.unmovedLine ? box.append(unmovedLine(p)) : void import("./unmoved.js").then(renderMovable, () => {});
   if (agy) box.append(agy);
-  // a plugin magpie gives nobody new (plugin.WithdrawnOf), on: it still
-  // works, and its user is told the risk and what to do (withdrawnLine,
-  // in agymove.js, imported when there is one)
-  for (const w of wd) if (!agy || w.id !== "antigravity") window.withdrawnLine ? box.append(withdrawnLine(w)) : import("./agymove.js").then(renderMovable, () => {});
-  if (!ps.length || hid === ids) return;
-  const names = ps.map((p) => p.name).join(t(", "));
-  // one quiet line over the list, as calm as its rows: an amber dot, what
-  // happened and why, and the two answers on the right (the owner: 这个太丑了 —
-  // it was a tinted box with a tile, a badge, three lines and a purple button)
-  const hide = el("button", "text", t("Not now"));
-  hide.title = t("Hide this until another deprecated subscription is signed in");
-  hide.onclick = () => { try { localStorage.setItem("magpie.deprecatedHidden", ids); } catch {} renderMovable(); };
-  const review = el("button", "text action", ps.length > 1 ? t("Review in Plugins") : t("Review the move"));
-  // the editor opens over the list: the page itself doesn't move
-  review.onclick = () => {
-    if (ps.length > 1) { openPlugins(); return; }
-    reEdit(ps[0].id);
-  };
-  box.append(depLine("", ps.length > 1 ? t("These built-in subscriptions are deprecated: {names}", { names }) : t("{name}'s built-in subscription is deprecated", { name: names }), [t(DEPRECATED_WHY), t("Moving keeps your accounts, models and agents as they are.")].join(locale === "zh" || locale === "zh-TW" || locale === "ja" ? "" : " "), hide, review));
+  if (eg) box.append(eg);
+  for (const w of wd) window.withdrawnLine ? box.append(withdrawnLine(w)) : import("./agymove.js").then(renderMovable, () => {});
 }
 
-// discoveryOffLine: subscription accounts are off in Settings › Privacy,
-// so none of them works; said here, with the way to the switch
-function discoveryOffLine() {
-  const go = el("button", "text action", t("Settings › Privacy"));
-  go.onclick = (e) => openSettingsAt(e, "privacy", "#discoveryList .row");
-  return depLine("discovery-off", t("Subscription accounts are off"), prefs?.noAccountsEnv ? t("Off for this run: MAGPIE_NO_ACCOUNTS is set") : t("magpie reads none of your agents' sign-ins, so no subscription works. API-key providers work as before."), go);
-}
-
-// depLine: one quiet line over the Providers list: an amber dot, what
-// happened and why, and its buttons on the right
 function depLine(kind, head, why, ...acts) {
   const card = el("div", "deprecation " + kind), body = el("div", "dep-body"), a = el("div", "dep-acts");
   card.setAttribute("role", "note");
@@ -7244,18 +6994,67 @@ function modelInfo(m) {
   return box;
 }
 
-// The request archive: each call, secrets out, kept in sync's S3 bucket (or Azure Blob container) or
-// else a folder here (gateway/archive*.go), read back by its Usage row. Its
-// switch is over that list (Jorben); where it keeps is its tooltip, a failed
-// save is beside it. It is changed in place, never swapped out mid-press.
+// The request archive: each call, secrets out, kept on this computer
+// (gateway/archive*.go), read back by its Usage row. Its switch is over
+// that list (Jorben); where it keeps is its tooltip, a failed save is
+// beside it. It is changed in place, never swapped out mid-press.
 let archiveSaving = false;
 function renderArchive() {
   const box = $("#ledArchive");
+  if (box) {
+    // not said Off before the gateway's state is in
+    box.hidden = !providers?.gateway;
+    if (!box.hidden) {
+      const a = providers.gateway.archive || {};
+      let b = box.querySelector(".led-arch-sw");
+      if (!b) {
+        b = el("button", "led-arch-sw");
+        b.type = "button";
+        b.setAttribute("role", "switch");
+        const sw = el("span", "lib-switch");
+        sw.append(el("i"));
+        b.append(el("span", "led-arch-name"), sw);
+        b.onclick = () => {
+          if (archiveSaving) return;
+          archiveSaving = true;
+          renderArchive();
+          api("settings/archive", { on: !providers.gateway.archive?.on })
+            .then((na) => { providers.gateway.archive = na; })
+            .catch(statusTErr)
+            .finally(() => { archiveSaving = false; renderArchive(); });
+        };
+        box.append(b);
+      }
+      b.classList.toggle("on", !!a.on);
+      b.querySelector(".lib-switch").classList.toggle("on", !!a.on);
+      b.setAttribute("aria-checked", !!a.on);
+      b.disabled = archiveSaving;
+      b.querySelector(".led-arch-name").textContent = t("Request archive");
+      const o = { where: a.folder, size: fmtBytes(a.cap) };
+      b.title = t("Keeps each call’s headers and bodies, secrets taken out, on this computer in {where}, the oldest removed past {size}", o);
+      let err = box.querySelector(".led-arch-err");
+      if (a.on && a.error) {
+        if (!err) { err = el("span", "led-arch-err"); box.prepend(err); }
+        err.textContent = t("Not saved");
+        err.title = t("Last save failed: {e}", { e: a.error });
+      } else err?.remove();
+    }
+  }
+  renderRequestDebug();
+}
+
+// On-demand request debug: off by default, redacted gateway request and
+// reply bodies kept locally and read back by request id. Agents manage it
+// through Settings MCP; this switch is the manual backup. It is separate
+// from the request archive and changed in place, never swapped out mid-press.
+let requestDebugSaving = false;
+function renderRequestDebug() {
+  const box = $("#ledRequestDebug");
   if (!box) return;
   // not said Off before the gateway's state is in
   box.hidden = !providers?.gateway;
   if (box.hidden) return;
-  const a = providers.gateway.archive || {};
+  const a = providers.gateway.requestDebug || {};
   let b = box.querySelector(".led-arch-sw");
   if (!b) {
     b = el("button", "led-arch-sw");
@@ -7265,53 +7064,45 @@ function renderArchive() {
     sw.append(el("i"));
     b.append(el("span", "led-arch-name"), sw);
     b.onclick = () => {
-      if (archiveSaving) return;
-      archiveSaving = true;
-      renderArchive();
-      api("settings/archive", { on: !providers.gateway.archive?.on })
-        .then((na) => { providers.gateway.archive = na; })
+      if (requestDebugSaving) return;
+      requestDebugSaving = true;
+      renderRequestDebug();
+      api("debug/status", { on: !providers.gateway.requestDebug?.on })
+        .then((na) => { providers.gateway.requestDebug = na; })
         .catch(statusTErr)
-        .finally(() => { archiveSaving = false; renderArchive(); });
+        .finally(() => { requestDebugSaving = false; renderRequestDebug(); });
     };
     box.append(b);
   }
   b.classList.toggle("on", !!a.on);
   b.querySelector(".lib-switch").classList.toggle("on", !!a.on);
   b.setAttribute("aria-checked", !!a.on);
-  b.disabled = archiveSaving;
-  b.querySelector(".led-arch-name").textContent = t("Request archive");
-  const o = { where: a.bucket || a.folder, size: fmtBytes(a.cap) };
-  b.title = a.bucket ? t("Keeps each call’s headers and bodies, secrets taken out, in {where}, up to {size}", o)
-    : t("Keeps each call’s headers and bodies, secrets taken out, on this computer in {where}, the oldest removed past {size}", o);
+  b.disabled = requestDebugSaving;
+  b.querySelector(".led-arch-name").textContent = t("Request debug");
+  b.title = t("Off by default. On: collect redacted gateway request and reply bodies locally; Agent turns it off when done. No client history or external upload");
+  let acts = box.querySelector(".led-arch-acts");
+  if (!acts) {
+    acts = el("div", "led-arch-acts");
+    const copy = el("button", "text", t("Copy"));
+    copy.type = "button";
+    copy.onclick = () => api("debug/requests").then((rows) => {
+      const text = JSON.stringify(rows, null, 2);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text);
+      else api("copy", { text });
+      status(t("Copied"), "ok", 1500);
+    }).catch(statusTErr);
+    const save = el("button", "text", t("Export"));
+    save.type = "button";
+    save.onclick = () => api("debug/export", {}).then((r) => status(t("Saved to {path}", { path: r.path }), "ok")).catch(statusTErr);
+    acts.append(copy, save);
+    box.append(acts);
+  }
   let err = box.querySelector(".led-arch-err");
   if (a.on && a.error) {
     if (!err) { err = el("span", "led-arch-err"); box.prepend(err); }
-    err.textContent = t(a.bucket ? "Upload failed" : "Not saved");
-    err.title = t(a.bucket ? "Last upload failed: {e}" : "Last save failed: {e}", { e: a.error });
+    err.textContent = t("Not saved");
+    err.title = t("Last save failed: {e}", { e: a.error });
   } else err?.remove();
-}
-
-// shinePartners: a hairline of light runs once round the Partners heading
-// and, at the same time, round its tiles, when the sheet opens, as the
-// reader reaches it (the owner picked it, of three; 标题跟这一块要一起播放).
-// Once an opening: a search or a reload drawing it again doesn't.
-function shinePartners(k, grid) {
-  if (partnersShone || calm()) return;
-  for (const x of [k, grid]) {
-    x.classList.add("shine");
-    x.append(el("i", "glow"), el("i", "ring"));
-  }
-  const seen = new IntersectionObserver(([en]) => {
-    // a redraw's new heading takes over from this one
-    if (!k.isConnected) return seen.disconnect();
-    if (!en.isIntersecting || !adding) return;
-    seen.disconnect();
-    if (partnersShone) return;
-    partnersShone = true;
-    k.classList.add("lit");
-    grid.classList.add("lit");
-  }, { root: $("#view-providers"), threshold: 1 });
-  seen.observe(k);
 }
 
 // The add sheet: presets, and a custom provider beside its search (jackutan on X).
@@ -7334,7 +7125,6 @@ function renderAdd() {
     setRoom(view, 0);
   }
   sheet.hidden = !adding;
-  if (!adding) { partnersCounted = null; partnersShone = false; }
   // Duplicate and Add another open a new provider's editor with no sheet
   if (!adding) return editing && typeof editing === "object" ? renderEditor(null, editing.preset) : null;
   const head = el("div", "row-head");
@@ -7389,51 +7179,8 @@ function renderAdd() {
       return grid;
     };
     let any = false;
-    // one moved onto its plugin stays where it was, signing in through it;
-    // a deprecated one whose plugin is installed is that plugin's row alone
-    // (ARNO on Discord: Qoder CN twice), and one with no account isn't
     const named = (x) => !f || x.name.toLowerCase().includes(f) || x.agent.includes(f) || "subscription".includes(f);
-    const subs = SUBS.filter((x) => !(replacedSub(x.agent) || unusedSub(x.agent)) || signing?.agent === x.agent).map((x) => subOf(x.agent)).filter(named);
-    const inPlugins = f && SUBS.some((x) => unusedSub(x.agent) && signing?.agent !== x.agent && named(subOf(x.agent)));
-    // partners pay to be listed first, under a heading that says so; who
-    // they are comes from usemagpie.ai (internal/provider/partners.go), and
-    // each may name the languages it is shown in
-    const partners = providers.presets.filter((p) => p.kind === "partner" && partnerShown(p) && (hit(p) || partnerNote(p).toLowerCase().includes(f)));
-    if (partners.length) {
-      any = true;
-      const grid = section("Partners", "magpie's sponsors");
-      const k = grid.previousElementSibling;
-      // the heading's row ends in the way to join them, the address
-      // usemagpie.ai's own "Become a sponsor" writes to
-      const head = el("div", "kind-row");
-      const join = el("button", "sponsor-me");
-      join.type = "button";
-      join.append(svg(HEART, 12, 1.4), el("span", "", t("Become a sponsor")));
-      join.onclick = () => (web ? (location.href = SPONSOR_MAIL) : api("open", { url: SPONSOR_MAIL }));
-      k.replaceWith(head);
-      head.append(k, join);
-      shinePartners(k, grid);
-      // a new one's tile keeps a dot until opened (partnerTile)
-      newPartnerTiles ??= new Set();
-      for (const p of partners) if (p.new && !p.added) newPartnerTiles.add(p.id);
-      for (const pr of partners) grid.append(partnerTile(pr));
-      partnersCounted ??= new Set();
-      const fresh = partners.filter((p) => !partnersCounted.has(p.id));
-      for (const p of fresh) partnersCounted.add(p.id);
-      countPartner("shown", fresh.map((p) => p.id));
-      // shown, they are new no more (provider.NoticePartners)
-      for (const p of partners) p.new = false;
-      markNewPartners();
-    }
-    if (subs.length || inPlugins) {
-      any = true;
-      const grid = section("Subscriptions", "sign in, no key");
-      for (const x of subs) grid.append(subTile(x));
-      if (!f || inPlugins) grid.append(morePluginsTile(f));
-      const w = subs.find((x) => signing?.agent === x.agent);
-      if (w) tiles.append(renderSigning(w));
-    }
-    const plugged = pluginSubs().filter((x) => !(movedSub(x.agent) && SUBS.some((y) => y.agent === x.agent))).filter((x) => !f || x.name.toLowerCase().includes(f) || x.agent.includes(f) || "plugin".includes(f));
+    const plugged = pluginSubs().filter((x) => !f || x.name.toLowerCase().includes(f) || x.agent.includes(f) || "plugin".includes(f));
     if (plugged.length) {
       any = true;
       const grid = section("From plugins", "signed in by an OpenCode plugin or a pi package");
@@ -7611,11 +7358,6 @@ function subTile(x) {
   const b = pickRow(x.icon, shortName(x.name), signing?.agent === x.agent ? " on" : "");
   b.title = t("{name} subscription", { name: x.name }) + " · " + x.plans;
   if (x.hint) b.title += "\n" + t(x.hint);
-  // deprecated: badged (one with no account isn't offered here)
-  if (!x.plugin && deprecatedSub(x.agent) && n) {
-    b.querySelector(".nm").append(deprecatedBadge());
-    b.title += "\n" + t("Deprecated") + " · " + t(DEPRECATED_WHY);
-  }
   window.riskMark?.(b.querySelector(".nm"), x.agent);
   if (n) {
     markAdded(b, x.single ? 1 : n);
@@ -7627,7 +7369,6 @@ function subTile(x) {
 
 function tile(pr) {
   const b = pickRow(pr.icon || "generic", pr.short || pr.name, editing?.preset === pr.id ? " on" : "");
-  if (pr.sponsored) b.querySelector(".nm").append(el("span", "badge", t("sponsored")));
   b.title = (pr.short ? pr.name + " · " : "") + (pr.note ? t(pr.note) : hostOf(pr.chat || pr.responses || pr.anthropic));
   if (pr.added) {
     markAdded(b);
@@ -7637,86 +7378,6 @@ function tile(pr) {
   } else {
     b.onclick = () => reEdit({ preset: pr.id });
   }
-  return b;
-}
-
-// the page's language and its base ("zh-TW", "zh")
-function pageLangs() {
-  const l = document.documentElement.lang || "en";
-  return [l, l.split("-")[0]];
-}
-
-// a partner listed in no language of its own is listed in every one
-function partnerShown(pr) {
-  return !pr.langs?.length || pageLangs().some((l) => pr.langs.includes(l));
-}
-
-// the partner's tagline in the page's language, else its English one; the
-// partner writes it, so it isn't translated here
-function partnerNote(pr) {
-  const n = pr.notes || {};
-  for (const l of pageLangs()) if (n[l]) return n[l];
-  return n.en || "";
-}
-
-// countPartner counts what for partners (provider.CountPartner): magpie
-// counts them only when the stats are on, and nothing waits on it
-function countPartner(what, ids) {
-  if (ids.length) api("partner", { what, ids }).catch(() => {});
-}
-
-// a partner listed since the add sheet last showed the partners puts a
-// small dot on the add button, its name in the button's title, until the
-// sheet shows it (yetone: 有了新的合作伙伴的时候…提醒吸引用户点击查看),
-// and a still one on Providers in the nav, as Plugins has for an update
-// (yetone: 侧边栏…不要太打扰用户)
-function markNewPartners() {
-  const list = providers || providersEarly?.got;
-  const fresh = adding ? [] : (list?.presets || []).filter((p) => p.kind === "partner" && p.new && !p.added && partnerShown(p));
-  const title = fresh.length ? t("New in Partners: {names}", { names: fresh.map((p) => p.name).join(", ") }) : "";
-  const nav = mode === "window" && document.querySelector('#nav button[data-view="providers"]');
-  for (const [b, cls] of [[$("#addProvider"), "has-new"], [nav, "has-dot"]]) {
-    if (!b) continue;
-    b.classList.toggle(cls, fresh.length > 0);
-    if (title) b.title = title;
-    else b.removeAttribute("title");
-  }
-  // and Plugins' for a plugin partner (plugindot.js)
-  window.pluginPartnerDot?.();
-}
-
-// partners new when the sheet showed them, each dotted until opened, this
-// run; a dot scales in once
-let newPartnerTiles = null;
-const newPartnerDotsIn = new Set();
-
-// a partner's row: its own section says it is sponsored, so no badge; its
-// tagline goes on a quiet line under the name, where it is read, not only
-// in the title (yetone: 上 A 方案)
-function partnerTile(pr) {
-  const b = tile({ ...pr, sponsored: false, note: "" });
-  const note = partnerNote(pr);
-  if (note) {
-    const n = b.querySelector(".nm .n");
-    const col = el("span", "col");
-    n.replaceWith(col);
-    col.append(n, el("span", "sub", note));
-    b.classList.add("two");
-  }
-  if (!pr.added) {
-    const open = b.onclick;
-    b.onclick = (e) => { newPartnerTiles?.delete(pr.id); countPartner("opened", [pr.id]); open(e); };
-  }
-  if (!pr.added && newPartnerTiles?.has(pr.id)) {
-    const d = el("span", "new-dot" + (newPartnerDotsIn.has(pr.id) ? "" : " in"));
-    newPartnerDotsIn.add(pr.id);
-    // a hidden dot's animation starts over when shown again
-    d.addEventListener("animationend", (e) => { if (e.animationName === "new-dot-ring") d.classList.remove("in"); });
-    d.setAttribute("role", "img");
-    d.setAttribute("aria-label", t("New"));
-    b.querySelector(".nm").append(d);
-  }
-  if (!pr.added) b.title = pr.name + (partnerNote(pr) ? " · " + partnerNote(pr) : "") + "\n" + hostOf(pr.chat || pr.responses || pr.anthropic);
   return b;
 }
 
@@ -8031,8 +7692,7 @@ function proxyPicker() {
 // gatewayKeysRow: the gateway keys that may use a saved provider, ticked
 // here as in each key's models (justforlxz on X), by providerkeys.js
 // the account or key each agent uses (nb5p on Discord), in agentaccounts.js
-// Keep accounts apart from Claude Code (#9811) and Download Claude Code
-// automatically (Alex on Discord), in claudeapart.js
+// Keep accounts apart from Claude Code (#9811), in claudeapart.js
 const apartRow = (p, at = el("span")) => p?.account?.agent === "claude" ? (import("./claudeapart.js").then(() => claudeRows(p, at), () => {}), [at]) : [];
 const agentAccountsRow = (p, at = el("span")) => p?.id && p.agentChoices?.length > 1 ? (import("./agentaccounts.js").then(() => at.isConnected && at.replaceWith(...agentAccountsField(p)), () => {}), [at]) : [];
 function gatewayKeysRow(p) {
@@ -9787,14 +9447,13 @@ function drawEditor(p, presetID) {
     window.editorBack?.(h);
     const copyOf = draft.copyOf && provById(draft.copyOf);
     h.append(icon(p?.icon || (copyOf && draft.icon) || pr?.icon || "generic"), el("b", "", p ? p.name : copyOf ? t("Copy of {name}", { name: copyOf.name }) : pr ? pr.name : t("Custom provider")));
-    if (pr?.kind === "partner") { if (partnerNote(pr)) h.append(el("span", "note", partnerNote(pr))); } else if (pr?.note) h.append(el("span", "note", t(pr.note)));
+    if (pr?.note) h.append(el("span", "note", t(pr.note)));
     h.append(el("span", "grow"));
-    // a region's own page (Tencent Cloud's), following the region picked
-    // below; a partner's /go link is named by where it goes (siteHost)
+    // a region's own page (Tencent Cloud's), following the region picked below
     const at = regionAt(pr, draft)?.website ? regionAt(pr, draft) : pr;
     const site = at?.website || p?.website || hostSite(p);
     if (site) {
-      const b = el("button", "link site", hostOf(at?.siteHost || site) + " ↗");
+      const b = el("button", "link site", hostOf(site) + " ↗");
       b.dataset.url = site;
       b.onclick = () => api("open", { url: b.dataset.url });
       h.append(b);
@@ -10018,6 +9677,15 @@ function drawEditor(p, presetID) {
     return row;
   };
 
+  if (p?.move) {
+    const mount = el("div", "stack move");
+    mount.append(el("span", "", t("Loading")));
+    ed.append(...field(t("Runs on"), mount));
+    import("./unmoved.js").then(() => {
+      if (mount.isConnected && window.renderMove) mount.replaceWith(window.renderMove(p));
+    }, statusErr);
+  }
+
   if (p?.account) {
     const a = p.account, sub = subOf(a.agent);
     if (sub) {
@@ -10030,7 +9698,6 @@ function drawEditor(p, presetID) {
       ed.append(...field(t(sub.plugin?.keys ? "Keys" : "Accounts"), renderAccounts(a, p), via + (p.switchOnly && (p.routing || sub.own || sub.plugin) ? t("magpie only switches {agent}'s own sign-in between these accounts; no requests go through magpie.", { agent: a.agentName || p.name }) : p.routing ? t("Tick every account to use; Routing says how requests spread over them.") + (sub.own ? " " + t("Only requests through magpie use them; {agent} itself stays signed in as it is.", { agent: a.agentName || p.name }) : "") : sub.single ? t("{agent} keeps one account; the gateway runs it for every request. Signing in to another replaces it.", { agent: a.agentName }) : sub.plugin ? t("The gateway tries the ticked accounts that list the model first, in order, and moves on to the next when one is out of quota or fails.") + ownSays : sub.own || p.isolated ? t("The gateway uses the first. Tick more and it moves on to the next when the one before it is out of quota.") + ownSays : a.agent === "claude" ? t("{agent} signs in to the first. Tick more and magpie moves on to the next when the one before it is out of quota.", { agent: a.agentName }) : t("{agent} signs in to the first. Tick more and magpie moves on to the next when the one before it is out of quota. Sessions already running keep theirs until restarted.", { agent: a.agentName })) + (a.agent === "claude" && p.signInMoves?.byMagpie ? " " + t("A session begun on another account may ask: Copy to … goes on in a copy; switch back to resume it.") : "") + (p.switchOnly || p.isolated ? "" : alone)));
       ed.append(...pluginOptionsField(sub, true));
       if ((a.logins || []).filter((l) => l.active || l.on).length > 1) advIn.append(...routingAdvanced(p));
-      if (p.move) ed.append(...renderMove(p));
     } else {
       const acct = el("div", "acct");
       acct.append(icon(a.agentIcon), shownEl("span", "n", shownOf(p, a.user)), hideAccounts.eye(a.user, p.id), planChip(accountPlan(a)));
@@ -10229,10 +9896,7 @@ function drawEditor(p, presetID) {
   // endpoints, and one without falls back to the preset's own page
   if (keysUrl) {
     const b = el("button", "link", t("Get a key ↗"));
-    b.onclick = () => {
-      if (pr?.kind === "partner") countPartner("keys", [pr.id]);
-      api("open", { url: draft?.keysUrl || pr?.keysUrl || p?.keysUrl });
-    };
+    b.onclick = () => api("open", { url: draft?.keysUrl || pr?.keysUrl || p?.keysUrl });
     side.append(b);
   }
   // a Vibe plan's key from a sign-in to Mistral (mistralsignin.js)
@@ -10480,9 +10144,6 @@ function drawEditor(p, presetID) {
     advIn.append(label, wrap);
   }
 
-  // a relay's daily check-in (dsl_492), drawn by checkinnow.js
-  if (p?.takesCheckin) { const at = advIn.appendChild(new Comment()); import("./checkinnow.js").then(() => at.replaceWith(...relayCheckinField(p.id)), statusErr); }
-
   // a Step Plan's windows are told to its key where StepFun's API tells
   // them (keyReads), with nothing to sign in to but a sign-in kept from
   // before, to sign out; else only to a StepFun sign-in
@@ -10581,7 +10242,7 @@ function drawEditor(p, presetID) {
         const site = ed.querySelector(".ehead .link.site");
         if (site && pr.regions.some((x) => x.website)) {
           site.dataset.url = r.website || pr.website;
-          site.textContent = hostOf((r.website ? r : pr).siteHost || site.dataset.url) + " ↗";
+          site.textContent = hostOf(site.dataset.url) + " ↗";
         }
         onRegion(r);
         accessAt(r);
@@ -14030,7 +13691,7 @@ const quotaFixAt = (q, e, page) => (page && (q.needsAccessKey || q.seeAt) || /Qw
 // quotaWhy: why an allowance wasn't read, in the reader's language; "" for
 // a reason magpie doesn't know
 function quotaWhy(err) {
-  if (/^Claude Code: claude-tui: .{0,40}(stays on its first-run screens|shows its first-run notes)/.test(err)) return t("Finish Claude Code's first-run setup, then refresh. Run magpie claude-code to find its executable.");
+  if (/^Claude Code: claude-tui: .{0,40}(stays on its first-run screens|shows its first-run notes)/.test(err)) return t("Finish Claude Code's first-run setup, then refresh. Run pica claude-code to find its executable.");
   const tui = /^Claude Code: claude-tui: (.+?)(?:: |$)/m.exec(err) || /^(Claude Code's interactive mode said nothing[^(]*?) \(/.exec(err);
   if (tui) return t("Allowance unavailable: {why}", { why: tui[1].slice(0, 160) });
   if (/sign-in has expired/.test(err)) return t("Signed out — choose Sign in again on this account under Providers");
@@ -14039,7 +13700,7 @@ function quotaWhy(err) {
   // an account whose sign-in its vendor revoked (signin_revoked.go, #1793)
   if (/'s sign-in was revoked; sign in again$/.test(err)) return t("The vendor revoked this sign-in; sign in again");
   if (/no longer supported for Gemini Code Assist for individuals/.test(err)) return t("Google no longer serves personal accounts to Gemini CLI — hover for more");
-  if (/magpie accounts project/.test(err)) return t("Needs a Google Cloud project — hover for how");
+  if (/GOOGLE_CLOUD_PROJECT|Google Cloud project/.test(err)) return t("Needs a Google Cloud project — hover for how");
   if (/^Antigravity (hasn't set|won't serve)/.test(err)) return t("Antigravity hasn't set this account up — hover for why");
   if (/violation of Terms of Service/i.test(err)) return t("Google has suspended this account — hover for details");
   if (/access token is invalid or expired|didn't take the access token/.test(err)) return t("AiHubMix didn't take the access token — paste a new one in the provider's settings");
@@ -15682,85 +15343,6 @@ function respellURL(u, api) {
   return /\/v\d+[a-z]*$/.test(u) || !/^https?:\/\/[^/]+$/.test(u) ? u : u + "/v1";
 }
 
-// renderMove: a built-in subscription a community plugin can run — which
-// of the two runs it, and the way to the other. Accounts, models and the
-// agents on them stay as they are either way.
-// moveWhy is why a move failed, in the reader's language: m is the move
-// as the page has it, {why, error}.
-function moveWhy(m, p) {
-  const a = m.why?.args || {};
-  switch (m.why?.code) {
-    case "offline": return t("magpie couldn't reach npm to install the plugin. Check the network or proxy, then try again.");
-    case "install": return t("npm couldn't install the plugin: {line}", { line: a.line });
-    case "lapsed": return t("every {name} account needs signing in again. Sign one in above, then move.", { name: p.name });
-    case "unserved": return a.user
-      ? t("the plugin doesn't serve {models} for {user}, though the built-in does. Untick them under Models, or keep the built-in.", { models: a.models, user: shownText(p, a.user) })
-      : t("the plugin doesn't serve {models}. Untick them under Models, or keep the built-in.", { models: a.models });
-    case "account": return t("{user} doesn't work through the plugin: {error}", { user: shownText(p, a.user), error: a.error });
-  }
-  return m.error || "";
-}
-
-// renderMove: the move onto the plugin; moveSaid keeps its state through a redraw
-const moveSaid = {}; // provider id → { busy } or { why }
-function renderMove(p) {
-  const m = p.move;
-  const box = el("div", "stack move");
-  const onPlugin = m.state === "plugin";
-  const said = el("div", "", onPlugin
-    ? t("The community {name} plugin, with the accounts you had here.", { name: p.name })
-    : t("magpie's built-in · or the community {name} plugin, with the same accounts", { name: p.name }));
-  said.title = m.package; // the npm package: for the curious, not the sentence
-  const why = el("div", "move-why");
-  why.setAttribute("role", "alert");
-  const say = (text) => { why.textContent = text; why.hidden = !text; };
-  // a failure said stands only while the move's state is the one it failed
-  // from: once a move lands another way (the hourly hand-over), it's gone
-  if (moveSaid[p.id]?.why && moveSaid[p.id].state !== m.state) delete moveSaid[p.id];
-  const going = moveSaid[p.id];
-  const failed = going?.why || m.state === "failed" && (m.why || m.error) && t("It stays built-in: {error}", { error: moveWhy(m, p) });
-  say(failed || "");
-  const idle = () => failed ? t("Try again") : t("Move to the plugin");
-  // a button, not a line of text: it changes what runs the subscription
-  const b = el("button", "text action", going?.busy || idle());
-  b.disabled = b.classList.toggle("busy", !!going?.busy);
-  b.onclick = async () => {
-    b.classList.add("busy");
-    b.disabled = true;
-    say("");
-    b.textContent = t("Installing the plugin and checking each account…");
-    moveSaid[p.id] = { busy: b.textContent };
-    try {
-      // the models as the editor shows them picked, when changed and not
-      // saved: the reason a move fails says to untick one there (noting_ever)
-      const picks = draft && editing === p.id ? chosenIds() : null;
-      const was = pickedOf(p);
-      const changed = picks && (picks.length !== was.length || picks.some((id) => !was.includes(id)));
-      providers = await api("provider/move", changed ? { id: p.id, models: picks } : { id: p.id });
-      delete moveSaid[p.id];
-      draft = null; // the provider changed under it
-      renderProviders(); // the editor stays open, turned over, where it was
-      await import("./unmoved.js"); // movedSay
-      await movedSay(p);
-    } catch (e) {
-      moveSaid[p.id] = { state: m.state, why: t("It stays built-in: {error}", { error: moveWhy({ why: e.why, error: e.message }, p) }) };
-      if (!box.isConnected) return renderProviders();
-      say(moveSaid[p.id].why);
-      b.classList.remove("busy");
-      b.disabled = false;
-      b.textContent = t("Try again");
-    }
-  };
-  box.append(said);
-  if (!onPlugin) {
-    const note = el("div", "dep-note");
-    note.append(el("span", "badge deprecated", t("Deprecated")), el("span", "", t(DEPRECATED_WHY)));
-    box.append(note);
-  }
-  if (!onPlugin) box.append(b, why);
-  return field(t("Runs on"), box, onPlugin ? t("magpie's built-in is retired, so this subscription stays on its plugin.") : t("If an account doesn't work through the plugin, nothing changes."));
-}
-
 async function providerAction(action, body, okMsg, base = "provider/") {
   if (action === "delete" && !await confirmRemoval(provById(body.id)?.name || body.id,
     "Its saved configuration will be removed. Agents using it may switch to another provider or their default model.")) return false;
@@ -15813,7 +15395,7 @@ function saving(b, text) {
   b.dataset.label = b.textContent;
   b.classList.add("busy", "saving");
   b.setAttribute("aria-busy", "true");
-  b.replaceChildren(svg(CLI_SPIN, 11, 1.8), el("span", "", text));
+  b.replaceChildren(svg(SPIN, 11, 1.8), el("span", "", text));
 }
 
 function doneSaving(b) {
@@ -18399,32 +17981,6 @@ function creditsSwitch(q, cls, on, title, body, label, said) {
   return b;
 }
 
-const CHECKINS = {
-  "": {
-    pref: "workbuddyCheckin", api: "workbuddy-checkin",
-    say: "WorkBuddy's daily check-in, the same as checking in from WorkBuddy itself",
-    on: "On: magpie checks each WorkBuddy (China) account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each WorkBuddy (China) account in once a day, as its provider's Daily check-in does",
-  },
-  trae: {
-    pref: "traeCheckin", api: "trae-checkin",
-    say: "Trae CN's daily check-in, the same as checking in from Trae itself",
-    on: "On: magpie checks each Trae CN account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each Trae CN account in once a day, as its provider's Daily check-in does",
-  },
-  minimax: {
-    pref: "minimaxCheckin", api: "minimax-checkin",
-    say: "MiniMax Code's daily check-in, the same as checking in from MiniMax Code itself",
-    on: "On: magpie checks each MiniMax Code account in once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Check each MiniMax Code account in once a day, as its provider's Daily check-in does",
-  },
-  qoder: {
-    pref: "qoderCheckin", api: "qoder-checkin",
-    say: "Qoder's daily credits, as claiming them in Qoder does",
-    on: "On: magpie claims each Qoder account's daily credits once a day, as its provider's Daily check-in does. Click to turn it off.",
-    off: "Claim each Qoder account's daily credits once a day, as its provider's Daily check-in does",
-  },
-};
 function pluginCheckin(id, name) {
   return {
     plugin: id, api: "plugin-checkin",
@@ -18433,31 +17989,18 @@ function pluginCheckin(id, name) {
     off: t("Have the {name} plugin check each account in once a day, as its provider's Daily check-in does", { name }),
   };
 }
-// a relay's (a New API site's) own daily check-in, with its balance's
-// access token (dsl_492); its card says it only while it is on
-function relayCheckin(id, name) {
-  const on = t("On: magpie checks {name}'s accounts in on its site once a day, with the access token saved for its balance. Click to turn it off.", { name });
-  return { plugin: id, relay: 1, api: "relay-checkin", say: t("{name}'s daily check-in, as checking in on its site does", { name }), on, off: on };
-}
-const PLUGIN_CHECKIN_INHERITS = {
-  workbuddy: "workbuddyCheckin", "trae-cn": "traeCheckin",
-  "minimax-code": "minimaxCheckin", "minimax-code-global": "minimaxCheckin",
-  qoder: "qoderCheckin", "qoder-cn": "qoderCheckin",
-};
 function pluginCheckinOn(id) {
   // /api/state carries the saved map, without /api/settings's plugin list.
-  // An explicit false must win over the list's inherited vendor default,
-  // and with neither the built-in's own switch is that default (#1912).
   const prefs = state.settings;
   const own = prefs?.pluginCheckins?.[id] ?? prefs?.checkinPlugins?.find((p) => p.id === id)?.on;
   if (own !== undefined) return !!own;
-  const inherits = Object.hasOwn(PLUGIN_CHECKIN_INHERITS, id) ? PLUGIN_CHECKIN_INHERITS[id] : "";
-  return !!(inherits && prefs?.[inherits]);
+  return false;
 }
 function checkinRow(q, first, subs) {
   const by = q.checkinBy || "";
-  const vendor = by.startsWith("plugin:") ? pluginCheckin(by.slice(7), q.name || by.slice(7)) : by.startsWith("relay:") ? relayCheckin(by.slice(6), q.name) : CHECKINS[by] || CHECKINS[""];
-  const s = state.settings, on = vendor.relay ? !!s?.relayCheckins?.[vendor.plugin] : vendor.plugin ? pluginCheckinOn(vendor.plugin) : !!s?.[vendor.pref];
+  if (!by.startsWith("plugin:")) return null;
+  const vendor = pluginCheckin(by.slice(7), q.name || by.slice(7));
+  const on = pluginCheckinOn(vendor.plugin);
   const r = q.checkin;
   const today = wbToday();
   // a reason an earlier card of the vendor's says is in the tooltip only
@@ -18505,11 +18048,7 @@ function checkinRow(q, first, subs) {
         break;
       case "own-app":
         // to be done in the vendor's own app, not tried again today;
-        // Trae CN's 9074 (#808) says Trae refused it, which is what is
-        // known, not that only its app is paid (#1920)
-        text = r.by === "trae"
-          ? t("Trae CN refused this check-in (9074: too many taking part); check in in the Trae CN app")
-          : t("{name} only gives check-in credits to its own app; check in in the {name} app", { name: checkinVendorName(r, q.name) });
+        text = t("{name} only gives check-in credits to its own app; check in in the {name} app", { name: checkinVendorName(r, q.name) });
         break;
       default:
         kind = "bad";
@@ -18539,7 +18078,7 @@ function checkinRow(q, first, subs) {
     e.stopPropagation();
     auto.disabled = true;
     try {
-      prefs = await writingPrefs(api("settings/" + vendor.api, vendor.plugin ? { provider: vendor.plugin, on: !on } : { on: !on }));
+      prefs = await writingPrefs(api("settings/plugin-checkin", { provider: vendor.plugin, on: !on }));
       state.settings = prefs;
       status(t(on ? "Daily check-in turned off" : "Daily check-in turned on; magpie checks in within a few minutes"), "ok");
       renderQuotas();
@@ -18559,7 +18098,7 @@ function checkinRow(q, first, subs) {
       now.disabled = true;
       now.classList.add("busy");
       try {
-        const rs = await api("usage/" + vendor.api, vendor.plugin ? { provider: vendor.plugin } : {});
+        const rs = await api("usage/plugin-checkin", { provider: vendor.plugin });
         const said = checkinPressSaid(rs);
         status(said.text, said.bad ? "err" : "ok");
       } catch (err) {
@@ -18578,13 +18117,13 @@ function pluginCheckinPending(x) {
 
 function checkinDue(x, today = wbToday()) {
   if (x.checkins && !x.checkinOff && pluginCheckinPending(x)) return true;
-  const later = /^(plugin:)?qoder(-cn)?$/.test(x.checkinBy || "");
+  const later = /^plugin:(qoder|qoder-cn|zcode)$/.test(x.checkinBy || "");
   // an action_required is asked again by hand once the user has acted (#9960)
   return x.checkins && !x.checkinOff && !(x.checkin?.day === today && x.checkin.outcome !== "failed" && x.checkin.outcome !== "action_required" && !x.checkin.again && !(later && x.checkin.outcome === "inactive"));
 }
 
 function checkinVendorName(r, fallback) {
-  return r?.vendor || { trae: "Trae CN", minimax: "MiniMax Code", qoder: "Qoder", "": "WorkBuddy" }[r?.by || ""] || fallback || "";
+  return r?.vendor || fallback || "";
 }
 
 // wbToday is today as WorkBuddy's check-in counts it, a Beijing day
@@ -19842,10 +19381,6 @@ const DISCORD_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="curre
 const PROV_PREFS = {
   codex: ["codexResetList", "codexWarmList"],
   claude: ["claudeRunList", "claudeWarmList"],
-  workbuddy: ["wbList"],
-  "trae-cn": ["traeList"],
-  "minimax-code": ["minimaxList"], "minimax-code-global": ["minimaxList"],
-  qoder: ["qoderList"], "qoder-cn": ["qoderList"],
 };
 // each list's label in the editor's Advanced (a warm-up's Warm up), the
 // plugins' check-ins under Check in
@@ -19892,7 +19427,7 @@ function remountProvPrefs() {
 // provPrefsOn: the agent's warm-up or daily check-in is on
 const provPrefsOn = (a, s = prefs) => !!(a == "codex" ? s.codexWarmup || warmTimes(s.codexWarmAts, s.codexWarmAt).length
   : a == "claude" ? s.claudeWarmup || warmTimes(s.claudeWarmAts, s.claudeWarmAt).length
-  : s.checkinPlugins?.find((p) => p.id == a)?.on ?? s[PLUGIN_CHECKIN_INHERITS[a]]);
+  : s.checkinPlugins?.find((p) => p.id == a)?.on);
 // provPrefsField: a subscription's warm-up, check-in and resets as the
 // editor's own fields, under Advanced (the owner, 11-09: a block of cards
 // under Routing took most of the editor)
@@ -20045,8 +19580,9 @@ function searchSettings(q) {
   }).observe($("#view-settings"), { childList: true, subtree: true });
 }
 
-// Settings' Download source (#893): a GitHub mirror before github.com, as
-// `magpie update mirror` writes; the feed and SHA-256 stay usemagpie.ai's
+// Settings' Download source (#893): Pica's GitHub Releases, or a GitHub
+// mirror before github.com, as `pica update mirror` writes; GitHub's asset
+// digest is what an update is checked against
 let mirrorEditing = false, mirrorDraft = "", mirrorErr = "";
 // modDraw runs f, which draws with what load's module sets as window[name]:
 // at once when the module is loaded, else once it is. Drawn a moment later
@@ -20148,25 +19684,7 @@ function renderSettings() {
   renderAutoResetOwn(s); // and each account's own warm-up time
   // Warm up now, drawn by warmnow.js
   modDraw("renderWarmNow", () => import("./warmnow.js"), () => (renderWarmNow("codex", s.codexUsers, "#warmNowRow"), renderWarmNow("claude", s.claudeUsers, "#claudeWarmNowRow")));
-  // each built-in vendor's daily check-in, shown while one of its
-  // accounts is signed in (#694, #811): its switch, how each account went,
-  // and under it each account's own (#1902)
-  for (const [id, k, say, as] of [
-    ["wb", "workbuddy", t("Claims each signed-in China account's check-in credits once a day"), t("As checking in from WorkBuddy itself does")],
-    ["trae", "trae", t("Claims each signed-in Trae CN account's check-in credits once a day"), t("As checking in from Trae itself does")],
-    ["minimax", "minimax", t("Claims each signed-in MiniMax Code account's check-in credits once a day"), t("As checking in from MiniMax Code itself does")],
-    ["qoder", "qoder", t("Claims each signed-in Qoder account's daily credits once a day"), t("As claiming the daily credits in Qoder does")]]) {
-    const on = k + "Checkin", sub = $(`#${id}CheckinSub`), list = $(`#${id}List`);
-    list.hidden = !s[k] && !s[on];
-    $(`#${id}CheckinSegs`).replaceChildren(segs([["off", t("Off")], ["on", t("On")]], s[on] ? "on" : "off", (v) => savePrefs({ ...keep, [on]: v === "on" })));
-    // and how each account went, said by checkinnow.js
-    sub.textContent = say;
-    modDraw("ciLines", () => import("./checkinnow.js"), () => (sub.textContent = [say, ...ciLines(s[on + "s"])].filter(Boolean).join(" · ")));
-    sub.title = as;
-    list.querySelectorAll(".ci-acct, .ci-now-row, .ci-all-row, .ci-at-row").forEach((x) => x.remove());
-    list.append(...checkinAtRow(s, s[on]), ...checkinAccountRows(s, id === "wb" ? "" : id), ...checkinNowRow(s, id === "wb" ? "" : id));
-  }
-  // and the plugins that check in themselves, a group each
+  // the plugins that check in themselves, a group each
   modDraw("renderPluginCheckins", () => import("./plugincheckins.js"), () => renderPluginCheckins(s));
   renderTrayUsage(s, keep);
   renderProxy(s, keep);
@@ -20178,7 +19696,7 @@ function renderSettings() {
   modDraw("renderDisabledModels", () => import("./disabledmodels.js"), () => renderDisabledModels(s));
   modDraw("translateFill", () => import("./translatemodel.js"), () => translateFill($("#modelsMoreList"), s, keep));
   renderRedact(s, keep);
-  modDraw("renderDiscovery", () => import("./accountdiscovery.js"), () => renderDiscovery(s, keep));
+  modDraw("renderSignInOpen", () => import("./accountdiscovery.js"), () => renderSignInOpen(s, keep));
   renderPort(s);
   renderBareIds(s);
   renderLAN(s);
@@ -20252,13 +19770,8 @@ function renderSettings() {
   row(t("Restart automatically"), s.noAutoUpdate ? t("While automatic updates are on") : t("Once an update is downloaded, restarts into it without cutting off an agent's request"), "",
     segsOO(s.autoRestart, (v) => savePrefs({ ...keep, autoRestart: v }))).classList.add("update-restart-row", ...(s.noAutoUpdate ? ["off"] : []));
   const mr = row(t("Download source"), "", "");
-  // beside Download source, both where an update comes from (WeltAn_X on X)
-  const src = el("button", "sess-pick pref-pick");
-  Object.assign(src, { type: "button", id: "updateSourcePick" });
-  menuOpener(src);
-  row(t("Update source"), "", "", src).id = "updateSourceRow";
-  // and, in a container, the update webhook under Advanced (updatehook.js)
-  modDraw("renderUpdateMirror", () => import("./updatesource.js"), () => src.isConnected && (renderUpdateMirror(mr, s), updateSourcePick(s, keep), pillQuiet(pill, s), hookFold(about, s)), statusErr);
+  // the Pica GitHub release mirror and, in a container, update webhook
+  modDraw("renderUpdateMirror", () => import("./updatesource.js"), () => mr.isConnected && (renderUpdateMirror(mr, s), pillQuiet(pill, s), hookFold(about, s)), statusErr);
   const open = el("button", "text", t("Open"));
   open.onclick = () => api("settings/reveal", {}).catch(statusErr);
   // portable (a data folder beside magpie, #508): everything is in there
@@ -20302,8 +19815,8 @@ function renderSettings() {
   const repo = el("button", "github");
   repo.innerHTML = GITHUB_SVG;
   repo.append(el("span", "", "GitHub"));
-  repo.title = "github.com/yetone/magpie";
-  repo.onclick = () => api("open", { url: "https://github.com/yetone/magpie" }).catch(() => {});
+  repo.title = "github.com/roiding/Pica";
+  repo.onclick = () => api("open", { url: "https://github.com/roiding/Pica" }).catch(() => {});
   row(t("Community"), t("questions, ideas and feedback, on Discord or GitHub"), "", join, repo);
   // the facts that help a fix, copied (never put in the link), then the
   // feedback post on X, to reply to there (River_WLan on X)
@@ -20407,7 +19920,7 @@ async function renderSync(v) {
     for (const kind of Object.keys(syncServers(v))) line += " · " + t("{kind} settings kept", { kind: syncNames[kind] });
     if (v.auto === 0) line += " · " + t("only when asked");
   }
-  const sub = row(t(github ? "GitHub sync" : s3 ? "S3 sync" : v.container ? "Azure Blob sync" : v.account ? "Google Drive sync" : v.on ? "WebDAV sync" : v.drive ? "WebDAV, S3, GitHub, Azure or Google Drive sync" : "WebDAV, S3, GitHub or Azure sync"), line, ...(v.on
+  const sub = row(t(github ? "GitHub sync" : s3 ? "S3 sync" : v.container ? "Azure Blob sync" : v.account ? "Google Drive sync" : "WebDAV sync"), line, ...(v.on
     ? [btn(t("Sync now"), async (e) => { e.target.classList.add("busy"); renderSync(await api("davsync/now", {}).catch((x) => ({ ...v, error: x.message }))); }),
        btn(t(syncOpen === "dav" ? "Close" : "Edit"), toggle("dav"))]
     : [btn(t(syncOpen === "dav" ? "Close" : "Set up"), toggle("dav"))]));
@@ -21475,10 +20988,6 @@ function renderRedact(s, keep) {
       renderSettings();
       refreshAfterSync();
     }, settingsErr))).id = "agentTelemetryAllRow";
-  rowIn(share, t("Count me as a user"), t("Once a day, a random id for this computer with magpie's version and system"),
-    onOff(!s.noStats, (on) => savePrefs({ ...keep, noStats: !on })));
-  if (!s.noStats) rowIn(share, t("Share the agents, providers, models and plugins I use"), t("Sent with that event, by magpie's own ids, with how many of each, and how often each partner was shown, opened and added; a provider you added yourself is only “custom”. Which of Discover's plugins are installed, and which of the Library market's MCP servers you use, go to usemagpie.ai for their counts. No names, addresses, accounts, keys or usage"),
-    onOff(!s.noUsageStats, (on) => savePrefs({ ...keep, noUsageStats: !on })));
   if (!featureHides($('#nav button[data-view="masking"]'))) {
     const open = el("button", "", t("Open"));
     open.type = "button";
@@ -21952,12 +21461,12 @@ function dockChoice(s) {
 
 // prefsKeep is what the settings page sends of s, all of it each time.
 function prefsKeep(s) {
-  return { theme: s.theme, accent: s.accent || "", colorblind: !!s.colorblind, reduceMotion: !!s.reduceMotion, noBird: !!s.noBird, lang: s.lang, tray: s.tray, dock: !!s.dock, dockWindow: !!s.dockWindow, dockNever: !!s.dockNever, lightweight: s.lightweight, keepAwake: !!s.keepAwake, keepAwakeDisplay: !!s.keepAwakeDisplay, noWSLAgents: !!s.noWSLAgents, quitNoAsk: !!s.quitNoAsk, restoreOnQuit: !!s.restoreOnQuit, proxy: s.proxy || "", pluginProxy: s.pluginProxy || "", updateProxy: s.updateProxy || "", updateSource: s.updateSource || "",
+  return { theme: s.theme, accent: s.accent || "", colorblind: !!s.colorblind, reduceMotion: !!s.reduceMotion, noBird: !!s.noBird, lang: s.lang, tray: s.tray, dock: !!s.dock, dockWindow: !!s.dockWindow, dockNever: !!s.dockNever, lightweight: s.lightweight, keepAwake: !!s.keepAwake, keepAwakeDisplay: !!s.keepAwakeDisplay, noWSLAgents: !!s.noWSLAgents, quitNoAsk: !!s.quitNoAsk, restoreOnQuit: !!s.restoreOnQuit, proxy: s.proxy || "", pluginProxy: s.pluginProxy || "", updateProxy: s.updateProxy || "",
     uiFont: s.uiFont || null, codeFont: s.codeFont || null, fallbackFont: s.fallbackFont || "",
     trayUsages: s.trayUsages || [],
     redact: !!s.redact, redactPersonal: !!s.redactPersonal, redactKinds: s.redactKinds || {}, redactWords: s.redactWords || [], redactWordsAnyCase: !!s.redactWordsAnyCase, redactWordsWhole: !!s.redactWordsWhole, redactShape: !!s.redactShape, redactImagesOff: !!s.redactImagesOff, redactImagesStrict: !!s.redactImagesStrict, codexWarmup: s.codexWarmup || "",
     claudeWarmup: s.claudeWarmup || "", codexWarmAt: s.codexWarmAt || "", claudeWarmAt: s.claudeWarmAt || "",
-    codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly,
+    codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), checkinAt: s.checkinAt || "", signInLinkOnly: !!s.signInLinkOnly,
     replyModel: s.replyModel || "", noLoopGuard: !!s.noLoopGuard, claudeLeanPrompt: !!s.claudeLeanPrompt, claudeNoExtraUsage: !!s.claudeNoExtraUsage, claudeRegionHold: !!s.claudeRegionHold, claudeWaysOut: s.claudeWaysOut || [], claudePrintMode: !!s.claudePrintMode, refusalRetries: s.refusalRetries ?? null, retryAfterCap: s.retryAfterCap ?? null, keepHeldAfter: s.keepHeldAfter ?? null,
     noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
     trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
@@ -22461,8 +21970,7 @@ async function show(v) {
     magpie.call(view, "leave");
   }
   if (v !== view && !jump) backTo = null;
-  // Plugins opened from another page: on Installed when an update waits, and
-  // the opening counted for its partners (plugins.js pmOpen, provider.CountPage)
+  // Plugins opened from another page: on Installed when an update waits
   if (v !== view && v === "plugins") window.pmOpen?.(pluginUpdates);
   const toAgents = v === "agents" && v !== view;
   view = v;
@@ -22771,7 +22279,7 @@ async function refreshPage(kind) {
     case "agents":
       state = await api("agents/rescan", {});
       renderAgents();
-      await Promise.all([loadInstalls(), loadCLIs()]);
+      await Promise.all([loadPluginAgents(), loadCLIs()]);
       return t("Agents looked for again");
     case "usage":
       await magpie.call("usage", "reload");
@@ -22928,7 +22436,7 @@ document.fonts?.ready.then(fitTop);
 document.fonts?.addEventListener("loadingdone", fitTop);
 
 // the tab a page with none of its own is under (a plugin page's under:
-// the group gallery is opened from Routing groups' toolbar)
+// a plugin's own page opens under the tab it was made for)
 function tabOf(v) { return magpie.page(v)?.under || v; }
 // the shown page's tab; in the header's row, which has no room for theirs
 // (app.css), Routing's for its groups
@@ -23337,9 +22845,9 @@ function renderCrumb(items) {
     let gl = b?.previousElementSibling;
     while (gl && !gl.matches(".nav-gl")) gl = gl.previousElementSibling;
     if (gl) parts.push(gl.textContent);
-    // a page under another's tab follows it (Routing groups / Group
-    // gallery), and the tab's part goes back to it, as the page's own back
-    // does: scrolled down, that is gone (chen on Discord)
+    // a page under another's tab follows it, and the tab's part goes back
+    // to it, as the page's own back does: scrolled down, that is gone
+    // (chen on Discord)
     if (b && b.dataset.view !== view) up = parts.length, to = b.dataset.view;
     // a plugin's page's tab has its own title, not one translated here
     if (b) parts.push((b.querySelector("span[data-t]") || b.querySelector("span"))?.textContent || "");
@@ -23545,10 +23053,8 @@ window.addEventListener("focus", () => loadBack());
 setInterval(renderUpdateBadge, 15 * 60 * 1000); // a window left open still hears of a new version
 // a browser's page on screen hears of it within a minute (servedAnew)
 if (web) setInterval(() => { if (!document.hidden) renderUpdateBadge(); }, 60e3);
-// the dot on Plugins, for an update or a new plugin partner (plugindot.js,
-// out of the core); navSubs reads pluginUpdates
+// pluginUpdates is the count navSubs reads for the Plugins sidebar label.
 var pluginUpdates = 0;
-import("./plugindot.js").catch(() => {});
 // ---------- hiding accounts, for a screenshot to share ----------
 // While on, each account on the page (an address, or a name: a nickname,
 // a phone, a plugin's id, #568) in a row, sentence or tooltip is swapped for
@@ -23691,7 +23197,7 @@ window.noteAccounts = noteAccounts;
   const KEEP = "[data-no-pii]";
   // Sessions and Context come from the agents' logs, which name no account:
   // only an address is hidden there (#1973, a project lingting-react-ui)
-  const NAMELESS = "#sessionsPane, #contextPane";
+  const NAMELESS = "#sessionsPane";
   // labels (the user's own name, a plan, a model, a card's title) hide an
   // address only, not "Google" of "Google AI Pro" (#3656), and a named
   // key's masked value beside its name (.plan.mono) is hidden as a key;

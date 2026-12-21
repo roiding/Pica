@@ -32,12 +32,13 @@ func TestGatewayKeysSync(t *testing.T) {
 			fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, cond: true, putETag: true}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
+			useNutstoreServer(t, srv)
 			countPuts := func() int {
 				fake.mu.Lock()
 				defer fake.mu.Unlock()
 				return fake.puts
 			}
-			cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "gateway sync fixture passphrase", Keys: true}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "gateway sync fixture passphrase", Keys: true}
 			a, b := newComputer(t), newComputer(t)
 			use := func(c computer) {
 				t.Helper()

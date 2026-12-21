@@ -42,7 +42,7 @@ function serve(lang, posts) {
     gateway: "http://127.0.0.1:3425", visionModels: [], imageGenModels: [],
     fx: { rate: 7.2, stale: false },
   };
-  let view = { on: true, hours: 24, keep: 7, dir: "~/Library/Application Support/magpie/auto-backups-with-a-long-folder-name-to-wrap", custom: true, backups };
+  let view = { on: true, signIns: true, passphrase: true, hours: 24, keep: 7, dir: "~/Library/Application Support/magpie/auto-backups-with-a-long-folder-name-to-wrap", custom: true, backups };
   return async (route) => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
@@ -115,7 +115,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.ok(names.indexOf(w("Back up by itself")) > names.indexOf(w("Import")), names.join(" | "));
         assert.equal(await list.locator(":scope > div:not(.row):not(.editor)").count(), 0, "no wrapper left in the list");
         assert.equal(await list.locator("select").count(), 0, "no native select");
-        assert.equal(await sub(auto), w("Your providers, settings and profiles, without API keys or sign-ins, into a folder on this computer"));
+        assert.equal(await sub(auto), w("Your providers, settings and profiles with their API keys, and the sign-ins, sealed with a passphrase, into a folder on this computer. Anyone with a backup and the passphrase can use those accounts and keys."));
+        assert.equal(await rowNamed(w("Sign-ins in backups")).count(), 0, "the removed sign-ins toggle is still shown");
         assert.equal(await auto.locator(".segs .opt.on").textContent(), w("1 day"));
         const kept = rowNamed(w("Versions kept"));
         assert.equal(await kept.locator(".segs .opt.on").textContent(), "7");

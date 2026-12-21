@@ -262,8 +262,9 @@ func biliRunEnv(bin string, tools []string, timeout time.Duration, env []string,
 // add bili`; OpenCode's: `opencode --version`, which picks the config key),
 // and magpie may have found that CLI where its own PATH doesn't reach:
 // in a folder only proc.FindTool looks in (an nvm Node other than the
-// default, pnpm's, mise's), or the Claude Code magpie downloaded. bili then failed with "spawnSync claude ENOENT" after it had
-// already written Claude Code's settings.json (fwxkogaia on X, 0.1.4179).
+// default, pnpm's, mise's). bili then failed with "spawnSync claude ENOENT"
+// after it had already written Claude Code's settings.json (fwxkogaia on
+// X, 0.1.4179).
 func biliPATH(bin string, tools []string, path string) string {
 	have := filepath.SplitList(path)
 	dirs := []string{filepath.Dir(bin)}
@@ -283,9 +284,8 @@ func biliPATH(bin string, tools []string, path string) string {
 }
 
 // biliTool is the program of a's that bili's install and remove run by
-// name: the agent's own, or for Claude Code with none of the user's, the
-// one magpie runs (claudecode.Find: the one magpie downloaded); "" when
-// there is none.
+// name: the agent's own, or for Claude Code the user's installed command
+// (claudecode.Find); "" when there is none.
 func biliTool(a *agent.Agent) string {
 	if p := a.BinPath(); p != "" {
 		return p

@@ -10,12 +10,12 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 )
 
-// softMemoryLimit gives `magpie serve` and `magpie web` a soft memory limit
+// softMemoryLimit gives `pica serve` and `pica web` a soft memory limit
 // (debug.SetMemoryLimit): a quarter of the memory the process may use,
 // softLimitFloor at least. Under it Go collects sooner as the heap nears
 // it; nothing is refused and nothing exits. Go's default has none: on a
 // 2 GiB server ten Codex turns of 8 MB histories at once took `magpie
-// serve` to ~470 MiB and `magpie web` to ~350-390 MiB, beside the Codex
+// serve` to ~470 MiB and `pica web` to ~350-390 MiB, beside the Codex
 // CLIs on the same box, and the kernel killed magpie (KoiLx0 on X). A
 // GOMEMLIMIT in the environment is the user's and is kept; a memory not
 // known sets none. It writes one line saying which.
@@ -37,14 +37,14 @@ const softLimitFloor = 256 << 20
 // says the process may use.
 func softLimitFor(env string, usable func() (int64, string)) (int64, string) {
 	if env != "" {
-		return 0, fmt.Sprintf("magpie: memory limit GOMEMLIMIT=%s, the environment's", env)
+		return 0, fmt.Sprintf("pica: memory limit GOMEMLIMIT=%s, the environment's", env)
 	}
 	n, why := usable()
 	if n <= 0 {
-		return 0, "magpie: no soft memory limit: the memory this computer has isn't known"
+		return 0, "pica: no soft memory limit: the memory this computer has isn't known"
 	}
 	limit := max(n/4, softLimitFloor)
-	return limit, fmt.Sprintf("magpie: soft memory limit %d MiB, a quarter of %d MiB (%s); GOMEMLIMIT sets another", limit>>20, n>>20, why)
+	return limit, fmt.Sprintf("pica: soft memory limit %d MiB, a quarter of %d MiB (%s); GOMEMLIMIT sets another", limit>>20, n>>20, why)
 }
 
 // usableMemory is the memory this process may use, and where that is

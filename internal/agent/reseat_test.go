@@ -110,26 +110,25 @@ func TestReseatOff(t *testing.T) {
 			t.Errorf("claude %s: %q, want %q", k, got, w)
 		}
 	}
-	// nothing else serves only-here: Hermes stays on magpie, on the first
-	// model it would be connected on (Xezn_w on X), not its own default
-	if got := h.Field("model").Get(); got != "magpie/deepseek/pro" || !h.Wired() {
-		t.Errorf("hermes: %q (wired %v), want magpie/deepseek/pro", got, h.Wired())
+	// Hermes is kept only for migration records and is not a product
+	// client, so Reseat leaves its config alone.
+	if got := h.Field("model").Get(); got != "magpie/cop/only-here" {
+		t.Errorf("hermes: %q, want unchanged magpie/cop/only-here", got)
 	}
 	got := map[string]Move{}
 	for _, m := range moves {
 		got[m.Agent+" "+m.Field] = m
 	}
 	for k, w := range map[string]Move{
-		"Claude Code model":  {Agent: "Claude Code", Field: "model", From: "cop/gpt-5", To: "ds/gpt-5"},
-		"Claude Code opus":   {Agent: "Claude Code", Field: "opus", From: "cop/claude-sonnet-4.5", To: "ds/claude-sonnet-4-5-20250929"},
-		"Claude Code haiku":  {Agent: "Claude Code", Field: "haiku", From: "cop/only-here"}, // follows the main model
-		"Hermes Agent model": {Agent: "Hermes Agent", Field: "model", From: "cop/only-here", To: "deepseek/pro"},
+		"Claude Code model": {Agent: "Claude Code", Field: "model", From: "cop/gpt-5", To: "ds/gpt-5"},
+		"Claude Code opus":  {Agent: "Claude Code", Field: "opus", From: "cop/claude-sonnet-4.5", To: "ds/claude-sonnet-4-5-20250929"},
+		"Claude Code haiku": {Agent: "Claude Code", Field: "haiku", From: "cop/only-here"}, // follows the main model
 	} {
 		if got[k] != w {
 			t.Errorf("%s: %+v, want %+v", k, got[k], w)
 		}
 	}
-	if len(moves) != 4 {
+	if len(moves) != 3 {
 		t.Errorf("moves: %+v", moves)
 	}
 
@@ -182,16 +181,16 @@ func TestModelKey(t *testing.T) {
 	}
 }
 
-// An agent that can't be moved (its config unwritable) doesn't fail the
-// change, which is made already: the others are moved and it is a move with
-// its error. An error here kept a removed provider's editor open in the
-// panel, the provider still listed, and a second Remove said "no provider".
+// A supported agent that can't be moved (its config unwritable) doesn't
+// fail the change, which is made already: it is a move with its error. An
+// adapter kept only for migration records is not touched at all.
 func TestReseatUnmovable(t *testing.T) {
 	home := reseatHome(t)
 	c, h := mustFind(t, "claude"), mustFind(t, "hermes")
 	mustApply(t, c, "model", "cop/only-here")
 	mustApply(t, h, "model", "magpie/cop/only-here")
-	dir := appdir.HermesHomeIn(home)
+	hermesBefore := h.Field("model").Get()
+	dir := filepath.Join(home, ".claude")
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +199,7 @@ func TestReseatUnmovable(t *testing.T) {
 		f.Close()
 		t.Skip("a read-only folder is writable here (root?)")
 	}
-	os.Chmod(filepath.Join(dir, "config.yaml"), 0o444)
+	os.Chmod(filepath.Join(dir, "settings.json"), 0o444)
 
 	moves, err := Reseat(func() error { return provider.Delete("cop") })
 	if err != nil {
@@ -209,16 +208,19 @@ func TestReseatUnmovable(t *testing.T) {
 	if _, err := provider.Find("cop"); err == nil {
 		t.Fatal("cop still there")
 	}
-	if got := c.Field("model").Get(); got != "deepseek/pro" {
-		t.Errorf("claude not moved: %q", got)
+	if got := c.Field("model").Get(); got != "cop/only-here" {
+		t.Errorf("claude changed despite unwritable config: %q", got)
+	}
+	if got := h.Field("model").Get(); got != hermesBefore {
+		t.Errorf("hermes changed: %q, want %q", got, hermesBefore)
 	}
 	var stuck *Move
 	for i, m := range moves {
-		if m.Agent == "Hermes Agent" {
+		if m.Agent == "Claude Code" {
 			stuck = &moves[i]
 		}
 	}
-	if len(moves) != 2 || stuck == nil || stuck.Error == "" || stuck.To != "" || stuck.From != "cop/only-here" {
+	if len(moves) != 1 || stuck == nil || stuck.Error == "" || stuck.To != "" || stuck.From != "cop/only-here" {
 		t.Fatalf("moves: %+v", moves)
 	}
 	if s := stuck.String(); !strings.Contains(s, "not moved") {
@@ -247,10 +249,10 @@ func TestReseatFoundGroupsOff(t *testing.T) {
 			t.Errorf("claude %s: %q, want %q", k, got, w)
 		}
 	}
-	if got := h.Field("model").Get(); got != "magpie/cop/gpt-5" {
-		t.Errorf("hermes: %q", got)
+	if got := h.Field("model").Get(); got != "magpie/auto/gpt-5" {
+		t.Errorf("hermes: %q, want unchanged magpie/auto/gpt-5", got)
 	}
-	if len(moves) != 3 || moves[0].From != "auto/gpt-5" || moves[0].To != "cop/gpt-5" {
+	if len(moves) != 2 || moves[0].From != "auto/gpt-5" || moves[0].To != "cop/gpt-5" {
 		t.Errorf("moves: %+v", moves)
 	}
 	// on again, nobody is moved back or elsewhere
@@ -278,7 +280,7 @@ func TestReseatKeepsAFoundGroupWithAProviderOff(t *testing.T) {
 		t.Errorf("claude model with cop off: %q", got)
 	}
 	if got := h.Field("model").Get(); got != "magpie/auto/gpt-5" {
-		t.Errorf("hermes with cop off: %q", got)
+		t.Errorf("hermes with cop off: %q, want unchanged magpie/auto/gpt-5", got)
 	}
 	if len(moves) != 1 || moves[0].Field != "haiku" || moves[0].From != "cop/only-here" {
 		t.Errorf("moves with cop off: %+v", moves)
@@ -319,7 +321,7 @@ func TestReseatKeepsEveryAgentConnected(t *testing.T) {
 				key string
 			}
 			var ons []on
-			for _, a := range All() {
+			for _, a := range Supported() {
 				if a.Launch != nil || a.Native != nil || a.WSL != "" || len(a.Fields) == 0 {
 					continue
 				}
@@ -341,7 +343,7 @@ func TestReseatKeepsEveryAgentConnected(t *testing.T) {
 				}
 				ons = append(ons, on{a, f.Key})
 			}
-			if len(ons) < 20 {
+			if len(ons) < 6 {
 				t.Fatalf("only %d agents on gone/only-here", len(ons))
 			}
 			moves, err := Reseat(change)

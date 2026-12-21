@@ -24,7 +24,7 @@ const CONCEPTS = [
   "zoom font_size bigger smaller 字体 字號 字号 放大 缩小 缩放 字體 縮放 フォント 拡大 縮小 schrift vergrößern | text size|interface font|code font",
   "animation 动画 动效 動畫 アニメーション animation | reduce motion|loading bird",
   "auto_model autoselect auto_select auto_switch model_routing smart_routing 自动选择 自动选模型 自动切换 自动路由 智能路由 模型路由 智能选择 自動選擇 自動切換 智慧路由 自動選択 自動切替 モデル選択 modellwahl modellauswahl automatische_auswahl | routing|smart|system one|busy models last",
-  "notify notification alert remind 通知 提醒 告警 预警 提示 警報 預警 アラート リマインド benachrichtig erinner | alert|reminder|bark",
+  "notify notification alert remind 通知 提醒 告警 预警 提示 警報 預警 アラート リマインド benachrichtig erinner | alert|reminder",
   "startup launch_at autostart boot 开机 自启 启动 開機 自啟 啟動 起動 自動起動 systemstart | open at login",
   "vpn socks 代理 翻墙 梯子 科学上网 プロキシ | proxy|proxies",
   "sleep awake caffeinate 休眠 睡眠 待机 待機 スリープ ruhezustand | prevent sleep",
@@ -229,7 +229,7 @@ async function drawn(sel) {
 }
 const LIB_TABS = [["instructions", "Instructions"],, ["mcp", "MCP servers", "mcp"], ["skills", "Skills"], ["hooks", "Hooks"],
   ["env", "Environment variables", "env"], ["subagents", "Subagents"], ["plugins", "Claude plugins"]];
-const USE_TABS = [["usage", "Overview", "allowances quota"], ["requests", "Requests", "ledger"], ["sessions", "Sessions"], ["context", "Context"]];
+const USE_TABS = [["usage", "Overview", "allowances quota"], ["requests", "Requests", "ledger"], ["sessions", "Sessions"]];
 // what a provider's editor sets, and the words a reader may look for it by;
 // when says whether this provider's editor has it
 const PROV_FIELDS = [["Models", "model"], ["Accounts", "keys", (p) => p.account || p.keyList?.length], ["API key", "token", (p) => !p.account && !p.keyList?.length],
@@ -242,7 +242,7 @@ const PROV_FIELDS = [["Models", "model"], ["Accounts", "keys", (p) => p.account 
 // field, not for a group's name alone
 function places() {
   const out = [];
-  for (const v of ["agents", "library", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "plugins"]) {
+  for (const v of ["agents", "library", "providers", "routing", "groups", "gateway", "usage", "masking", "plugins"]) {
     if (!pageOn(v)) continue;
     out.push({ page: v, key: v, name: t(pageName(v)), own: say(pageName(v)) + " " + v, open: () => goTo(v) });
   }

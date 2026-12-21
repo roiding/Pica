@@ -98,7 +98,7 @@ func balanced(src string) int {
 	return len(src)
 }
 
-// Every key the pages send POST /api/settings is one `magpie settings`
+// Every key the pages send POST /api/settings is one `pica settings`
 // sets, and every one it sets is one the pages send.
 func TestSettingsCLISetsWhatTheWindowSaves(t *testing.T) {
 	gui := guiSettingsKeys(t)
@@ -106,13 +106,13 @@ func TestSettingsCLISetsWhatTheWindowSaves(t *testing.T) {
 	notKeys := []string{"keep", "change"}
 	for _, k := range gui {
 		if !slices.Contains(notKeys, k) && !settingsapi.Known(k) {
-			t.Errorf("the window saves %q, which `magpie settings` can't set: add it to settingsapi.Keys", k)
+			t.Errorf("the window saves %q, which `pica settings` can't set: add it to settingsapi.Keys", k)
 		}
 	}
 	pages := pagesSource(t)
 	for k, own := range ownRoute {
 		if !settingsapi.Known(k) {
-			t.Errorf("ownRoute names %q, which `magpie settings` can't set: take it out", k)
+			t.Errorf("ownRoute names %q, which `pica settings` can't set: take it out", k)
 		}
 		saved := false
 		for rest := pages; ; {
@@ -139,19 +139,20 @@ func TestSettingsCLISetsWhatTheWindowSaves(t *testing.T) {
 		if _, own := ownRoute[k]; own || slices.Contains(gui, k) {
 			continue
 		}
-		t.Errorf("`magpie settings` sets %q, which no page sends", k)
+		t.Errorf("`pica settings` sets %q, which no page sends", k)
 	}
 }
 
-// ownRoute are the settings `magpie settings` sets that a page saves
+// ownRoute are the settings `pica settings` sets that a page saves
 // through a route of its own instead of POST /api/settings, with the call
 // that does it: the Routing groups page's defaults for every group
-// (settings.SetGroupDefaults), which `magpie settings set` sets too. field
+// (settings.SetGroupDefaults), which `pica settings set` sets too. field
 // is the key the call's body sends it as.
 var ownRoute = map[string]struct{ call, field string }{
 	"groupSink":       {`api("groups/defaults"`, "sink"},
 	"groupFirstToken": {`api("groups/defaults"`, "firstToken"},
 	"groupPatience":   {`api("groups/defaults"`, "patience"},
+	"requestDebug":    {`api("debug/status"`, "on"},
 }
 
 // pagesSource is every page script the window serves, the built-in
@@ -186,7 +187,7 @@ const (
 	// P: providers, accounts, sign-ins and plugins past what the
 	// provider, accounts and plugin commands do, stage 2
 	P = "stage 2: providers, accounts and sign-ins"
-	// L: the library past `magpie library`, stage 3
+	// L: the library past `pica library`, stage 3
 	L = "stage 3: the library"
 	// U: usage, sessions, masking records and traces past `magpie
 	// usage` and `quota`, stage 3
@@ -197,92 +198,86 @@ const (
 
 // cliForRoute is the command that does what a route does, as `magpie …`.
 var cliForRoute = map[string]string{
-	"GET /api/claude/screens":              "magpie claude-code screen",
-	"GET /api/agent-models/{id}":           "magpie models",
-	"POST /api/agents/uninstall/{id}":      "magpie agents uninstall",
-	"GET /api/settings":                    "magpie settings list",
-	"GET /api/ram":                         "magpie heap",
-	"POST /api/settings":                   "magpie settings set",
-	"POST /api/settings/account-discovery": "magpie accounts discovery",
-	"POST /api/settings/update-mirror":     "magpie update mirror",
-	"POST /api/sync":                       "magpie sync",
-	"GET /api/davsync":                     "magpie webdav",
-	"POST /api/backup/export":              "magpie backup",
-	"POST /api/backup/import":              "magpie restore",
-	"GET /api/datafolder":                  "magpie data",
-	"POST /api/datafolder/{action}":        "magpie data move",
-	"POST /api/davsync/{action}":           "magpie webdav",
-	"GET /api/caller-keys":                 "magpie gateway-key list",
-	"POST /api/caller-keys/{action}":       "magpie gateway-key",
-	"GET /api/caller-keys/account-windows": "magpie quota", // the windows `gateway-key limit <id> account` takes
-	"GET /api/account-groups":              "magpie gateway-key groups",
-	"POST /api/account-groups/{action}":    "magpie gateway-key groups",
-	"GET /api/groups":                      "magpie groups",
-	"POST /api/groups/{action}":            "magpie group",
-	"GET /api/import/{id}":                 "magpie import",
-	"GET /api/settings/https":              "magpie https",
-	"POST /api/settings/https":             "magpie https on",
-	"POST /api/settings/lan":               "magpie lan on",
-	"POST /api/settings/tunnels":           "magpie lan tunnels on",
-	"POST /api/settings/localkey":          "magpie lan localkey on",
-	"POST /api/settings/https/ca":          "magpie https ca",
-	"POST /api/settings/https/import":      "magpie https import",
-	"POST /api/settings/https/remove":      "magpie https remove",
-	"POST /api/settings/https/trust":       "magpie https trust",
-	"POST /api/settings/mtls":              "magpie mtls on",
-	"POST /api/settings/mtls/issue":        "magpie mtls issue",
-	"POST /api/settings/mtls/revoke":       "magpie mtls revoke",
-	"GET /api/library":                     "magpie library",
-	"GET /api/library/native":              "magpie library native",
-	"POST /api/library/{what}/{action}":    "magpie library",
-	"POST /api/library/skills/diff":        "magpie library skill diff",
-	"GET /api/plugins":                     "magpie plugin",
-	"POST /api/plugins/{op}":               "magpie plugin",
-	"GET /api/login/usage":                 "magpie quota",
-	"GET /api/providers":                   "magpie providers",
-	"POST /api/provider/{action}":          "magpie provider",
-	"POST /api/providers/delete":           "magpie provider rm",
-	"POST /api/uninstall":                  "magpie uninstall",
-	"GET /api/usage":                       "magpie usage",
-	"GET /api/usage/quotas":                "magpie quota",
-	"GET /api/usage/quotas/history":        "magpie quota history",
-	"POST /api/usage/plugin-action":        "magpie quota action",
-	"GET /api/usage/requests.csv":          "magpie usage --csv",
-	"POST /api/usage/workbuddy-checkin":    "magpie accounts checkin",
-	"POST /api/agents/signin/{id}":         "magpie accounts signin",
-	"GET /api/update":                      "magpie update check",
-	"POST /api/update/check":               "magpie update check",
-	"POST /api/settings/agent-compact":     "magpie model compact",
-	"POST /api/settings/agent-compact-pct": "magpie model compact-pct",
-	"POST /api/settings/agent-contexts":    "magpie model window",
-	"POST /api/settings/agent-suffix":      "magpie model suffix",
-	"POST /api/settings/context-cap":       "magpie model context-cap",
-	"POST /api/settings/context-cap-mode":  "magpie model context-cap",
-	"POST /api/update/install":             "magpie update",
-	"GET /api/model-price":                 "magpie model price",
-	"POST /api/model-price":                "magpie model price",
-	"GET /api/model-price/models":          "magpie model price <model> like",
-
-	// the Claude subscription's Advanced › Download Claude Code automatically
-	"POST /api/settings/claude-code-download": "magpie claude-code auto",
-	"POST /api/claude-code/remove":            "magpie claude-code remove",
+	"GET /api/claude/screens":              "pica claude-code screen",
+	"GET /api/agent-models/{id}":           "pica models",
+	"GET /api/settings":                    "pica settings list",
+	"GET /api/ram":                         "pica heap",
+	"POST /api/settings":                   "pica settings set",
+	"POST /api/settings/update-mirror":     "pica update mirror",
+	"POST /api/sync":                       "pica sync",
+	"GET /api/davsync":                     "pica webdav",
+	"POST /api/backup/export":              "pica backup",
+	"POST /api/backup/import":              "pica restore",
+	"GET /api/datafolder":                  "pica data",
+	"POST /api/datafolder/{action}":        "pica data move",
+	"POST /api/davsync/{action}":           "pica webdav",
+	"GET /api/caller-keys":                 "pica gateway-key list",
+	"POST /api/caller-keys/{action}":       "pica gateway-key",
+	"GET /api/caller-keys/account-windows": "pica quota", // the windows `gateway-key limit <id> account` takes
+	"GET /api/account-groups":              "pica gateway-key groups",
+	"POST /api/account-groups/{action}":    "pica gateway-key groups",
+	"GET /api/groups":                      "pica groups",
+	"POST /api/groups/{action}":            "pica group",
+	"GET /api/import/{id}":                 "pica import",
+	"GET /api/settings/https":              "pica https",
+	"POST /api/settings/https":             "pica https on",
+	"POST /api/settings/lan":               "pica lan on",
+	"POST /api/settings/tunnels":           "pica lan tunnels on",
+	"POST /api/settings/localkey":          "pica lan localkey on",
+	"POST /api/settings/https/ca":          "pica https ca",
+	"POST /api/settings/https/import":      "pica https import",
+	"POST /api/settings/https/remove":      "pica https remove",
+	"POST /api/settings/https/trust":       "pica https trust",
+	"POST /api/settings/mtls":              "pica mtls on",
+	"POST /api/settings/mtls/issue":        "pica mtls issue",
+	"POST /api/settings/mtls/revoke":       "pica mtls revoke",
+	"GET /api/library":                     "pica library",
+	"GET /api/library/native":              "pica library native",
+	"POST /api/library/{what}/{action}":    "pica library",
+	"POST /api/library/skills/diff":        "pica library skill diff",
+	"GET /api/plugins":                     "pica plugin",
+	"POST /api/plugins/{op}":               "pica plugin",
+	"GET /api/login/usage":                 "pica quota",
+	"GET /api/providers":                   "pica providers",
+	"POST /api/provider/{action}":          "pica provider",
+	"POST /api/providers/delete":           "pica provider rm",
+	"POST /api/uninstall":                  "pica uninstall",
+	"GET /api/usage":                       "pica usage",
+	"GET /api/usage/quotas":                "pica quota",
+	"GET /api/usage/quotas/history":        "pica quota history",
+	"POST /api/usage/plugin-action":        "pica quota action",
+	"GET /api/usage/requests.csv":          "pica usage --csv",
+	"POST /api/agents/signin/{id}":         "pica plugin login <provider>",
+	"GET /api/update":                      "pica update check",
+	"POST /api/update/check":               "pica update check",
+	"POST /api/settings/agent-compact":     "pica model compact",
+	"POST /api/settings/agent-compact-pct": "pica model compact-pct",
+	"POST /api/settings/agent-contexts":    "pica model window",
+	"POST /api/settings/agent-suffix":      "pica model suffix",
+	"POST /api/settings/context-cap":       "pica model context-cap",
+	"POST /api/settings/context-cap-mode":  "pica model context-cap",
+	"POST /api/update/install":             "pica update",
+	"GET /api/model-price":                 "pica model price",
+	"POST /api/model-price":                "pica model price",
+	"GET /api/model-price/models":          "pica model price <model> like",
 }
 
 var notYet = map[string]string{
+	"GET /api/magpie-import":  "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
+	"POST /api/magpie-import": "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
 	"GET /api/sessions":                          "Usage session summaries are GUI-only; Pica has no sessions command.",
-	"POST /api/agent-fast":                       "magpie <agent> fast: an agent id is no top-level command",
+	"POST /api/agent-fast":                       "pica <agent> fast: an agent id is no top-level command",
 	"POST /api/agent-models/{id}":                A,  // agent_models.go
 	"GET /api/agents-off":                        A,  // agents_off.go
 	"POST /api/agents-off":                       A,  // agents_off.go
 	"GET /api/agents/cli":                        A,  // api.go
-	"GET /api/agents/install":                    A,  // api.go
 	"GET /api/agents/preview/{id}":               A,  // api.go
 	"GET /api/cli":                               A,  // api.go
 	"GET /api/drift":                             A,  // api.go
 	"GET /api/notices":                           W,  // api.go
 	"GET /api/feedback":                          W,  // feedback.go: Settings › About's Report a problem, which opens a page
 	"GET /api/omarchy":                           W,  // api.go
-	"GET /api/appearance/css":                    W,  // appearance.go: the stylesheet of the accent and the picture behind the pages; the accent is `magpie settings set accent`
+	"GET /api/appearance/css":                    W,  // appearance.go: the stylesheet of the accent and the picture behind the pages; the accent is `pica settings set accent`
 	"GET /api/appearance/wallpaper":              W,  // appearance.go
 	"POST /api/appearance/wallpaper":             W,  // appearance.go: the picture comes from the window's file picker
 	"GET /api/quit":                              W,  // api.go: the window's Quit question
@@ -296,7 +291,6 @@ var notYet = map[string]string{
 	"POST /api/agents/{action}/{id}":             A,  // api.go
 	"POST /api/agents/arrange":                   W,  // api.go
 	"POST /api/agents/here":                      A,  // api.go
-	"POST /api/agents/cli/{id}":                  A,  // api.go
 	"POST /api/agents/claude-folder":             A,  // api.go
 	"POST /api/agents/disconnect-offline/{id}":   A,  // api.go
 	"POST /api/agents/rescan":                    A,  // api.go
@@ -316,16 +310,12 @@ var notYet = map[string]string{
 	"POST /api/proxies/test":                     S2, // proxies.go
 	"POST /api/set":                              S2, // api.go
 	"POST /api/settings/agent-telemetry":         A,  // api.go
-	"POST /api/settings/bark":                    S2, // api.go: Bark server, key and daily time
-	"POST /api/bark/test":                        S2, // api.go: a test push to Bark
-	"POST /api/settings/alert-channels":          S2, // api.go: Telegram's bot token, chat and Bot API server, Discord's webhook, Pushover's token and user key, DingTalk's webhook and secret, ServerChan's SendKey
-	"POST /api/alert-channels/test":              S2, // api.go: a test message to Telegram, Discord, Pushover, DingTalk or ServerChan
 	"POST /api/settings/update-hook":             S2, // api.go: the update webhook a container calls, and its token; MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN set it from a compose file
 	"POST /api/settings/allowips":                S2, // api.go
 	"POST /api/settings/bare-ids":                S2, // api.go
 	"POST /api/settings/busy-load":               S2, // api.go
 	"POST /api/settings/checkin-account":         S2, // api.go
-	"POST /api/settings/checkin-all":             S2, // api.go: what Check in all leaves out (#9907); `magpie accounts checkin` leaves it out too
+	"POST /api/settings/checkin-all":             S2, // api.go: what Check in all leaves out (#9907); `pica accounts checkin` leaves it out too
 	"GET /api/settings/claude-options/{id}":      S2, // prompt cache and commit trailer for a selected Claude Code instance
 	"POST /api/settings/claude-cache":            S2, // tune.go
 	"POST /api/settings/claude-attribution":      S2, // tune.go
@@ -348,8 +338,8 @@ var notYet = map[string]string{
 	"POST /api/settings/codex-titles":            S2, // api.go
 	"POST /api/settings/codex-warm-at":           S2, // api.go
 	"POST /api/settings/cors":                    S2, // api.go
-	"POST /api/settings/desktop-isolated":        A,  // api.go; `magpie claude-desktop launcher`, an agent's form this check can't read
-	"POST /api/settings/desktop-isolated-claude": A,  // api.go; `magpie claude-desktop launcher claude-dir`, an agent's form this check can't read
+	"POST /api/settings/desktop-isolated":        A,  // api.go; `pica claude-desktop launcher`, an agent's form this check can't read
+	"POST /api/settings/desktop-isolated-claude": A,  // api.go; `pica claude-desktop launcher claude-dir`, an agent's form this check can't read
 	"POST /api/settings/desktop-longest":         S2, // api.go
 	"POST /api/settings/disabled-models":         S2, // api.go
 	"POST /api/settings/full-context":            S2, // api.go
@@ -358,21 +348,17 @@ var notYet = map[string]string{
 	"POST /api/settings/join":                    S2, // join.go: the join password, set or turned off
 	"POST /api/settings/log/reveal":              W,  // api.go
 	"POST /api/settings/login":                   S2, // api.go
-	"POST /api/settings/minimax-checkin":         S2, // api.go
 	"POST /api/settings/panel-shortcut":          W,  // api.go
 	"POST /api/settings/plain-names":             S2, // api.go
 	"POST /api/settings/plugin-checkin":          S2, // api.go
-	"POST /api/settings/relay-checkin":           S2, // api.go
 	"POST /api/settings/checkin-at":              S2, // api.go
 	"POST /api/settings/plugin-option":           S2, // api.go
 	"POST /api/settings/port":                    S2, // api.go
-	"POST /api/settings/qoder-checkin":           S2, // api.go
 	"POST /api/settings/quota-every":             S2, // api.go
 	"POST /api/settings/quota-left":              S2, // api.go
 	"POST /api/settings/quota-reads":             S2, // api.go
 	"POST /api/settings/redact-actions":          S2, // api.go
 	"POST /api/settings/redact-allow":            S2, // api.go
-	"POST /api/settings/redact-route":            S2, // api.go
 	"POST /api/settings/redact-rule":             S2, // api.go
 	"POST /api/settings/redact-rules":            S2, // api.go
 	"POST /api/settings/reveal":                  W,  // api.go
@@ -380,9 +366,7 @@ var notYet = map[string]string{
 	"POST /api/settings/group-tokens":            S2, // api.go: every routing group's Tokens row, hidden by its right-click Hide this line
 	"POST /api/settings/savings":                 S2, // api.go: what the routing groups saved, its small cards alone, turned off by their ×, and the Routing groups page's panel alone, by its Hide
 	"POST /api/settings/text-size":               W,  // api.go
-	"POST /api/settings/trae-checkin":            S2, // api.go
 	"POST /api/settings/update-skip":             S2, // api.go
-	"POST /api/settings/workbuddy-checkin":       S2, // api.go
 	"POST /api/served/stats":                     P,  // servedcheck.go: which model answered each account, the marks on its row
 	"POST /api/served/check":                     P,  // servedcheck.go: a small count check on every account that is on, from a model's menu
 	"POST /api/usage/arrange":                    W,  // api.go
@@ -394,7 +378,11 @@ var notYet = map[string]string{
 	"GET /api/archive":                           S2, // archive.go
 	"GET /api/archive/file":                      S2, // archive.go
 	"POST /api/archive/export":                   S2, // archive.go
-	"POST /api/settings/archive":                 S2, // archive.go
+	"POST /api/settings/archive":                 S2, // archive.go: request archive switch
+	"GET /api/debug/status":                      W,  // requestdebug.go: request debug status
+	"POST /api/debug/status":                     W,  // requestdebug.go: request debug switch
+	"GET /api/debug/requests":                    W,  // requestdebug.go: local debug records
+	"POST /api/debug/export":                     W,  // requestdebug.go: local debug export
 	"GET /api/web-page":                          W,  // apppage.go
 	"POST /api/web-page":                         W,  // apppage.go
 	"GET /api/passkeys":                          W,  // passkey.go: a browser's passkeys, made in that browser
@@ -410,12 +398,10 @@ var notYet = map[string]string{
 	"GET /api/caller-keys/models":                P,  // caller_keys.go
 	"GET /api/provider-keys":                     P,  // caller_keys.go: a provider's side of the keys' models; `gateway-key models` writes the same list
 	"POST /api/provider-keys":                    P,  // caller_keys.go
-	"GET /api/caller-keys/mcp":                   L,  // caller_keys.go: the servers `magpie gateway-key mcp` takes
+	"GET /api/caller-keys/mcp":                   L,  // caller_keys.go: the servers `pica gateway-key mcp` takes
 	"POST /api/config/repair":                    A,  // config_repair.go
-	"GET /api/context":                           U,  // context.go
 	"GET /api/context/text":                      W,  // context.go
 	"GET /api/context/reply":                     W,  // context_archive.go: the reply half of the same detail view
-	"GET /api/context/session":                   W,  // context.go: a session's context, request by request, in its detail view
 	"GET /api/dev/wait":                          W,  // dev_on.go
 	"POST /api/dev/import":                       W,  // dev_on.go
 	"GET /api/fonts":                             W,  // fonts.go
@@ -424,11 +410,11 @@ var notYet = map[string]string{
 	"POST /api/gateway/restart":                  A,  // gateway_takeover.go
 	"POST /api/gateway/take-over":                A,  // gateway_takeover.go
 	"GET /api/groups/savings":                    U,  // group_savings.go: what each group's routing saved in 7 days, on its Routing card
-	"POST /api/groups/draft":                     W,  // group_draft.go: Smart create's draft, shown with its routing preview and saved only on Allow; `magpie group` saves one
+	"POST /api/groups/draft":                     W,  // group_draft.go: Smart create's draft, shown with its routing preview and saved only on Allow; `pica group` saves one
 	"GET /api/groups/draft":                      W,  // group_draft.go: how far a Smart create draft under way has got, polled while it waits
 	"POST /api/groups/replay":                    W,  // group_draft.go: Smart create's "Try on recent requests", a draft run over the routing history; saves nothing
 	"POST /api/groups/plan":                      W,  // group_draft.go: a group editor's preview of where requests would go now under the routing picked, a dry plan; saves and moves nothing
-	"POST /api/groups/patterns":                  W,  // group_draft.go: what the gateway makes of the patterns typed into a group's editor, kept form or refusal and the models each matches now; `magpie group add` refuses and keeps them the same way
+	"POST /api/groups/patterns":                  W,  // group_draft.go: what the gateway makes of the patterns typed into a group's editor, kept form or refusal and the models each matches now; `pica group add` refuses and keeps them the same way
 	"GET /api/groups/saved":                      U,  // group_savings.go: what every group saved over a period, in the sidebar, the tray panel and over the Routing groups page
 	"GET /api/groups/saved/proof":                U,  // group_savings.go: how one group's saved figure was worked out, unfolded under its row on the Routing groups page
 	"GET /api/importapps":                        P,  // importapps.go
@@ -444,7 +430,7 @@ var notYet = map[string]string{
 	"POST /api/masking/allow":                    S2, // masking.go
 	"POST /api/masking/clear":                    U,  // masking.go
 	"POST /api/masking/import":                   S2, // masking.go
-	"POST /api/masking/words/export":             W,  // masking.go: Save as a file; `magpie settings list` says the words
+	"POST /api/masking/words/export":             W,  // masking.go: Save as a file; `pica settings list` says the words
 	"POST /api/masking/preview":                  U,  // masking.go
 	"POST /api/masking/values":                   U,  // masking.go
 	"GET /api/library/bili":                      L,  // library.go
@@ -461,7 +447,6 @@ var notYet = map[string]string{
 	"GET /api/library/omp":                       L,  // library.go
 	"GET /api/library/pi":                        L,  // library.go
 	"GET /api/library/rtk":                       L,  // library.go
-	"GET /api/library/share/state":               L,  // library_share.go: what is shared from here; the market has no command yet
 	"GET /api/library/skill":                     L,  // library.go
 	"GET /api/library/check/skills":              L,  // library.go: the skill check's findings; no command yet
 	"POST /api/library/bili":                     L,  // library.go
@@ -497,7 +482,6 @@ var notYet = map[string]string{
 	"POST /api/library/rtk/install":              L,  // library.go
 	"POST /api/library/rtk/path":                 L,  // library.go
 	"POST /api/library/rtk/upgrade":              L,  // library.go
-	"POST /api/library/share/{action}":           L,  // library_share.go: share, unshare, the market and likes; no command yet
 	"POST /api/library/skills/check":             L,  // library.go
 	"POST /api/library/plugins/check":            L,  // library.go: which plugins changed at their sources, for the page's Update available
 	"POST /api/library/skills/probe":             L,  // library.go
@@ -555,8 +539,6 @@ var notYet = map[string]string{
 	"POST /api/keys/{action}":                    P,  // providers.go
 	"POST /api/login/{action}":                   P,  // providers.go
 	"POST /api/open":                             W,  // providers.go
-	"POST /api/page":                             W,  // providers.go
-	"POST /api/partner":                          P,  // providers.go
 	"POST /api/providers/arrange":                W,  // providers.go
 	"POST /api/providers/groups":                 W,  // provgroups.go: the Providers page's own groups, how it shows the list
 	"POST /api/providers/groups/fold":            W,  // provgroups.go: one of them folded or open
@@ -584,7 +566,6 @@ var notYet = map[string]string{
 	"GET /api/speeds":                            U,  // sessions_manage.go: the Sessions row's speed curve
 	"GET /api/sessions/one":                      U,  // sessions.go
 	"GET /api/sessions/overview":                 U,  // sessions.go
-	"GET /api/sessions/progress":                 U,  // sessions.go
 	"GET /api/sessions/stats":                    U,  // sessions.go
 	"POST /api/agents/open":                      W,  // sessions.go
 	"POST /api/agents/reveal":                    W,  // sessions.go
@@ -596,12 +577,8 @@ var notYet = map[string]string{
 	"GET /api/gateway/trace":                     U,  // trace.go
 	"POST /api/gateway/session-titles":           U,  // trace.go
 	"POST /api/gateway/unrest":                   U,  // trace.go
-	"GET /api/tune":                              U,  // tune.go
-	"POST /api/tune/apply":                       U,  // tune.go
-	"POST /api/tune/takeover":                    U,  // tune.go
-	"POST /api/tune/undo":                        U,  // tune.go
 	"POST /api/uninstall/finish":                 A,  // uninstall.go
-	"GET /api/usage/checkins/off":                U,  // usage.go: the Usage page's switched-off check-ins; `magpie accounts checkin` does every account
+	"GET /api/usage/checkins/off":                U,  // usage.go: the Usage page's switched-off check-ins; `pica accounts checkin` does every account
 	"GET /api/usage/deleted/into":                U,  // usage.go
 	"GET /api/usage/groups":                      U,  // group_tokens.go: each routing group's tokens a day over two weeks, the chart on its Routing card
 	"GET /api/usage/heatmap":                     U,  // usage.go
@@ -609,17 +586,13 @@ var notYet = map[string]string{
 	"GET /api/usage/quotas/history/holds":        U,  // usage.go
 	"GET /api/usage/requests":                    U,  // usage.go
 	"GET /api/usage/traffic":                     U,  // usage.go: the live rate
-	"POST /api/usage/checkin-account":            U,  // usage.go: one account now; `magpie accounts checkin` does every account
+	"POST /api/usage/checkin-account":            U,  // usage.go: one account now; `pica accounts checkin` does every account
 	"POST /api/usage/clear":                      U,  // usage.go
 	"POST /api/usage/codex-reset":                U,  // usage.go
 	"POST /api/usage/deleted":                    U,  // usage.go
-	"POST /api/usage/minimax-checkin":            U,  // usage.go
 	"POST /api/usage/plugin-checkin":             U,  // usage.go
-	"POST /api/usage/relay-checkin":              U,  // usage.go
-	"POST /api/usage/qoder-checkin":              U,  // usage.go
 	"POST /api/usage/quotas/refresh":             U,  // usage.go
 	"POST /api/usage/requests/export":            U,  // usage.go
-	"POST /api/usage/trae-checkin":               U,  // usage.go
 	"GET /api/update/notes":                      W,  // update.go
 	"POST /api/update/using":                     W,  // update.go
 	"GET /api/whatsnew":                          W,  // whatsnew.go
@@ -677,8 +650,8 @@ func TestEveryRouteHasACommandOrIsNamed(t *testing.T) {
 			t.Errorf("cliForRoute names %s, which internal/gui doesn't serve", r)
 		}
 		f := strings.Fields(cmd)
-		if len(f) < 2 || f[0] != "magpie" || !slices.Contains(cmds, f[1]) {
-			t.Errorf("%s: %q isn't a magpie command", r, cmd)
+		if len(f) < 2 || f[0] != "pica" || !slices.Contains(cmds, f[1]) {
+			t.Errorf("%s: %q isn't a pica command", r, cmd)
 		}
 	}
 	for r := range notYet {

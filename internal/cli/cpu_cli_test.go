@@ -29,7 +29,7 @@ func TestCPUHelpAndBadArgsWriteNothing(t *testing.T) {
 	before := tree(t, root)
 	for _, args := range [][]string{{"cpu", "--help"}, {"cpu", "-h"}, {"cpu", "help"}, {"cpu", "out.pb.gz", "--help"}, {"cpu", "--seconds", "10", "-h"}} {
 		out, err := runOut(t, args...)
-		if err != nil || !strings.Contains(out, "usage: magpie cpu [<file>] [--seconds N]") {
+		if err != nil || !strings.Contains(out, "usage: pica cpu [<file>] [--seconds N]") {
 			t.Errorf("magpie %s: %v %q", strings.Join(args, " "), err, out)
 		}
 	}

@@ -23,7 +23,8 @@ func TestSyncSignIns(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(context.Background()); err != nil {
@@ -152,7 +153,8 @@ func TestSyncKeepsRotatingSignInStay(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
 	serverBundle := func(t *testing.T) *backup.Bundle {
 		t.Helper()
 		fake.mu.Lock()

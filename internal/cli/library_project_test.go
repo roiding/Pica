@@ -89,7 +89,7 @@ func linkTo(t *testing.T, p, name string) bool {
 	return err == nil && filepath.Base(target) == name
 }
 
-// magpie library project … (#5193, Sephiro_Lan on X): a folder added, given
+// pica library project … (#5193, Sephiro_Lan on X): a folder added, given
 // skills, a skill's agents changed and the skills taken away from a
 // terminal, written as the window's Library › Projects page writes them:
 // links in the folders the agents read, the project's .gitignore left as
@@ -214,12 +214,12 @@ func TestLibraryProjectHelp(t *testing.T) {
 			t.Errorf("%v: %q", args, helpFor(args))
 		}
 	}
-	if !strings.Contains(helpFor([]string{"library", "--help"}), "magpie library project") {
+	if !strings.Contains(helpFor([]string{"library", "--help"}), "pica library project") {
 		t.Error("library's usage doesn't name project")
 	}
 }
 
-// magpie library project instructions … (VictorHong1022 on X): a
+// pica library project instructions … (VictorHong1022 on X): a
 // project's own instructions set from a terminal go, between magpie's two
 // lines, into the file each agent reads in the project, the user's own
 // text there untouched, first to every agent here that reads one (the
@@ -251,7 +251,7 @@ func TestLibraryProjectInstructionsCmd(t *testing.T) {
 		t.Errorf("show:\n%s", out)
 	}
 	must("instructions", ".", "text", "Use", "pnpm", "here.")
-	part := "<!-- magpie:begin · written by magpie from its Library -->\nUse pnpm here.\n<!-- magpie:end -->\n"
+	part := "<!-- pica:begin · written by magpie from its Library -->\nUse pnpm here.\n<!-- pica:end -->\n"
 	if got := read("CLAUDE.md"); got != "Mine.\n\n"+part {
 		t.Errorf("CLAUDE.md = %q", got)
 	}
@@ -280,7 +280,7 @@ func TestLibraryProjectInstructionsCmd(t *testing.T) {
 	}
 }
 
-// magpie library project instructions <dir> with … (yue_chen_0218 on X):
+// pica library project instructions <dir> with … (yue_chen_0218 on X):
 // another project takes the text and follows a change to it, and none
 // leaves it the text as its own.
 func TestLibraryProjectInstructionsWithCmd(t *testing.T) {
@@ -334,7 +334,7 @@ func TestLibraryProjectInstructionsWithCmd(t *testing.T) {
 	}
 }
 
-// magpie library project server|subagent … (#7248, jinpwng on X): a
+// pica library project server|subagent … (#7248, jinpwng on X): a
 // project's MCP servers and subagents added, pointed at other agents and
 // taken out from a terminal, through the calls the page makes. Claude
 // Code's project file keeps the user's own server.
@@ -483,7 +483,7 @@ func TestLibraryProjectHookCmd(t *testing.T) {
 	}
 }
 
-// magpie library project pi (#7249): add, off, on, rm, adopt and list, and
+// pica library project pi (#7249): add, off, on, rm, adopt and list, and
 // the project's own package left as it is.
 func TestLibraryProjectPiCmd(t *testing.T) {
 	proj := projectSandbox(t)
@@ -532,7 +532,7 @@ func TestLibraryProjectPiCmd(t *testing.T) {
 	}
 }
 
-// magpie library project plugin (jinpwng on X): what the project card's
+// pica library project plugin (jinpwng on X): what the project card's
 // Plugins tab turns on and off, from a terminal, through the same calls.
 // A plugin Claude Code installed is turned on in the project's
 // .claude/settings.local.json by its id or its name alone; a library
@@ -628,7 +628,7 @@ func TestLibraryProjectPluginCmd(t *testing.T) {
 			on[it.Name] = it.Source + ":" + strings.Join(it.Agents, ",")
 		}
 	}
-	if len(on) != 3 || on["fmt@acme"] != "claude:claude" || on["kit"] != "magpie:claude" || on["lint@other"] != "claude:claude" {
+	if len(on) != 3 || on["fmt@acme"] != "claude:claude" || on["kit"] != "pica:claude" || on["lint@other"] != "claude:claude" {
 		t.Errorf("list: %+v", listed.Items)
 	}
 	if out := must("plugin", "list", "."); !strings.Contains(out, "lint@acme") || !strings.Contains(out, "kit") {

@@ -31,9 +31,8 @@ func hereAgents(t *testing.T, ids ...string) {
 // every other agent's picks still sync both ways. Turned off, the next
 // pick here reaches the others again.
 func TestAgentHereThroughSync(t *testing.T) {
-	f := newGithubFixture(t)
+	f, _, c := newFakeWebDAV(t)
 	ctx := context.Background()
-	c := githubConfig()
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(ctx); err != nil {
@@ -45,7 +44,7 @@ func TestAgentHereThroughSync(t *testing.T) {
 	}
 	server := func(t *testing.T) map[string]string {
 		t.Helper()
-		b, err := backup.Open(f.objects[backupAt], c.Passphrase)
+		b, err := backup.Open(onServer(f, backupFile), c.Passphrase)
 		if err != nil {
 			t.Fatal(err)
 		}

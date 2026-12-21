@@ -19,25 +19,19 @@ const SetupPrefix = "magpie-sync:"
 // it, so it is typed on the other computer to open the text, as it is
 // typed there to open the server's file.
 type Setup struct {
-	URL       string `json:"url"`
-	User      string `json:"user,omitempty"`
-	Password  string `json:"password,omitempty"`
-	Endpoint  string `json:"endpoint,omitempty"`
-	Region    string `json:"region,omitempty"`
-	PathStyle bool   `json:"pathStyle,omitempty"`
-	Branch    string `json:"branch,omitempty"`
-	GitName   string `json:"gitName,omitempty"`
-	GitEmail  string `json:"gitEmail,omitempty"`
+	URL      string `json:"url"`
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"`
 	// Providers, Settings and Profiles are false when left out of sync;
 	// nil, as from a magpie before they could be, is synced.
 	Providers  *bool `json:"providers,omitempty"`
 	Settings   *bool `json:"settings,omitempty"`
 	Profiles   *bool `json:"profiles,omitempty"`
-	Keys       bool  `json:"keys"`
+	Keys       bool  `json:"keys"` // kept for old setup text; every sync carries keys
 	Agents     bool  `json:"agents"`
 	Library    bool  `json:"library"`
 	Usage      bool  `json:"usage,omitempty"`
-	SignIns    bool  `json:"signIns,omitempty"`
+	SignIns    bool  `json:"signIns,omitempty"` // kept for old setup text; every sync carries sign-ins
 	AgentFiles bool  `json:"agentFiles,omitempty"`
 }
 
@@ -61,13 +55,8 @@ func SetupText() (string, error) {
 	if c.Passphrase == "" {
 		return "", ErrSetupOff
 	}
-	pass := c.Password
-	if c.GDrive() { // a Google sign-in is made on each computer, never carried
-		pass = ""
-	}
-	b, err := json.Marshal(Setup{URL: c.URL, User: c.User, Password: pass, Endpoint: c.Endpoint, Region: c.Region,
-		PathStyle: c.PathStyle, Branch: c.Branch, GitName: c.GitName, GitEmail: c.GitEmail, Keys: c.Keys, Agents: c.Agents, Library: c.library(),
-		Usage: c.Usage, SignIns: c.SignIns, AgentFiles: c.AgentFiles, Providers: offOnly(c.Providers), Settings: offOnly(c.Settings), Profiles: offOnly(c.Profiles)})
+	b, err := json.Marshal(Setup{URL: c.URL, User: c.User, Password: c.Password, Keys: true, Agents: c.Agents, Library: c.library(),
+		Usage: c.Usage, SignIns: true, AgentFiles: c.AgentFiles, Providers: offOnly(c.Providers), Settings: offOnly(c.Settings), Profiles: offOnly(c.Profiles)})
 	if err != nil {
 		return "", err
 	}

@@ -7,8 +7,8 @@
 // right than every other row's; and the logos were centred on a row of four
 // or five lines instead of meeting its name. Each row's name, tags' right
 // edge and Edit now stand at one x whatever its logos and switch, and the
-// logos' top meets the top of the name's letters (usage-row-logo-top,
-// partner-tile-top), measured on the rendered pixels at 3x. Chromium and
+// logos' top meets the top of the name's letters (usage-row-logo-top),
+// measured on the rendered pixels at 3x. Chromium and
 // WebKit, en/zh/zh-TW/ja/de, the window at 1280px and 640px.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");

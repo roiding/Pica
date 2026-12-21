@@ -91,7 +91,7 @@ func TestCLIRefusesFlagsAsValues(t *testing.T) {
 		t.Fatalf("gateway keys after refused --readonly = %+v (err=%v), want empty", ks, err)
 	}
 
-	// `magpie save --force` must not create a profile named "--force".
+	// `pica save --force` must not create a profile named "--force".
 	if err := profiles([]string{"save", "--force"}); err == nil {
 		t.Fatal("save --force succeeded, want error")
 	}

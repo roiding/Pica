@@ -289,12 +289,9 @@ func maskedAsOf(ctx context.Context) string {
 // this magpie takes, and only for its own request: what it leaves
 // unmasked is its own.
 //
-// A magpie that sends a request masked by its own model as written
-// (Settings › Privacy's route, maskRouteFor) needs its own pass to know
-// there was something to mask, so it masks again.
 func maskedBefore(r *http.Request) (string, bool) {
 	c := callerOf(r)
-	if c.maskedAs == "" || MaskRoute(strings.TrimSpace(settings.Shared().RedactRouteTo)) {
+	if c.maskedAs == "" {
 		return "", false
 	}
 	fp := ownMaskedAs(r.Context())
@@ -545,86 +542,4 @@ func maskedRoute(p provider.Provider, model string, isGroup bool, ms []provider.
 	}
 	slices.Sort(ids)
 	return strings.Join(slices.Compact(ids), "\x00")
-}
-
-// agentTurnKey marks a request an agent sent (serveAgent, count_tokens,
-// a Codex turn on its own sign-in), the ones the user's route for masked
-// requests is for (maskRouteFor); magpie's own asks made on an agent's
-// context take it off (ownAsk).
-type agentTurnKey struct{}
-
-func agentTurn(r *http.Request) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), agentTurnKey{}, true))
-}
-
-func isAgentTurn(r *http.Request) bool {
-	on, _ := r.Context().Value(agentTurnKey{}).(bool)
-	return on
-}
-
-// MaskRoute says id may be the model an agent's request goes to as
-// written when masking would change it (settings.RedactRouteTo): it
-// resolves, is on, holds a conversation, and every place it can go is
-// one the user set to go unmasked (unredactedRoute), its fallbacks and a
-// group's members too, so nothing of it reaches a vendor.
-func MaskRoute(id string) bool {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return false
-	}
-	if _, off := idOff(id); off {
-		return false
-	}
-	p, model, ok := provider.Resolve(id)
-	if !ok || p.OnlyDecides(model) {
-		return false
-	}
-	_, ms, isGroup := provider.FindGroup(id)
-	return unredactedRoute(p, model, isGroup, ms)
-}
-
-// maskRouteFor is the model the user set for an agent's request that
-// masking changed (h counts a value masked), the request to go there as
-// written instead of masked (jessyoungyu on X); "" leaves it masked: none
-// set, nothing masked (a value only warned of goes as written anyway),
-// magpie's own ask, or a model that can't take it whole now (MaskRoute)
-// or that the calling key may not use. Its failures are its own: what it
-// can go on to is only where the user set requests to go unmasked, and
-// the request is never handed back to be masked and sent to a vendor.
-func maskRouteFor(r *http.Request, h maskHits) string {
-	if h.n == 0 || !isAgentTurn(r) {
-		return ""
-	}
-	to := strings.TrimSpace(settings.Shared().RedactRouteTo)
-	if !MaskRoute(to) {
-		return ""
-	}
-	if who, held := keyHolds(r); held || withGatewayKey(r) {
-		p, model, _ := provider.Resolve(to)
-		g, ms, isGroup := provider.FindGroup(to)
-		if isGroup && !groupGiven(r, who, held, g, ms) || held && !isGroup && !modelAllowed(who, p, model) {
-			return ""
-		}
-	}
-	return to
-}
-
-// codexMaskRoute is maskRouteFor for a turn of Codex's on its own ChatGPT
-// sign-in (codexUpstreamOn masks it there): masked here only when a
-// model is set that can take it, so nobody else's turn is masked twice.
-// A turn held back (redact.Block) is left to be held back there.
-func codexMaskRoute(r *http.Request, rest string, body []byte) string {
-	if rest != "/responses" || !MaskRoute(settings.Shared().RedactRouteTo) {
-		return ""
-	}
-	// one the user set to go unmasked goes there as written anyway
-	// (codexUpstreamOn), and stays on it
-	if !apiKey(r.Header) && codexRouteUnmasked(nil) {
-		return ""
-	}
-	_, _, _, hits, err := redactedHits(r.Context(), httptest.NewRecorder(), body)
-	if err != nil {
-		return ""
-	}
-	return maskRouteFor(agentTurn(r), hits)
 }

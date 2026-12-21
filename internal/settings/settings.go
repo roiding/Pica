@@ -205,7 +205,7 @@ type Settings struct {
 	// system. See Location.
 	TimeZone string `json:"timeZone,omitempty"`
 	// ClockZones are the IANA zones the times of day were typed in, by
-	// the setting they are kept for (ClockCheckin, ClockBarkDaily,
+	// the setting they are kept for (ClockCheckin,
 	// ClockCodexWarm, ClockClaudeWarm, ClockCodexWarmOf): the browser's,
 	// sent with the Settings page's save. magpie in a UTC container keeps
 	// a check-in its user set to 09:00 in UTC+8 at 09:00 there
@@ -283,15 +283,6 @@ type Settings struct {
 	SyncProxy string `json:"syncProxy,omitempty"`
 	// SyncProxyCustom is SyncProxy's ProxyCustom.
 	SyncProxyCustom string `json:"syncProxyCustom,omitempty"`
-	// UpdateSource is where magpie's update is read and downloaded from
-	// (RootSir and Sakugar_ on X: usemagpie.ai's download is slow, or
-	// github.com is the one that works). "" is automatic: usemagpie.ai,
-	// then GitHub when it can't be reached; UpdateSourceSite never goes to
-	// GitHub; UpdateSourceGitHub never to usemagpie.ai, on every channel
-	// (Stable's and Daily's pick read from the copy GitHub keeps, coldin04
-	// on X). The release is held to its signature whichever source gave
-	// it. This computer's own (KeepOwn).
-	UpdateSource string `json:"updateSource,omitempty"`
 	// UpdateHook is an address magpie POSTs to in a container, where it
 	// can't replace itself, to have the container updated to a newer
 	// version: Watchtower's /v1/update, a Portainer or Dokploy redeploy
@@ -301,9 +292,9 @@ type Settings struct {
 	// UpdateHookToken as a Bearer token when one is set. Both are secrets
 	// (a redeploy webhook's path is its key): the Settings page is told
 	// only the address's host and that a token is set, neither is logged,
-	// and both are this computer's own (KeepOwn), never in a backup or a
-	// sync. MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN stand in for
-	// them when the address is unset (update.UpdateHook).
+	// and both are this computer's own for a sync (KeepOwn), but a whole
+	// backup carries them. MAGPIE_UPDATE_HOOK and MAGPIE_UPDATE_HOOK_TOKEN
+	// stand in for them when the address is unset (update.UpdateHook).
 	UpdateHook      string `json:"updateHook,omitempty"`
 	UpdateHookToken string `json:"updateHookToken,omitempty"`
 	// Proxies are the proxies kept by name (NamedProxy); a proxy choice
@@ -389,13 +380,6 @@ type Settings struct {
 	// as written whatever finds them, each whole, in any case (#1977).
 	RedactActions map[string]string `json:"redactActions,omitempty"`
 	RedactAllow   []string          `json:"redactAllow,omitempty"`
-	// RedactRouteTo is the model an agent's request goes to, as written,
-	// when masking would change it (jessyoungyu on X: 「百度这家公司怎么样」
-	// reached a cloud model as a placeholder): "" masks it as before. Only
-	// a model whose every route the user set to go unmasked counts
-	// (provider.SkipsRedaction, the gateway's unredactedRoute), judged on
-	// each request; one that isn't now is as unset, masked.
-	RedactRouteTo string `json:"redactRouteTo,omitempty"`
 	// LAN shares the gateway on the local network; remote callers must use
 	// named caller keys. LANKey is retained for older Magpie versions.
 	// LAN is this computer's own (KeepOwn; Lullaby on Discord: sharing
@@ -501,24 +485,19 @@ type Settings struct {
 	// X): a shared gateway's users' prompts aren't the admin's to read
 	// by default, so only a choice made here shows them.
 	ShowRequestText bool `json:"showRequestText,omitempty"`
-	// RequestArchive keeps each call the gateway serves — its headers and
-	// bodies both ways, secrets taken out — in the S3 bucket (or Azure Blob container) sync keeps
-	// its backup in (gateway/archive.go), for looking into a request later.
-	RequestArchive bool `json:"requestArchive,omitempty"`
 	// RequestArchiveMaxMB is how much of each body the archive keeps, in
 	// MiB: 0 for 32, at most 1024 (#447)
 	RequestArchiveMaxMB int `json:"requestArchiveMaxMB,omitempty"`
-	// RequestArchiveMB is how large the archive grows in the bucket before
-	// its oldest calls are removed, in MiB: 0 for 1024. Sync carries it, as
-	// every computer writes to the one bucket.
-	RequestArchiveMB int `json:"requestArchiveMB,omitempty"`
 	// RequestArchiveLocal keeps the request archive on this computer's disk,
-	// in magpie's folder (gateway/archive_local.go), while sync has no S3
-	// bucket for it (CyberCaius on Discord). Its own switch, separate from
-	// RequestArchive, which sync carries to every computer: this computer's
-	// own (KeepOwn), so a request body is written to a disk only where the
-	// user turned it on.
+	// in Pica's folder (gateway/archive_local.go). This computer's own
+	// (KeepOwn), so a request body is written to a disk only where the user
+	// turned it on.
 	RequestArchiveLocal bool `json:"requestArchiveLocal,omitempty"`
+	// RequestDebug is the on-demand gateway request debug switch. It is
+	// off by default; when on, the gateway records redacted request and
+	// reply bodies locally through the usage observer. This computer's own
+	// (KeepOwn), managed by the Settings MCP and the GUI request debug row.
+	RequestDebug bool `json:"requestDebug,omitempty"`
 	// RequestArchiveLocalMB is how large the archive on this computer grows
 	// before its oldest calls are removed, in MiB: 0 for 1024. In
 	// settings.json only; this computer's own (KeepOwn).
@@ -620,25 +599,8 @@ type Settings struct {
 	// account goes on on its credits (jojonas_xyz on X). Not one of
 	// CodexNoCredits nor CodexCreditsLast.
 	CodexCreditsFirst []string `json:"codexCreditsFirst,omitempty"`
-	// WorkBuddyCheckin presses WorkBuddy's daily check-in (签到) for each
-	// signed-in WorkBuddy (China) account once a Beijing day, claiming the
-	// credits it gives while its event runs.
-	WorkBuddyCheckin bool `json:"workbuddyCheckin,omitempty"`
-	// TraeCheckin presses Trae CN's daily check-in (每日签到) for each
-	// signed-in Trae CN account (its plugin's) once a Beijing day, claiming
-	// the credits it gives.
-	TraeCheckin bool `json:"traeCheckin,omitempty"`
-	// MiniMaxCheckin presses MiniMax Code's daily check-in (签到) for each
-	// signed-in MiniMax Code (China) account (its plugin's) once a Beijing
-	// day, claiming the credits it gives (#811).
-	MiniMaxCheckin bool `json:"minimaxCheckin,omitempty"`
-	// QoderCheckin claims Qoder's daily credits for each signed-in Qoder
-	// and Qoder CN account (its plugin's) once a Beijing day (ARNO on
-	// Discord).
-	QoderCheckin bool `json:"qoderCheckin,omitempty"`
 	// PluginCheckins turns a plugin's own daily check-in (auth.checkin)
-	// on or off, by the plugin's provider id; one not set follows its
-	// vendor's switch above, which the plugin took over, else is off.
+	// on or off, by the plugin's provider id; one not set is off.
 	PluginCheckins map[string]bool `json:"pluginCheckins,omitempty"`
 	// PluginOptions are the user's values of the switches plugins declare
 	// for their providers (auth.options, #2038): provider id → the
@@ -646,8 +608,7 @@ type Settings struct {
 	PluginOptions map[string]map[string]bool `json:"pluginOptions,omitempty"`
 	// CheckinOff are the accounts left out of their vendor's daily
 	// check-in while it is on (#1902), each by its entry in the vendor's
-	// check-in file: "<site or provider>|<account id>" ("workbuddy|<uid>",
-	// "trae-cn|<uid>", a plugin's "<provider>|<sign-in key>", e.g.
+	// check-in file: "<provider>|<sign-in key>", e.g.
 	// "autoclaw|autoclaw#x1y2z3"; before plugins#254 a plugin's was
 	// "<provider>|<display name>", which provider.adoptLegacyPluginCheckins
 	// carries over).
@@ -662,7 +623,7 @@ type Settings struct {
 	CheckinAllOffBy []string `json:"checkinAllOffBy,omitempty"`
 	// CheckinAt is the time of day ("15:04"), in the zone it was set in
 	// (ClockIn of ClockCheckin), every daily check-in,
-	// built-in and plugin, waits for before it asks for the vendor's day
+	// plugin and relay, waits for before it asks for the vendor's day
 	// (times_ang on X: 可以调整自动签到的时间吗); "" asks as the day turns,
 	// as before. It holds the day's first ask only: the vendor's own turn
 	// (a plugin's until) and the tries after it are kept, so no day is
@@ -674,11 +635,6 @@ type Settings struct {
 	// (dsl_492 on X: 给指定的供应商手动设置自动签到时间). One with none
 	// follows CheckinAt and isn't kept.
 	CheckinAtOf map[string]string `json:"checkinAtOf,omitempty"`
-	// RelayCheckins turns a relay's daily check-in on, by provider id: a
-	// New API site's own 签到, asked with the account's access token the
-	// provider keeps for its balance (provider/relay_checkin.go). Off
-	// unless the user turns it on.
-	RelayCheckins map[string]bool `json:"relayCheckins,omitempty"`
 	// ReplyModel is what a reply's model name says when the request went
 	// out under another name than the one asked for (a group's member, a
 	// model's own id, a provider/model id): "" the model the agent asked
@@ -759,13 +715,6 @@ type Settings struct {
 	// 100 MiB of its own, and a 512 MiB service was OOM-killed (#2956).
 	// It is this machine's, not taken from another's settings.
 	ClaudeRunsMost int `json:"claudeRunsMost,omitempty"`
-	// ClaudeCodeNoDownload turns off magpie's own download of Claude Code
-	// (Download Claude Code automatically, in the Claude subscription's
-	// Advanced; Alex on Discord): magpie then downloads none, and runs
-	// only a Claude Code the user installed. Off by default, so the
-	// download happens as before. It is this machine's (a container
-	// downloads, a desktop needn't), not taken from another's settings.
-	ClaudeCodeNoDownload bool `json:"claudeCodeNoDownload,omitempty"`
 	// RefusalRetries is how many more times a request the vendor's safety
 	// filter refused, with nothing said, is asked of another account or
 	// routing group member (#248), unset for every one left. 0 hands the
@@ -787,12 +736,9 @@ type Settings struct {
 	// reaches the agent as a status. Past it a failure reaches the agent
 	// as the stream's error.
 	KeepHeldAfter *int `json:"keepHeldAfter,omitempty"`
-	// NoAccountDiscovery leaves every agent's sign-in unread (#1535,
-	// MaxHaiCom): no credential file, Keychain item or agent CLI is asked
-	// who is signed in, and no subscription is offered; API-key providers
-	// work as before (see AccountDiscoveryOff, provider/discovery.go). Off,
-	// as by default, subscriptions are found as ever. This computer's own
-	// (KeepOwn), set only by its own switch or `magpie accounts discovery`.
+	// NoAccountDiscovery is a legacy backup/sync field from the retired
+	// subscription-account discovery switch. Pica no longer reads agents'
+	// sign-ins as providers; plugin and relay accounts work as before.
 	NoAccountDiscovery bool `json:"noAccountDiscovery,omitempty"`
 	// SignInLinkOnly keeps an account's sign-in page out of the default
 	// browser: the window (and the command line) shows its link to copy
@@ -803,12 +749,6 @@ type Settings struct {
 	// plugin whose own CLI opens its page (Grok Build on macOS and
 	// Windows) still does: magpie can't stop that.
 	SignInLinkOnly bool `json:"signInLinkOnly,omitempty"`
-	// NoStats stops the one event a day that counts magpie's users (see
-	// internal/stats).
-	NoStats bool `json:"noStats,omitempty"`
-	// NoUsageStats keeps which agents, providers and models magpie is
-	// used with out of that event, which then counts the user only.
-	NoUsageStats bool `json:"noUsageStats,omitempty"`
 	// AgentTelemetryOff turns off the telemetry of every agent with a
 	// switch for it, an agent found later too, over each agent's own
 	// Telemetry row (agent/telemetry_all.go; OipsAnthony on X). Set only
@@ -841,9 +781,9 @@ type Settings struct {
 	// say a newer version is out (with its notes and size) rather than
 	// download it (#2296): a metered network or a proxy billed by traffic
 	// downloads it only on a click (Download update, the header's Update,
-	// magpie update). Off, as by default, a newer version is downloaded
-	// as soon as it is found.
-	NoAutoDownload bool `json:"noAutoDownload,omitempty"`
+	// the CLI update command). On by default, a newer version is not
+	// downloaded until the user asks for it.
+	NoAutoDownload bool `json:"noAutoDownload"`
 	// AutoRestart has the app restart into an update it downloaded by
 	// itself, once the gateway it serves has nothing in flight, rather than
 	// waiting for a click or for quitting (#2096). Off by default: a
@@ -886,7 +826,7 @@ type Settings struct {
 	// the listings are translated with by default (gui.draftModel). A
 	// pick magpie can't find any more is kept, and said.
 	GroupDraft string `json:"groupDraft,omitempty"`
-	// ImageGen is the model magpie's generate_image tool draws with (the
+	// ImageGen is the model the /v1/images APIs draw with (the
 	// gateway's /v1/images/generations when a request names no model): a
 	// model's id, "off", or empty for one magpie picks (gateway.drawer).
 	// "off" turns the video a request that names no model gets off too
@@ -899,7 +839,7 @@ type Settings struct {
 	VideoGen string `json:"videoGen,omitempty"`
 	// SpeechToText and TextToSpeech are the models speech is turned into
 	// text with, and text read aloud with, when a request names none
-	// (Hank on Discord, as ImageGen is for images): the chat page's voice
+	// (Hank on Discord, as ImageGen is for images): the voice
 	// input and read-aloud, a page's dictation and tts, Quick check, and
 	// the gateway's /v1/audio/* with no model. A model's id
 	// (provider/model, group/<id>), "off", or empty for the first one a
@@ -912,7 +852,7 @@ type Settings struct {
 	// than 5): from 1 to ImageTimeoutMost, 0 for ImageTimeoutDefault.
 	// ImageWait reads it.
 	ImageTimeout int `json:"imageTimeout,omitempty"`
-	// ImageResolution is the resolution the image MCP asks an image to be
+	// ImageResolution is the resolution the images API asks an image to be
 	// drawn at when the agent names no size of its own (skingstyle48487 on
 	// X): one of ImageResolutions, "" for the model's own. The gateway
 	// asks each vendor for it in its own field (gateway's draw_tier.go).
@@ -1079,47 +1019,6 @@ type Settings struct {
 	// never the value, a burst said once and at most once a minute. Only
 	// requests the app's own gateway serves; off until turned on.
 	MaskAlert bool `json:"maskAlert,omitempty"`
-	// BarkServer and BarkKey are where every alert above is also sent as a
-	// push to the iOS Bark app (EV_John_Liu on X): the server ("" is
-	// https://api.day.app, or a self-hosted Bark server's address) and the
-	// device key the app shows. The key is a secret: the Settings page is
-	// told only that one is set, and a backup or sync without keys leaves
-	// it out, as it does GitHubToken. BarkDaily is the time of day, "HH:MM"
-	// in the zone it was set in (ClockIn of ClockBarkDaily), a summary is
-	// pushed once a day: what today cost and the allowances
-	// near their end; "" is off.
-	BarkServer string `json:"barkServer,omitempty"`
-	BarkKey    string `json:"barkKey,omitempty"`
-	BarkDaily  string `json:"barkDaily,omitempty"`
-	// TelegramToken and TelegramChat are a Telegram bot's token and the
-	// chat it writes to (a numeric id or a public @name), and
-	// DiscordWebhook a Discord channel's webhook address: where every
-	// alert and the daily summary also go, as Bark's do (gandli on X). The
-	// token and the webhook are secrets, kept as BarkKey is: the Settings
-	// page is told only that one is set, and a backup or sync without keys
-	// leaves them out, the chat with its token.
-	TelegramToken  string `json:"telegramToken,omitempty"`
-	TelegramChat   string `json:"telegramChat,omitempty"`
-	DiscordWebhook string `json:"discordWebhook,omitempty"`
-	// TelegramAPI is the Bot API server Telegram's alerts go to, where
-	// api.telegram.org is blocked: a self-hosted one or a proxy to it
-	// (Hexguu on X). "" is Telegram's own. No secret, as BarkServer isn't:
-	// the token goes in the path of each request, not here.
-	TelegramAPI string `json:"telegramAPI,omitempty"`
-	// PushoverToken and PushoverUser are a Pushover application's API token
-	// and the user (or group) key it sends to (VersunPan on X): secrets
-	// both, kept as the Telegram token is.
-	PushoverToken string `json:"pushoverToken,omitempty"`
-	PushoverUser  string `json:"pushoverUser,omitempty"`
-	// DingTalkWebhook and DingTalkSecret are a DingTalk group's custom
-	// robot: its webhook address (with its access_token) and its signing
-	// secret (加签, SEC…; "" for a robot that checks a keyword or an IP
-	// instead). ServerChanKey is a ServerChan (Server酱) SendKey: Turbo's
-	// SCT…, Server酱³'s sctp<uid>t… or Max's scx-<uid>-… (yingxianyu on
-	// X). Secrets all three, kept as the Telegram token is.
-	DingTalkWebhook string `json:"dingtalkWebhook,omitempty"`
-	DingTalkSecret  string `json:"dingtalkSecret,omitempty"`
-	ServerChanKey   string `json:"serverChanKey,omitempty"`
 	// PlainNames has the model lists magpie gives agents name each model
 	// by its name alone, without its provider's or "routing group" after it
 	// (#335) — but for two in one list that would read the same, which keep
@@ -1873,12 +1772,6 @@ func (s Settings) WhatsNewWhen() string {
 // passed its tests and has all its files, an urgent one at once.
 const UpdateDaily = "daily"
 
-// The values of Settings.UpdateSource; "" is automatic.
-const (
-	UpdateSourceSite   = "site"
-	UpdateSourceGitHub = "github"
-)
-
 // What a reply's model name says (ReplyModel): the model asked for is "".
 const (
 	ReplyAsked  = "asked" // read as ""
@@ -2371,7 +2264,6 @@ func (s Settings) Compact() int {
 // in, the quick panel's shortcut, the names and icons given to clients
 // (ClientLooks), whether the local masking model is on
 // (it is downloaded on this computer alone), how many Claude Code processes may run (its memory),
-// whether magpie downloads Claude Code here,
 // whether every agent's telemetry is off (in this computer's files),
 // and what the menu bar or tray shows beside magpie's icon (yoooo on
 // Discord: usage turned off on a Mac came back from a Windows box that
@@ -2385,8 +2277,8 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.PluginProxy, s.PluginProxyCustom = cur.PluginProxy, cur.PluginProxyCustom
 	s.UpdateProxy, s.UpdateProxyCustom = cur.UpdateProxy, cur.UpdateProxyCustom
 	s.SyncProxy, s.SyncProxyCustom = cur.SyncProxy, cur.SyncProxyCustom
-	s.UpdateSource = cur.UpdateSource
-	s.UpdateHook, s.UpdateHookToken = cur.UpdateHook, cur.UpdateHookToken // this container's
+	// UpdateHook and its token are carried by a whole backup now, but
+	// stay this computer's when a sync or a join brings settings in.
 	s.WindowMaximised, s.KeepAwake, s.KeepAwakeDisplay = cur.WindowMaximised, cur.KeepAwake, cur.KeepAwakeDisplay
 	s.WindowAt, s.OnTop = cur.WindowAt, cur.OnTop
 	s.TrayUsages, s.TrayUsage, s.TrayUsageEvery, s.TrayNoLogos, s.TrayNoBird, s.TrayPace, s.TrayNoCost = cur.TrayUsages, cur.TrayUsage, cur.TrayUsageEvery, cur.TrayNoLogos, cur.TrayNoBird, cur.TrayPace, cur.TrayNoCost
@@ -2410,8 +2302,7 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.RedactModelDir = cur.RedactModelDir       // a folder of this computer's
 	s.RedactModelDevice = cur.RedactModelDevice // a GPU of this computer's
 	s.ClaudeRunsMost = cur.ClaudeRunsMost
-	s.ClaudeCodeNoDownload = cur.ClaudeCodeNoDownload
-	s.RequestArchiveLocal, s.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB
+	s.RequestArchiveLocal, s.RequestArchiveLocalMB, s.RequestDebug = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB, cur.RequestDebug
 	s.AgentsHere = cur.AgentsHere
 	s.ClientLooks = cur.ClientLooks // the clients' words and icons are this computer's
 	// the agents' telemetry is in this computer's files, turned off by
@@ -2739,7 +2630,7 @@ func loadChecked() (Settings, error) {
 // what `magpie settings list` shows as each one's default, and what
 // `magpie settings reset` puts back.
 func Defaults() Settings {
-	return Settings{DockSettled: true}.normal()
+	return Settings{DockSettled: true, NoAutoDownload: true}.normal()
 }
 
 // settleDock reads a Dock choice written before With window was the
@@ -2788,6 +2679,7 @@ func parse(b []byte) (Settings, error) {
 	parses.Add(1)
 	perr := json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &s)
 	if perr == nil {
+		applyNoAutoDownloadDefault(b, &s)
 		s = s.settleDock()
 		// only what parsed whole is kept: a last good generation read in
 		// its place is read again, as is a file that can't be read at all
@@ -2801,10 +2693,24 @@ func parse(b []byte) (Settings, error) {
 	if ferr == nil {
 		s = Settings{}
 		_ = json.Unmarshal(bytes.TrimPrefix(bak, []byte("\xef\xbb\xbf")), &s)
-	} else if len(bytes.TrimSpace(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")))) != 0 {
-		err = fmt.Errorf("could not read settings at %s: %w", Path(), perr)
+		applyNoAutoDownloadDefault(bak, &s)
+	} else {
+		s.NoAutoDownload = true
+		if len(bytes.TrimSpace(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")))) != 0 {
+			err = fmt.Errorf("could not read settings at %s: %w", Path(), perr)
+		}
 	}
 	return s.settleDock().normal(), err
+}
+
+func applyNoAutoDownloadDefault(raw []byte, s *Settings) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")), &fields) != nil {
+		return
+	}
+	if _, ok := fields["noAutoDownload"]; !ok {
+		s.NoAutoDownload = true
+	}
 }
 
 // parses counts settings.json's parses (Parses).
@@ -3388,28 +3294,7 @@ func saveOwn(s Settings) error {
 	if s.TurnDoneAlert < 0 || s.TurnDoneAlert > 86400 {
 		return fmt.Errorf("a turn is said done after 1 to 86400 seconds, or 0 for off, not %d", s.TurnDoneAlert)
 	}
-	if err := CheckBark(s.BarkServer, s.BarkKey, s.BarkDaily); err != nil {
-		return err
-	}
-	if err := CheckTelegram(s.TelegramToken, s.TelegramChat); err != nil {
-		return err
-	}
-	if err := CheckTelegramAPI(s.TelegramAPI); err != nil {
-		return err
-	}
-	if err := CheckDiscord(s.DiscordWebhook); err != nil {
-		return err
-	}
 	if err := CheckUpdateHook(s.UpdateHook, s.UpdateHookToken); err != nil {
-		return err
-	}
-	if err := CheckPushover(s.PushoverToken, s.PushoverUser); err != nil {
-		return err
-	}
-	if err := CheckDingTalk(s.DingTalkWebhook, s.DingTalkSecret); err != nil {
-		return err
-	}
-	if err := CheckServerChan(s.ServerChanKey); err != nil {
 		return err
 	}
 	if math.IsNaN(s.BalanceAlert) || math.IsInf(s.BalanceAlert, 0) || s.BalanceAlert < 0 {
@@ -3462,11 +3347,6 @@ func saveOwn(s Settings) error {
 	if s.SyncProxy != "" && s.SyncProxy != "direct" && !IsProxyRef(s.SyncProxy) {
 		s.SyncProxyCustom = s.SyncProxy
 	}
-	switch s.UpdateSource {
-	case "", UpdateSourceSite, UpdateSourceGitHub:
-	default:
-		return fmt.Errorf("the update source must be site or github, not %q", s.UpdateSource)
-	}
 	s.Translate = strings.TrimSpace(s.Translate)
 	if s.Translate != "" && s.Translate != "off" && !strings.Contains(s.Translate, "/") {
 		return fmt.Errorf("the translation model must be a model's id such as openai/gpt-5-mini, or off, not %q", s.Translate)
@@ -3510,10 +3390,6 @@ func saveOwn(s Settings) error {
 	s.CodexOpen = strings.TrimSpace(s.CodexOpen)
 	if !slices.Contains(CodexOpens, s.CodexOpen) {
 		return fmt.Errorf("Open Codex with must be one of %q, not %q", CodexOpens[1:], s.CodexOpen)
-	}
-	s.RedactRouteTo = strings.TrimSpace(s.RedactRouteTo)
-	if s.RedactRouteTo != "" && !strings.Contains(s.RedactRouteTo, "/") {
-		return fmt.Errorf("the model for requests masking would change must be a model's id such as ollama/qwen3, not %q", s.RedactRouteTo)
 	}
 	s.DesktopSubagentModel = strings.TrimSpace(s.DesktopSubagentModel)
 	if s.DesktopSubagentModel != "" && !strings.Contains(s.DesktopSubagentModel, "/") {
@@ -3756,14 +3632,7 @@ func (s Settings) normal() Settings {
 			s.CheckinAtOf = nil
 		}
 	}
-	s.BarkServer, s.BarkKey, s.BarkDaily = normalBark(s.BarkServer, s.BarkKey, s.BarkDaily)
-	s.TelegramToken, s.TelegramChat = strings.TrimSpace(s.TelegramToken), strings.TrimSpace(s.TelegramChat)
-	s.TelegramAPI = NormalTelegramAPI(s.TelegramAPI)
-	s.DiscordWebhook = strings.TrimSpace(s.DiscordWebhook)
 	s.UpdateHook, s.UpdateHookToken = strings.TrimSpace(s.UpdateHook), strings.TrimSpace(s.UpdateHookToken)
-	s.PushoverToken, s.PushoverUser = strings.TrimSpace(s.PushoverToken), strings.TrimSpace(s.PushoverUser)
-	s.DingTalkWebhook, s.DingTalkSecret = strings.TrimSpace(s.DingTalkWebhook), strings.TrimSpace(s.DingTalkSecret)
-	s.ServerChanKey = strings.TrimSpace(s.ServerChanKey)
 	// a reply's model name: memberModel, as a magpie before replyModel
 	// kept it, when replyModel isn't set, and kept beside it for that
 	// magpie

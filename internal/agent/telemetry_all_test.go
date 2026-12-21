@@ -31,17 +31,11 @@ func onPath(t *testing.T, names ...string) {
 // never written over.
 func TestTelemetryAllOff(t *testing.T) {
 	home, gpath := telemetryHome(t, ".gemini/settings.json", `{"ui": {"theme": "x"}}`)
-	onPath(t, "gemini", "qwen", "codex")
-	qpath := filepath.Join(home, ".qwen", "settings.json")
-	writeAt(t, qpath, `{}`)
+	onPath(t, "gemini", "codex")
 	// Codex: the user keeps analytics on themselves
 	const codexTheirs = "[analytics]\nenabled = true\n"
 	cpath := filepath.Join(home, ".codex", "config.toml")
 	writeAt(t, cpath, codexTheirs)
-	// Qwen Code off by its own row before
-	if err := qwen(home).SetTelemetry(true); err != nil {
-		t.Fatal(err)
-	}
 
 	err := SetTelemetryAll(true)
 	if err == nil || !strings.Contains(err.Error(), "Codex") {
@@ -59,9 +53,6 @@ func TestTelemetryAllOff(t *testing.T) {
 	// an agent's own row is held while it is on
 	if err := gemini(home).SetTelemetry(false); !errors.Is(err, ErrTelemetryAllOff) {
 		t.Fatalf("Gemini CLI's row turned on under the switch: %v", err)
-	}
-	if err := qwen(home).SetTelemetry(false); !errors.Is(err, ErrTelemetryAllOff) {
-		t.Fatalf("Qwen Code's row turned on under the switch: %v", err)
 	}
 
 	// Claude Code found later
@@ -91,16 +82,8 @@ func TestTelemetryAllOff(t *testing.T) {
 	if _, ok := jsonAt(t, cl, "env.DISABLE_TELEMETRY"); ok {
 		t.Fatalf("Claude Code not back on:\n%s", readFile(cl))
 	}
-	// Qwen Code's own row said off: it stays off
-	if st := telemetryOf(t, qwen(home)); !st.Off {
-		t.Fatalf("Qwen Code's own off was undone: %+v", st)
-	}
 	if readFile(cpath) != codexTheirs {
 		t.Fatalf("Codex's file changed:\n%s", readFile(cpath))
-	}
-	// and the rows are the user's again
-	if err := qwen(home).SetTelemetry(false); err != nil {
-		t.Fatal(err)
 	}
 }
 

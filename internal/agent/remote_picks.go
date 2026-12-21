@@ -47,7 +47,7 @@ const remoteAsk = 4 * time.Second
 // provider starts its agents on.
 func SharedModels() map[string]map[string]string {
 	out := map[string]map[string]string{}
-	for _, a := range DetectedIn(All()) {
+	for _, a := range DetectedIn(Supported()) {
 		if m := a.sharedModels(); len(m) > 0 {
 			out[a.ID] = m
 		}
@@ -217,7 +217,7 @@ func followRemote(ctx context.Context) {
 	if len(picks) == 0 {
 		return
 	}
-	as := DetectedIn(All())
+	as := DetectedIn(Supported())
 	connectFromRemote(as, picks)
 	for _, a := range as {
 		if a.Native != nil || a.Disconnected() || !a.Wired() {

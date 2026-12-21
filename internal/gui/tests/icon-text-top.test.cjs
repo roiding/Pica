@@ -33,10 +33,6 @@ const assets = path.resolve(__dirname, process.env.MAGPIE_ASSETS || "../assets")
 // pairs drawn otherwise on purpose: a piece of the icon's or the words'
 // path, and why
 const ALLOW = [
-  // the Add sheet's partner tiles: partner-tile-top.test.cjs holds the
-  // logo to the name's own letters, on a whole pixel, 0.5 to 1px over the
-  // capitals
-  ["button.tile.two > span.ic", "partner-tile-top.test.cjs"],
   // a Usage row (by agent, model, account): usage-row-logo-top.test.cjs
   // holds its logo to the name's own letters, a CJK name's or a lower-case
   // one's too, which stand up to 2px over the capitals
@@ -92,7 +88,6 @@ function server(lang) {
     { id: "openai", name: "OpenAI", icon: "file:logo.svg", preset: "openai", host: "api.openai.com", models: [{ id: "gpt-5", on: true }], agents: [], key: { set: true, masked: "sk-…ab12" } },
     { id: "codex-sub", name: "ChatGPT Pro", icon: "file:logo.svg", host: "chatgpt.com", models: [{ id: "gpt-5", on: true }, { id: "gpt-5-codex", on: true }], agents: [], key: { set: false }, account: { user: "someone.with.a.long.address@example.com", agentName: "Codex", plan: "Pro", logins: [] } },
   ];
-  const partners = [{ id: "kimi-p", name: "Kimi Code", icon: "file:logo.svg", kind: "partner", sponsored: true, notes: { en: "One plan, every agent shares it", zh: "一份订阅，所有 agent 共享额度", ja: "ひとつのプランを全エージェントで" }, chat: "https://api.kimi.example.com/v1" }];
   const presets = [{ id: "openai", name: "OpenAI", icon: "file:logo.svg", kind: "vendor", chat: "https://api.openai.example.com/v1" }];
   return async (route) => {
     const url = new URL(route.request().url());
@@ -102,8 +97,7 @@ function server(lang) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: stateAgents, profiles: [], settings });
     if (url.pathname === "/api/settings") return json(settings);
-    if (url.pathname === "/api/partner") return route.fulfill({ status: 204, body: "" });
-    if (url.pathname === "/api/providers") return json({ providers, presets: [...partners, ...presets], excluded: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999", calls: [] }, plugins: pluginSubs });
+    if (url.pathname === "/api/providers") return json({ providers, presets, excluded: [], gateway: { running: true, window: true, url: "http://127.0.0.1:3999", calls: [] }, plugins: pluginSubs });
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [], models: [] });
     if (url.pathname === "/api/gateway/trace") return json({ routes: [] });
     if (url.pathname === "/api/window/fit") return route.fulfill({ status: 204, body: "" });

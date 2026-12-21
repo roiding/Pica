@@ -220,7 +220,7 @@ func codexSubAgentsV1Warning(path string, routed bool) string {
 // here, as the Settings row asks it (the page can't reach the config itself).
 // "" when there is no Codex, or no conflict.
 func CodexSubAgentsV1Warning() string {
-	a, err := Find("codex")
+	a, err := FindIn(Supported(), "codex")
 	if err != nil || a.Routed == nil {
 		return ""
 	}

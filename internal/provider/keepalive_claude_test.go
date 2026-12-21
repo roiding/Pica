@@ -332,7 +332,7 @@ func TestRenewLoginsFailedWaitsItsTurn(t *testing.T) {
 	if got := took(); !slices.Equal(got, []string{claudeAccountDir(first)}) {
 		t.Fatalf("look 4 ran %q", got)
 	}
-	// `magpie accounts refresh` tries it at once, waiting or not
+	// a refresh tries it at once, waiting or not
 	if rs := RenewLogins(context.Background(), 0); len(rs) != 2 {
 		t.Fatalf("refresh: %+v", rs)
 	}

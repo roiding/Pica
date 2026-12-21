@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// magpie plugin says which plugins are gateway middleware and their hooks,
+// pica plugin says which plugins are gateway middleware and their hooks,
 // or why one didn't load; a middleware plugin has no provider to sign in
 // to, so the list had nothing under it.
 func TestPluginListSaysMiddleware(t *testing.T) {
@@ -56,8 +56,8 @@ func TestPluginListSaysMiddleware(t *testing.T) {
 	}
 }
 
-// magpie plugin off, on and rm take a plugin's short name, as options
-// does: `magpie plugin off think-tags` said there was no such plugin.
+// pica plugin off, on and rm take a plugin's short name, as options
+// does: `pica plugin off think-tags` said there was no such plugin.
 func TestPluginOnOffRmShortName(t *testing.T) {
 	groupsHome(t)
 	t.Cleanup(plugin.Settle)

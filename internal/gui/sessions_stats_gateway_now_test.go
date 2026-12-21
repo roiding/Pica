@@ -14,16 +14,13 @@ import (
 
 // Usage › Sessions lists only the sessions the range's stats name
 // (renderSessions' st.keys). A gateway session's first call is in
-// /api/sessions at once, so the stats asked beside it name it too: not
-// the kept stats from before the call, which left the new session off the
-// page until a later poll's read behind, and a Reload asked again within
-// seconds found nothing new (gakiclin1 on X: Requests kept updating,
-// Sessions didn't).
+// /api/sessions at once, so the stats asked beside it name it too: the
+// gateway-only stats never wait for a background read of client history.
 func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	sandboxHome(t)
 	sessions.Reset()
 	forgetStats()
-	t.Cleanup(func() { settleStats(t); sessions.Reset(); forgetStats() })
+	t.Cleanup(func() { sessions.Reset(); forgetStats() })
 	mux := http.NewServeMux()
 	sessionRoutes(mux, folderOnly{})
 	ask := func(path, had string) (*httptest.ResponseRecorder, []string) {
@@ -66,8 +63,6 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	w, _ := ask("/api/sessions/stats?days=0", "")
 	tag := w.Header().Get("X-Magpie-Tag")
 
-	// a new conversation, the page polling again within seconds: the
-	// list has it, and so do the stats, asked with the tag of the last
 	call("second")
 	if _, keys := ask("/api/sessions", ""); !slices.Contains(keys, "opencode:second") {
 		t.Fatalf("the list doesn't have the new session: %v", keys)
@@ -80,22 +75,11 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 		t.Fatalf("days=7 asked after the new session's call: %v", keys)
 	}
 
-	// kept stats older than the read-behind's bar: answered with the new
-	// call too, not the old answer while the files are read again
-	settleStats(t)
-	statsMemo.Lock()
-	for _, k := range statsMemo.m {
-		k.at = time.Now().Add(-time.Minute)
-	}
-	statsMemo.Unlock()
 	call("third")
 	if _, keys := ask("/api/sessions/stats?days=0", ""); !slices.Contains(keys, "opencode:third") {
-		t.Fatalf("asked while the kept stats were read again behind: %v", keys)
+		t.Fatalf("asked after a new call: %v", keys)
 	}
 
-	// nothing written since: the same stats, the same gen, the tag answered
-	// the same
-	settleStats(t)
 	_, gen := statsForGen(0)
 	w, _ = ask("/api/sessions/stats?days=0", "")
 	tag = w.Header().Get("X-Magpie-Tag")
@@ -105,22 +89,4 @@ func TestStatsNameANewGatewaySessionAtOnce(t *testing.T) {
 	if w, _ := ask("/api/sessions/stats?days=0", tag); w.Header().Get("X-Magpie-Same") != "1" {
 		t.Errorf("with no call written, asked with its own tag: same %q", w.Header().Get("X-Magpie-Same"))
 	}
-}
-
-// settleStats waits for every read behind of the kept stats to end.
-func settleStats(t *testing.T) {
-	t.Helper()
-	for range 1000 {
-		busy := false
-		statsMemo.Lock()
-		for _, k := range statsMemo.m {
-			busy = busy || k.busy
-		}
-		statsMemo.Unlock()
-		if !busy {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("a read behind of the stats never ended")
 }

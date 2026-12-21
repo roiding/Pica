@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/desktopdir"
 )
 
@@ -65,14 +64,6 @@ func (a *Agent) cliHeld() (held, known bool) {
 	switch a.ID {
 	case "claude":
 		at = []string{filepath.Join(home, ".claude", "local", exe("claude"))}
-		// the Claude Code magpie downloaded for a machine with none (a
-		// server's, claudecode.Install): magpie's own runs make ~/.claude,
-		// and `magpie claude` starts it, so the folder is no leftover. A
-		// systemd service's Agents page said Claude's CLI was not found
-		// while that Claude Code answered its requests (Wing8Aqua on X).
-		if p, _ := claudecode.Downloaded(); p != "" {
-			at = append(at, p)
-		}
 	case "opencode":
 		at = []string{filepath.Join(home, ".opencode", "bin", exe("opencode"))}
 	case "penguin":
@@ -184,7 +175,7 @@ func (a *Agent) cliHeld() (held, known bool) {
 // there for Cindy's bundled Claude Code alone: Cindy's copy is here and
 // nothing else that is Claude Code or reads the folder as it does (as
 // cliHeld looks for them): no claude command where magpie or a terminal
-// finds one, no ~/.claude/local, no copy of magpie's, no editor
+// finds one, no ~/.claude/local, no editor
 // extension, no Claude Desktop, no JetBrains or Zed agent. Cindy strips
 // CLAUDE_CONFIG_DIR when it starts, so a folder that variable names is
 // the user's own Claude Code's.
@@ -203,9 +194,6 @@ func claudeOnlyCindys(a *Agent, home string) bool {
 		return false
 	}
 	if isFile(filepath.Join(home, ".claude", "local", exe("claude"))) {
-		return false
-	}
-	if p, _ := claudecode.Downloaded(); p != "" {
 		return false
 	}
 	if agentHostSDK(home, "claude") || extensionHere(home, "anthropic.claude-code") || appHere("Claude.app") || desktopdir.OS == "windows" && desktopInstalled(home) {

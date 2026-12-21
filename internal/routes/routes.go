@@ -20,6 +20,9 @@ import (
 
 // Seat is one route of a pool, as a strategy weighs it.
 type Seat struct {
+	// Extra holds the fields a strategy asked for, keyed by field name.
+	// It is nil for an old strategy or one with no declaration.
+	Extra map[string]any
 	// Key is who it is: the account or key's rest key, the same for the
 	// same route from request to request
 	Key string
@@ -133,6 +136,10 @@ type Strategy struct {
 	// strategy that keeps a round per pool. It is asked with two seats or
 	// more.
 	Order func(pool string, seats []Seat) []int
+	// Fields are the extra route field names this strategy asked for.
+	// The gateway copies only these from a candidate's published values
+	// into Seat.Extra; an empty list leaves the original seat shape.
+	Fields []string
 	// Exact: its order stands as it says. Otherwise, of a provider's API
 	// keys, those that fit the request better go first, each kept in its
 	// order among those alike.

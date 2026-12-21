@@ -64,7 +64,7 @@ func TestIdleStatsLetGo(t *testing.T) {
 		t.Fatalf("after the idle timer: %d ranges, %d overviews, %d tags kept; want none", n, o, tags)
 	}
 	// the projection every range's gateway sessions are read out of goes
-	// with them: the warm-up builds it at start, and it was kept for good
+	// with them, and the next ask builds it from the ledger again
 	if usage.GatewaySessionsKept() {
 		t.Fatal("the gateway projection was kept after the idle timer")
 	}
@@ -75,30 +75,5 @@ func TestIdleStatsLetGo(t *testing.T) {
 	}
 	if !sameStats(before, after) {
 		t.Fatal("the range read again differs from the one let go")
-	}
-}
-
-// A range being read again behind the page is not let go under it: the
-// read would put back a range the memo no longer has.
-func TestIdleStatsWaitForABusyRead(t *testing.T) {
-	forgetStats()
-	t.Cleanup(forgetStats)
-	statsFor(0)
-	statsMemo.Lock()
-	statsMemo.m[0].busy = true
-	statsMemo.Unlock()
-	t.Cleanup(func() {
-		statsMemo.Lock()
-		if k := statsMemo.m[0]; k != nil {
-			k.busy = false
-		}
-		statsMemo.Unlock()
-	})
-	forgetIdleStats()
-	statsMemo.Lock()
-	kept := statsMemo.m[0] != nil
-	statsMemo.Unlock()
-	if !kept {
-		t.Fatal("a range being read again was let go")
 	}
 }

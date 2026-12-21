@@ -3,11 +3,11 @@
 // jinpwng on X: sync only the library, leave each computer's
 // providers, settings and models alone, see what an apply changes first,
 // and roll it back):
-// - The form's What syncs: Providers, With their API keys under it,
-//   Settings, Agents' models and Library up front; Profiles, Usage
-//   and Sign-ins under Advanced, folded. Providers unticked hides the keys
-//   tick. Save posts providers and settings false, and nothing for a part
-//   left as it was (an old setup is saved as it was).
+// - The form's What syncs: Providers with the always-carried keys hint under
+//   it, Settings, Agents' models and Library up front; Profiles, Usage and
+//   the sign-ins hint under Advanced, folded. Providers unticked hides the
+//   keys hint. Save posts providers and settings false, and nothing for a
+//   part left as it was (an old setup is saved as it was).
 // - Saved, the line under the sync says what stays on each computer.
 // - Preview… shows what comes here and what goes up, by item, and Sync now
 //   sends the preview's token; a stale one is shown again, as it is now.
@@ -32,7 +32,7 @@ const tr = (lang, k, vars = {}) => {
 };
 
 const minAgo = new Date(Date.now() - 60000).toISOString();
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: minAgo, applied: { at: minAgo, parts: ["library"] } };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: minAgo, applied: { at: minAgo, parts: ["library"] } };
 const plan = (token) => ({
   token,
   parts: [
@@ -155,21 +155,27 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await click(first.locator("button", { hasText: exact(w("Edit")) }));
         const form = list.locator(".sync-form");
         const tickOf = (k) => form.locator("label.tick").filter({ hasText: exact(w(k)) });
-        const prov = tickOf("Providers"), keys = tickOf("With their API keys"), sets = tickOf("Settings");
-        for (const k of ["Providers", "With their API keys", "Settings", "Agents' models"]) {
+        const prov = tickOf("Providers"), sets = tickOf("Settings");
+        const keysSay = form.locator(".sync-keys-say");
+        const keysText = w("Every sync carries API keys; the old setting is ignored.");
+        for (const k of ["Providers", "Settings", "Agents' models"]) {
           assert.equal(await tickOf(k).isVisible(), true, `${k} up front`);
           assert.equal(await tickOf(k).locator("input").isChecked(), true, `${k} on for a setup from before the choice`);
         }
+        assert.equal(await tickOf("With their API keys").count(), 0, "the removed keys tick is still shown");
+        assert.equal(await keysSay.isVisible(), true, "the always-carried keys hint shows with providers on");
+        assert.equal(await keysSay.textContent(), keysText);
         const adv = form.locator("details.sync-advanced");
         assert.equal(await adv.evaluate((d) => d.open), false, "Advanced open with nothing in it set");
         assert.equal(await tickOf("Profiles").isVisible(), false, "Profiles up front");
         await click(prov.locator("input"));
-        assert.equal(await keys.isVisible(), false, "the keys tick with providers off");
+        assert.equal(await keysSay.isVisible(), false, "the keys hint with providers off");
         await click(prov.locator("input"));
-        assert.equal(await keys.isVisible(), true, "the keys tick gone with providers on");
+        assert.equal(await keysSay.isVisible(), true, "the keys hint gone with providers on");
         await click(prov.locator("input"));
         await click(sets.locator("input"));
         await noneWider(page, "#syncList .row.pref, #syncList .sync-form, #syncList .sync-form .bar > button");
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button", { hasText: exact(w("Save")) }));
         const saved = await waitPosts("/api/davsync/save", 1);
         assert.equal(saved.providers, false);

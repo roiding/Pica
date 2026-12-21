@@ -14,7 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `magpie update` in the Docker image (/magpie, run as nonroot) failed with
+// `pica update` in the Docker image (/magpie, run as nonroot) failed with
 // the rename's "permission denied"; it now says to pull the new image:
 // the found release's own tag, not :latest, which on the Daily or Stable
 // channel holds another release (fishmagic80 on X). Outside a container
@@ -47,7 +47,7 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 
 	updateInContainer = func() bool { return true }
 	err := updateCmd([]string{"update"})
-	if err == nil || !strings.Contains(err.Error(), "the image of 0.1.11 (docker pull ghcr.io/yetone/magpie:0.1.11)") {
+	if err == nil || !strings.Contains(err.Error(), "the image of 0.1.11 (docker pull ghcr.io/yetone/pica:0.1.11)") {
 		t.Fatalf("in a container: %v", err)
 	}
 
@@ -58,7 +58,7 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 }
 
 // With an update webhook set (MAGPIE_UPDATE_HOOK, as a compose file sets
-// it; Sunwuyuan on Discord), `magpie update` in a container asks it for
+// it; Sunwuyuan on Discord), `pica update` in a container asks it for
 // the version out instead of saying to pull the image, with its token, and
 // a webhook that refuses is said with its status and without its path or
 // token.

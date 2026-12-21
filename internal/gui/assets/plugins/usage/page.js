@@ -207,7 +207,6 @@ async function loadUsage(asked, range) {
   if (usageTab !== "requests") ledPending(false);
   if (usageTab === "sessions") return loadSessions();
   if (usageTab === "requests") return loadLedger(asked && ledger && ledgerWant === ledParams({ offset: ledOffset, limit: LED_PAGE }) ? "open" : false);
-  if (usageTab === "context") return window.loadContext?.();
   // the figures on hand are this period's: opened again (its tab pressed
   // while on it, the Overview's tab) they stay, and are read again behind
   // them as the timer reads them, so the page neither empties nor moves
@@ -299,14 +298,14 @@ function renderPeriod(loading) {
   slide(seg, "period");
 }
 
-// On a phone the head's period, Sessions' range and Context's days are
-// one menu, "7 days ⌄", over whichever of them the tab shows, so the tabs
+  // On a phone the head's period and Sessions' range are
+  // one menu, "7 days ⌄", over whichever of them the tab shows, so the tabs
 // are the head's one strip there (app.css hides the strips). It follows
 // that strip as each tab redraws its own, and a pick clicks the strip's
 // option, so every choice keeps the one handler it has.
 {
   const b = $("#usageRangeMenu");
-  const strips = ["#period", "#sessRange", "#ctxRange"].map((q) => $(q));
+  const strips = ["#period", "#sessRange"].map((q) => $(q));
   const shown = () => {
     const box = strips.find((x) => !x.hidden);
     const seg = box && (box.matches(".segs") ? box : box.querySelector(".segs"));
@@ -3097,7 +3096,7 @@ function ledDetail(r) {
   if (r.pricing_model) add("API price reference", r.pricing_model);
   // with the archive on, a request it has no copy of says so: from before
   // it was on, or not through the gateway
-  if (!r.archive && !r.computer && (providers?.gateway?.archive?.on ?? state.settings?.requestArchive)) add("Request archive", t("Not archived"), "muted");
+  if (!r.archive && !r.computer && (providers?.gateway?.archive?.on ?? state.settings?.requestArchiveLocal)) add("Request archive", t("Not archived"), "muted");
   const detail = el("div", "led-detail");
   const box = el("div", "led-box");
   box.append(dl.childElementCount ? dl : el("span", "faint", t("Nothing more was kept of this request")));
@@ -4839,44 +4838,6 @@ function sessModelsText(s) {
   return sessModelNames(s.models.slice(0, 2).map((m) => m.model)) + (s.models.length > 2 ? " +" + (s.models.length - 2) : "") + (via ? " " + via : "");
 }
 
-// A session's line in its details, on the Sessions page and in the Usage
-// page's Sessions list (liang_yongxiang on Discord: Routing tells how full
-// one request's window was, the Sessions page told it of no turn): its
-// prompts request by request against its window, drawn as the Context tab
-// draws its sessions (context.js), and the fullest one's share. A point
-// opens its request in Routing, with its card. Asked of the server for a
-// session the gateway sent calls of (s.via) when its details are drawn,
-// kept a while so a redraw draws it at once; shown(false) when the gateway
-// kept none of its prompts.
-const sessCtxLines = new Map(); // agent/id -> { at, c, wait }
-const SESS_CTX_AGAIN = 30000;
-function sessCtxLine(s, shown) {
-  const box = el("span", "ctx-line");
-  const k = s.agent + "/" + s.id;
-  const draw = (c) => {
-    if (!c?.points?.length) { shown(false); return; }
-    const fmtK = window.ctxFmt, fill = c.window ? c.peak / c.window : 0;
-    const [tone] = window.ctxHealth(fill);
-    const peak = el("span", "ctx-sess-peak " + tone, c.window ? Math.round(fill * 100) + "%" : fmtK(c.peak));
-    peak.dataset.tt = t("Its largest prompt: {tokens} of {window}", { tokens: fmtK(c.peak), window: fmtK(c.window) });
-    box.replaceChildren(window.ctxSpark(c.points, c.latestId, c.window, (pt) => {
-      if (!featuresOff.has("routing")) window.openRoute(pt.id, pt.time, { context: true }).catch(statusErr);
-    }), peak);
-    shown(true);
-  };
-  let got = sessCtxLines.get(k);
-  if (got?.c !== undefined) draw(got.c);
-  else shown(false);
-  if (!got || (!got.wait && Date.now() - got.at > SESS_CTX_AGAIN)) {
-    got = { at: Date.now(), c: got?.c, wait: null };
-    const q = new URLSearchParams({ agent: s.agent, id: s.id, from: s.start || s.last || "", to: s.last || "" });
-    got.wait = api("context/session?" + q).then((d) => { got.c = d?.session || null; }, () => {}).finally(() => { got.wait = null; got.at = Date.now(); });
-    sessCtxLines.set(k, got);
-  }
-  got.wait?.then(() => { if (box.isConnected) draw(got.c); });
-  return box;
-}
-
 // sessUsageDetail adds to a session's details what it spent by model, and
 // what the gateway sent its calls to, at what reasoning; line(label, value)
 // adds a line of the details
@@ -4898,12 +4859,6 @@ function sessUsageDetail(d, s, line) {
     d.append(m);
   }
   (s.via || []).forEach((v, i) => line(i ? "" : t("Routed"), viaText(v) + " · " + t("{n} tokens", { n: fmtN(v.tokens) }) + (v.credited ? " · " + ledCredits(v).textContent : "")));
-  // how full its context was, request by request
-  if (s.via?.length && window.ctxSpark) {
-    const l = el("div", "sess-line sess-ctx");
-    l.append(el("span", "k", t("Context")), sessCtxLine(s, (on) => { l.hidden = !on; }));
-    d.append(l);
-  }
 }
 
 // one place a session's calls went through magpie, in words
@@ -4911,7 +4866,7 @@ function viaText(v) {
   return `${v.provider}/${v.model}` + (v.effort ? " · " + v.effort : "") + " · " + t("{n} calls", { n: v.calls });
 }
 
-const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"], ["context", "Context"]];
+const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"]];
 let usageTab = "usage";
 try { const k = localStorage.getItem("magpie.usageTab"); if (USAGE_TABS.some(([id]) => id === k)) usageTab = k; } catch {}
 let sessAgent = "all";
@@ -4989,15 +4944,12 @@ function renderUsageTab() {
   }
   slide(seg, "usageTab");
   const on = usageTab === "sessions";
-  // the Context tab has its own range, in its pane
-  $("#period").hidden = on || usageTab === "context";
+  $("#period").hidden = on;
   $("#sessRange").hidden = !on;
-  $("#ctxRange").hidden = usageTab !== "context";
   $("#usagePane").hidden = usageTab !== "usage";
   $("#ledgerPane").hidden = usageTab !== "requests";
   $("#sessionsPane").hidden = !on;
   ledReqShown();
-  $("#contextPane").hidden = usageTab !== "context";
 }
 
 const sessDays = () => SESS_RANGES.find(([id]) => id === sessRange)[2];
@@ -6148,7 +6100,6 @@ let usageFlight = null, usageQueued = false, usageQueuedNow = false;
 function usageDrawn() {
   if (usageTab === "sessions") return !!(sessions && sessStats);
   if (usageTab === "requests") return !!ledger;
-  if (usageTab === "context") return true; // loadContext keeps what it drew when nothing changed
   return !!usage && !$("#view-usage").classList.contains("loading");
 }
 function refreshUsage(now = false) {
@@ -6170,8 +6121,6 @@ function refreshUsage(now = false) {
       } else if (usageTab === "requests") {
         // the newest page takes the requests as they come; an older one stays put
         if (ledger && (want || !ledOffset)) await loadLedger(true);
-      } else if (usageTab === "context") {
-        await window.loadContext?.();
       } else {
         // the reader asking reads the allowances afresh, a Claude account's by
         // running Claude Code's own /usage (the backend runs it at most once in 30s)

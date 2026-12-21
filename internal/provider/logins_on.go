@@ -30,6 +30,9 @@ var savedTokenMu = filelock.Mutex{Path: func() string { return loginsPath() + ".
 // way a time it was off until is gone: on is on, off is off until turned
 // on again (SetLoginOffFor).
 func SetLoginOn(agent, user string, on bool) error {
+	if !serveAccountID(agent) {
+		return errAccountDiscoveryOff
+	}
 	if err := setLoginOn(agent, user, on); err != nil {
 		return err
 	}
@@ -263,6 +266,9 @@ func renewSavedLoginFrom(ctx context.Context, agent, user, stale string) (tok, a
 }
 
 func renewSaved(ctx context.Context, agent, user string, force bool, stale string) (tok, accountID string, err error) {
+	if !serveAccountID(agent) {
+		return "", "", errAccountDiscoveryOff
+	}
 	ctx = ViaLogin(ctx, agent, user) // refreshed through the account's own proxy
 	savedTokenMu.Lock()
 	defer savedTokenMu.Unlock()

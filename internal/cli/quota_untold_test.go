@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// A provider named to `magpie quota` with no card is told as what it is:
+// A provider named to `pica quota` with no card is told as what it is:
 // a subscription's account with nothing read of it yet, never a key with
 // no balance endpoint. agy-cli's card, gone while its read was still
 // under way, was called "kind: balance … no balance endpoint known"

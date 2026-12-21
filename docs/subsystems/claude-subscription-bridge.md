@@ -10,63 +10,25 @@ meet it.
 ## Which Claude Code runs
 
 `claudeBinary` (and the sign-in's `claudeExecutable`) take
-`claudecode.Find`: the machine's own `claude` (`claudecode.Own`), else the
-one `magpie claude-code install` downloaded into
-`<cache>/claude-code/<version>/` (`internal/claudecode`), else, on Windows,
-one in WSL. The download is Anthropic's native build from
-`downloads.claude.ai/claude-code-releases`, the "latest" channel, as
-`claude.ai/install.sh` takes it: the release's `manifest.json` gives the
-platform's SHA-256 and size, and a build that doesn't match both is not
-kept. It is made for a machine without Claude Code, a server or a
-container (Jorben on Discord): by `magpie claude-code install`, by yes to
-`magpie accounts add claude`'s offer, by a Claude sign-in in the window
-(`cliFor("claude")`, Kabubu01 on X), and, for an account that never ran
-that sign-in, by `provider.FetchClaudeCode` (Alex on Discord, in Docker):
-the window starts it when a Claude account is added by setup-token or
-import, and `claudeToRun` when a run or an account's test finds no Claude
-Code. That run is answered 503 with `claudeMissingSaid`, "magpie is
-downloading…" or the download's failure; routing reads it as a full
-room's (`claudeNoRoom`), so no Claude account rests and another provider
-in a group answers. One download runs at a time (`claude_code_fetch.go`):
-a sign-in waits for the one under way, and after one ends
-`FetchClaudeCode` starts no other for `claudeCodeRetry` (10 minutes), so
-a failing download isn't asked again for every request. It is not on PATH and stands
-in for no agent. It doesn't update itself (every run magpie starts sets
-`DISABLE_AUTOUPDATER`), so the serving magpie keeps it current
-(`claudecode.KeepCurrent`, a `WhileServing` loop): a minute after it
-starts and every six hours it asks for the latest release and downloads a
-newer one, checked the same way. The version it replaced is removed on the
-next look, not at once, as a run being started may hold its path;
-`magpie claude-code install` removes it at once. It does nothing when
-magpie downloaded none, when the machine has its own `claude`, or when
-`DISABLE_AUTOUPDATER` is set for magpie (alextjy on Discord: a container's
-download stayed at its first version across image updates). A failed look
-keeps the download as it is and is logged. `KeepCurrent`'s look and a
-download for an account just added can fall in the same minute, and both
-put the same release in place of one that doesn't load the tap: installs
-in one process take turns (`claudecode.installing`), one whose version
-is already in place takes it as it is, and each process writes its own
-`claude.part-<pid>`, which `prune` leaves alone.
+`claudecode.Find`: the user's installed `claude` (`claudecode.Own`), else,
+on Windows, one in WSL. Pica does not download, install, update, or remove
+Claude Code. `pica claude-code` reports the installed executable,
+`pica claude-code runs` controls how many subscription runs may be active,
+and `pica claude-code screen` reads a running process's screen. A legacy
+copy under `<cache>/claude-code/` from an earlier Pica release is ignored
+by the bridge; uninstall only cleans that folder up (`claudecode.Root`).
+There is no automatic download, no update loop, no preload probing, no
+"Download Claude Code automatically" setting, and no delete command.
 
-With "Download Claude Code automatically" off (Alex on Discord: a
-desktop install should download nothing and leave nothing behind), magpie
-downloads no Claude Code. It is on by default; the switch sits in the
-Claude subscription's Advanced (`claudeDlField` in `claudeapart.js`,
-`POST /api/settings/claude-code-download`) and in `magpie claude-code auto
-on|off`, and is kept per computer as settings.json's
-`claudeCodeNoDownload` (`settings.ClaudeCodeDownloadOff`; a settings file
-that can't be read counts as off). Off, `claudecode.Find` returns the
-user's own `claude` only, not a download kept from before; `install`
-refuses with `claudecode.ErrDownloadOff` (asked again before the rename,
-so a download under way when it was turned off isn't put in place);
-`KeepCurrent` looks for nothing; `FetchClaudeCode` and the sign-in's
-`missingCLI` start none. A run with no Claude Code is answered 503 with
-"Claude Code is not installed" and the official install command
-(`claudecode.Hint`, `InstallCommand`), routed like the download's 503, and
-a sign-in fails at once with the same command. Turned off with a download
-kept (`claudeCodeKept`), the switch offers "Delete downloaded Claude Code"
-(`POST /api/claude-code/remove`, `claudecode.Remove`), which removes
-`<cache>/claude-code` only, never a `claude` the user installed.
+A run or account test with no Claude Code is answered 503 with
+`claudeMissingSaid`, "Claude Code is not on this computer yet", followed by
+Anthropic's official installer command (`claudecode.Hint`,
+`InstallCommand`). Routing reads it as a full room's (`claudeNoRoom`), so no
+Claude account rests and another provider in a group answers. A Claude
+sign-in fails at once with the same command; Pica never fetches a binary for
+it. The user's own Claude Code updates itself; every run Pica starts sets
+`DISABLE_AUTOUPDATER=1` so a bridge run does not update it mid-turn, and
+Pica does not keep any copy current.
 
 With Claude's accounts kept apart from Claude Code (`provider.ClaudeIsolated`,
 #9811), no run is in the user's own `~/.claude`: every account, the first
@@ -77,39 +39,11 @@ bridge reads from that file (cache TTL, env) are still read
 ([providers and accounts](providers-accounts.md), *Accounts kept apart from
 Claude Code*).
 
-Each build magpie downloads is asked whether it loads the helper's tap
-(`internal/claudecode/preload.go`): it is run with `--version` and
-`BUN_OPTIONS=--preload <script>`, the script printing a word of its own
-and exiting, so a build that loads it never starts. Claude Code 2.1.339
-to 2.1.341 ignore `BUN_OPTIONS` (#9445), so with them every reply was
-told whole once it ended (a remote user's first token went from 3.2s to
-7.7s at the median and 20.1s at p90, the whole reply at once) and the
-safeguards weren't set. A build that doesn't load it is listed in
-`<cache>/claude-code/no-preload`, and `lastLoading` (2.1.337, the newest
-that does) is downloaded in its place: by `KeepCurrent`, for a download
-already on such a build or a newer release that is one, and by `Install`
-(`magpie claude-code install`, the sign-in's offer). `Latest` names
-`lastLoading` while the latest release is listed, so a listed release is
-downloaded once, and `Downloaded` passes over a listed version while one
-that loads the tap is there. A later release that loads it again is
-taken as before. A probe that couldn't run, or took over 30s, changes
-nothing. The machine's own Claude Code is not held back: it updates
-itself, and one on 2.1.339 or later loads no tap (#9445). The runs
-don't start it then (`claudecode.ForRuns`, `claudeFind`): when its
-version, read where it is installed without running it, is newer than
-`lastLoading` and the probe finds it doesn't load the tap, the version
-is listed and the runs start magpie's download, while that one loads
-it; `KeepCurrent` downloads `lastLoading` for such a machine with none
-downloaded (`keepFor`). Without the tap, auto mode's review never came
-back: Anthropic answers it in the stream's `message_delta`
-(`safeguard_results`), the transcript's message doesn't carry it, and
-Claude Code as the client, finding a reply with none, turned the
-server's check off for the session ("Auto mode server: Disabled (no
-result came back)", 時壹 on Discord; `TestClaudeTUIRealSafeguardResults`
-with a real 2.1.337 and 2.1.347). The user's own interactive Claude Code
-and the sign-in still run `Find`'s. With the download off, or an own
-build whose version can't be read, the own one still runs, and replies
-come whole with no review (Claude Code then classifies locally).
+Claude Code 2.1.339 and later ignore `BUN_OPTIONS` (#9445), so the helper's
+tap does not load there: replies are told whole once they end, and the
+status-line helper supplies usage instead. The user's own interactive
+Claude Code and the sign-in still run `Find`'s build; Pica does not hold a
+version back or substitute a downloaded build.
 
 When the machine has more than one `claude` (`proc.FindTools`: every
 folder of PATH, then where installers put it), `claudecode.Own` runs the
@@ -650,8 +584,7 @@ its call is lost to the client.
 
 Such a reply is told before anything in the transcript says what its
 message cost, and with no tap (Claude Code 2.1.339 and later ignore
-`--preload`, 2.1.346 too, #9445; magpie's own download is held at 2.1.337 for it,
-see "Which Claude Code runs") nothing else did: it went out with no usage, so the
+`--preload`, 2.1.346 too, #9445) nothing else did: it went out with no usage, so the
 Requests list showed no tokens, cache or cost, New-API counted the
 prompt itself, and the message's counts came a reply later as that
 reply's `Deferred` (ZoeCats on Discord). Claude Code's status line says
@@ -2366,7 +2299,7 @@ six idle runs were enough for two OOM kills.
 How many may run (`claudeRunsMost`):
 
 - the user's `claudeRunsMost` in settings.json, set with
-  `magpie claude-code runs N` (`auto` clears it). It is this machine's own
+  `pica claude-code runs N` (`auto` clears it). It is this machine's own
   setting (`KeepOwn`): a sync never brings a desktop's number to a server.
 - otherwise, on Linux, `(limit − 256 MiB) / 128 MiB`, at least 1, where
   the limit is the least of MemTotal, the cgroup v2 `memory.max` and
@@ -2425,7 +2358,7 @@ heap profile) lists each run with its pid, model, account, `state`
 (`answering`, `idle` for its next turn, `tools` waiting on the caller's
 tools) and `since`. It also gives `ends`, when its timer lets it go
 (`endIn` records it at each reset), and Claude Code's RSS. `live` is
-`claudeRoom`'s count, one-off asks included. `magpie claude-code runs`
+`claudeRoom`'s count, one-off asks included. `pica claude-code runs`
 prints the list under the bound and says what the processes are.
 On 10-27, a sandbox `magpie serve` with a made-up Claude sign-in and real
 Claude Code 2.1.311 against a mock API got 8 concurrent subagent-like
@@ -2441,7 +2374,7 @@ nothing of where until it ended (FremontDango on Discord). Asked with
 drawn (`Term.Screen`: boxes and spacing kept, the blank rows under them
 left out), or `screenWhy` when there is none: a `-p` run draws no screen,
 one not drawn yet, or one whose read failed. Without it nothing is read, so
-`magpie claude-code runs` and its polls cost what they did.
+`pica claude-code runs` and its polls cost what they did.
 
 The gateway asks the helper over its stdin (`subscriptionRun.screen`): a
 `control_request` of subtype `claudetui.ScreenRequest` with a `screen-`
@@ -2462,7 +2395,7 @@ in each of its spellings, and any other user's (`homeSafe`, which
 (`redact.Scrub`). Nothing is typed into the terminal; there is no route
 that does.
 
-`magpie claude-code screen [pid]` prints each run's line and its screen,
+`pica claude-code screen [pid]` prints each run's line and its screen,
 or why there is none. The Claude Code provider editor's Claude Code runs as
 row has Show screen in the interactive mode (`claudemode.js`), which opens
 each run's screen under the row and reads `GET /api/claude/screens` every
@@ -2507,7 +2440,7 @@ and answers the same question with an error while it hasn't
 tree counts because an interactive run's command is `magpie
 claude-tui-helper`, with the claude that holds the memory under it: read
 alone, the helper's few MiB kept a bloated claude idle turn after turn.
-The runs list (`magpie claude-code`) shows the same figure. The budget is an eighth of the
+The runs list (`pica claude-code`) shows the same figure. The budget is an eighth of the
 memory magpie may use (`memLimit` on Linux, `proc.MemTotal` elsewhere), at
 least 1 GiB and at most half of that memory (256 MiB in a 512 MiB
 container, where the 1 GiB floor alone could never be reached before the
@@ -3335,6 +3268,9 @@ turn alone), `TestQuotaShelfFor`.
 
 ## Verification
 
+Run Go checks through the exact-SHA remote `go-test`/`go` runner; do not run the
+coverage commands below on the local Mac. See [`../testing.md`](../testing.md).
+
 ```sh
 go test -tags nogui ./internal/gateway/ -run 'TestClaudeSyntheticResume|TestClaudeResumePrefix' -count=1
 go test -tags nogui ./internal/gateway/ -run '^TestClaudeClientCache' -count=1
@@ -3342,7 +3278,6 @@ go test -tags nogui ./internal/gateway/ -run '^(TestClaudeLeanPrompt|TestClaudeC
 go test -tags nogui ./internal/gateway/ -run '^TestClaudeTUIChosen$' -count=1
 go test ./internal/claudetui/ ./internal/tuidrive/ -count=1
 go test -tags nogui ./internal/claudecode/ -count=1
-go test -tags nogui ./internal/claudecode/ -run TestKeepCurrent -count=1
 go test -tags nogui ./internal/gateway/ -run '^TestClaudeCodeGivenTheBridgeForASOCKSProxy$' -count=1
 go test -tags nogui ./internal/provider/ -run '^TestClaudeSignInBridgesASOCKSProxy$' -count=1
 go test -tags nogui ./internal/netproxy/ -run '^TestEnvForBunWith' -count=1
@@ -3351,7 +3286,7 @@ go test -tags nogui ./internal/gateway/ -run 'TestClaudeRunsHeldToTheRoom|TestCl
 go test -tags nogui ./internal/cli/ -run '^TestClaudeCodeRuns' -count=1
 go test -tags nogui ./internal/gateway/ -run '^TestClaudeRunsNamesEachProcess$' -count=1
 go test -tags nogui ./internal/settings/ -run '^TestClaudeRunsMostIsMachineLocal$' -count=1
-go test -tags nogui ./internal/gateway/ -run 'ClaudeSubscriptionRunsTheDownloaded|ClaudeSubscriptionWithoutClaudeCode|ClaudeRewritten|LostMedia|ImagesTakenOut|RunLetGoWhenTheClientRewrote|ClaudeSessionTempFiles|ClaudeLetGo|ClaudeSessionFiles|ClaudeOldSessions|ClaudeSubscriptionReplySaysTheAllowance|ClaudeAllowanceHeaders|ClaudeForksAnsweringTheLeadsCalls|ClaudeTurnGivenUpOn|ClaudeReplacementAfterCancel|ClaudeWaitForCancelledTurn|ClaudeCancelledColdReplay|ClaudeToolResultsGivenUpOn|ClaudePromptMarksEarlierTurns|ClaudeHistoryCachedAcrossNewRuns|ClaudeUnloadableSession|ClaudeEndedRunSaysWhy|ClaudeIdle|ClaudeSideQuestion|ClaudeInteractiveSideQuestion|ClaudeCutSession|ClaudeForkBranches|ClaudeToolChoiceNone|ClaudeAside|ClaudeNoRunSaysWhy|ClaudeToolResultsNoRunSaysWhy|ClaudePromptToldUserText|ClaudePromptKeepsInstructions|ClaudeToolResultsGoOnWithTheUsersWords|ClaudeToolResultsKeepInstructions|ToolResultKeepsUserTextSentMidTurn|ClaudeTextToolCalls|ClaudeTextCallsHoldsOnlyTheLine|ClaudePromptSaysPastCallsAreARecord' -count=1
+go test -tags nogui ./internal/gateway/ -run 'TestClaudeSubscriptionIgnoresLegacyDownloadedClaudeCode|TestClaudeSubscriptionWithoutClaudeCodeSaysHowToGetIt|ClaudeRewritten|LostMedia|ImagesTakenOut|RunLetGoWhenTheClientRewrote|ClaudeSessionTempFiles|ClaudeLetGo|ClaudeSessionFiles|ClaudeOldSessions|ClaudeSubscriptionReplySaysTheAllowance|ClaudeAllowanceHeaders|ClaudeForksAnsweringTheLeadsCalls|ClaudeTurnGivenUpOn|ClaudeReplacementAfterCancel|ClaudeWaitForCancelledTurn|ClaudeCancelledColdReplay|ClaudeToolResultsGivenUpOn|ClaudePromptMarksEarlierTurns|ClaudeHistoryCachedAcrossNewRuns|ClaudeUnloadableSession|ClaudeEndedRunSaysWhy|ClaudeIdle|ClaudeSideQuestion|ClaudeInteractiveSideQuestion|ClaudeCutSession|ClaudeForkBranches|ClaudeToolChoiceNone|ClaudeAside|ClaudeNoRunSaysWhy|ClaudeToolResultsNoRunSaysWhy|ClaudePromptToldUserText|ClaudePromptKeepsInstructions|ClaudeToolResultsGoOnWithTheUsersWords|ClaudeToolResultsKeepInstructions|ToolResultKeepsUserTextSentMidTurn|ClaudeTextToolCalls|ClaudeTextCallsHoldsOnlyTheLine|ClaudePromptSaysPastCallsAreARecord' -count=1
 go test -tags nogui ./internal/gateway/ -run 'TestClaudeTaskNotification|TestWithTaskNotices|TestClaudeTurnToldTheTaskNotification' -count=1
 go test -tags nogui ./internal/gateway/ -run 'TestClaudeAnswerAfterTheRunEnded|TestClaudeEndedRuns|TestClaudeTurnSentAgain|TestClaudeBranchFor' -count=1
 go test -tags nogui ./internal/gateway/ -run 'TestClaudeIdleRunSurvivesARestart|TestClaudeShelf|TestClaudeCallsMadeBeforeARestart' -count=1

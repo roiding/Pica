@@ -14,13 +14,13 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// updateProgressOut is where `magpie update` draws its download's
+// updateProgressOut is where `pica update` draws its download's
 // progress, and whether that is a terminal; tests stand in for it.
 var updateProgressOut = func() (io.Writer, bool) {
 	return os.Stderr, term.IsTerminal(int(os.Stderr.Fd()))
 }
 
-// dlProgress draws a download's progress for `magpie update`: after
+// dlProgress draws a download's progress for `pica update`: after
 // "downloading … …" it said nothing until the file was in, however long
 // that took (@ahz2ygnhjmIJ0E0 on X). On a terminal it is one line redrawn
 // in place about ten times a second ("  42% 18.3/43.6 MB · 5.2 MB/s"),

@@ -9,9 +9,8 @@ import (
 
 // Cursor CLI's row had no version where Pi's said 1.2.0 (@G_Z_Y on X):
 // magpie never asked cursor-agent. Its installer's link into
-// ~/.local/share/cursor-agent/versions/<v>/ is read with --version, and
-// nothing is offered to update it: it updates itself, and magpie knows no
-// package of it.
+// ~/.local/share/cursor-agent/versions/<v>/ is read with --version. Pica
+// offers nothing to install or update it: it updates itself.
 func TestCursorCLIVersionShown(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -42,11 +41,5 @@ func TestCursorCLIVersionShown(t *testing.T) {
 	c, ok := a.CLI()
 	if !ok || c.Version != "2026.10.01-e373342" {
 		t.Fatalf("Cursor CLI's version = %q (ok %v), want 2026.10.01-e373342", c.Version, ok)
-	}
-	if c.Update || c.Via != "" || c.Command != "" {
-		t.Errorf("an update is offered for a CLI that updates itself: %+v", c)
-	}
-	if got := installCommands("cursor", runtime.GOOS, ""); got != nil {
-		t.Errorf("an install command for Cursor CLI: %+v", got)
 	}
 }

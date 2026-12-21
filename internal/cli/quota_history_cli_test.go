@@ -29,7 +29,7 @@ func stdoutOf(t *testing.T, f func() error) (string, error) {
 	return string(<-done), err
 }
 
-// magpie quota history tells each account's windows over time as magpie
+// pica quota history tells each account's windows over time as magpie
 // kept them, narrowed to a provider or an account and to --days; --json is
 // what GET /v1/magpie/quotas/history answers (#802).
 func TestQuotaHistoryCmd(t *testing.T) {

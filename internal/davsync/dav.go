@@ -39,9 +39,8 @@ type version struct {
 	ETag     string `json:"etag,omitempty"`
 	Modified string `json:"modified,omitempty"`
 	// Blind: a put told it wrote without the server checking the version
-	// it went over (s3.go's HEAD then PUT, where conditional writes are
-	// refused): another computer's write in the moment between may have
-	// gone over it (#1776)
+	// it went over (a WebDAV MOVE after checking the ETag): another
+	// computer's write in the moment between may have gone over it (#1776)
 	Blind bool `json:"-"`
 	// NoCondRead: the server breaks on conditional reads — 123pan answers
 	// a GET sent with If-None-Match 500 (#4993) — so no read asks it with
@@ -94,7 +93,7 @@ func versionOf(h http.Header) version {
 // and downloads per account — or is busy. Run waits longer before trying
 // again: after, when the server said how long.
 type rateLimited struct {
-	kind   string // "WebDAV" or "S3"
+	kind   string
 	status int
 	after  time.Duration
 }
@@ -140,19 +139,11 @@ type remote interface {
 	put(ctx context.Context, data []byte, etag string) (version, error)
 }
 
-// newRemote selects the backend from c's address.
+// newRemote selects the only supported backend: the official 坚果云
+// WebDAV service. Old channels are refused, never contacted.
 func newRemote(c Config) (remote, error) {
-	if c.GitHub() {
-		return newGitHub(c)
-	}
-	if c.S3() {
-		return newS3(c)
-	}
-	if c.Azure() {
-		return newAzure(c)
-	}
-	if c.GDrive() {
-		return newGDrive(c)
+	if c.Legacy() {
+		return nil, reconfigure(c)
 	}
 	return newDAV(c)
 }
@@ -251,7 +242,7 @@ func (d *dav) forbidden(ctx context.Context) error {
 			case res.StatusCode == http.StatusUnauthorized:
 				return errLogin
 			case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusConflict || res.StatusCode == http.StatusGone:
-				return fmt.Errorf("there is no folder %s on the WebDAV server (HTTP 403): make it there first, or leave it out of the address", dir)
+				return fmt.Errorf("there is no folder %s on 坚果云 WebDAV (HTTP 403): make it there first, or leave it out of the address", dir)
 			case res.StatusCode >= 200 && res.StatusCode < 300:
 				// the address's folder lists fine, so the refusal is about
 				// magpie's own folder inside it, where the write went: the
@@ -382,7 +373,7 @@ func (d *dav) fetch(ctx context.Context, have version, cond map[string]string) (
 			to := *res.Request.URL
 			to.RawQuery, to.Fragment, to.User = "", "", nil
 			f.Moved = to.Host + to.Path
-			return nil, version{}, &notBackup{f: f, where: "the file " + folder + "/" + file + " on the WebDAV server", cmd: "webdav", err: backup.ErrNotBackup}
+			return nil, version{}, &notBackup{f: f, where: "the file " + folder + "/" + file + " on 坚果云 WebDAV", err: backup.ErrNotBackup}
 		}
 	}
 	// the marking rides on every version read here, so the next sync

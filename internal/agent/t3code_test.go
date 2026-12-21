@@ -420,7 +420,7 @@ func TestT3CodeKeepsTheUsersSettings(t *testing.T) {
 	if got.Config.AutoCompactWindow != "300000" || !strings.HasPrefix(got.Config.LaunchArgs, "--verbose --settings ") {
 		t.Errorf("the user's config not kept: %+v", got.Config)
 	}
-	if env, _ := t3SettingsOf(got.Config.LaunchArgs).inline["env"].(map[string]any); env["ANTHROPIC_BASE_URL"] != "http://127.0.0.1:3425" {
+	if env, _ := t3SettingsOf(got.Config.LaunchArgs).inline["env"].(map[string]any); env["ANTHROPIC_BASE_URL"] != gateway.URL() {
 		t.Errorf("magpie's --settings not beside the user's args: %q", got.Config.LaunchArgs)
 	}
 	envs := map[string]string{}

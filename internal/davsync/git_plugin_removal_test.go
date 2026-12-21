@@ -41,11 +41,11 @@ func TestSyncGitPluginSpecs(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(plugin.Dir(), "package.json"), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			oldAdd, oldRemove := addPlugins, removePlugin
-			t.Cleanup(func() { addPlugins, removePlugin = oldAdd, oldRemove })
+			oldAdd, oldRemove := addPluginState, removePlugin
+			t.Cleanup(func() { addPluginState, removePlugin = oldAdd, oldRemove })
 			// Bun installation is outside this test. The plugin is already
 			// registered here, and sync's decision to remove it is observed.
-			addPlugins = func([]plugin.Entry) ([]string, map[string]string) { return nil, nil }
+			addPluginState = func(plugin.State) ([]string, map[string]string) { return nil, nil }
 			var removed []string
 			removePlugin = func(name string) error {
 				removed = append(removed, name)
@@ -65,7 +65,7 @@ func TestSyncGitPluginSpecs(t *testing.T) {
 				for _, spec := range specs {
 					entries = append(entries, plugin.Entry{Spec: spec})
 				}
-				bundle.Plugins = &entries
+				backup.SetPluginState(&bundle, plugin.State{Plugins: entries})
 				data, err := backup.Seal(bundle, cfg.Passphrase)
 				if err != nil {
 					t.Fatal(err)

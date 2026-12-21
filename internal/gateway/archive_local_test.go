@@ -15,16 +15,13 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// With sync not to S3 and the archive's switch on at this computer
-// (CyberCaius on Discord), a call is kept in magpie's folder, the same file
-// the bucket gets: its secrets taken out, its id on the response and the
-// call, written whole through a temporary file, readable by this user only.
+// With the local archive's switch on at this computer (CyberCaius on
+// Discord), a call is kept in magpie's folder: its secrets taken out, its
+// id on the response and the call, written whole through a temporary file,
+// readable by this user only.
 func TestArchiveOnThisComputer(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return nil, false } // sync to WebDAV, or none
-	t.Cleanup(func() { ArchiveBucket = was })
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	s := New()
 	rec := archivePost(t, s)
@@ -78,14 +75,10 @@ func TestArchiveOnThisComputer(t *testing.T) {
 }
 
 // Request bodies are written to a disk only where the user turned the
-// archive on at that computer: RequestArchive, which sync carries from a
-// computer with an S3 bucket, keeps nothing on one with none, and the
-// local switch sends nothing to the disk while a bucket is there.
+// local archive on at that computer; there is no remote archive now.
 func TestArchiveNeverOnDiskUnasked(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	t.Cleanup(func() { ArchiveBucket = was })
 	dir := filepath.Join(settings.Dir(), "request-archive")
 	onDisk := func() []string {
 		var got []string
@@ -99,26 +92,15 @@ func TestArchiveNeverOnDiskUnasked(t *testing.T) {
 	}
 
 	// off, as it is unless turned on
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
 	s := New()
 	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
 		t.Fatalf("archived while off: %v", onDisk())
 	}
-	// the S3 archive's switch, synced here, with no bucket here
-	settings.Save(settings.Settings{RequestArchive: true})
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
-		t.Fatalf("the synced switch wrote to this computer: %v", onDisk())
-	}
-	// the local switch with a bucket there: the bucket's switch decides
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
+	// on: only this computer's disk is written
+	t.Setenv("TMPDIR", t.TempDir())
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 || len(b.objs) != 0 {
-		t.Fatalf("archived with the bucket's switch off: disk %v, bucket %v", onDisk(), keys(b.objs))
-	}
-	settings.Save(settings.Settings{RequestArchive: true, RequestArchiveLocal: true})
-	if archivePost(t, s); len(b.objs) != 1 || len(onDisk()) != 0 {
-		t.Fatalf("with a bucket: bucket %v, disk %v", keys(b.objs), onDisk())
+	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) == "" || len(onDisk()) != 1 {
+		t.Fatalf("not archived on this computer: %v", onDisk())
 	}
 }
 

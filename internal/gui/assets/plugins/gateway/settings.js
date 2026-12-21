@@ -661,20 +661,6 @@ function mcpWhere(s, redo) {
   const far = mcpFar(s);
   return far ? [segs([["this", t("This computer")], ["lan", far.who]], mcpLan() ? "lan" : "this", (v) => { keepPick("magpie.mcpWhere", v); redo(); })] : [];
 }
-// mcpRows: Image generation's MCP server, with
-// its address (mcpWhere's pick); Settings › Models, under the image rows
-function mcpRows(s, box) {
-  // a gateway MCP server, for an agent with no Library (JonahFu on X)
-  const mcpRow = (id, path, name, sub) => {
-    const url = mcpAddress(s, path), r = el("div", "row pref"), who = el("div", "who"), val = el("div", "val");
-    who.append(el("div", "name", name), el("div", "sub", sub));
-    val.append(...mcpWhere(s, renderSettings), el("code", "", url), copyBtn(url, t("Address")));
-    r.append(who, val);
-    r.id = id;
-    box.append(r);
-  };
-  mcpRow("imageMcpRow", "/mcp/magpie/image", t("Image generation MCP server"), t("Agents can add image generation as an MCP server (Streamable HTTP) with generate_image, generate_video and generation_result tools, which draw with the Image generation model. An image comes back in the answer and at a URL kept for an hour, a video at a URL; nothing is saved in the agent's project. From another computer, send a gateway key as Authorization: Bearer <key>."));
-}
 // the line was drawn from boot.js before this script came
 if (sideGwAt) renderSideGw();
 // sideGwRead: the line read from /api/providers, while there is a sidebar

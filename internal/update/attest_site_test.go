@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // The fixture is usemagpie.ai/files/v0.1.3986/attestations.jsonl as the
@@ -61,17 +60,6 @@ func serves(body []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { w.Write(body) }
 }
 
-func withSource(t *testing.T, src string) {
-	t.Helper()
-	before := settings.Load()
-	s := before
-	s.UpdateSource = src
-	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settings.Save(before) })
-}
-
 // tamperedLines flips one byte of the signature of every bundle in jsonl.
 func tamperedLines(t *testing.T, jsonl []byte) []byte {
 	t.Helper()
@@ -108,9 +96,6 @@ func TestAttestationFromTheSite(t *testing.T) {
 	if n := atomic.LoadInt32(gh); n != 0 {
 		t.Fatalf("asked GitHub %d times", n)
 	}
-	// Settings' update source the site alone: attested now, where it was
-	// unknown before
-	withSource(t, settings.UpdateSourceSite)
 	buf := logged(t)
 	if err := attestation(context.Background(), siteAsset(siteDigest)); err != nil {
 		t.Fatal(err)
@@ -172,18 +157,44 @@ func TestAttestationSiteMissGoesToGitHub(t *testing.T) {
 	}
 }
 
-// A miss at the site with Settings' update source the site alone is
-// unknown, as it was: GitHub is never asked.
-func TestAttestationSiteMissSiteAloneUnknown(t *testing.T) {
-	gh := attestServer(t, 200, attestFixture(t))
-	siteServer(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
-	withSource(t, settings.UpdateSourceSite)
-	var u errUnknown
-	if err := attestation(context.Background(), siteAsset(siteDigest)); !errors.As(err, &u) {
-		t.Fatalf("got %v", err)
+// A miss at the site is not a refusal: GitHub's API is still asked. Its
+// valid bundle holds, a 404 is
+// a refusal, and an unavailable API stays unknown.
+func TestAttestationSiteMissStillAsksGitHub(t *testing.T) {
+	site := siteServer(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	for name, c := range map[string]struct {
+		code    int
+		body    []byte
+		wantErr error
+		unknown bool
+	}{
+		"GitHub attests":     {200, attestFixture(t), nil, false},
+		"GitHub has none":    {404, []byte(`{"message":"Not Found"}`), errUnattested, false},
+		"GitHub unreachable": {503, nil, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gh := attestServer(t, c.code, c.body)
+			err := attestation(context.Background(), siteAsset(attestedSums))
+			switch {
+			case c.unknown:
+				var u errUnknown
+				if !errors.As(err, &u) {
+					t.Fatalf("got %v, want unknown", err)
+				}
+			case c.wantErr != nil:
+				if !errors.Is(err, c.wantErr) {
+					t.Fatalf("got %v, want %v", err, c.wantErr)
+				}
+			case err != nil:
+				t.Fatal(err)
+			}
+			if n := atomic.LoadInt32(gh); n != 1 {
+				t.Fatalf("asked GitHub %d times", n)
+			}
+		})
 	}
-	if n := atomic.LoadInt32(gh); n != 0 {
-		t.Fatalf("asked GitHub %d times", n)
+	if n := atomic.LoadInt32(site); n != 3 {
+		t.Fatalf("asked the site %d times", n)
 	}
 }
 
@@ -196,22 +207,18 @@ func TestAttestationSiteTamperedRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		code int
 		body []byte
-		src  string
 	}{
-		"GitHub rate limited": {403, []byte(`{"message":"API rate limit exceeded"}`), ""},
-		"GitHub 503":          {503, nil, ""},
-		"GitHub has none":     {404, nil, ""},
-		"site alone":          {200, attestFixture(t), settings.UpdateSourceSite},
+		"GitHub rate limited": {403, []byte(`{"message":"API rate limit exceeded"}`)},
+		"GitHub 503":          {503, nil},
+		"GitHub has none":     {404, nil},
 	} {
 		attestServer(t, c.code, c.body)
 		siteServer(t, serves(bad))
-		withSource(t, c.src)
 		err := attestedFile(context.Background(), siteAsset(siteDigest), "magpie-cli-android-arm64")
 		if !errors.Is(err, errUnattested) || !strings.Contains(err.Error(), "not installed") {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
-	withSource(t, "")
 	// GitHub's own valid bundle for these bytes (v0.1.3925's SHA256SUMS)
 	attestServer(t, 200, attestFixture(t))
 	siteServer(t, serves(tamperedLines(t, siteFixture(t))))
@@ -236,17 +243,14 @@ func TestAttestationFromTheSiteWrongIdentityRefused(t *testing.T) {
 	}
 }
 
-// Only a file from the site has its bundles asked there: Settings' update
-// source GitHub downloads from github.com, and a file the feed names on
-// GitHub (the feed's fallback) is GitHub's.
+// Only a file from the site has its bundles asked there; GitHub files use
+// GitHub's API directly.
 func TestAttestationSiteOnlyForTheSitesFiles(t *testing.T) {
 	gh := attestServer(t, 200, attestFixture(t))
 	site := siteServer(t, serves(siteFixture(t)))
-	withSource(t, settings.UpdateSourceGitHub)
 	if err := attestation(context.Background(), siteAsset(attestedSums)); err != nil {
 		t.Fatal(err)
 	}
-	withSource(t, "")
 	a := Asset{URL: githubWeb + "/" + releaseRepo + "/releases/download/" + siteTag + "/f", SHA256: attestedSums}
 	if err := attestation(context.Background(), a); err != nil {
 		t.Fatal(err)

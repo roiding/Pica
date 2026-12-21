@@ -9,12 +9,12 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// A group's rules from the terminal: magpie group rule add|rm|mv …, as the
+// A group's rules from the terminal: pica group rule add|rm|mv …, as the
 // Routing view's Rules section makes them.
 
 const ruleUsage = `usage:
-  magpie group rule <group>               the group's rules
-  magpie group rule add <group> use=<model> [use-effort=low|medium|high|xhigh|max] [tokens=<n>] [images] [effort=on|low|medium|high|xhigh|max] [agents=a,b…]
+  pica group rule <group>               the group's rules
+  pica group rule add <group> use=<model> [use-effort=low|medium|high|xhigh|max] [tokens=<n>] [images] [effort=on|low|medium|high|xhigh|max] [agents=a,b…]
                         [intent="<what the message asks for>"] [compact] [time=HH:MM-HH:MM] [days=mon-fri] [tz=<zone>]
                         [folders=<folder>,…] [except-folders=<folder>,…] [when="<field> <op> <value>"]… [classifier=<model>] [at=<n>]
                                           a rule: a turn that matches it goes to <model>, one of the group's
@@ -25,13 +25,13 @@ const ruleUsage = `usage:
                                           use-effort= is the reasoning <model> is asked for on the requests
                                           the rule sends it, whatever the agent asked: at the model's nearest
                                           level, or as the agent asked when its levels aren't known
-  magpie group rule add <group> pause=<model> [time=HH:MM-HH:MM] [days=mon-fri] [tz=<zone>] [agents=a,b…]
+  pica group rule add <group> pause=<model> [time=HH:MM-HH:MM] [days=mon-fri] [tz=<zone>] [agents=a,b…]
                         [folders=<folder>,…] [except-folders=<folder>,…] [when="agent is not <a,b…>"] [at=<n>]
                                           a pause: while it holds, <model> is left out of the group — sent
                                           nothing, not even when the others fail or a conversation was on it
-  magpie group rule rm <group> <n>        remove rule n
-  magpie group rule mv <group> <n> <to>   move rule n to place <to>
-  magpie group rule classifier <group> <model>[,<model>…]
+  pica group rule rm <group> <n>        remove rule n
+  pica group rule mv <group> <n> <to>   move rule n to place <to>
+  pica group rule classifier <group> <model>[,<model>…]
                                           the model that tells which intent a message is, or
                                           group/<id>: another group, its models tried in turn
 
@@ -88,19 +88,19 @@ const ruleUsage = `usage:
              last     the same, over any text of the last user message as sent
                                                     when="last starts with Summarize"
 
-  e.g. magpie group rule add opus-anywhere use=openrouter/google/gemini-3-pro tokens=200k
-       magpie group rule add opus-anywhere use=a/vision-model images
-       magpie group rule add fast use=codex/gpt-5.6-sol:xhigh effort=high
-       magpie group rule add opus-anywhere use=deepseek/deepseek-v4-flash compact
-       magpie group rule add cheap use=glm/glm-5.3 time=14:00-18:00 days=mon-fri
-       magpie group rule add cheap pause=glm/glm-5.3 time=14:00-18:00 days=mon-fri
-       magpie group rule add cheap pause=glm/glm-5.3 time=09:00-18:00 days=mon-fri tz=Asia/Shanghai
-       magpie group rule add opus-anywhere use=kimi/kimi-k2.6 folders=~/oss
-       magpie group rule add auto-claude-opus-5-5 pause=claude/claude-opus-5-5 except-folders=~/big-task
-       magpie group rule add opus-anywhere use=deepseek/deepseek-v4-flash intent="a quick question" classifier=groq/llama-3.1-8b-instant
-       magpie group rule add fast use=codex/gpt-5.6-sol use-effort=low intent="a quick question"
-       magpie group rule add fast use=deepseek/deepseek-v4-flash when="effort is off" when="not subagent"
-       magpie group rule add fast use=glm/glm-5.3 when="message starts with /review"`
+  e.g. pica group rule add opus-anywhere use=openrouter/google/gemini-3-pro tokens=200k
+       pica group rule add opus-anywhere use=a/vision-model images
+       pica group rule add fast use=codex/gpt-5.6-sol:xhigh effort=high
+       pica group rule add opus-anywhere use=deepseek/deepseek-v4-flash compact
+       pica group rule add cheap use=glm/glm-5.3 time=14:00-18:00 days=mon-fri
+       pica group rule add cheap pause=glm/glm-5.3 time=14:00-18:00 days=mon-fri
+       pica group rule add cheap pause=glm/glm-5.3 time=09:00-18:00 days=mon-fri tz=Asia/Shanghai
+       pica group rule add opus-anywhere use=kimi/kimi-k2.6 folders=~/oss
+       pica group rule add auto-claude-opus-5-5 pause=claude/claude-opus-5-5 except-folders=~/big-task
+       pica group rule add opus-anywhere use=deepseek/deepseek-v4-flash intent="a quick question" classifier=groq/llama-3.1-8b-instant
+       pica group rule add fast use=codex/gpt-5.6-sol use-effort=low intent="a quick question"
+       pica group rule add fast use=deepseek/deepseek-v4-flash when="effort is off" when="not subagent"
+       pica group rule add fast use=glm/glm-5.3 when="message starts with /review"`
 
 // parseTokens reads 200000, 200k, 1.5m.
 func parseTokens(v string) (int, error) { return provider.ParseTokens(v) }
@@ -121,7 +121,7 @@ func parseRule(g provider.Group, words []string) (provider.Rule, int, string, er
 // groupMember is the group's member a typed model names.
 func groupMember(g provider.Group, in string) (string, error) { return provider.GroupMember(g, in) }
 
-// ruleCmd: magpie group rule …
+// ruleCmd: pica group rule …
 func ruleCmd(args []string) error {
 	if len(args) == 0 || slices.Contains([]string{"help", "-h", "--help"}, args[0]) {
 		fmt.Println(ruleUsage)
@@ -129,10 +129,10 @@ func ruleCmd(args []string) error {
 	}
 	verb, rest := args[0], args[1:]
 	if len(rest) == 0 {
-		// magpie group rule <group>: the group, its rules with it
+		// pica group rule <group>: the group, its rules with it
 		if g, err := findGroup(verb); err == nil {
 			if len(g.Rules) == 0 {
-				fmt.Println(muted.Render("  " + g.ID + " has no rules · magpie group rule add " + g.ID + " use=<model> …"))
+				fmt.Println(muted.Render("  " + g.ID + " has no rules · pica group rule add " + g.ID + " use=<model> …"))
 				return nil
 			}
 			return showGroup(g)
@@ -144,7 +144,7 @@ func ruleCmd(args []string) error {
 		return err
 	}
 	if g.Hidden {
-		return fmt.Errorf("%s was removed: magpie group restore %s brings it back first", g.ID, g.ID)
+		return fmt.Errorf("%s was removed: pica group restore %s brings it back first", g.ID, g.ID)
 	}
 	place := func(s string) (int, error) {
 		n, err := strconv.Atoi(s)
@@ -172,7 +172,7 @@ func ruleCmd(args []string) error {
 		}
 	case "rm", "remove", "delete":
 		if len(rest) != 2 {
-			return fmt.Errorf("magpie group rule rm <group> <n>")
+			return fmt.Errorf("pica group rule rm <group> <n>")
 		}
 		i, err := place(rest[1])
 		if err != nil {
@@ -181,7 +181,7 @@ func ruleCmd(args []string) error {
 		g.Rules = slices.Delete(g.Rules, i, i+1)
 	case "mv", "move":
 		if len(rest) != 3 {
-			return fmt.Errorf("magpie group rule mv <group> <n> <to>")
+			return fmt.Errorf("pica group rule mv <group> <n> <to>")
 		}
 		i, err := place(rest[1])
 		if err != nil {
@@ -195,7 +195,7 @@ func ruleCmd(args []string) error {
 		g.Rules = slices.Insert(slices.Delete(g.Rules, i, i+1), j, r)
 	case "classifier", "classify":
 		if len(rest) < 2 {
-			return fmt.Errorf("magpie group rule classifier <group> <model>[,<model>…]")
+			return fmt.Errorf("pica group rule classifier <group> <model>[,<model>…]")
 		}
 		if !slices.ContainsFunc(g.Rules, func(r provider.Rule) bool { return r.Intent != "" }) {
 			return fmt.Errorf("%s has no rule with an intent to classify for", g.ID)
@@ -203,7 +203,7 @@ func ruleCmd(args []string) error {
 		// several, in order: the next is asked when one can't answer
 		g.SetClassifiers(strings.Split(strings.Join(rest[1:], ","), ","))
 	default:
-		return fmt.Errorf("magpie group rule has no %q\n\n%s", verb, ruleUsage)
+		return fmt.Errorf("pica group rule has no %q\n\n%s", verb, ruleUsage)
 	}
 	if err := provider.SaveGroup(g); err != nil {
 		return err
@@ -216,7 +216,7 @@ func ruleCmd(args []string) error {
 	return showGroup(g)
 }
 
-// ruleLine is a rule as magpie group shows it.
+// ruleLine is a rule as pica group shows it.
 func ruleLine(r provider.Rule) string {
 	if r.Pause {
 		return strings.Join(r.Conditions(), " · ") + muted.Render(" → pause ") + r.Use

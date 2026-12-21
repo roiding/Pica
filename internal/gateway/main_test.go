@@ -10,7 +10,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agentenv"
 	"github.com/yetone/magpie/internal/budget"
-	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/coderun"
 	"github.com/yetone/magpie/internal/gwbudget"
 	"github.com/yetone/magpie/internal/gwmw"
@@ -37,9 +36,6 @@ func TestMain(m *testing.M) {
 	limitsOn = gwbudget.Limit(budget.Limiter{})
 	// the test binary is no magpie: it runs no claude-tui-helper
 	claudeTUIRuns = false
-	// nor downloads Claude Code for a Claude account's run
-	// (claude_code_fetch_test.go stands in for it)
-	fetchClaudeCode = func() (bool, error) { return false, nil }
 	// the tests serve their Remote magpie from this process, which is
 	// then this magpie itself (remote_self_test.go turns it on again)
 	provider.LeaveOutSelf = false
@@ -137,8 +133,7 @@ func isolatedTests(m *testing.M) (int, error) {
 		if p, err := proc.LookPath("claude"); err == nil {
 			return p
 		}
-		p, _ := claudecode.Downloaded()
-		return p
+		return ""
 	}
 	claudeFind = findClaude
 	restoreClaude := provider.ClaudeExecutableForTest(findClaude)

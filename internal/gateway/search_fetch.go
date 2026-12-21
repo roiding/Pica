@@ -23,8 +23,7 @@ import (
 )
 
 // fetchArgs and fetchPart are the native DeepSeek fetch bridge's page text
-// shape. The request that reads a page for the chat page's read_url uses
-// the same fetchPage; the retired gateway web_fetch MCP is gone.
+// shape. The retired gateway web_fetch MCP is gone.
 
 const fetchMCPTool = "web_fetch"
 

@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie gateway-key issue prints a short-lived key alone, for a script
+// pica gateway-key issue prints a short-lived key alone, for a script
 // that hands it to a sandbox; --from holds it to a key let issue keys.
 func TestGatewayKeyIssueCLI(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -76,7 +76,7 @@ func TestGatewayKeyIssueCLI(t *testing.T) {
 	}
 }
 
-// magpie gateway-key oidc adds, lists and removes the rules a CI job's
+// pica gateway-key oidc adds, lists and removes the rules a CI job's
 // token is traded by; a rule open to every repository is refused.
 func TestGatewayKeyOIDCCLI(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

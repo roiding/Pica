@@ -59,6 +59,10 @@ type Run struct {
 	info  []byte // Info as JSON
 	insts []*inst
 	ctxs  []moejs.Value
+	// target is the candidate the reply's onEvent and onResponse hooks
+	// belong to; the gateway binds it at every try, so failover doesn't
+	// leave the previous candidate's scope in force.
+	target gwmw.Target
 	// out are the middleware that ran out of time in this request: each
 	// sits out the rest of it, its later hooks given nothing and what
 	// they would have had going on as it was
@@ -172,7 +176,10 @@ func (r *Run) Request(body []byte) ([]byte, *Reject) {
 	}
 	defer r.letGo()
 	for i, m := range r.set.list {
-		if !m.hasReq || r.out[i] {
+		if !m.hasReq || m.scope.candidateOnly() || r.out[i] {
+			continue
+		}
+		if !m.scope.watch(r.target) {
 			continue
 		}
 		out, err := r.apply(i, m.onReq, requestLimit, body, nil)
@@ -181,7 +188,9 @@ func (r *Run) Request(body []byte) ([]byte, *Reject) {
 			continue
 		}
 		if r.rejected != nil {
-			return body, r.rejected
+			rejected := r.rejected
+			r.rejected = nil
+			return body, rejected
 		}
 		if out != nil {
 			body = out
@@ -190,30 +199,90 @@ func (r *Run) Request(body []byte) ([]byte, *Reject) {
 	return body, nil
 }
 
+// candidateCtx puts the chosen candidate in ctx.provider and ctx.target
+// for a hook that runs after routing, so one middleware's ctx.state is
+// shared but its scope is read from the try it was given.
+func (r *Run) candidateCtx(i int, to gwmw.To, target gwmw.Target) (moejs.Value, error) {
+	in, ctx, err := r.acquire(i)
+	if err != nil {
+		return ctx, err
+	}
+	b, _ := json.Marshal(to)
+	tb, _ := json.Marshal(target)
+	realm := in.rt.Realm()
+	providerV, err := in.rt.ParseJSON(b)
+	if err == nil {
+		err = realm.SetV(ctx, realm.KeyFromGoString("provider"), providerV)
+	}
+	if err == nil {
+		targetV, err := in.rt.ParseJSON(tb)
+		if err == nil {
+			err = realm.SetV(ctx, realm.KeyFromGoString("target"), targetV)
+		}
+	}
+	return ctx, err
+}
+
+// Candidate runs the scoped onRequest hooks once a candidate is known.
+// body is the body Request left, not what another candidate's hooks
+// made of it, so a scoped rewrite never leaks into another try. A reject
+// ends the whole request: the gateway writes it in the agent's API.
+func (r *Run) Candidate(body []byte, to gwmw.To, target gwmw.Target) ([]byte, *Reject) {
+	if r == nil {
+		return body, nil
+	}
+	defer r.letGo()
+	r.target = target
+	for i, m := range r.set.list {
+		if !m.hasReq || !m.scope.candidateOnly() || r.out[i] || !m.scope.watch(target) {
+			continue
+		}
+		_, err := r.candidateCtx(i, to, target)
+		if err == nil {
+			var out []byte
+			out, err = r.apply(i, m.onReq, requestLimit, body, nil)
+			if err == nil && out != nil {
+				body = out
+			}
+		}
+		if err != nil {
+			m.fail("onRequest", err)
+			continue
+		}
+		if r.rejected != nil {
+			rejected := r.rejected
+			r.rejected = nil
+			return body, rejected
+		}
+	}
+	return body, nil
+}
+
+// Bind records the candidate whose reply the writer is about to see. All
+// of a request's hooks share their instance, so this is the one target
+// the later event and response hooks are checked against.
+func (r *Run) Bind(target gwmw.Target) {
+	if r != nil {
+		r.target = target
+	}
+}
+
 // Tried runs each onProvider on body as it goes to one provider, in turn,
 // with ctx.provider saying which (gwmw.To): what one returns is the body
 // the next is given and that try is sent, and undefined leaves it as it
 // was. Another try, on another provider or the same one, starts again from
 // the body onRequest left. A hook that throws, takes too long or returns
 // null leaves it as it was; ctx.reject turns nothing away here.
-func (r *Run) Tried(body []byte, to gwmw.To) []byte {
+func (r *Run) Tried(body []byte, to gwmw.To, target gwmw.Target) []byte {
 	if r == nil {
 		return body
 	}
 	defer r.letGo()
-	b, _ := json.Marshal(to)
 	for i, m := range r.set.list {
-		if !m.hasProv || r.out[i] {
+		if !m.hasProv || r.out[i] || !m.scope.watch(target) {
 			continue
 		}
-		in, ctx, err := r.acquire(i)
-		if err == nil {
-			var v moejs.Value
-			if v, err = in.rt.ParseJSON(b); err == nil {
-				realm := in.rt.Realm()
-				err = realm.SetV(ctx, realm.KeyFromGoString("provider"), v)
-			}
-		}
+		_, err := r.candidateCtx(i, to, target)
 		if err != nil {
 			m.fail("onProvider", err)
 			continue
@@ -407,7 +476,7 @@ func (rw *writer) finish() {
 	case whole:
 		body := rw.buf.Bytes()
 		for i, m := range rw.run.set.list {
-			if !m.hasResp || rw.run.out[i] {
+			if !m.hasResp || rw.run.out[i] || !m.scope.watch(rw.run.target) {
 				continue
 			}
 			out, err := rw.run.apply(i, m.onResp, responseLimit, body, &rw.status)
@@ -439,7 +508,7 @@ func (rw *writer) event(ev []byte) error {
 	}
 	changed := false
 	for i, m := range rw.run.set.list {
-		if !m.hasEv || m.events != nil && !m.events[name] || rw.run.out[i] {
+		if !m.hasEv || m.events != nil && !m.events[name] || rw.run.out[i] || !m.scope.watch(rw.run.target) {
 			continue
 		}
 		out, err := rw.run.apply(i, m.onEv, eventLimit, data, nil)

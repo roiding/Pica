@@ -18,7 +18,7 @@ const user = "current@example.invalid", other = "saved@example.invalid";
 // (#4817), as an older remote magpie still says it.
 const error = "Claude Code: claude-tui: Claude Code's interactive mode stays on its first-run screens, its onboarding not done; run Claude Code once in a terminal and go through them: Security notes:";
 const olderError = "Claude Code: claude-tui: Claude Code's interactive mode shows its first-run notes, its onboarding not done: Security notes:";
-const advice = "Finish Claude Code's first-run setup, then refresh. Run magpie claude-code to find its executable.";
+const advice = "Finish Claude Code's first-run setup, then refresh. Run pica claude-code to find its executable.";
 const provider = { id: "claude", name: "Claude Code", icon: "claude", models: [], agents: [], key: {},
   account: { agent: "claude", agentName: "Claude Code", user, logins: [
     { user, plan: "pro", active: true, on: true }, { user: other, plan: "pro", active: false, on: true },

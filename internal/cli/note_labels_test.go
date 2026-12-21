@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// quentin_hsu on X: the account lists of magpie provider account-* name
+// quentin_hsu on X: the account lists of pica provider account-* name
 // an account by the name the user gave it, the vendor's beside it, and
 // the commands still take either.
 func TestAccountLabelsNameARenamedAccount(t *testing.T) {

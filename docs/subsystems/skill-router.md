@@ -40,6 +40,10 @@ With the Library's switch "Skill router" on, each agent's skills folder is given
 
 ## Verification
 
+Run Go checks through the exact-SHA remote `go-test`/`go` runner and GUI files
+through the remote `ui` runner; do not run the coverage commands below on the
+local Mac. See [`../testing.md`](../testing.md).
+
 ```sh
 mote-run go test -tags nogui ./internal/library -run 'SkillRouter|SkillRouterName|RouterDesc|RouterRules|Command|HubSkills|HubSaveSkill|SkillSource' -count=1
 mote-run go test -tags nogui ./internal/sessions -run 'Routed' -count=1

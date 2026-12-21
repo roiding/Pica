@@ -6,9 +6,9 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider account-concurrency gives a key its own limit on
+// pica provider account-concurrency gives a key its own limit on
 // requests at once (by its name or id), off for none, default for the
-// provider's again; magpie provider queue bounds the queue past it. A
+// provider's again; pica provider queue bounds the queue past it. A
 // key the provider hasn't, or a number out of range, is an error.
 func TestAccountConcurrencyCmd(t *testing.T) {
 	home := t.TempDir()
@@ -101,7 +101,7 @@ func TestAccountConcurrencyCmd(t *testing.T) {
 	}
 }
 
-// magpie provider rpm sets how many requests each key sends in a minute
+// pica provider rpm sets how many requests each key sends in a minute
 // (coeo91 on Discord), off for none; a number out of range is an error.
 func TestRPMCmd(t *testing.T) {
 	home := t.TempDir()
@@ -145,7 +145,7 @@ func TestRPMCmd(t *testing.T) {
 	}
 }
 
-// magpie provider at-once sets how many of a provider's keys take requests
+// pica provider at-once sets how many of a provider's keys take requests
 // at the same time (01huadalang on Discord, ZCode), off for no limit and
 // default for the plugin's; a number out of range is an error.
 func TestAtOnceCmd(t *testing.T) {
@@ -196,7 +196,7 @@ func TestAtOnceCmd(t *testing.T) {
 	}
 }
 
-// magpie provider first-token sets how long a streamed reply may take to
+// pica provider first-token sets how long a streamed reply may take to
 // begin before the next key is asked (GoForceX on X), off for none of its
 // own; a number out of range is an error and keeps the saved one.
 func TestFirstTokenCmd(t *testing.T) {

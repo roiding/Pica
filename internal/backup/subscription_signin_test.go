@@ -1,21 +1,19 @@
 package backup
 
-// What a backup carries by default: never a subscription's sign-in. #880
-// asked for one and was closed as intentional — a subscription is the
-// sign-in of an agent on one machine, so each machine signs in on its own.
-// Carrying them is now a choice the user makes (WithSignIns, Parts.SignIns;
-// qianxunji and curtinp118 on Discord), tested in signins_carry_test.go;
-// nothing here asks for it, so these pin the default.
+// What a whole backup carries: subscription and plugin sign-ins, always.
+// Magpie's #880 kept a subscription's sign-in out of backups; Pica's whole
+// backups always carry them sealed (qianxunji and curtinp118 on Discord),
+// tested in signins_carry_test.go. The old Collect bool is kept for
+// callers and ignored.
 //
 // The policy has two sides. A subscription the user has moved onto its
 // plugin still has a row in providers.json, and that row travels, so the
-// receiving machine offers the subscription. What stays behind is the
-// credential behind the row: the row travels, the credential does not.
+// receiving machine offers the subscription; its keys and sign-ins travel
+// with it too.
 //
 // Both sides are pinned here, on the built-in store (logins.json) and the
-// plugin store (plugin-auth.json), under both credential policies of
-// Collect, with a typed key as the control: a user-typed key syncs, so the
-// policy is not "nothing credential-shaped syncs".
+// plugin store (plugin-auth.json), under both values of Collect's legacy
+// bool, with a typed key as the control.
 
 import (
 	"bytes"
@@ -206,16 +204,14 @@ func signInSecrets() []string {
 	}
 }
 
-// TestCollectLeavesSubscriptionSignInsOut is the policy itself: under both
-// credential policies, no built-in and no plugin sign-in reaches a bundle.
-// A guard on the keys=false path alone leaks a keyed backup, and one over
-// the built-in store alone leaks every moved subscription, which is the
-// case #880 was filed about.
-func TestCollectLeavesSubscriptionSignInsOut(t *testing.T) {
+// TestCollectCarriesSubscriptionSignIns is the policy itself: under both
+// values of the legacy keys bool, every built-in and plugin sign-in reaches
+// the bundle.
+func TestCollectCarriesSubscriptionSignIns(t *testing.T) {
 	for _, keys := range []bool{false, true} {
-		name := "keyless"
+		name := "legacy false"
 		if keys {
-			name = "keyed"
+			name = "true"
 		}
 		t.Run(name, func(t *testing.T) {
 			home(t)
@@ -227,12 +223,11 @@ func TestCollectLeavesSubscriptionSignInsOut(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, secret := range signInSecrets() {
-				if where := whereSignInIs(t, b, secret); where != "" {
-					t.Errorf("a subscription sign-in reached a %s bundle: %q is in it, in %s", name, secret, where)
+				if where := whereSignInIs(t, b, secret); where == "" {
+					t.Errorf("a subscription sign-in was left out of a %s bundle: %q", name, secret)
 				}
 			}
-			// The credential stayed behind, not on this machine's store: the
-			// bundle leaves the sign-ins where they were, in place.
+			// The sign-ins stay in this machine's store as they were.
 			for _, path := range []string{filepath.Join(settings.Dir(), "logins.json"), plugin.AuthPath()} {
 				if _, err := os.Stat(path); err != nil {
 					t.Errorf("collecting a %s bundle disturbed this machine's sign-ins: %v", name, err)
@@ -242,16 +237,15 @@ func TestCollectLeavesSubscriptionSignInsOut(t *testing.T) {
 	}
 }
 
-// TestCollectCarriesTheRowOfAMovedSubscription is the asymmetry, said out
-// loud: a subscription the user moved onto its plugin still has a row in
-// providers.json, and that row travels, so the machine the bundle lands on
-// offers the subscription at all. What stays behind is the credential
-// behind the row.
+// TestCollectCarriesTheRowOfAMovedSubscription: a subscription the user
+// moved onto its plugin still has a row in providers.json, and that row
+// travels unchanged, so the machine the bundle lands on offers the
+// subscription at all.
 func TestCollectCarriesTheRowOfAMovedSubscription(t *testing.T) {
 	for _, keys := range []bool{false, true} {
-		name := "keyless"
+		name := "legacy false"
 		if keys {
-			name = "keyed"
+			name = "true"
 		}
 		t.Run(name, func(t *testing.T) {
 			home(t)
@@ -266,25 +260,15 @@ func TestCollectCarriesTheRowOfAMovedSubscription(t *testing.T) {
 			if row.Chat != "https://opencode.ai/zen/v1" {
 				t.Errorf("the moved subscription's row lost its details: %+v", row)
 			}
-			// The row travels as it is: Collect added no credential to it
-			// out of the sign-in store. Under a keyless policy the row's
-			// own key is blanked like any other provider's, and what is
-			// left is the local store's own — opencode-zen is a NoKey
-			// preset, so that is OpenCode's well-known anonymous key
-			// (provider.OpenCodeAnonymousKey), not anything the user
-			// signed in with. Headers is not compared here; a credential
-			// riding under a header name is caught by
-			// TestCollectLeavesSubscriptionSignInsOut, which looks for it
-			// anywhere in the bundle, and that is where the coverage lives.
+			// The row travels as it is: Collect added no key to it out of
+			// the sign-in store, and the legacy keys bool no longer strips
+			// the row's own key.
 			local, err := provider.Stored()
 			if err != nil {
 				t.Fatal(err)
 			}
 			before := storedRow(t, local, movedProviderID)
 			want := before
-			if !keys {
-				want = withoutKeys(want)
-			}
 			if row.Key != want.Key || len(row.Keys) != len(want.Keys) || row.BalanceToken != want.BalanceToken {
 				t.Errorf("the moved subscription's row came back with a credential Collect added: local=%+v, in the bundle key=%q keys=%v balance=%q",
 					before, row.Key, row.Keys, row.BalanceToken)
@@ -293,17 +277,14 @@ func TestCollectCarriesTheRowOfAMovedSubscription(t *testing.T) {
 	}
 }
 
-// TestCollectCarriesTypedKeysOnlyWhenAsked is the control that keeps the
-// policy above from being read as "nothing credential-shaped syncs": a key
-// the user typed is not an agent's sign-in on this machine, it is the one
-// credential magpie's backups have always carried. It goes in when keys are
-// asked for and stays out when they are not, on all three of the places a
-// provider holds one.
-func TestCollectCarriesTypedKeysOnlyWhenAsked(t *testing.T) {
+// TestCollectCarriesTypedKeysAlways: a key the user typed goes in under
+// both values of the legacy keys bool, on all three places a provider
+// holds one.
+func TestCollectCarriesTypedKeysAlways(t *testing.T) {
 	for _, keys := range []bool{false, true} {
-		name := "keyless"
+		name := "legacy false"
 		if keys {
-			name = "keyed"
+			name = "true"
 		}
 		t.Run(name, func(t *testing.T) {
 			home(t)
@@ -315,30 +296,25 @@ func TestCollectCarriesTypedKeysOnlyWhenAsked(t *testing.T) {
 				t.Fatal(err)
 			}
 			row := providerRow(t, b, typedProviderID)
-			if keys {
-				if row.Key != fixtureTypedKey || row.BalanceToken != fixtureBalance {
-					t.Errorf("a keyed bundle left a typed key or balance token out: %+v", row)
-				}
-				if len(row.Keys) != 1 || row.Keys[0].Key != fixtureSecondKey {
-					t.Errorf("a keyed bundle left a typed second key out: %+v", row.Keys)
-				}
-				return
+			if row.Key != fixtureTypedKey || row.BalanceToken != fixtureBalance {
+				t.Errorf("a %s bundle left a typed key or balance token out: %+v", name, row)
 			}
-			if row.Key != "" || row.BalanceToken != "" || len(row.Keys) != 0 {
-				t.Errorf("a keyless bundle carried a typed credential: %+v", row)
+			if len(row.Keys) != 1 || row.Keys[0].Key != fixtureSecondKey {
+				t.Errorf("a %s bundle left a typed second key out: %+v", name, row.Keys)
 			}
-			// The key is out of the bundle, not merely blanked in it.
-			if where := whereSignInIs(t, b, fixtureTypedKey); where != "" {
-				t.Errorf("a keyless bundle still holds the typed key, in %s", where)
+			for _, secret := range []string{fixtureTypedKey, fixtureBalance, fixtureSecondKey} {
+				if where := whereSignInIs(t, b, secret); where == "" {
+					t.Errorf("a %s bundle left the typed key %q out", name, secret)
+				}
 			}
 		})
 	}
 }
 
-// TestRestoreLeavesLocalSignInsAlone is the other end of the policy: a
-// bundle that cannot carry a sign-in also cannot take one away, so
-// restoring one onto a machine that is already signed in leaves the machine
-// signed in on what it signed in with.
+// TestRestoreLeavesLocalSignInsAlone is the compatibility side: a bundle
+// with no sign-ins (an older backup) cannot take one away, so restoring
+// one onto a machine that is already signed in leaves the machine signed
+// in on what it signed in with.
 //
 // What is compared is the sign-ins — the accounts, and the credential
 // behind each — and not the bytes they happen to be written in, because a

@@ -30,19 +30,6 @@ func accountCard(agent string) cardFace {
 	if pp, ok := pluginOfAgent(agent); ok && strings.HasPrefix(agent, "plugin:") {
 		return pluginCardFace(pp)
 	}
-	switch agent {
-	case "claude":
-		return cardFace{"Claude Code", "claude-color"}
-	case "codex":
-		return cardFace{"ChatGPT", "codex-color"}
-	case "copilot":
-		return cardFace{"Copilot", "githubcopilot"}
-	case QoderCNID:
-		return cardFace{"Qoder CN", "qoder"}
-	case "gemini", "antigravity":
-		app, _ := googleAppOf(agent)
-		return cardFace{app.name, app.icon}
-	}
 	if c, ok := movedCards[agent]; ok {
 		return cardFace{c.name, c.icon}
 	}
@@ -73,31 +60,13 @@ func pluginCardFace(pp plugin.Provider) cardFace {
 	return cardFace{name, icon}
 }
 
-// cardAgents are the agents whose accounts each have a card of their own
-// on the Usage page, read as LoginUsage reads them. Cursor's account is
-// known by asking its CLI, Grok's are read by home, and a Kiro key has
-// one card for itself: their cards stay as the page read them.
-var cardAgents = []string{"claude", "codex", "copilot", "kiro", "zcode", "workbuddy", WorkBuddyAIID,
-	CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID, "gemini", "antigravity"}
-
 // cardLogins are the accounts the Usage page has a card of its own for,
-// as LoginUsage reads them, a built-in moved onto its plugin by the
-// plugin's.
+// as plugin usage reads them.
 func cardLogins() []Login {
-	agents := []string{}
-	for _, id := range cardAgents {
-		if PluginServes(id) || id == "kiro" && kiroKey() != "" {
-			continue
-		}
-		agents = append(agents, id)
-	}
-	for _, pp := range plugin.Cached() {
-		agents = append(agents, pluginAgent(pp))
-	}
 	seen := map[string]bool{}
 	var out []Login
-	for _, agent := range agents {
-		ls, _ := usageLogins(agent)
+	for _, pp := range plugin.Cached() {
+		ls := pluginUsageLogins(pp)
 		for _, l := range ls {
 			if k := l.Agent + "/" + strings.ToLower(l.User); l.User != "" && !seen[k] {
 				seen[k] = true
@@ -159,40 +128,9 @@ func withAccountReadings(cards []SubscriptionQuota) []SubscriptionQuota {
 	return out
 }
 
-// withHeardClaude is q, the card of the Claude account l, with what
-// Claude Code last told of its allowance as it answered (NoteClaudeLimits)
-// when it told it after q was read: the windows a request's answer gave
-// are kept apart from the readings (claudeUsage), and telling them drops
-// the account's reading (StaleAllowance), so a magpie only requests reach
-// (`magpie serve` for a Remote magpie) had a card for nobody (#2206,
-// SuInk). A reading started after it stands, as it is newer, unless it
-// failed: a card that stands in for a failed read (AsOf, Error) is the
-// snapshot from before, and what was heard since it was made, while it
-// stands (claudeHeardStands), is newer than that (mayne_wong on X: a
-// setup-token account, which /usage never reads, showed a two-day-old
-// snapshot after every refresh while Routing showed its last reply's).
+// withHeardClaude is q unchanged: Pica no longer reads official Claude
+// subscription accounts as providers.
 func withHeardClaude(q SubscriptionQuota, l Login) SubscriptionQuota {
-	if l.Agent != "claude" {
-		return q
-	}
-	claudeUsage.Lock()
-	e, ok := claudeUsage.m[strings.ToLower(l.User)]
-	claudeUsage.Unlock()
-	if !ok || len(e.ws) == 0 {
-		return q
-	}
-	now := time.Now()
-	failed := q.Error != "" || q.AsOf != nil
-	switch {
-	case e.heardSeq > q.readSeq && e.heardSeq != 0:
-	case failed && claudeHeardStands(e, l.User, now) && (q.AsOf == nil || e.heard.After(*q.AsOf)) &&
-		!claudeDenied(q.Error) && !claudeDenied(q.ReadError):
-	default:
-		return q
-	}
-	at := e.heard
-	q.Windows, q.ReadAt, q.AsOf, q.Error, q.ReadError, q.ReadDeferred = e.windows(now), &at, nil, "", "", false
-	q.readSeq = max(q.readSeq, e.heardSeq)
 	return q
 }
 

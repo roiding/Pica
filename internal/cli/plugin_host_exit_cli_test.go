@@ -20,7 +20,7 @@ import (
 )
 
 // A command that does its work and ends starts no plugin host: magpie
-// --version and magpie group <id>, run while magpie serve was up, each
+// --version and pica group <id>, run while pica serve was up, each
 // started a second host to list the plugins' providers in the background,
 // beside the gateway's, and a browser-backed plugin's models opened the
 // Chrome profiles the gateway's host held (#7146). What was listed last
@@ -46,7 +46,7 @@ func TestOneShotCommandsStartNoPluginHost(t *testing.T) {
 		{"settings"}, {"settings", "list"}, {"settings", "list", "--json"}, {"settings", "get", "signInLinkOnly"},
 		{"plugin"}, {"plugin", "list"}, {"plugin", "ls"}, {"plugin", "list", "--json"}, {"plugin", "--json"},
 		{"plugin", "dump"}, {"plugin", "dump", "--json"}, {"plugin", "registry"}, {"plugin", "builtin"},
-		{"github", "preview"}, {"github"}, {"webdav"}, {"s3"}, {"azure"},
+		{"webdav"},
 		{"ls"}, {"status"}, {"presets"}, {"visible"}, {"search"}, {"sessions"}, {"gateway-key"},
 		{"library"}, {"profiles"},
 	} {
@@ -69,7 +69,7 @@ func TestOneShotCommandsStartNoPluginHost(t *testing.T) {
 	}
 }
 
-// magpie plugin list prints what a host last loaded and the plugins
+// pica plugin list prints what a host last loaded and the plugins
 // last listed: it asks no plugin for its models, so it renews no sign-in
 // and marks none lapsed. Its own host's listing asked the vendor with
 // every account's sign-in beside the running app's host, and an account

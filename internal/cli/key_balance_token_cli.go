@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-const keyBalanceTokenUsage = "magpie provider key-balance-token <id> <key> <token|-> [user-id] | <id> <key> off"
+const keyBalanceTokenUsage = "pica provider key-balance-token <id> <key> <token|-> [user-id] | <id> <key> off"
 
 // keyBalanceTokenCmd gives one of a provider's API keys the access token
 // and user id of its own account, for its balance where the provider's

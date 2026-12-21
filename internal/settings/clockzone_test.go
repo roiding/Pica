@@ -72,10 +72,10 @@ func TestClocksSetIn(t *testing.T) {
 // What can't be read is dropped: a zone this magpie doesn't know, one for
 // a time of day not set; an account's own is kept with its time.
 func TestNormalClockZones(t *testing.T) {
-	s := Settings{BarkDaily: "21:00", CodexWarmAtOf: map[string]string{"a@x": "09:00", "b@x": "off"},
-		ClockZones: map[string]string{ClockBarkDaily: "Asia/Tokyo", ClockCheckin: "Asia/Tokyo",
+	s := Settings{CheckinAt: "09:00", CodexWarmAtOf: map[string]string{"a@x": "09:00", "b@x": "off"},
+		ClockZones: map[string]string{ClockCheckin: "Asia/Tokyo",
 			ClockCodexWarmOf("A@x"): "Asia/Tokyo", ClockCodexWarmOf("b@x"): "Asia/Tokyo", ClockClaudeWarm: "Mars/Olympus"}}.normal()
-	if want := map[string]string{ClockBarkDaily: "Asia/Tokyo", "codexWarmAtOf/a@x": "Asia/Tokyo"}; !maps.Equal(s.ClockZones, want) {
+	if want := map[string]string{ClockCheckin: "Asia/Tokyo", "codexWarmAtOf/a@x": "Asia/Tokyo"}; !maps.Equal(s.ClockZones, want) {
 		t.Fatalf("zones %v, want %v", s.ClockZones, want)
 	}
 }

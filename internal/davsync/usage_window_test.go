@@ -23,8 +23,9 @@ func TestOtherComputersDaysPastTheWindowStay(t *testing.T) {
 	fake := &usageDAV{fakeDAV: &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local)
 	oldClock := usage.Clock
 	usage.Clock = func() time.Time { return now }

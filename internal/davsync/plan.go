@@ -104,16 +104,10 @@ func Preview(ctx context.Context) (Plan, error) {
 // saved one's, as Configure takes it.
 func PreviewWith(ctx context.Context, c Config) (Plan, error) {
 	var p Plan
-	c, err := c.fromContainer()
-	if err != nil {
-		return p, err
+	if !c.Nutstore() {
+		return p, reconfigure(c)
 	}
-	if c.Azure() {
-		c.Password = azureToken(c.Password)
-	}
-	if c, err = c.fromGoogleSignIn(false); err != nil {
-		return p, err
-	}
+	var err error
 	err = locked(func() error {
 		if old, ok := Load(); ok {
 			if c.Password == "" && c.URL == old.URL && c.User == old.User && c.Endpoint == old.Endpoint {
@@ -181,7 +175,7 @@ func previewed(pv *Plan, c Config, local, remote, merged backup.Bundle, bringIn,
 	}
 	pv.PluginsGone = slices.Clone(goneThere)
 	if c.SignIns {
-		theirs, _ := remote.SignIns.Except(c.SignInsExcept) // the server's left out here: not put in
+		theirs := remote.SignIns
 		theirs = theirs.LetGo(letGo(keptSignIns, local.SignIns))
 		_, plan, _ := provider.MergeSignIns(local.SignIns, theirs, prevSignIns)
 		pv.SignIns = plan.Count()
@@ -198,8 +192,15 @@ func itemsOf(b backup.Bundle, p string) map[string]item {
 	case "providers":
 		flatten(out, "provider", syncedProviders(b.Providers))
 		flatten(out, "group", b.Groups)
-		if b.Plugins != nil {
-			flatten(out, "plugin", *b.Plugins)
+		plugins := backup.PluginStateOf(b)
+		if plugins.Plugins != nil {
+			flatten(out, "plugin", plugins.Plugins)
+		}
+		if plugins.Config != nil {
+			flattenFold(out, "pluginConfig", plugins.Config)
+		}
+		if plugins.Prefer != nil {
+			flattenFold(out, "pluginPrefer", plugins.Prefer)
 		}
 		if b.Proxies != nil {
 			flatten(out, "proxy", *b.Proxies)
@@ -347,6 +348,16 @@ func flatten(out map[string]item, kind string, v any) {
 			}
 			out[kind+"\x00"+key] = item{Kind: kind, Name: name, Raw: string(r)}
 		}
+	}
+}
+
+// flattenFold is flatten for values under the providers part, whose item
+// keys must not collide with that part's own kinds.
+func flattenFold(out map[string]item, kind string, v any) {
+	one := map[string]item{}
+	flatten(one, kind, v)
+	for k, it := range one {
+		out["providers\x00"+k] = it
 	}
 }
 

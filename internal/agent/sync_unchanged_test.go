@@ -21,7 +21,7 @@ func TestSecondSyncWritesNothing(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if a.Launch != nil || a.Native != nil || a.WSL != "" || len(a.Fields) == 0 {
 			continue
 		}

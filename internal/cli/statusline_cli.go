@@ -26,7 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/termsafe"
 )
 
-const statuslineUsage = `usage: magpie statusline [<provider|account>…]
+const statuslineUsage = `usage: pica statusline [<provider|account>…]
        magpie statusline --codex
   one line for Claude Code's status line: the model the session's latest turn went
   to through magpie, then each subscription and plan magpie has, as last read: its
@@ -35,7 +35,7 @@ const statuslineUsage = `usage: magpie statusline [<provider|account>…]
   a provider or an account's email, login or name keeps only those.
   Claude Code runs it on every message with the session's JSON on stdin. Turn it on
   with the status line square on Claude Code's row in the Agents page (or
-  magpie claude statusline on), which writes ~/.claude/settings.json's statusLine
+  pica claude statusline on), which writes ~/.claude/settings.json's statusLine
   unless a status line of your own (claude-hud, a script) is there; or add it yourself:
     "statusLine": {"type": "command", "command": "magpie statusline"}
   It asks the gateway on this computer (the port in Settings' Gateway address, or PICA_ADDR), never

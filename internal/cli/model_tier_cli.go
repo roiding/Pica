@@ -9,14 +9,14 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie model tier: a model's own speed (kdajenks on X).
+// pica model tier: a model's own speed (kdajenks on X).
 
 const tierUsage = `usage:
-  magpie model tier <provider/model>              the speed it is sent at
-  magpie model tier <provider/model> fast         send every request for it in its vendor's fast mode
-  magpie model tier <provider/model> ultrafast    send it in the faster Ultrafast mode where an account offers it
+  pica model tier <provider/model>              the speed it is sent at
+  pica model tier <provider/model> fast         send every request for it in its vendor's fast mode
+  pica model tier <provider/model> ultrafast    send it in the faster Ultrafast mode where an account offers it
                                                   (priority where not)
-  magpie model tier <provider/model> usual        the usual speed again (also --reset)
+  pica model tier <provider/model> usual        the usual speed again (also --reset)
 
 An agent's own fast pick (the bolt in its model list) goes first, and a routing group
 sends its members as it says.`

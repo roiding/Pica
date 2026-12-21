@@ -6,7 +6,7 @@ package provider
 // providers.json beside the account's other settings (AccountNames), by
 // the account's name in lower case; the vendor's or plugin's sign-in is
 // never written to. It is shown wherever the account is: the Usage page,
-// the menu bar, magpie accounts, magpie quota and /v1/magpie/quotas
+// the menu bar, pica accounts, pica quota and /v1/magpie/quotas
 // (SubscriptionQuota.Alias, Quota.Alias), the Usage page's Accounts and
 // the request log's Account filter, a gateway key's accounts, and the
 // Routing page (which reads accountNames from /api/providers).
@@ -86,12 +86,12 @@ func AccountByName(id string, users []string, ref string) (string, error) {
 		return "", nil
 	case 1:
 	default:
-		return "", fmt.Errorf("%q is the name of %d accounts, %q: name one by its email, or give them names apart (magpie accounts alias)", ref, len(named), named)
+			return "", fmt.Errorf("%q is the name of %d accounts, %q: name one by its email, or give them names apart (pica accounts alias)", ref, len(named), named)
 	}
 	for _, u := range users {
 		email, _, _ := strings.Cut(u, " · ")
 		if !strings.EqualFold(u, named[0]) && (strings.EqualFold(u, ref) || strings.EqualFold(strings.TrimSpace(email), ref)) {
-			return "", fmt.Errorf("%q is the name of %s and the email of %s: name it by its email, or give %s another name (magpie accounts alias)", ref, named[0], u, named[0])
+			return "", fmt.Errorf("%q is the name of %s and the email of %s: name it by its email, or give %s another name (pica accounts alias)", ref, named[0], u, named[0])
 		}
 	}
 	return named[0], nil

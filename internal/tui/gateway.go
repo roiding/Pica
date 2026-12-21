@@ -96,7 +96,7 @@ func serveGateway(ctx context.Context) (wait func()) {
 // nothing else to say: served here, or why agents can't reach it.
 func gatewayStatus() string {
 	if gw.here.Load() {
-		return sMuted.Render("● " + trf("gateway %s · served while magpie tui is open", gateway.URL()))
+		return sMuted.Render("● " + trf("gateway %s · served while pica tui is open", gateway.URL()))
 	}
 	if e := gw.err.Load(); e != nil && *e != "" {
 		return sBad.Render("✗ ") + sText.Render(trf("gateway not running: %s", *e))
@@ -106,5 +106,5 @@ func gatewayStatus() string {
 
 // gatewayGoneNote is said as the terminal quits having served the gateway.
 func gatewayGoneNote() string {
-	return tr("magpie: the gateway stopped with magpie tui; agents connected to magpie reach it while magpie tui, magpie web or magpie serve runs")
+	return tr("pica: the gateway stopped with pica tui; agents connected to pica reach it while pica tui, pica web or pica serve runs")
 }

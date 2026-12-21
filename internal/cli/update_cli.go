@@ -29,11 +29,11 @@ var (
 	updateReplaceBinary = update.ReplaceBinary
 )
 
-// updateEveries are the intervals magpie update auto takes, by their
+// updateEveries are the intervals pica update auto takes, by their
 // minutes in settings.UpdateEveries.
 var updateEveries = map[string]int{"30m": 30, "1h": 60, "6h": 360, "24h": 1440}
 
-// updateAutoCmd is `magpie update auto [on|off] [download|notify]
+// updateAutoCmd is `pica update auto [on|off] [download|notify]
 // [30m|1h|6h|24h]`: whether the app asks for a newer version by itself, how
 // often (#472), and whether one found is downloaded at once or only said to
 // be out, downloaded on a click (notify, #2296). With none, it says how it
@@ -49,7 +49,7 @@ func updateAutoCmd(args []string) error {
 		default:
 			m, ok := updateEveries[a]
 			if !ok {
-				return fmt.Errorf("magpie update auto takes on, off, download, notify or how often (30m, 1h, 6h or 24h), not %q", a)
+				return fmt.Errorf("pica update auto takes on, off, download, notify or how often (30m, 1h, 6h or 24h), not %q", a)
 			}
 			s.UpdateEvery = m
 		}
@@ -66,27 +66,27 @@ func updateAutoCmd(args []string) error {
 		}
 	}
 	if s.NoAutoUpdate {
-		fmt.Println("automatic updates are off", muted.Render("· magpie update or Settings' Check looks for one (every "+every+" when on)"))
+		fmt.Println("automatic updates are off", muted.Render("· pica update or Settings' Check looks for one (every "+every+" when on)"))
 		if s.NoAutoDownload {
-			fmt.Println(muted.Render("  a newer version found is only said to be out; Download update or magpie update downloads it"))
+			fmt.Println(muted.Render("  a newer version found is only said to be out; Download update or pica update downloads it"))
 		}
 		return nil
 	}
 	if s.NoAutoDownload {
-		fmt.Println("automatic updates are on", muted.Render("· magpie looks for a newer version every "+every+" and says it is out; Download update or magpie update downloads it (magpie update auto download: at once)"))
+		fmt.Println("automatic updates are on", muted.Render("· magpie looks for a newer version every "+every+" and says it is out; Download update or pica update downloads it (pica update auto download: at once)"))
 		return nil
 	}
-	fmt.Println("automatic updates are on", muted.Render("· magpie looks for a newer version every "+every+" and downloads it (magpie update auto notify: only says it is out)"))
+	fmt.Println("automatic updates are on", muted.Render("· magpie looks for a newer version every "+every+" and downloads it (pica update auto notify: only says it is out)"))
 	return nil
 }
 
-// updateMirrorCmd is `magpie update mirror [<prefix>|off]`: the GitHub
-// download mirror an update goes through when usemagpie.ai's file fails, the app's own among them
+// updateMirrorCmd is `pica update mirror [<prefix>|off]`: the GitHub
+// download mirror an update goes through when GitHub's file is slow, the app's own among them
 // (settings.UpdateMirror). With nothing, it says which.
 func updateMirrorCmd(args []string) error {
 	s := settings.Load()
 	if len(args) > 1 {
-		return fmt.Errorf("magpie update mirror takes one prefix, or off")
+		return fmt.Errorf("pica update mirror takes one prefix, or off")
 	}
 	if len(args) == 1 {
 		switch m := strings.TrimSpace(args[0]); m {
@@ -102,28 +102,15 @@ func updateMirrorCmd(args []string) error {
 			return err
 		}
 	}
-	// Settings' update source decides where the mirror is used at all
-	switch s.UpdateSource {
-	case settings.UpdateSourceSite:
-		fmt.Println("updates are read and downloaded from usemagpie.ai alone (update source: usemagpie.ai only), so no mirror is used")
-		return nil
-	case settings.UpdateSourceGitHub:
-		if s.UpdateMirror == "" {
-			fmt.Println("updates are read and downloaded from GitHub alone (update source: GitHub only)", muted.Render("· magpie update mirror <prefix> has them come through a mirror; each file is checked against the release's signed checksums"))
-			return nil
-		}
-		fmt.Println("updates are read and downloaded from GitHub alone (update source: GitHub only), through", bold.Render(s.UpdateMirror), muted.Render("· each file is checked against the release's signed checksums · magpie update mirror off goes direct"))
-		return nil
-	}
 	if s.UpdateMirror == "" {
-		fmt.Println("updates are downloaded from usemagpie.ai, and from GitHub when that fails", muted.Render("· magpie update mirror <prefix> has GitHub's come through a mirror; the checksum is still usemagpie.ai's"))
+		fmt.Println("updates are downloaded from Pica's GitHub releases", muted.Render("· each file is checked against GitHub's SHA-256 digest; pica update mirror <prefix> can stand in for slow downloads"))
 		return nil
 	}
-	fmt.Println("updates are downloaded from usemagpie.ai, and through", bold.Render(s.UpdateMirror), "when that fails", muted.Render("· each is checked against usemagpie.ai's checksum · magpie update mirror off goes back to GitHub"))
+	fmt.Println("updates are downloaded from Pica's GitHub releases, through", bold.Render(s.UpdateMirror), muted.Render("· each is checked against GitHub's SHA-256 digest · pica update mirror off goes direct"))
 	return nil
 }
 
-// updateChannelCmd is `magpie update channel [stable|daily|every]`: which
+// updateChannelCmd is `pica update channel [stable|daily|every]`: which
 // versions an update is offered (settings.UpdateChannel, ssharpcc and
 // fishmagic80 on X): Stable, one a week and an urgent one at once; Daily,
 // one a day that passed its tests and an urgent one at once; or every
@@ -131,7 +118,7 @@ func updateMirrorCmd(args []string) error {
 func updateChannelCmd(args []string) error {
 	s := settings.Load()
 	if len(args) > 1 {
-		return fmt.Errorf("magpie update channel takes stable, daily or every")
+		return fmt.Errorf("pica update channel takes stable, daily or every")
 	}
 	if len(args) == 1 {
 		switch strings.ToLower(strings.TrimSpace(args[0])) {
@@ -142,7 +129,7 @@ func updateChannelCmd(args []string) error {
 		case "every", "all":
 			s.UpdateChannel = ""
 		default:
-			return fmt.Errorf("magpie update channel takes stable, daily or every, not %q", args[0])
+			return fmt.Errorf("pica update channel takes stable, daily or every, not %q", args[0])
 		}
 		if err := settings.Save(s); err != nil {
 			return err
@@ -150,13 +137,13 @@ func updateChannelCmd(args []string) error {
 	}
 	switch s.UpdateChannel {
 	case settings.UpdateStable:
-		fmt.Println("update channel: stable", muted.Render("· a version a week, the newest out three days as the week began, and an urgent one at once · magpie update channel daily: one a day · every: each one as it comes out"))
+		fmt.Println("update channel: stable", muted.Render("· a version a week, the newest out three days as the week began, and an urgent one at once · pica update channel daily: one a day · every: each one as it comes out"))
 		return nil
 	case settings.UpdateDaily:
-		fmt.Println("update channel: daily", muted.Render("· a version a day, the newest that passed its tests, and an urgent one at once · magpie update channel stable: one a week · every: each one as it comes out"))
+		fmt.Println("update channel: daily", muted.Render("· a version a day, the newest that passed its tests, and an urgent one at once · pica update channel stable: one a week · every: each one as it comes out"))
 		return nil
 	}
-	fmt.Println("update channel: every version", muted.Render("· each one as it comes out · magpie update channel daily: one a day · stable: one a week; an urgent one at once on both"))
+	fmt.Println("update channel: every version", muted.Render("· each one as it comes out · pica update channel daily: one a day · stable: one a week; an urgent one at once on both"))
 	return nil
 }
 
@@ -205,7 +192,7 @@ func updateFlagsForce(args []string) (rest []string, proxy, mirror string, force
 	return rest, proxy, mirror, force, nil
 }
 
-// updateCmd is `magpie update [check] [--proxy <url>] [--mirror <prefix>]`:
+// updateCmd is `pica update [check] [--proxy <url>] [--mirror <prefix>]`:
 // the app replaces its bundle, the terminal build its binary.
 func updateCmd(args []string) error {
 	args, proxy, mirror, force, err := updateFlagsForce(args)
@@ -216,7 +203,7 @@ func updateCmd(args []string) error {
 	// or the gateway's own record says
 	args, addr, err := addrFlag(args)
 	if err != nil {
-		return fmt.Errorf("magpie update: %w", err)
+		return fmt.Errorf("pica update: %w", err)
 	}
 	base := updateBase(addr)
 	if len(args) > 1 && args[1] == "auto" {
@@ -229,7 +216,7 @@ func updateCmd(args []string) error {
 		return updateChannelCmd(args[2:])
 	}
 	if len(args) > 2 || len(args) == 2 && args[1] != "check" {
-		return fmt.Errorf("usage: magpie update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]")
+		return fmt.Errorf("usage: pica update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]")
 	}
 	// the check is bounded; the download after it is not: a slow one
 	// still moving goes on, and one that stops sending is ended by
@@ -246,7 +233,7 @@ func updateCmd(args []string) error {
 			if ch := update.Channel(); ch != "" && update.Newer(version, rel.Version) {
 				// newer than the channel's: nothing is installed until the
 				// channel passes it (realfxw on X), which "up to date" hid
-				fmt.Println("magpie", version, "is newer than the "+ch+" channel's "+rel.Version+muted.Render("; it updates once "+ch+" passes it, or now with `magpie update channel every`"))
+				fmt.Println("magpie", version, "is newer than the "+ch+" channel's "+rel.Version+muted.Render("; it updates once "+ch+" passes it, or now with `pica update channel every`"))
 			} else if ch != "" {
 				fmt.Println(green.Render("✓"), "magpie", version, muted.Render("is up to date on the "+ch+" channel ("+ch+" is "+rel.Version+")"))
 			} else {
@@ -262,7 +249,7 @@ func updateCmd(args []string) error {
 		return nil
 	}
 	if !update.Released(version) {
-		return fmt.Errorf("this magpie was built from source; update it the way you built it, or get the release from %s", update.Site)
+		return fmt.Errorf("this Pica was built from source; update it the way you built it, or get the release from %s", update.Site)
 	}
 	// a package manager's copy (Homebrew's, pacman's magpie-bin from the
 	// AUR, a .deb's, an app or a binary in Nix's store): replaced under
@@ -275,7 +262,7 @@ func updateCmd(args []string) error {
 	}
 	if app := update.Bundle(); app != "" {
 		if update.Stuck(app) != "" {
-			return fmt.Errorf("%s can't be replaced where it is; move magpie to Applications, or download the new version from %s", tilde(app), update.Site)
+			return fmt.Errorf("%s can't be replaced where it is; move Pica to Applications, or download the new version from %s", tilde(app), update.Site)
 		}
 		fmt.Println(muted.Render("  downloading " + update.AppAsset() + via(ctx) + " …"))
 		pctx, ended := withDownloadProgress(ctx)
@@ -295,10 +282,10 @@ func updateCmd(args []string) error {
 		fmt.Println(muted.Render("  " + restartAsk(base, rel.Version, force)))
 		if stale := update.StaleCLI(rel.Version); stale != "" {
 			// The copy won't follow the app; the fix is the link install.sh
-			// makes. `magpie update` run from the copy can't do it (it
+			// makes. `pica update` run from the copy can't do it (it
 			// replaces the copy with another copy), so name the real step.
-			bin := filepath.Join(app, "Contents", "MacOS", "magpie")
-			fmt.Println(muted.Render("  the `magpie` command at " + tilde(stale) + " is a copy behind this app; re-run the installer, or link it: ln -sf " + tilde(bin) + " " + tilde(stale)))
+			bin := filepath.Join(app, "Contents", "MacOS", "pica")
+			fmt.Println(muted.Render("  the `pica` command at " + tilde(stale) + " is a copy behind this app; re-run the installer, or link it: ln -sf " + tilde(bin) + " " + tilde(stale)))
 		}
 		return nil
 	}
@@ -312,10 +299,10 @@ func updateCmd(args []string) error {
 			if err := update.CallHook(context.Background(), h, rel.Version, version); err != nil { // not through --proxy: the hook is often beside the container
 				return err
 			}
-			fmt.Println(green.Render("✓"), "the update webhook at", h.Host(), "took", rel.Version+"; it updates this container from", update.Image(rel.Version))
+			fmt.Println(green.Render("✓"), "the update webhook at", h.Host(), "took", rel.Version+"; release:", update.Image(rel.Version))
 			return nil
 		}
-		return fmt.Errorf("this magpie runs in a container and can't replace itself; pull the image of %s (docker pull %s) and recreate the container from it", rel.Version, update.Image(rel.Version))
+		return fmt.Errorf("this Pica runs in a container and can't replace itself; download release %s and recreate the container from it: %s", rel.Version, update.Image(rel.Version))
 	}
 	fmt.Println(muted.Render("  downloading " + update.BinaryAsset() + via(ctx) + " …"))
 	pctx, ended := withDownloadProgress(ctx)
@@ -382,16 +369,16 @@ func restartAsk(base, version string, force bool) string {
 				why = "once its window has been left alone for a while"
 			}
 			if r.Drain > 0 {
-				return fmt.Sprintf("magpie %s restarts into %s %s, or in %d min at the latest (magpie update --force restarts now)%s", r.Version, version, why, (r.Drain+59)/60, carried)
+				return fmt.Sprintf("magpie %s restarts into %s %s, or in %d min at the latest (pica update --force restarts now)%s", r.Version, version, why, (r.Drain+59)/60, carried)
 			}
 			return fmt.Sprintf("magpie %s restarts into %s %s%s", r.Version, version, why, carried)
 		}
 		if r.Drain > 0 {
-			return fmt.Sprintf("magpie %s restarts into %s once the %d request(s) it would cut short are done, or in %d min at the latest, which cuts what is still running (magpie update --force restarts now)%s", r.Version, version, n, (r.Drain+59)/60, carried)
+			return fmt.Sprintf("magpie %s restarts into %s once the %d request(s) it would cut short are done, or in %d min at the latest, which cuts what is still running (pica update --force restarts now)%s", r.Version, version, n, (r.Drain+59)/60, carried)
 		}
 		return fmt.Sprintf("magpie %s restarts into %s once the %d request(s) it would cut short are done%s", r.Version, version, n, carried)
 	case "unsupported":
-		return "the magpie serving the gateway (" + r.Version + ", magpie serve) doesn't restart by itself: restart it the way you started it to use " + version
+		return "the magpie serving the gateway (" + r.Version + ", pica serve) doesn't restart by itself: restart it the way you started it to use " + version
 	}
 	return "the magpie serving the gateway (" + r.Version + ") runs from another copy, which wasn't updated: update that one, or restart it"
 }

@@ -31,9 +31,9 @@ func TestImportCmdPluginLink(t *testing.T) {
 		want string
 	}{
 		{"pica://plugin?name=@magpie-community/opencode-zed-auth", "pica plugin add @magpie-community/opencode-zed-auth"},
-		{"magpie://plugin?name=@magpie-community/opencode-zed-auth", "pica plugin add @magpie-community/opencode-zed-auth"},
+		{"pica://plugin?name=@magpie-community/opencode-zed-auth", "pica plugin add @magpie-community/opencode-zed-auth"},
 		{"pica://plugin?name=github%3Amiaocell%2Fmagpie-doubao-work-auth", "pica plugin add github:miaocell/magpie-doubao-work-auth"},
-		{"magpie://plugin?name=github%3Amiaocell%2Fmagpie-doubao-work-auth", "pica plugin add github:miaocell/magpie-doubao-work-auth"},
+		{"pica://plugin?name=github%3Amiaocell%2Fmagpie-doubao-work-auth", "pica plugin add github:miaocell/magpie-doubao-work-auth"},
 	} {
 		out, err := captureStdout(t, func() error { return importCmd([]string{tc.link}) })
 		if err != nil {
@@ -44,9 +44,9 @@ func TestImportCmdPluginLink(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"magpie://plugin?name=github:owner/repo%23main",
-		"magpie://plugin?name=gitlab:owner/repo",
-		"magpie://plugin?name=foo@1.0.0",
+		"pica://plugin?name=github:owner/repo%23main",
+		"pica://plugin?name=gitlab:owner/repo",
+		"pica://plugin?name=foo@1.0.0",
 	} {
 		if _, err := captureStdout(t, func() error { return importCmd([]string{bad}) }); err == nil {
 			t.Errorf("importCmd(%q) succeeded, want error", bad)

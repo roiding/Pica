@@ -26,6 +26,7 @@ import (
 	"log"
 	"math"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -220,12 +221,52 @@ type seatJSON struct {
 	Tokens  float64 `json:"tokens"`
 }
 
+type seatFieldsJSON struct {
+	seatJSON
+	Extra map[string]any `json:"extra,omitempty"`
+}
+
+// seatJSONs turns the seats the gateway weighed into the JSON a strategy
+// is given. A strategy with no declaration keeps the original array; one
+// with declared fields gets each seat's requested Extra alone.
+func seatJSONs(fields []string, seats []routes.Seat) []byte {
+	declared := len(fields) > 0
+	list := make([]seatJSON, len(seats))
+	for i, s := range seats {
+		soon := make([]int64, len(s.Soon))
+		for j, t := range s.Soon {
+			soon[j] = t.UnixMilli()
+		}
+		list[i] = seatJSON{s.Key, s.Account, s.Known, s.Learns, s.Used, soon, s.Pace, s.Weight, s.Resting, s.Tokens}
+	}
+	if !declared {
+		b, _ := json.Marshal(list)
+		return b
+	}
+	withExtra := make([]seatFieldsJSON, len(list))
+	for i, s := range seats {
+		withExtra[i].seatJSON = list[i]
+		extra := map[string]any{}
+		for _, name := range fields {
+			if value, ok := s.Extra[name]; ok {
+				extra[name] = value
+			}
+		}
+		if len(extra) > 0 {
+			withExtra[i].Extra = extra
+		}
+	}
+	b, _ := json.Marshal(withExtra)
+	return b
+}
+
 var errBusy = errors.New("its runtime was busy past the time a strategy has")
 
 // strategy is s of m as the router's strategy point takes it.
 func (m *mw) strategy(s strat) routes.Strategy {
-	return routes.Strategy{Order: func(pool string, seats []routes.Seat) []int {
-		order, err := m.order(s.h, pool, seats)
+	fields := slices.Clone(m.fields)
+	st := routes.Strategy{Order: func(pool string, seats []routes.Seat) []int {
+		order, err := m.order(s.h, fields, pool, seats)
 		if err != nil {
 			m.fail("strategies."+s.name, err)
 			order = make([]int, len(seats))
@@ -235,23 +276,14 @@ func (m *mw) strategy(s strat) routes.Strategy {
 		}
 		return order
 	}}
+	st.Fields = fields
+	return st
 }
 
 // order asks h for seats' order, checked to be a permutation of them.
-func (m *mw) order(h moejs.Hook, pool string, seats []routes.Seat) ([]int, error) {
+func (m *mw) order(h moejs.Hook, fields []string, pool string, seats []routes.Seat) ([]int, error) {
 	start := time.Now()
-	list := make([]seatJSON, len(seats))
-	for i, s := range seats {
-		soon := make([]int64, len(s.Soon))
-		for j, t := range s.Soon {
-			soon[j] = t.UnixMilli()
-		}
-		list[i] = seatJSON{s.Key, s.Account, s.Known, s.Learns, s.Used, soon, s.Pace, s.Weight, s.Resting, s.Tokens}
-	}
-	b, err := json.Marshal(list)
-	if err != nil {
-		return nil, err
-	}
+	b := seatJSONs(fields, seats)
 	p := m.pt
 	if !p.take(strategyLimit) {
 		return nil, errBusy
@@ -504,7 +536,12 @@ func (o *observer) swap(s *set) {
 	if s != nil {
 		for _, m := range s.list {
 			for _, st := range m.strats {
-				o.removes = append(o.removes, routes.Register(m.routing(st.name), m.strategy(st)))
+				strategy := m.strategy(st)
+				routing := m.routing(st.name)
+				o.removes = append(o.removes, routes.Register(routing, strategy))
+				if len(strategy.Fields) > 0 {
+					o.removes = append(o.removes, routes.RegisterFields(routing, routes.Fields{Names: strategy.Fields}))
+				}
 			}
 			using = using || m.hasUse
 		}

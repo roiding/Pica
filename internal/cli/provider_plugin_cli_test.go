@@ -13,7 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider zed, once Zed is moved onto its plugin, reads as the
+// pica provider zed, once Zed is moved onto its plugin, reads as the
 // built-in did: the account from Zed's own sign-in, and no plugin:// URL
 // the user can't reach.
 func TestShowMovedProvider(t *testing.T) {
@@ -48,11 +48,11 @@ func TestShowMovedProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(out, "plugin://") || strings.Contains(out, "plugin's") || !strings.Contains(out, "from zed's own sign-in") {
-		t.Fatalf("magpie provider zed:\n%s", out)
+		t.Fatalf("pica provider zed:\n%s", out)
 	}
 }
 
-// magpie import shows the balance query a link names without asking it:
+// pica import shows the balance query a link names without asking it:
 // the key goes nowhere before the user says yes. Shown for a saved
 // provider, it is asked.
 func TestImportPreviewAsksNoBalance(t *testing.T) {

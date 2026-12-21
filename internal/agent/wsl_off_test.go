@@ -32,7 +32,7 @@ func TestWSLDetectionOff(t *testing.T) {
 	t.Cleanup(func() { settings.Save(settings.Settings{}) })
 	inWSL := func() int {
 		n := 0
-		for _, a := range All() {
+		for _, a := range Supported() {
 			if a.WSL != "" {
 				n++
 			}

@@ -400,6 +400,9 @@ type ImportTarget struct {
 
 // ImportLoginsWith is ImportLogins with an import's choices.
 func ImportLoginsWith(ctx context.Context, agent string, files []string, o ImportOptions) ([]ImportedAccount, error) {
+	if !serveAccountID(agent) {
+		return nil, errAccountDiscoveryOff
+	}
 	if o.Proxy != nil {
 		if err := settings.CheckProxy(*o.Proxy); err != nil {
 			return nil, err

@@ -43,7 +43,7 @@ func TestSetImportGivesTheSameFingerprint(t *testing.T) {
 	// the other magpie: its own words, and settings of its own beside them
 	to := settings.Defaults()
 	to.Redact, to.RedactWords, to.RedactWordsWhole = false, []string{"globex"}, false
-	to.Name, to.Port, to.RedactModelDir, to.RedactRouteTo = "sub-2", 3490, "/data/models", "mine/model"
+	to.Name, to.Port, to.RedactModelDir = "sub-2", 3490, "/data/models"
 	to.RedactModelOff = true
 	if err := settings.Save(to); err != nil {
 		t.Fatal(err)
@@ -65,8 +65,8 @@ func TestSetImportGivesTheSameFingerprint(t *testing.T) {
 	if !reflect.DeepEqual(keep, after) {
 		t.Errorf("the import changed settings outside masking:\n got %+v\nwant %+v", after, keep)
 	}
-	if after.Name != "sub-2" || after.Port != 3490 || after.RedactModelDir != "/data/models" || after.RedactRouteTo != "mine/model" {
-		t.Errorf("this computer's own settings changed: %q %d %q %q", after.Name, after.Port, after.RedactModelDir, after.RedactRouteTo)
+	if after.Name != "sub-2" || after.Port != 3490 || after.RedactModelDir != "/data/models" {
+		t.Errorf("this computer's own settings changed: %q %d %q", after.Name, after.Port, after.RedactModelDir)
 	}
 	// copied back, the text is the same
 	if ExportText(after) != text {

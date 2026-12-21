@@ -14,8 +14,7 @@ import (
 // Two computers exchange an explicit default, a chosen model, and then a
 // reset through an encrypted remote. A saved default profile travels too.
 func TestSyncAgentDefaults(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	f, _, cfg := newFakeWebDAV(t)
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) *agent.Agent {
 		t.Helper()
@@ -60,7 +59,7 @@ func TestSyncAgentDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	remote, err := backup.Open(f.objects["team x+y/magpie/magpie.magpie-backup"], cfg.Passphrase)
+	remote, err := backup.Open(onServer(f, backupFile), cfg.Passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,14 +16,13 @@ import (
 // only) every route of keyMCPRoutes. Both are judged by the pattern the
 // request is routed to, before anything is read, reserved or sent, so no
 // spelling of a route is left out; the key's lists hold it inside the
-// routes it is let reach as before. TestKeySurfacesEveryRoute fails when a
-// route is in neither list nor keySurfaceNeither, so a new one is sorted
-// before it ships.
+// routes it is let reach as before. Each route is in one of the lists or
+// keySurfaceNeither, so a new route gets an explicit surface before it ships.
 
 // keyModelRoutes are the routes that use a model or tell of the models
 // and the accounts that serve them: the model APIs in every spelling
 // (OpenAI's, Anthropic's, Gemini's, Ollama's, Codex's backend, a
-// provider's native API), count_tokens, decisions, the chat page, the
+// provider's native API), count_tokens, decisions, the
 // model lists, the quotas and the accounts behind them, and the routing.
 var keyModelRoutes = map[string]bool{
 	"GET /v1/models": true, "GET /models": true, "GET /v1/models/{id...}": true, "GET /muse-code/models": true,
@@ -35,13 +34,6 @@ var keyModelRoutes = map[string]bool{
 	"POST " + provider.RemoteCodexResetPath: true, "GET " + provider.RemoteAgentModelsPath: true, "POST " + AgentConfigPath: true,
 	"GET /v1/magpie/route": true, "GET " + StatuslinePath: true, "POST " + StatuslinePath: true,
 	"GET /v1/magpie/trace": true, "GET " + routeSnapshotPath: true, "GET " + routeEventsPath: true,
-	"GET " + ChatPagePath + "/models":                     true,
-	"POST " + ChatPagePath + "/anthropic/v1/messages":     true,
-	"POST " + ChatPagePath + "/anthropic/v1/files":        true,
-	"DELETE " + ChatPagePath + "/anthropic/v1/files/{id}": true,
-	"POST " + ChatPagePath + "/v1/tools/asr":              true,
-	"POST " + ChatPagePath + "/v1/tools/tts":              true,
-
 	"POST /v1/chat/completions": true, "POST /chat/completions": true,
 	"POST /v1/responses": true, "POST /responses": true, "GET /v1/responses": true, "GET /responses": true,
 	"POST /v1/responses/compact": true, "POST /responses/compact": true,
@@ -68,7 +60,6 @@ var keyModelRoutes = map[string]bool{
 // they made, and the list of magpie's own.
 var keyMCPRoutes = map[string]bool{
 	"/mcp/{name}": true, "/mcp/run/{name}": true,
-	ImageMCPPath: true, ImageMCPFiles + "{name}": true,
 	SettingsMCPPath: true,
 	ToolsMCPPath:    true, ToolsMCPOne + "{plugin}": true,
 	HubMCPPath + "{agent}": true, HubMCPAll: true,

@@ -13,8 +13,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // The fixture is the answer api.github.com gave on 2026-11-12 for the
@@ -194,39 +192,34 @@ func TestAttestationUnknownIsNotVerified(t *testing.T) {
 
 func TestAttestationOnlyWhereItIsOwed(t *testing.T) {
 	asks := attestServer(t, 404, nil)
-	// a file from before attestations, and a test's own feed
+	// a file from before attestations asks nothing
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums}, "f"); err != nil {
 		t.Fatal(err)
 	}
+	if n := atomic.LoadInt32(asks); n != 0 {
+		t.Fatalf("asked GitHub %d times for an unmarked file", n)
+	}
+	// a test's own feed checks nothing, even when marked
 	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1")
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
 		t.Fatal(err)
 	}
-	// the site alone never asks GitHub
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
-	before := settings.Load()
-	if err := settings.Save(settings.Settings{UpdateSource: settings.UpdateSourceSite}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { settings.Save(before) })
-	logged(t)
-	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
-		t.Fatal(err)
-	}
 	if n := atomic.LoadInt32(asks); n != 0 {
-		t.Fatalf("asked GitHub %d times", n)
+		t.Fatalf("asked GitHub %d times for a test feed", n)
 	}
 }
 
-// Release.verify marks the files of releases that carry attestations.
-func TestVerifyMarksAttestedReleases(t *testing.T) {
-	rel := signedRelease(t, firstAttested, map[string]string{"a": "1"})
-	if err := rel.verify(); err != nil || !rel.Assets["a"].attest {
-		t.Fatalf("%v %+v", err, rel.Assets["a"])
+// Pica releases are trusted through GitHub's asset digests, not the
+// legacy Magpie build-attestation requirement.
+func TestVerifyDoesNotMarkPicaAssetsForLegacyAttestation(t *testing.T) {
+	rel := &Release{Version: "0.1.4000", Assets: map[string]Asset{
+		"a": {SHA256: strings.Repeat("ab", 32)},
+	}}
+	if err := rel.verify(); err != nil {
+		t.Fatal(err)
 	}
-	rel = signedRelease(t, "0.1.3890", map[string]string{"a": "1"})
-	if err := rel.verify(); err != nil || rel.Assets["a"].attest {
-		t.Fatalf("%v %+v", err, rel.Assets["a"])
+	if rel.Assets["a"].attest {
+		t.Fatal("Pica's digest-verified asset was marked for legacy Magpie attestation")
 	}
 }
 

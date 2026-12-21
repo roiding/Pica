@@ -12,40 +12,6 @@ function maskRuleKind(k) {
   return x || "CUSTOM";
 }
 
-// redactRouteRow: where a request masking would change goes instead
-// (redactRouteTo, jessyoungyu on X): Off masks it as before; a model whose
-// provider the user set to Send requests unmasked (maskRouteModels, on
-// this computer or the network) gets it as written, so 「百度这家公司怎么样」
-// is answered about Baidu, not a placeholder. Picked in the app's menu,
-// saved on its own (settings/redact-route).
-function redactRouteRow(s) {
-  const models = s.maskRouteModels || [];
-  const v = s.redactRouteTo || "";
-  const b = el("button", "rt-cond on");
-  b.type = "button";
-  b.setAttribute("aria-label", t("Model for requests masking would change"));
-  const m = models.find((x) => x.id === v);
-  if (v) b.append(icon(m?.icon || "generic"), el("span", "", m ? `${m.name || m.id} · ${m.providerName}` : v));
-  else b.append(el("span", "", t("Off")));
-  b.disabled = !models.length && !v;
-  b.onclick = (ev) => openPicker({ id: "", name: "", fields: [] }, { key: "redactRouteTo", label: "model", value: v, options: [
-    { value: "", label: t("Off"), note: t("Masked and sent to the model asked for, as before"), icon: "generic", reset: true },
-    ...models.map(modelOpt)],
-  onPick: (id) => {
-    if (id === v) return;
-    prefWrite(api("settings/redact-route", { model: id }));
-  } }, b, ev);
-  const sub = models.length || v
-    ? t("A request masking would change goes as written to this model, which you set to take requests unmasked, so it answers about the real names. If it fails, the request fails: it is never masked and sent elsewhere")
-    : t("Only a model you set to take requests unmasked can be picked: in the editor of a provider on this computer or your network, turn on Send requests unmasked");
-  const r = el("div", "row pref"), who = el("div", "who"), val = el("div", "val");
-  who.append(el("div", "name", t("Instead of masking, send to")), el("div", "sub", sub));
-  val.append(b);
-  r.append(who, val);
-  r.id = "redactRouteRow";
-  const after = $("#redactWordsWholeRow");
-  if (after) after.after(r); else $("#redactList").append(r);
-}
 // unmaskedRow: the providers the user set to Send requests unmasked
 // (unmaskedProviders), each opening its editor, where the switch is under
 // Advanced; none, it says where the switch is (CrazyMouse_TT on X wanted
@@ -65,7 +31,7 @@ function unmaskedRow(s) {
   }
   r.append(who, val);
   r.id = "unmaskedRow";
-  const after = $("#redactRouteRow") || $("#redactWordsWholeRow");
+  const after = $("#redactWordsWholeRow");
   if (after) after.after(r); else $("#redactList").append(r);
 }
 // wordList: Masked words and Never mask as a list, one row a value
@@ -773,7 +739,6 @@ function ocrRow(s) {
     }
     wordFocusBack(f);
     ruleBulk(s, rsel);
-    if (s.redact || s.redactPersonal || (s.redactWords || []).length) redactRouteRow(s);
     unmaskedRow(s);
     maskSetRow(s, ssel);
     // after the rules in how a value is found, waiting with them while

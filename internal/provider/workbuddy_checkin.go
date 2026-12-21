@@ -1,32 +1,7 @@
 package provider
 
-// PLUGIN-SERVED (see AGENTS.md): WorkBuddy ("workbuddy") and WorkBuddy AI
-// ("workbuddy-ai") are retired built-in subscriptions served by their
-// plugin, @magpie-community/opencode-workbuddy-auth. The check-in here
-// presses 签到 for the plugin's accounts, sent through the plugin's fetch,
-// when the plugin doesn't check in itself. A fix to the plugin's own paths
-// belongs in github.com/magpie-community/plugins (packages/workbuddy), with
-// the movers' min raised in internal/provider/migrate_workbuddy.go.
-
-// WorkBuddy's daily check-in (签到): while its event runs, a WorkBuddy
-// (China) account is given a few credits a day for pressing 签到 in the
-// app, more on a streak. While the setting is on, whichever magpie runs the
-// gateway presses it for each signed-in account once a Beijing day, as
-// WorkBuddy does: it asks the event's status, and claims when the event is
-// on and today's isn't in yet.
-//
-// Once a day: what came of it is kept in workbuddy-checkin.json, by site
-// and account id (no name, no token), so a restart doesn't ask again. An
-// answer — claimed, already in, not eligible, the event over — holds for
-// the rest of the day; a request that didn't get one (the network, a
-// refused token) is tried again after wbCheckinRetry, or at the until a
-// plugin gave it (heldUntil), or, when it never
-// reached WorkBuddy (a machine just woken, its network not back yet), a
-// minute later, and twice as long each time it still doesn't.
-//
-// This check-in covers WorkBuddy (China) only. WorkBuddy AI has had the
-// same check-in since its 5.12.5 (2026-12-15), and its plugin presses it
-// itself from 0.2.71 (plugins#2538), through plugin_checkin.go.
+// Daily check-in types and scheduling shared by plugin check-ins.
+// Vendors' own check-in logic is no longer built into Pica.
 
 import (
 	"cmp"
@@ -34,23 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"maps"
-	"net"
-	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 const (
@@ -59,13 +27,6 @@ const (
 	// wbCheckinRetry is how long a check-in that got no answer waits
 	// before it is tried again the same day.
 	wbCheckinRetry = 30 * time.Minute
-)
-
-// WorkBuddy's check-in answers, the codes its claim refuses with.
-const (
-	wbCheckinAlready    = 1001 // today's is in already
-	wbCheckinIneligible = 1002 // the account can't take part
-	wbCheckinEnded      = 1003 // the event is over
 )
 
 // What came of a day's check-in, WorkBuddyCheckin.Outcome.
@@ -107,7 +68,7 @@ func CheckinDay(t time.Time) string { return wbCheckinDay(t) }
 // wbCheckinDay is the Beijing day ("2006-01-02") t falls on.
 func wbCheckinDay(t time.Time) string { return t.In(beijing).Format("2006-01-02") }
 
-// WorkBuddyCheckin is what came of a WorkBuddy account's check-in on Day
+// WorkBuddyCheckin is what came of a plugin's daily check-in on Day
 // (Beijing): the credits it gave and the streak it made, or why none.
 type WorkBuddyCheckin struct {
 	User string `json:"user,omitempty"` // as listed now; never kept
@@ -129,8 +90,7 @@ type WorkBuddyCheckin struct {
 	// many before it the same day did the same.
 	Offline bool `json:"offline,omitempty"`
 	Tries   int  `json:"tries,omitempty"`
-	// By is the vendor whose check-in it is: "" WorkBuddy's, "trae"
-	// Trae CN's; never kept.
+	// By is the vendor whose check-in it is; never kept.
 	By string `json:"by,omitempty"`
 	// Vendor is a plugin's provider by name, for a check-in By
 	// "plugin:<id>"; never kept.
@@ -214,9 +174,8 @@ func (r WorkBuddyCheckin) settled(day string, now time.Time, soon bool) bool {
 }
 
 // retryAfter is how long a failure waits to be tried again: wbCheckinRetry,
-// or one that never reached WorkBuddy wbCheckinSoon, doubled for each try
-// before it that didn't either (#265: a check-in the moment the machine
-// woke, "no such host", then half an hour of 签到失败).
+// or one that never reached the vendor wbCheckinSoon, doubled for each try
+// before it that didn't either.
 func (r WorkBuddyCheckin) retryAfter() time.Duration {
 	if !r.Offline {
 		return wbCheckinRetry
@@ -243,29 +202,6 @@ func (r WorkBuddyCheckin) heldUntil() time.Time {
 	}
 	return r.ValidUntil
 }
-
-// wbCheckinStatus is the event as an account sees it.
-type wbCheckinStatus struct {
-	Active         bool  `json:"active"`
-	TodayCheckedIn bool  `json:"today_checked_in"`
-	StreakDays     wbNum `json:"streak_days"`
-	DailyCredit    wbNum `json:"daily_credit"`
-	TodayCredit    wbNum `json:"today_credit"`
-}
-
-// wbCheckinClaim is what a claim gave.
-type wbCheckinClaim struct {
-	Credit        wbNum  `json:"credit"`
-	StreakDays    wbNum  `json:"streak_days"`
-	IsStreakDay   bool   `json:"is_streak_day"`
-	CreditDelayed bool   `json:"credit_delayed"`
-	Message       string `json:"message"`
-}
-
-func wbCheckinPath() string { return filepath.Join(filepath.Dir(Path()), "workbuddy-checkin.json") }
-
-// wbCheckinKey is an account's entry in the file: its site and id.
-func wbCheckinKey(a wbAccount) string { return a.site.id + "|" + a.creds.UID }
 
 // readCheckins is what a check-in file at path keeps, by entry. A file not
 // there is empty. One there that can't be read or doesn't parse into
@@ -336,161 +272,14 @@ func shownCheckins(path string) map[string]WorkBuddyCheckin {
 	return st
 }
 
-// wbCheckinMu keeps two check-ins in one magpie (the loop and a press of
-// the CLI's) from asking for one account at once.
-var wbCheckinMu sync.Mutex
-
-// wbCheckiner is the check-in with what it reads given, for tests.
-type wbCheckiner struct {
-	path     string
-	now      func() time.Time
-	accounts func() []wbAccount
-}
-
-func newWBCheckiner() wbCheckiner {
-	return wbCheckiner{path: wbCheckinPath(), now: time.Now, accounts: wbCheckinAccounts}
-}
-
-// checkinNow is checkiner's, over the accounts c lists.
-func (c wbCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
-	return c.checkiner().checkinNow(ctx, soon)
-}
-
-func (c wbCheckiner) clock() time.Time { return c.now() }
-
-func (wbCheckiner) checkinBys() []string { return []string{""} }
-
-func (c wbCheckiner) checkiner() checkiner {
-	return checkiner{path: c.path, now: c.now, mu: &wbCheckinMu, label: "workbuddy", accounts: func() []checkinAcct {
-		var out []checkinAcct
-		for _, a := range c.accounts() {
-			key := ""
-			if a.creds.UID != "" {
-				key = wbCheckinKey(a)
-			}
-			out = append(out, checkinAcct{User: a.User, On: a.On, key: key, provider: cmp.Or(a.card, a.site.id), do: func(ctx context.Context) WorkBuddyCheckin { return wbCheckin(ctx, a) }})
-		}
-		return out
-	}}
-}
-
-// wbCheckin checks a in for the day as WorkBuddy's 签到 does: the event's
-// status first, and a claim only while it runs and today's isn't in.
-func wbCheckin(ctx context.Context, a wbAccount) WorkBuddyCheckin {
-	var h map[string]string // the plugin's fetch signs the request
-	do := a.via
-	var st wbCheckinStatus
-	if err := wbCallVia(ctx, do, http.MethodPost, a.site.api()+"/v2/billing/meter/checkin-activity-status", h, map[string]any{}, &st); err != nil {
-		return wbCheckinUnauthorized(ctx, do, a, h, err)
-	}
-	switch {
-	case !st.Active:
-		return WorkBuddyCheckin{Outcome: CheckinInactive}
-	case st.TodayCheckedIn:
-		return WorkBuddyCheckin{Outcome: CheckinDone, Credit: float64(st.TodayCredit), Streak: int(st.StreakDays)}
-	}
-	var got wbCheckinClaim
-	if err := wbCallVia(ctx, do, http.MethodPost, a.site.api()+"/v2/billing/meter/daily-checkin", h, map[string]any{}, &got); err != nil {
-		r := wbCheckinUnauthorized(ctx, do, a, h, err)
-		if r.Outcome == CheckinDone {
-			r.Streak = int(st.StreakDays)
-		}
-		return r
-	}
-	return WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: float64(got.Credit), Streak: int(got.StreakDays), Msg: got.Message}
-}
-
-// wbCheckinUnauthorized is wbCheckinRefused, told apart on a 401: WorkBuddy's
-// gateway answers a token it refuses with a bare 401 (an HTML page, so the
-// card said only "Unauthorized" and "magpie tries again later", every 30
-// minutes, all day; モモコ on Discord, a Free account, signing in again
-// didn't help). The account's credits are read with the same headers at
-// once: when they read, the sign-in is good and it is the check-in alone
-// that refuses magpie — WorkBuddy's own app sends its check-in, and only
-// its check-in, with a device token from its security SDK (X-Device-Token,
-// buildHeadersWithTuringToken in WorkBuddy 5.5.6), which magpie can't make
-// — so it is an answer for the day, to check in in the WorkBuddy app. When
-// they don't read either, the sign-in itself is refused: sign in again.
-func wbCheckinUnauthorized(ctx context.Context, do func(*http.Request) (*http.Response, error), a wbAccount, h map[string]string, err error) WorkBuddyCheckin {
-	if !wbIsUnauthorized(err) {
-		return wbCheckinRefused(err)
-	}
-	if wbCallVia(ctx, do, http.MethodPost, a.site.api()+"/billing/meter/get-user-resource-summary", h, map[string]any{}, nil) == nil {
-		return WorkBuddyCheckin{Outcome: CheckinOwnApp, Msg: "WorkBuddy answered the check-in 401 Unauthorized while this account's credits read fine: its check-in takes WorkBuddy's own app"}
-	}
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: "WorkBuddy refused this account's sign-in (401 Unauthorized); sign in to it again"}
-}
-
-// wbIsUnauthorized says whether err is WorkBuddy's 401, bare or with a
-// message.
-func wbIsUnauthorized(err error) bool {
-	var se *accountStatusError
-	if errors.As(err, &se) {
-		return se.status == http.StatusUnauthorized
-	}
-	var we *wbError
-	return errors.As(err, &we) && we.code == http.StatusUnauthorized
-}
-
-// wbCheckinRefused is what an error from the event's API comes to: one of
-// its answers for the day, or a failure to try again.
-func wbCheckinRefused(err error) WorkBuddyCheckin {
-	var we *wbError
-	if errors.As(err, &we) {
-		switch we.code {
-		case wbCheckinAlready:
-			return WorkBuddyCheckin{Outcome: CheckinDone, Msg: we.msg}
-		case wbCheckinIneligible:
-			return WorkBuddyCheckin{Outcome: CheckinIneligible, Msg: we.msg}
-		case wbCheckinEnded:
-			return WorkBuddyCheckin{Outcome: CheckinInactive, Msg: we.msg}
-		}
-	}
-	return wbCheckinFailed(err)
-}
-
 // wbCheckinFailed is a check-in err kept from an answer: offline when the
-// request got no reply at all (no name lookup, no connection, no answer
-// in time), as a *url.Error from the client says, or, for a check-in sent
-// through a plugin's fetch, as Bun's words for it say: that comes back as
-// text, and a moved WorkBuddy account's "ECONNRESET: The socket connection
-// was closed unexpectedly" waited half an hour (plugins #149).
+// request got no reply at all, as a *url.Error from the client says, or,
+// for a check-in sent through a plugin's fetch, as Bun's words for it say.
 func wbCheckinFailed(err error) WorkBuddyCheckin {
-	var ne net.Error
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: err.Error(), Offline: errors.As(err, &ne) || unanswered.MatchString(err.Error())}
+	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: err.Error(), Offline: unanswered.MatchString(err.Error())}
 }
 
-// unanswered is Bun's and Node's words for a fetch that got no reply: no
-// name lookup, no connection, or one closed or mangled before the answer
-// (EPROTO: Bun 1.4.4's word for a TLS stream broken under it, which 1.4.3
-// said as ECONNRESET), or one that waited past its own timeout
-// (AbortSignal.timeout: "The operation timed out." in Bun, "The operation
-// was aborted due to timeout" in Node; undici's connect timeout).
 var unanswered = lazyre.New(`\b(ECONNRESET|EPROTO|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|UND_ERR_CONNECT_TIMEOUT)\b|Unable to connect|socket connection was closed unexpectedly|The operation timed out|The operation was aborted due to timeout`)
-
-// CheckInWorkBuddy checks each WorkBuddy (China) account in use in for
-// today now, those not in yet, and says how each stands.
-func CheckInWorkBuddy(ctx context.Context) []WorkBuddyCheckin {
-	return newWBCheckiner().checkinNow(ctx, true)
-}
-
-// WorkBuddyCheckins is each WorkBuddy (China) account's last check-in, as
-// kept, by its name now; asks nothing.
-func WorkBuddyCheckins() []WorkBuddyCheckin {
-	st := shownCheckins(wbCheckinPath())
-	var out []WorkBuddyCheckin
-	listed := map[string]bool{}
-	for _, a := range wbCheckinAccounts() {
-		key := wbCheckinKey(a)
-		if r, ok := st[key]; ok && a.On && !listed[key] {
-			listed[key] = true
-			r.User, r.Name = a.User, checkinName(cmp.Or(a.card, a.site.id), a.User)
-			out = append(out, r)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].User < out[j].User })
-	return out
-}
 
 // WithCheckins is qs with each WorkBuddy (China) account's card told it
 // is checked in each day and how its last check-in went, for the Usage
@@ -499,11 +288,7 @@ func WorkBuddyCheckins() []WorkBuddyCheckin {
 // those in through the plugin's fetch. qs, which may be the usage cache,
 // is left as it is; nothing is asked.
 func WithCheckins(qs []SubscriptionQuota) []SubscriptionQuota {
-	qs = withCheckins(qs, wbCheckinAccounts(), shownCheckins(wbCheckinPath()))
-	qs = markCheckins(qs, traeCards(traeCheckinAccounts()), shownCheckins(traeCheckinPath()), "trae")
-	qs = markCheckins(qs, miniMaxCards(miniMaxCheckinAccounts()), shownCheckins(miniMaxCheckinPath()), "minimax")
-	qs = markCheckins(qs, qoderCards(qoderCheckinAccounts()), shownCheckins(qoderCheckinPath()), "qoder")
-	return relayCheckinMarks(pluginCheckinMarks(qs))
+	return pluginCheckinMarks(qs)
 }
 
 // LoginCheckins is m, agent's accounts' readings by user (LoginUsage),
@@ -531,21 +316,6 @@ func LoginCheckins(agent string, m map[string]SubscriptionQuota) map[string]Subs
 		out[u] = q
 	}
 	return out
-}
-
-func withCheckins(qs []SubscriptionQuota, accts []wbAccount, st map[string]WorkBuddyCheckin) []SubscriptionQuota {
-	var on []checkinCard
-	for _, a := range accts {
-		if a.On && a.creds.UID != "" {
-			// the card: the site's, or the plugin's under its own id
-			card := a.card
-			if card == "" {
-				card = a.site.id
-			}
-			on = append(on, checkinCard{User: a.User, card: card, key: wbCheckinKey(a)})
-		}
-	}
-	return markCheckins(qs, on, st, "")
 }
 
 // checkinCard is an account checked in each day, by the usage card it is
@@ -586,52 +356,6 @@ func markCheckins(qs []SubscriptionQuota, on []checkinCard, st map[string]WorkBu
 		}
 	}
 	return out
-}
-
-// HasWorkBuddy says whether a WorkBuddy (China) account is signed in.
-func HasWorkBuddy() bool { return len(wbCheckinAccounts()) > 0 }
-
-// wbCheckinAccounts are the WorkBuddy (China) accounts checked in: the
-// plugin's, checked in through it, unless the plugin checks them in
-// itself.
-func wbCheckinAccounts() []wbAccount {
-	pp, ok := PluginOf(wbCN.id)
-	if !ok || pluginChecksIn(pp) {
-		return nil
-	}
-	return wbPluginAccounts(pp)
-}
-
-// wbPluginAccounts are the WorkBuddy plugin's accounts of pp, each sent
-// through the plugin's fetch, which signs it, and told by the card its
-// usage is on.
-func wbPluginAccounts(pp plugin.Provider) []wbAccount {
-	auths := plugin.Auths(pp.ID)
-	card := PluginID(pp.ID)
-	var out []wbAccount
-	for _, l := range pluginLogins(pp) {
-		key := l.acct.Key
-		out = append(out, wbAccount{Login: l.Login, site: wbCN, card: card, creds: wbCreds{UID: str(auths[key]["uid"])},
-			via: func(req *http.Request) (*http.Response, error) {
-				h := map[string]string{}
-				for k, vs := range req.Header {
-					h[strings.ToLower(k)] = vs[0]
-				}
-				var body []byte
-				if req.Body != nil {
-					body, _ = io.ReadAll(req.Body)
-				}
-				return plugin.Fetch(req.Context(), plugin.FetchRequest{Provider: pp.ID, Account: key, URL: req.URL.String(), Method: req.Method, Headers: h, Body: body})
-			}})
-	}
-	return out
-}
-
-// KeepWorkBuddyCheckedIn checks the WorkBuddy accounts in each day while
-// settings say to: two minutes after it starts, every wbCheckinEvery after
-// that, and as the Beijing day turns, until ctx ends.
-func KeepWorkBuddyCheckedIn(ctx context.Context) {
-	keepCheckedIn(ctx, "workbuddy", newWBCheckiner(), func() bool { return settings.Shared().WorkBuddyCheckin })
 }
 
 // keepCheckedIn runs c while on says to. The clock is looked at every

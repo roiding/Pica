@@ -168,7 +168,7 @@ func forwarded(t *testing.T, gw func(string, int, string, string, string, string
 		gw("forwarded to "+host+": models", want, "GET", "/v1/models", peer, host, "")
 		gw("forwarded to "+host+": Gemini", want, "GET", "/v1beta/models", peer, host, "")
 		gw("forwarded to "+host+": an MCP server", want, "POST", "/mcp/github", peer, host, "")
-		gw("forwarded to "+host+": magpie's image MCP", want, "POST", "/mcp/magpie/image", peer, host, "")
+		gw("forwarded to "+host+": magpie's tools MCP", want, "POST", "/mcp/magpie/tools", peer, host, "")
 		gw("forwarded to "+host+": the Codex backend", want, "POST", gateway.CodexPath+"/responses", peer, host, "")
 	}
 	gw("forwarded, a browser's marks", want, "POST", "/v1/chat/completions", peer, "127.0.0.1:3430", "", chromeMarks...)
@@ -247,8 +247,8 @@ func TestWebOnePortAgentsHereUseTheGatewayPort(t *testing.T) {
 		t.Fatalf("with MAGPIE_TRUST_PROXY, the page's port: %d: %s", w.Code, w.Body.String())
 	}
 	key := onePortKey(t)
-	if w := onePortCall(t, page, "POST", "/mcp/magpie/image", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
-		t.Fatalf("with MAGPIE_TRUST_PROXY, shared, the page's port's MCP without a key: %d: %s", w.Code, w.Body.String())
+	if w := onePortCall(t, page, "POST", "/mcp/magpie/tools", "127.0.0.1:50001", "127.0.0.1", ""); w.Code != 401 && w.Code != 429 {
+		t.Fatalf("with MAGPIE_TRUST_PROXY, shared, the page's port's tools MCP without a key: %d: %s", w.Code, w.Body.String())
 	}
 	if w := onePortCall(t, page, "GET", "/v1/models", "127.0.0.1:50001", "127.0.0.1", "", "Authorization", "Bearer "+key); w.Code != 200 {
 		t.Fatalf("the page's port with a gateway key: %d: %s", w.Code, w.Body.String())

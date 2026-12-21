@@ -15,8 +15,8 @@ func TestUpdateDue(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := time.Now()
 	s := settings.Load()
-	if s.NoAutoUpdate || s.UpdateEvery != 360 {
-		t.Fatalf("default: auto off %v, every %d", s.NoAutoUpdate, s.UpdateEvery)
+	if s.NoAutoUpdate || !s.NoAutoDownload || s.UpdateEvery != 360 {
+		t.Fatalf("default: auto-check off %v, no-auto-download %v, every %d", s.NoAutoUpdate, s.NoAutoDownload, s.UpdateEvery)
 	}
 	for _, c := range []struct {
 		off   bool

@@ -27,48 +27,52 @@ func TestClaudeVersionedTierAliasSurvivesSyncAndDisconnect(t *testing.T) {
 		{tier: "fable", version: "fable-5-1-20261001"},
 	} {
 		for _, mark := range []string{"", "[1m]"} {
-			t.Run(c.tier+mark, func(t *testing.T) {
-				home := syncHome(t)
-				if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "k", Models: []string{"main"}}); err != nil {
-					t.Fatal(err)
-				}
-				path := filepath.Join(home, ".claude", "settings.json")
-				writeFile(t, path, `{"model":"own-model","extra":"keep","env":{"MY_OWN":"x","ANTHROPIC_BASE_URL":"https://user.example/v1","ANTHROPIC_AUTH_TOKEN":"user-token","ANTHROPIC_DEFAULT_SONNET_MODEL":"own-sonnet"}}`)
-				a := claude(home)
-				if err := a.Connect(); err != nil {
-					t.Fatal(err)
-				}
-				ref := "relay/main" + mark
-				if err := a.Field("model").Set(ref); err != nil {
-					t.Fatal(err)
-				}
-				if err := edit.SetJSON(path, edit.KV{Path: "model", Value: c.version + mark}); err != nil {
-					t.Fatal(err)
-				}
-				if err := a.Sync(); err != nil {
-					t.Fatal(err)
-				}
-				if got := a.Field("model").Get(); got != ref {
-					t.Fatalf("migrated %q read as %q, want %q\n%s", c.version+mark, got, ref, readFile(path))
-				}
-				if got, _ := edit.GetJSON(path, "extra"); got != "keep" {
-					t.Fatalf("sync changed user's extra value to %q", got)
-				}
-				if got, _ := edit.GetJSON(path, "env.MY_OWN"); got != "x" {
-					t.Fatalf("sync changed user's env value to %q", got)
-				}
-				if err := a.Disconnect(); err != nil {
-					t.Fatal(err)
-				}
-				if got, _ := edit.GetJSON(path, "model"); got != "own-model" {
-					t.Fatalf("disconnect did not restore user's model: %q", got)
-				}
-				if got, _ := edit.GetJSON(path, "extra"); got != "keep" {
-					t.Fatalf("unwire changed user's extra value to %q", got)
-				}
-				if got, _ := edit.GetJSON(path, "env.MY_OWN"); got != "x" {
-					t.Fatalf("unwire changed user's env value to %q", got)
-				}
+			for _, flow := range []string{"sync", "disconnect"} {
+				t.Run(c.tier+mark+"/"+flow, func(t *testing.T) {
+					home := syncHome(t)
+					if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "k", Models: []string{"main"}}); err != nil {
+						t.Fatal(err)
+					}
+					path := filepath.Join(home, ".claude", "settings.json")
+					writeFile(t, path, `{"model":"own-model","extra":"keep","env":{"MY_OWN":"x","ANTHROPIC_BASE_URL":"https://user.example/v1","ANTHROPIC_AUTH_TOKEN":"user-token","ANTHROPIC_DEFAULT_SONNET_MODEL":"own-sonnet"}}`)
+					a := claude(home)
+					if err := a.Connect(); err != nil {
+						t.Fatal(err)
+					}
+					ref := "relay/main" + mark
+					if err := a.Field("model").Set(ref); err != nil {
+						t.Fatal(err)
+					}
+					if err := edit.SetJSON(path, edit.KV{Path: "model", Value: c.version + mark}); err != nil {
+						t.Fatal(err)
+					}
+					if flow == "sync" {
+						if err := a.Sync(); err != nil {
+							t.Fatal(err)
+						}
+						if got := a.Field("model").Get(); got != ref {
+							t.Fatalf("migrated %q read as %q, want %q\n%s", c.version+mark, got, ref, readFile(path))
+						}
+						if got, _ := edit.GetJSON(path, "extra"); got != "keep" {
+							t.Fatalf("sync changed user's extra value to %q", got)
+						}
+						if got, _ := edit.GetJSON(path, "env.MY_OWN"); got != "x" {
+							t.Fatalf("sync changed user's env value to %q", got)
+						}
+					}
+					if err := a.Disconnect(); err != nil {
+						t.Fatal(err)
+					}
+					if got, _ := edit.GetJSON(path, "model"); got != "own-model" {
+						t.Fatalf("disconnect did not restore user's model: %q", got)
+					}
+					if got, _ := edit.GetJSON(path, "extra"); got != "keep" {
+						t.Fatalf("unwire changed user's extra value to %q", got)
+					}
+					if got, _ := edit.GetJSON(path, "env.MY_OWN"); got != "x" {
+						t.Fatalf("unwire changed user's env value to %q", got)
+					}
+				})
 			})
 		}
 	}
@@ -195,5 +199,34 @@ func TestClaudeVersionedTierAliasLeavesAChangedModel(t *testing.T) {
 	}
 	if got, _ := edit.GetJSON(path, "model"); got != "user-model" {
 		t.Fatalf("disconnect overwrote the user's model with %q", got)
+	}
+}
+
+// TestClaudeVersionedTierAliasRestoresAfterDesktopAlias keeps the migrated
+// alias check from taking Pica's own Desktop alias for a later user pick:
+// the model from before Pica still comes back when the user changed nothing.
+func TestClaudeVersionedTierAliasRestoresAfterDesktopAlias(t *testing.T) {
+	home := syncHome(t)
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "k", Models: []string{"main"}}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".claude", "settings.json")
+	writeFile(t, path, `{"model":"own-model","env":{"ANTHROPIC_BASE_URL":"https://user.example/v1","ANTHROPIC_AUTH_TOKEN":"user-token"}}`)
+	a := claude(home)
+	if err := a.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	desktopCodeHere(t, home)
+	if err := a.Field("model").Set("relay/main"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := edit.GetJSON(path, "model"); strings.Contains(m, "/") || !contains(claudeAliases, strings.TrimSuffix(m, "[1m]")) {
+		t.Fatalf("settings.json model is %q, want Pica's Desktop alias", m)
+	}
+	if err := a.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := edit.GetJSON(path, "model"); got != "own-model" {
+		t.Fatalf("disconnect did not restore the user's model: %q", got)
 	}
 }

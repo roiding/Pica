@@ -71,7 +71,7 @@ func TestUpdateAutoWithBOMSettings(t *testing.T) {
 	}
 }
 
-// magpie update auto turns the app's own update checks off and on and sets
+// pica update auto turns the app's own update checks off and on and sets
 // how often they run, from the presets only (#472).
 func TestUpdateAutoCmd(t *testing.T) {
 	groupsHome(t)

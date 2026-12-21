@@ -81,11 +81,10 @@ magpie provider off|on <id>                 # stop using it, kept; or use it aga
 `magpie provider --help` lists every `k=v` a custom vendor takes (headers,
 balance endpoint, context length, user agent).
 
-Subscriptions are signed in through the browser, by the user:
+Subscriptions are signed in through the browser, by the user, through community
+plugins:
 
 ```sh
-magpie accounts add claude      # or codex, gemini, antigravity
-magpie accounts add copilot
 magpie plugin add <name>        # a community plugin's subscription (magpie plugin --help)
 magpie plugin login <provider>
 ```
@@ -250,7 +249,7 @@ magpie healthcheck                 # exit 0 when the gateway answers
 magpie daemon install              # a server: the gateway as a service, started at boot or login
 magpie web --lan                   # the app's window in a browser, for a machine without a desktop
 magpie backup <file>               # everything in one file, sealed with a passphrase; magpie restore <file>
-magpie webdav on <address>         # the same setup on every computer (also s3, github)
+magpie webdav on <address>         # the same setup on every computer, through WebDAV
 magpie usage 7d                    # what each agent, model and account used
 magpie quota                       # what is left of each subscription and key
 ```
@@ -259,7 +258,7 @@ magpie quota                       # what is left of each subscription and key
 
 - Don't run `magpie quota reset` (it spends one of a Codex account's resets),
   `magpie library skill rm --all`, `magpie group auto off`, `magpie provider rm`,
-  `magpie accounts import` (it signs the other tool out) or
+  `magpie accounts import` (it signs in from a file the installed plugin reads) or
   `magpie daemon install` unless the user asked for exactly that and said
   yes once you told them what it does.
 - Don't sign the user in or out of anything, or switch the account an agent

@@ -60,7 +60,7 @@ func TestGroupRedactOnMasksUnmaskedProviders(t *testing.T) {
 	if !ok {
 		t.Fatal("group/local doesn't resolve")
 	}
-	if _, ms, isGroup := provider.FindGroup("group/local"); unredactedRoute(p, model, isGroup, ms) || MaskRoute("group/local") {
+	if _, ms, isGroup := provider.FindGroup("group/local"); unredactedRoute(p, model, isGroup, ms) {
 		t.Fatal("the route of a masked group is unredacted")
 	}
 }

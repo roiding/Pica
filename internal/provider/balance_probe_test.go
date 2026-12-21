@@ -159,14 +159,11 @@ func TestBalanceProbeLeavesOthersAlone(t *testing.T) {
 	}
 }
 
-func TestBalanceProbeAcceptsPartnerPreset(t *testing.T) {
+func TestBalanceProbeAcceptsRelayPreset(t *testing.T) {
 	probeSandbox(t)
-	restore := PartnersForTest([]Partner{{PresetDef: PresetDef{ID: "partner-relay", Kind: KindPartner}}})
-	t.Cleanup(restore)
-
-	p := Provider{Chat: "https://partner.example.com/v1", Key: "k", Preset: "partner-relay"}
+	p := Provider{Chat: "https://app.yylx.io/v1", Key: "k", Preset: "yylx"}
 	if !probesBalance(p) {
-		t.Fatal("a partner preset is not looked at")
+		t.Fatal("a relay preset is not looked at")
 	}
 }
 

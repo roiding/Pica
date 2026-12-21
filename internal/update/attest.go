@@ -21,7 +21,6 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/source"
 )
 
@@ -84,11 +83,8 @@ import (
 //   - Settings' update source is GitHub: the file comes from github.com,
 //     and so do its bundles, from the API alone.
 
-// firstAttested is the first release whose files carry an attestation
-// (yetone/magpie-releases 9213fbd).
-const firstAttested = "0.1.3891"
-
-// attestRepo is where the attestations are stored and what they must name.
+// attestRepo is the legacy Magpie repository whose attestations are
+// accepted on a signed release. Pica's own releases do not require them.
 const attestRepo = "yetone/magpie-releases"
 
 //go:embed attest_root.json
@@ -167,12 +163,6 @@ func attestedBundles(ctx context.Context, a Asset) ([]json.RawMessage, error) {
 			siteErr = fmt.Errorf("the bundles from %s fail: %v", hostOf(u), siteErr)
 		}
 	}
-	if Source() == settings.UpdateSourceSite {
-		if siteErr != nil {
-			return nil, fmt.Errorf("%w: %v", errUnattested, siteErr)
-		}
-		return nil, errUnknown{errors.New("Settings' update source is the site alone, which never asks GitHub, and the site has no bundles for it")}
-	}
 	raws, err := fetchAttestations(ctx, strings.ToLower(a.SHA256))
 	if err != nil {
 		var u errUnknown
@@ -204,9 +194,6 @@ func verifyAny(raws []json.RawMessage, sum []byte) error {
 // siteBundlesURL is the address of the bundles of a's release on the site,
 // "" when a isn't downloaded from there.
 func siteBundlesURL(a Asset) string {
-	if Source() == settings.UpdateSourceGitHub {
-		return ""
-	}
 	rest, ok := strings.CutPrefix(a.URL, Site+"/files/")
 	if !ok {
 		return ""

@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// `magpie quota action` presses a button a plugin's card names: alone it
+// `pica quota action` presses a button a plugin's card names: alone it
 // lists the card's actions, with an id the plugin runs it, asking first
 // when the plugin said to (y goes on, anything else does nothing, --yes
 // doesn't ask), and an action or card not named runs nothing.
@@ -72,7 +72,7 @@ func TestQuotaActionCmd(t *testing.T) {
 			t.Fatalf("%q ran", args)
 		}
 	}
-	if out, err = cmd("", "--help"); err != nil || !strings.Contains(out, "magpie quota action") {
+	if out, err = cmd("", "--help"); err != nil || !strings.Contains(out, "pica quota action") {
 		t.Fatalf("--help: %v\n%s", err, out)
 	}
 	if len(ran) != 0 {
@@ -100,7 +100,7 @@ func TestQuotaActionCmd(t *testing.T) {
 	}
 }
 
-// `magpie quota reset` uses a plugin card's own reset (its action "reset",
+// `pica quota reset` uses a plugin card's own reset (its action "reset",
 // MiniMax's 重置卡; CryptoSarom on X) as it spends Codex's: named by its
 // provider, or on its own when Codex isn't signed in, asking first in the
 // plugin's words. Two accounts with resets are named, a card with none

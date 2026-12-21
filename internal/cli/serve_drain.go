@@ -11,11 +11,11 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// A SIGTERM to `magpie serve` is how Kubernetes, Docker and a service
+// A SIGTERM to `pica serve` is how Kubernetes, Docker and a service
 // manager end it, a rolling update's old pod included (@justforlxz on X:
 // "直接重启更新会中断请求"). Before, the gateway's end gave the requests
 // in flight 2s and cut the rest, a stream an agent was reading too. Now a
-// SIGTERM drains: GET / answers 503 at once (so `magpie healthcheck`, the
+// SIGTERM drains: GET / answers 503 at once (so `pica healthcheck`, the
 // readiness probe, fails), the gateway keeps answering for a moment where
 // Kubernetes is still sending it requests, then stops accepting and gives
 // what is in flight the rest of MAGPIE_DRAIN to finish. Ctrl+C (SIGINT)
@@ -50,7 +50,7 @@ var kubeLinger = 5 * time.Second
 var lingerSleep = time.Sleep
 
 // drainOnSignal readies g's end for sig: a SIGTERM drains (gateway.Drain),
-// any other signal ends it as before. g is nil for a `magpie web` whose
+// any other signal ends it as before. g is nil for a `pica web` whose
 // gateway another magpie serves: nothing here to drain.
 func drainOnSignal(g *gateway.Server, sig os.Signal) {
 	if g == nil || sig != syscall.SIGTERM {
@@ -65,7 +65,7 @@ func drainOnSignal(g *gateway.Server, sig os.Signal) {
 		linger = min(kubeLinger, grace/2)
 	}
 	g.Drain(grace - linger)
-	log.Printf("magpie: SIGTERM, finishing the requests in flight (up to %s; MAGPIE_DRAIN sets it)", grace)
+	log.Printf("pica: SIGTERM, finishing the requests in flight (up to %s; MAGPIE_DRAIN sets it)", grace)
 	if linger > 0 {
 		lingerSleep(linger)
 	}
@@ -85,6 +85,6 @@ func drainGrace() time.Duration {
 	if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 		return d
 	}
-	log.Printf("magpie: MAGPIE_DRAIN=%q is neither seconds nor a duration (30, 90s); draining for %s", v, unsetDrain())
+	log.Printf("pica: MAGPIE_DRAIN=%q is neither seconds nor a duration (30, 90s); draining for %s", v, unsetDrain())
 	return unsetDrain()
 }

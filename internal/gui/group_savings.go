@@ -2,7 +2,6 @@ package gui
 
 import (
 	"net/http"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -113,9 +112,7 @@ func (f savedFrom) same(now savedFrom, at time.Time) bool {
 
 // sameDear says a and b are the same member at the same price.
 func sameDear(a, b dear) bool {
-	return a.member == b.member && a.name == b.name && a.price.Input == b.price.Input && a.price.Output == b.price.Output &&
-		a.price.CacheRead == b.price.CacheRead && a.price.CacheWrite == b.price.CacheWrite &&
-		a.price.CacheWrite1h == b.price.CacheWrite1h && a.price.Peak == b.price.Peak && slices.Equal(a.price.Tiers, b.price.Tiers)
+	return a.member == b.member && a.name == b.name && a.price.Same(b.price)
 }
 
 // dear is a group's priciest member, "provider/model", at its price now.

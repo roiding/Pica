@@ -3459,7 +3459,7 @@ func seatPriceOf(c candidate, set settings.Settings, at time.Time) (seatPrice, b
 	if !ok {
 		return seatPrice{}, false
 	}
-	peak := pr.Peak.At(at)
+	peak := pr.PeakAt(at)
 	pr = pr.In(at)
 	return seatPrice{in: pr.Input, out: pr.Output, cache: pr.CacheRead, peak: peak}, true
 }
@@ -3675,10 +3675,14 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 		if !known && c.p.Account != nil {
 			pace = provider.FreshPace
 		}
+		var extra map[string]any
+		if len(st.Fields) > 0 {
+			extra = c.routeFields()
+		}
 		seats[i] = routes.Seat{Key: c.rest, Account: c.p.Account != nil, Known: known, Learns: learns(c, wg.lefts),
 			Used: l.used, WeekLow: l.weekLow, Soon: l.soon, Unreached: l.unreached, Lapse: l.lapse, Lapsing: l.lapsing, Pace: pace, Weight: keyWeight(c), Resting: resting(c), Tokens: routed.used[c.restKey()].now(now), Credits: l.credits, First: l.first,
 			Trial: l.credits && c.p.Account != nil && strings.HasPrefix(c.p.Account.UsageAgent(), "plugin:"),
-			Left:  l.bal, LeftIn: l.balIn, Spent: spentRest(c), Lead: c.p.UseFirst}
+			Left:  l.bal, LeftIn: l.balIn, Spent: spentRest(c), Lead: c.p.UseFirst, Extra: extra}
 	}
 	routed.Unlock()
 	if st.ByUse {
@@ -3760,6 +3764,19 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 	out := make([]candidate, 0, len(cs))
 	for _, i := range order {
 		out = append(out, cs[i])
+	}
+	if len(st.Fields) > 0 {
+		for j, i := range order {
+			seat := seats[i]
+			for _, name := range st.Fields {
+				if value, ok := seat.Extra[name]; ok {
+					if out[j].extra == nil {
+						out[j].extra = map[string]any{}
+					}
+					out[j].extra[name] = value
+				}
+			}
+		}
 	}
 	if st.BySpeed && !dry {
 		// a request Speed first counted toward its next probe: each

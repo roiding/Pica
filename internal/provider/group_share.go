@@ -104,7 +104,7 @@ func (e *ShareError) Error() string {
 	case "none_here":
 		return "none of the group's models is in your magpie: " + strings.Join(e.Models, ", ")
 	}
-	return "this is not a routing group shared from magpie: paste its usemagpie.ai/g/ link, or the text from Copy as text in a group's menu"
+	return "this is not a routing group copied from magpie: paste the text from Copy as text in a group's menu"
 }
 
 func (e *ShareError) Unwrap() error { return e.Err }
@@ -293,7 +293,7 @@ func PlanImport(s SharedGroup, use map[string]string, over bool) ImportPlan {
 // WithNear is use with each member of s this magpie has none of, not
 // even as another provider's same model, that use says nothing of, sent
 // to its nearest model here (nearHere): what the GUI's preview and
-// import take, so a group from the gallery keeps the member and the rules
+// import take, so a copied group keeps the member and the rules
 // that send to it on a model of the same family the user has, which the
 // preview shows and the user may change or leave out (an X user: a
 // group's deepseek-v4.1-flash was left out, with its three rules, while
@@ -673,9 +673,9 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 	return g, res, nil
 }
 
-// MembersHere is how many of a shared group's members this magpie has,
-// itself or as another provider's same model (memberHere): what the
-// gallery shows of each group.
+// MembersHere is how many members of a group copied from another magpie
+// this magpie has, itself or as another provider's same model
+// (memberHere).
 func MembersHere(members []string) int {
 	entries, all := providerEntries(), Groups()
 	n := 0

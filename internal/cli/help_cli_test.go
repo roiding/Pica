@@ -79,7 +79,7 @@ func endHung(what string) {
 	select {}
 }
 
-// runOut runs magpie with args and gives what it printed. It waits for
+// runOut runs pica with args and gives what it printed. It waits for
 // the run however long a loaded machine takes, so the run never outlives
 // the test's fakes; one that doesn't come back in runHung ends the binary.
 func runOut(t *testing.T, args ...string) (string, error) {
@@ -103,7 +103,7 @@ func runOut(t *testing.T, args ...string) (string, error) {
 	case err = <-done:
 	case <-time.After(runHung):
 		os.Stdout = old
-		endHung("magpie " + strings.Join(args, " "))
+		endHung("pica " + strings.Join(args, " "))
 	}
 	w.Close()
 	os.Stdout = old
@@ -162,54 +162,60 @@ func types(ix *ast.IndexExpr) string {
 
 // --help, -h or help after any command, and every agent, in any place,
 // prints its current help and does nothing else: no file under the home is
-// written and nothing is started. `magpie snow --help` set Snow's model to
-// "--help" and took magpie out of it (#1457), and `magpie serve --help`
+// written and nothing is started. `pica snow --help` set Snow's model to
+// "--help" and took magpie out of it (#1457), and `pica serve --help`
 // ran a gateway.
 func TestHelpOnEveryCommandDoesNothing(t *testing.T) {
 	root := helpHome(t)
 	cmds := runCommands(t)
-	for _, a := range agent.All() {
-		cmds = append(cmds, a.ID)
+	commandNames := make(map[string]bool, len(cmds))
+	for _, c := range cmds {
+		commandNames[c] = true
+	}
+	var agentCommands []string
+	for _, a := range agent.Supported() {
+		if !commandNames[a.ID] {
+			agentCommands = append(agentCommands, a.ID)
+		}
 	}
 	before := tree(t, root)
-	for _, c := range cmds {
-		t.Run(c, func(t *testing.T) {
-			for _, args := range [][]string{
-				{c, "--help"}, {c, "-h"}, {c, "help"},
-				{c, "x", "--help"}, {c, "x", "y", "-h"}, {c, "--help", "x"},
-			} {
-				out, err := runOut(t, args...)
-				if err != nil {
-					t.Errorf("magpie %s: %v", strings.Join(args, " "), err)
-				}
-				if strings.TrimSpace(out) == "" {
-					t.Errorf("pica %s printed no help: %q", strings.Join(args, " "), out)
-				} else if a, findErr := agent.Find(c); findErr == nil {
-					if !strings.Contains(out, "magpie "+a.ID) {
-						t.Errorf("pica %s printed unrelated help: %q", strings.Join(args, " "), out)
-					}
-				} else if !strings.Contains(out, "pica ") &&
-					!strings.Contains(out, "magpie ") && !strings.Contains(out, "usage") {
-					t.Errorf("pica %s printed unrelated help: %q", strings.Join(args, " "), out)
-				}
-				if c == "tool" || c == "tools" {
-					if !strings.Contains(out, "pica tool") || !strings.Contains(out, "pica tools") || strings.Contains(out, "magpie tool") {
-						t.Errorf("pica %s did not print Pica's tool commands: %q", strings.Join(args, " "), out)
-					}
-				}
-				if got := tree(t, root); !reflect.DeepEqual(got, before) {
-					t.Fatalf("magpie %s wrote under the home:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
-				}
+	check := func(t *testing.T, c, agentID string) {
+		t.Helper()
+		for _, args := range [][]string{
+			{c, "--help"}, {c, "-h"}, {c, "help"},
+			{c, "x", "--help"}, {c, "x", "y", "-h"}, {c, "--help", "x"},
+		} {
+			out, err := runOut(t, args...)
+			if err != nil {
+				t.Errorf("pica %s: %v", strings.Join(args, " "), err)
 			}
-		})
+			if strings.TrimSpace(out) == "" {
+				t.Errorf("pica %s printed no help: %q", strings.Join(args, " "), out)
+			} else if !strings.Contains(out, "pica ") &&
+				!strings.Contains(out, "pica ") && !strings.Contains(out, "usage") {
+				t.Errorf("pica %s printed unrelated help: %q", strings.Join(args, " "), out)
+			}
+			if agentID != "" && !strings.Contains(out, "pica "+agentID) {
+				t.Errorf("pica %s did not print agent %s help: %q", strings.Join(args, " "), agentID, out)
+			}
+			if got := tree(t, root); !reflect.DeepEqual(got, before) {
+				t.Fatalf("pica %s wrote under the home:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
+			}
+		}
+	}
+	for _, c := range cmds {
+		t.Run("command/"+c, func(t *testing.T) { check(t, c, "") })
+	}
+	for _, c := range agentCommands {
+		t.Run("agent/"+c, func(t *testing.T) { check(t, c, c) })
 	}
 }
 
-// The reporter's case (#1457, blackrion): Snow on magpie's profile, then
-// `magpie snow --help` and its other forms. Each prints Snow's usage, a
-// flag no agent form takes is refused, and Snow's files stay as they were.
-func TestAgentHelpLeavesSnowWired(t *testing.T) {
-	groupsHome(t)
+// Snow is no longer a client Pica offers. Its ordinary commands are
+// refused as an unknown agent, help still prints the general usage before
+// dispatch, and unknown flags are refused before dispatch; none writes.
+func TestRetiredSnowCommandsAreRefused(t *testing.T) {
+	root := helpHome(t)
 	t.Setenv("SNOW_CONFIG_DIR", "")
 	dir := filepath.Join(os.Getenv("HOME"), ".snow")
 	os.MkdirAll(filepath.Join(dir, "profiles"), 0o755)
@@ -231,41 +237,37 @@ func TestAgentHelpLeavesSnowWired(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := runOut(t, "snow", "a/m"); err != nil {
-		t.Fatal(err)
-	}
-	before := tree(t, dir)
-	if _, ok := before[filepath.Join("profiles", "magpie.json")]; !ok {
-		t.Fatalf("not wired: %v", before)
-	}
+	before := tree(t, root)
 	for _, args := range [][]string{
-		{"snow", "--help"}, {"snow", "-h"}, {"snow", "help"}, {"snow", "model", "--help"}, {"snow-cli", "--help"},
+		{"snow", "a/m"}, {"snow-cli", "a/m"}, {"snow", "default"}, {"snow", "nonsense"},
 	} {
 		out, err := runOut(t, args...)
-		if err != nil || !strings.Contains(out, "magpie snow <model>") {
-			t.Errorf("magpie %s: %v %q", strings.Join(args, " "), err, out)
+		if err == nil || !strings.Contains(err.Error(), "unknown agent") || out != "" {
+			t.Errorf("pica %s: %v", strings.Join(args, " "), err)
 		}
-		if got := tree(t, dir); !reflect.DeepEqual(got, before) {
-			t.Fatalf("magpie %s changed Snow's files:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
+		if got := tree(t, root); !reflect.DeepEqual(got, before) {
+			t.Fatalf("pica %s wrote under the home:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
 		}
 	}
 	for _, args := range [][]string{
-		{"snow", "--verbose"}, {"snow", "model", "--x"}, {"snow", "-"}, {"snow", "effort", "--high"},
+		{"snow", "--help"}, {"snow", "-h"}, {"snow", "help"},
+		{"snow", "model", "--help"}, {"snow-cli", "--help"},
 	} {
-		_, err := runOut(t, args...)
-		if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
-			t.Errorf("magpie %s: %v", strings.Join(args, " "), err)
+		out, err := runOut(t, args...)
+		if err != nil || !strings.Contains(out, "pica ") {
+			t.Errorf("pica %s: %v %q", strings.Join(args, " "), err, out)
 		}
-		if got := tree(t, dir); !reflect.DeepEqual(got, before) {
-			t.Fatalf("magpie %s changed Snow's files:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
+		if got := tree(t, root); !reflect.DeepEqual(got, before) {
+			t.Fatalf("pica %s wrote under the home:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
 		}
 	}
-	// a model no profile of the user's is on, typed without a flag, is
-	// refused by Snow itself the same way
-	if _, err := runOut(t, "snow", "nonsense"); err == nil {
-		t.Error("magpie snow nonsense taken")
-	}
-	if got := tree(t, dir); !reflect.DeepEqual(got, before) {
-		t.Fatalf("magpie snow nonsense changed Snow's files:\nbefore %v\nafter  %v", before, got)
+	for _, args := range [][]string{{"snow", "--verbose"}, {"snow", "model", "--x"}} {
+		out, err := runOut(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "unknown flag") || out != "" {
+			t.Errorf("pica %s: %v %q", strings.Join(args, " "), err, out)
+		}
+		if got := tree(t, root); !reflect.DeepEqual(got, before) {
+			t.Fatalf("pica %s wrote under the home:\nbefore %v\nafter  %v", strings.Join(args, " "), before, got)
+		}
 	}
 }

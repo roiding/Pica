@@ -20,10 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // QuotaWindow is one rolling allowance reported by a subscription provider.
@@ -481,9 +478,6 @@ var subscriptionTimeout = 20 * time.Second
 // cached it comes back at once, and a stale copy is refreshed in the
 // background; only the very first call waits, for as long as ctx allows.
 func SubscriptionUsage(ctx context.Context) []SubscriptionQuota {
-	if settings.AccountDiscoveryOff() {
-		return nil
-	}
 	c := &subscriptionUsageCache
 	c.Lock()
 	have, fresh := c.data != nil, time.Since(c.at) < time.Minute
@@ -555,9 +549,6 @@ const errStillReading = "still being read: this is the reading kept from before"
 // nothing kept has no card.
 func keptCards() []SubscriptionQuota {
 	out := withAccountReadings(nil)
-	if settings.AccountDiscoveryOff() {
-		return out
-	}
 	add := func(pp plugin.Provider, kept map[string]SubscriptionQuota) {
 		face := pluginCardFace(pp)
 		for _, user := range slices.Sorted(maps.Keys(kept)) {
@@ -721,23 +712,12 @@ func chosenWindows(ws []QuotaWindow, chosen map[string]bool, base func(string) s
 
 // fetchSubscriptionUsage asks every signed-in vendor at once.
 func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
-	if settings.AccountDiscoveryOff() {
-		return nil
-	}
 	ctx, _ = quotaReading(ctx)
 	// read for every card's caller alike, or for the one card ctx reads
 	// again (RefreshUsage), as long as a refresh of them all would be
 	ctx0, cancel := context.WithTimeout(context.WithoutCancel(ctx), subscriptionTimeout)
 	defer cancel()
-	// each account asked through its own proxy, if it has one (#237)
-	proxies := map[string]string{}
-	for _, p := range load().Providers {
-		proxies[p.ID] = p.Proxy
-	}
-	via := func(id string) context.Context { return netproxy.With(ctx0, proxies[id]) }
-	// and one account of several through its own, if it has one (perLogin
-	// and loginQuota ask each so)
-	viaLogin := func(id, user string) context.Context { return ViaLogin(ctx0, id, user) }
+	via := func(string) context.Context { return ctx0 }
 	hidden := map[string]bool{}
 	for _, p := range load().Providers {
 		hidden[p.ID] = p.Hidden || p.Off // switched off: not asked either
@@ -747,9 +727,6 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 		for _, p := range load().Providers {
 			hidden[p.ID] = hidden[p.ID] || p.ID != r.provider
 		}
-		for _, id := range []string{"claude", "cursor", "grok", "codex", "copilot", "kiro", "zcode", wbCN.id, wbAI.id, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID, ChatGPTAPIID, "gemini", "antigravity"} {
-			hidden[id] = hidden[id] || id != r.provider
-		}
 		for _, pp := range plugin.Cached() {
 			id := PluginID(pp.ID)
 			hidden[id] = hidden[id] || id != r.provider
@@ -757,86 +734,7 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 		}
 	}
 	var fetches []func() SubscriptionQuota
-	// a built-in moved onto its plugin shows the plugin's cards in its
-	// place, and none of its own: an agent's own sign-in it still finds
-	// would be a second card of the same account
-	placed := map[string]bool{}
-	moved := func(id string) bool {
-		if !PluginServes(id) {
-			return false
-		}
-		placed[id] = true
-		if !hidden[id] {
-			fetches = append(fetches, pluginUsageFetchesOf(via, id)...)
-		}
-		return true
-	}
-	// what is switched off or removed is looked at no further: finding
-	// the account asks its CLI who is signed in (leftAlone)
-	if !hidden["claude"] {
-		if p, ok := claudeAccount(); ok {
-			// signed out, Claude Code's own allowance is none: the account
-			// in its place is a saved one, read as the others are
-			if ls := accountsOf("claude"); len(ls) > 1 || p.Account.standIn {
-				fetches = append(fetches, perLogin(via("claude"), ls, accountCard("claude"))...)
-			} else {
-				fetches = append(fetches, withUser(ctx, p.Account.User, func() SubscriptionQuota {
-					return claudeSubscriptionUsage(viaLogin("claude", p.Account.User), p.Account.User)
-				}))
-			}
-		}
-	}
-	// each retired built-in is served by its plugin, whose cards stand
-	// where the built-in's stood
-	moved("cursor")
-	moved("grok")
-	if home, err := os.UserHomeDir(); err == nil {
-		if p, ok := codexAccount(home); ok && !hidden["codex"] {
-			if ls := accountsOf("codex"); len(ls) > 1 || p.Account.standIn {
-				fetches = append(fetches, perLogin(via("codex"), ls, accountCard("codex"))...)
-			} else {
-				dir := appdir.CodexHomeIn(home)
-				fetches = append(fetches, withUser(ctx, p.Account.User, func() SubscriptionQuota {
-					return codexSubscriptionUsage(viaLogin("codex", p.Account.User), dir, p.Account.User)
-				}))
-			}
-		}
-		// Every Copilot account magpie knows, the editors' or the CLI's own
-		// sign-in or not: one signed in from magpie alone is enough
-		// (copilotLoginList reads both, copilot_accounts.go). Asking only
-		// when copilotLogin found the editors' token left an account magpie
-		// signed in itself without a card on the Usage page, and out of the
-		// gateway's GET /v1/magpie/quotas, however fresh its reading was
-		// (subscription_usage_test.go, TestCopilotQuotaWithoutEditorsSignIn).
-		if ls := copilotLoginList(); len(ls) > 0 && !hidden["copilot"] {
-			fetches = append(fetches, perLogin(via("copilot"), ls, accountCard("copilot"))...)
-		}
-	}
-	for _, id := range []string{"kiro", "zcode", wbCN.id, wbAI.id, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID} {
-		moved(id)
-	}
-	for _, agent := range []string{"gemini", "antigravity"} {
-		if hidden[agent] {
-			continue
-		}
-		// read as loginQuota reads them (googleLoginQuota): one reading
-		// with LoginUsage
-		for _, l := range googleLogins(agent) {
-			if r, ok := refreshing(ctx); ok && r.user != "" && !strings.EqualFold(l.User, r.user) {
-				continue
-			} else if ok {
-				forgetLoginReading(l.Login)
-			}
-			fetches = append(fetches, func() SubscriptionQuota {
-				q := loginReading(viaLogin(agent, l.User), l.Login).read
-				if q.User == "" {
-					q.User = l.User // as perLogin names it
-				}
-				return q
-			})
-		}
-	}
-	fetches = append(fetches, pluginUsageFetches(via, hidden, placed)...)
+	fetches = append(fetches, pluginUsageFetches(via, hidden, map[string]bool{})...)
 	// agy's usage, read only when the user refreshes it (agy_asked.go)
 	fetches = append(fetches, agyCardFetches(ctx, via, hidden)...)
 	fetches = append(fetches, agyTUICardFetches(ctx, via, hidden)...)
@@ -849,38 +747,6 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 		go func() { defer wg.Done(); out[i] = f() }()
 	}
 	wg.Wait()
-	return out
-}
-
-// accountsOf is every account magpie remembers for agent, the one it is
-// signed in to first.
-func accountsOf(agent string) []Login {
-	ls := Logins(agent)
-	sort.SliceStable(ls, func(i, j int) bool { return ls[i].Active && !ls[j].Active })
-	return ls
-}
-
-// withUser names the account a fetch is for, and keeps its reading
-// (keepLast).
-func withUser(ctx context.Context, user string, f func() SubscriptionQuota) func() SubscriptionQuota {
-	return func() SubscriptionQuota {
-		q := f()
-		q.User = user
-		return keepReading(ctx, readNow(q), "")
-	}
-}
-
-// perLogin fetches each account's allowance on a card of its own: the
-// reading LoginUsage shows beside the account (loginReading).
-func perLogin(ctx context.Context, ls []Login, face cardFace) []func() SubscriptionQuota {
-	var out []func() SubscriptionQuota
-	for _, l := range refreshLogins(ctx, ls) {
-		out = append(out, func() SubscriptionQuota {
-			q := loginReading(ctx, l).read
-			q.Name, q.Icon, q.User = face.name, face.icon, l.User
-			return q
-		})
-	}
 	return out
 }
 

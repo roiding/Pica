@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// #4938: the service's magpie serve, started by launchd beside the app
+// #4938: the service's pica serve, started by launchd beside the app
 // serving the gateway, ran the start-up moves, the plugin host and every
 // account's model fetch, failed to bind, exited 1 and was started again
 // 5s later, thousands of times. It now waits for the port before any of
@@ -50,16 +50,16 @@ func TestServeWaitsForTheGatewayBeforeStartingUp(t *testing.T) {
 		select {
 		case <-ended:
 		case <-time.After(runHung):
-			endHung("magpie serve")
+			endHung("pica serve")
 		}
 	}()
 
-	// the app is asked who serves, and asked again: magpie serve waits
+	// the app is asked who serves, and asked again: pica serve waits
 	deadline := time.After(runHung)
 	for asked.Load() < 3 {
 		select {
 		case <-started:
-			t.Fatal("magpie serve ran the start-up moves while another magpie served the gateway")
+			t.Fatal("pica serve ran the start-up moves while another magpie served the gateway")
 		case <-deadline:
 			t.Fatalf("the magpie serving was asked %d times in %s", asked.Load(), runHung)
 		case <-time.After(5 * time.Millisecond):
@@ -67,20 +67,20 @@ func TestServeWaitsForTheGatewayBeforeStartingUp(t *testing.T) {
 	}
 	select {
 	case <-started:
-		t.Fatal("magpie serve ran the start-up moves while another magpie served the gateway")
+		t.Fatal("pica serve ran the start-up moves while another magpie served the gateway")
 	default:
 	}
 
-	// the app quits: the port is free, and magpie serve goes on to serve
+	// the app quits: the port is free, and pica serve goes on to serve
 	app.Close()
 	select {
 	case <-started:
 	case <-time.After(runHung):
-		t.Fatal("magpie serve didn't start up once the port was free")
+		t.Fatal("pica serve didn't start up once the port was free")
 	}
 }
 
-// Only magpie serve for the gateway waits: --web shows the gateway another
+// Only pica serve for the gateway waits: --web shows the gateway another
 // magpie serves, and a mistyped flag is refused at once, not after the
 // app has quit.
 func TestPlainServe(t *testing.T) {

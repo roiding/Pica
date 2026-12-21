@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,8 +29,7 @@ func resetShims(t *testing.T) {
 
 // miseNode lays out mise's node@22 as `mise use -g node@22` and
 // `npm install -g snow-ai` left it on a Mac: installs/node/22 a link to
-// 22.23.3, whose bin/snow leads into lib/node_modules, beside mise's own npm
-// (a script that runs mise reshim after a global install).
+// 22.23.3, whose bin/snow leads into lib/node_modules.
 func miseNode(t *testing.T, data string) (prefix string) {
 	prefix = filepath.Join(data, "installs/node/22.23.3")
 	file(t, filepath.Join(prefix, "lib/node_modules/snow-ai/bundle/cli.mjs"), "#!/bin/sh\necho 0.9.2\n")
@@ -46,8 +44,7 @@ func miseNode(t *testing.T, data string) (prefix string) {
 // mise's shim, ~/.local/share/mise/shims/snow, a link to the mise binary,
 // which says nothing of npm (flp on Discord). The program it runs is asked
 // of mise (mise which snow, as it answered: …/installs/node/22/bin/snow),
-// and updated with that Node's own npm into its own prefix, then mise
-// reshim.
+// and its version read from there.
 func TestMiseShimIsNodesNpm(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("mise's shims are links to mise here; Windows' are TestMiseShimWindows")
@@ -68,24 +65,18 @@ func TestMiseShimIsNodesNpm(t *testing.T) {
 	link(t, mise, filepath.Join(shims, "npm"))
 	t.Setenv("PATH", shims)
 
-	real, u := installedAt(cliSpecs["snow"], snow)
+	real, s := throughShim(snow)
 	if real != filepath.Join(data, "installs/node/22/bin/snow") {
 		t.Errorf("program: %q", real)
 	}
-	if u == nil || u.via != "npm" || u.path != filepath.Join(prefix, "bin") {
-		t.Fatalf("mise's shim: %+v", u)
-	}
-	if want := []string{filepath.Join(prefix, "bin/npm"), "install", "-g", "--prefix", prefix, "--allow-scripts=snow-ai", "snow-ai@latest"}; !reflect.DeepEqual(u.cmd, want) {
-		t.Errorf("update %q, want %q", u.cmd, want)
-	}
-	if want := []string{mise, "reshim"}; !reflect.DeepEqual(u.reshim, want) {
-		t.Errorf("reshim %q, want %q", u.reshim, want)
+	if s == nil || s.kind != "mise" || s.name != "snow" {
+		t.Fatalf("shim: %+v", s)
 	}
 	if b, _ := os.ReadFile(asked); string(b) != home+" which snow\n" {
 		t.Errorf("mise was asked %q", b)
 	}
 	// asked once, not on every look at the Agents page
-	installedAt(cliSpecs["snow"], snow)
+	throughShim(snow)
 	if b, _ := os.ReadFile(asked); strings.Count(string(b), "\n") != 1 {
 		t.Errorf("mise asked again: %q", b)
 	}
@@ -94,75 +85,24 @@ func TestMiseShimIsNodesNpm(t *testing.T) {
 		t.Errorf("version %q", v)
 	}
 
-	// a command mise has no program for: nothing offered, as before
+	// a command mise has no program for: the shim itself, and nothing said
 	other := link(t, mise, filepath.Join(shims, "gemini"))
-	if real, u := installedAt(cliSpecs["gemini"], other); u != nil || real != other {
-		t.Errorf("mise which failing: %q %+v", real, u)
-	}
-	// another agent's package under the same Node is not this one's
-	if _, u := installedAt(cliSpecs["cline"], snow); u != nil {
-		t.Errorf("snow's package taken for cline: %+v", u)
+	if real, s := throughShim(other); real != other || s != nil {
+		t.Errorf("mise which failing: %q %+v", real, s)
 	}
 	// a program that isn't a shim is read as it is: mise not asked
 	os.Remove(asked)
 	direct := filepath.Join(prefix, "bin/snow")
-	if real, u := installedAt(cliSpecs["snow"], direct); real != direct || u == nil || u.reshim != nil {
-		t.Errorf("mise activate's PATH: %q %+v", real, u)
+	if real, s := throughShim(direct); real != direct || s != nil {
+		t.Errorf("mise activate's PATH: %q %+v", real, s)
 	}
 	if _, err := os.Stat(asked); err == nil {
 		t.Error("mise asked about a program that is no shim")
 	}
 }
 
-// The update itself: mise's npm, then mise reshim, and the version after
-// read from the program again.
-func TestUpdateCLIThroughMiseShim(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell scripts")
-	}
-	resetShims(t)
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
-	home := filepath.Join(tmp, "home")
-	t.Setenv("HOME", home)
-	data := filepath.Join(home, ".local/share/mise")
-	prefix := miseNode(t, data)
-	mise := file(t, filepath.Join(tmp, "bin/mise"), "#!/bin/sh\necho '"+filepath.Join(data, "installs/node/22/bin/snow")+"'\n")
-	shims := filepath.Join(data, "shims")
-	link(t, mise, filepath.Join(shims, "snow"))
-	t.Setenv("PATH", shims)
-
-	pkg := filepath.Join(prefix, "lib/node_modules/snow-ai/package.json")
-	os.WriteFile(pkg, []byte(`{"name":"snow-ai","version":"0.9.1"}`), 0o644)
-	oldRun := runUpdate
-	t.Cleanup(func() { runUpdate = oldRun; latests = memo{} })
-	latests = memo{}
-	latests.get("npm:snow-ai", "", 1<<40, 1<<40, func() (string, error) { return "0.9.2", nil })
-	var ran [][]string
-	runUpdate = func(_ context.Context, u *updater) ([]byte, error) {
-		ran = append(ran, u.cmd)
-		if u.via == "npm" {
-			os.WriteFile(pkg, []byte(`{"name":"snow-ai","version":"0.9.2"}`), 0o644)
-		}
-		return nil, nil
-	}
-
-	a := &Agent{ID: "snow", Name: "Snow CLI", Bin: "snow"}
-	c, ok := a.CLI()
-	if !ok || c.Version != "0.9.1" || c.Via != "npm" || !c.Update || c.Path != filepath.Join(shims, "snow") {
-		t.Fatalf("before: %+v", c)
-	}
-	c, err := a.UpdateCLI()
-	if err != nil || c.Version != "0.9.2" || c.Update {
-		t.Fatalf("after: %+v, %v", c, err)
-	}
-	want := [][]string{{filepath.Join(prefix, "bin/npm"), "install", "-g", "--prefix", prefix, "--allow-scripts=snow-ai", "snow-ai@latest"}, {mise, "reshim"}}
-	if !reflect.DeepEqual(ran, want) {
-		t.Errorf("ran %q, want %q", ran, want)
-	}
-}
-
 // asdf's shim is a script of its own, as asdf 0.20.2's reshim wrote it; the
-// program is asked of asdf which. asdf-nodejs's npm reshims by itself.
+// program is asked of asdf which.
 func TestAsdfShimIsNodesNpm(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("asdf has no Windows build")
@@ -173,24 +113,20 @@ func TestAsdfShimIsNodesNpm(t *testing.T) {
 	t.Setenv("HOME", home)
 	prefix := filepath.Join(home, ".asdf/installs/nodejs/22.0.0")
 	file(t, filepath.Join(prefix, "lib/node_modules/snow-ai/bundle/cli.mjs"), "#!/bin/sh\n")
-	npm := file(t, filepath.Join(prefix, "bin/npm"), "#!/bin/sh\n")
 	link(t, "../lib/node_modules/snow-ai/bundle/cli.mjs", filepath.Join(prefix, "bin/snow"))
 	shims := filepath.Join(home, ".asdf/shims")
 	snow := filepath.Join(shims, "snow")
 	testenv.Program(t, snow, "#!/usr/bin/env bash\n# asdf-plugin: nodejs 22.0.0\nexec asdf exec \"snow\" \"$@\"")
 	fake := filepath.Join(tmp, "asdf-dl")
 	t.Setenv("PATH", shims+string(os.PathListSeparator)+fake)
-	if _, u := installedAt(cliSpecs["snow"], snow); u != nil {
-		t.Errorf("no asdf to ask, yet: %+v", u)
+	if real, s := throughShim(snow); real != snow || s != nil {
+		t.Errorf("no asdf to ask, yet: %q %+v", real, s)
 	}
 	resetShims(t)
 	file(t, filepath.Join(fake, "asdf"), "#!/bin/sh\n[ \"$1 $2\" = 'which snow' ] && echo '"+filepath.Join(prefix, "bin/snow")+"'\n")
-	real, u := installedAt(cliSpecs["snow"], snow)
-	if real != filepath.Join(prefix, "bin/snow") || u == nil || u.reshim != nil {
-		t.Fatalf("asdf's shim: %q %+v", real, u)
-	}
-	if want := []string{npm, "install", "-g", "--prefix", prefix, "--allow-scripts=snow-ai", "snow-ai@latest"}; !reflect.DeepEqual(u.cmd, want) {
-		t.Errorf("update %q, want %q", u.cmd, want)
+	real, s := throughShim(snow)
+	if real != filepath.Join(prefix, "bin/snow") || s == nil || s.kind != "asdf" {
+		t.Fatalf("asdf's shim: %q %+v", real, s)
 	}
 }
 
@@ -199,7 +135,7 @@ func TestAsdfShimIsNodesNpm(t *testing.T) {
 // default; its 277 KB aren't kept here, only .mode), snow.cmd and an
 // extensionless bash script (file), or a hard link to mise.exe (hardlink).
 // mise which snow names npm's extensionless sh script in the Node folder,
-// beside snow.cmd, which names node_modules\snow-ai.
+// beside snow.cmd.
 func TestMiseShimWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows' npm layout")
@@ -209,7 +145,6 @@ func TestMiseShimWindows(t *testing.T) {
 	data := filepath.Join(tmp, `AppData\Local\mise`)
 	prefix := filepath.Join(data, `installs\node\22.23.3`)
 	file(t, filepath.Join(prefix, `node_modules\snow-ai\bundle\cli.mjs`), "")
-	npm := file(t, filepath.Join(prefix, "npm.cmd"), "")
 	file(t, filepath.Join(prefix, "snow"), fixture(t, "node/snow"))
 	file(t, filepath.Join(prefix, "snow.cmd"), fixture(t, "node/snow.cmd"))
 	mise := file(t, filepath.Join(tmp, `mise\bin\mise.exe`), "MZ")
@@ -243,16 +178,13 @@ func TestMiseShimWindows(t *testing.T) {
 		}
 		resetShims(t)
 		asked = nil
-		real, u := installedAt(cliSpecs["snow"], filepath.Join(shims, c.bin))
+		real, s := throughShim(filepath.Join(shims, c.bin))
 		if real != filepath.Join(prefix, "snow.cmd") {
 			t.Errorf("%s: program %q", c.mode, real)
 		}
-		if u == nil || !reflect.DeepEqual(u.cmd, []string{npm, "install", "-g", "--prefix", prefix, "--allow-scripts=snow-ai", "snow-ai@latest"}) || u.path != prefix {
-			t.Errorf("%s: %+v", c.mode, u)
+		if s == nil || s.kind != "mise" {
+			t.Errorf("%s: shim %+v", c.mode, s)
 			continue
-		}
-		if !reflect.DeepEqual(u.reshim, []string{mise, "reshim"}) {
-			t.Errorf("%s: reshim %q", c.mode, u.reshim)
 		}
 		if want := []string{mise + " which snow"}; !reflect.DeepEqual(asked, want) {
 			t.Errorf("%s: asked %q", c.mode, asked)
@@ -270,9 +202,8 @@ func TestMiseShimWindows(t *testing.T) {
 // mise, `where claude` finding installs\node\24.20.0\claude (npm's sh
 // script), claude.cmd beside it and shims\claude.exe, and `mise which
 // claude` naming the extensionless script. magpie, started without mise's
-// activation, finds shims\<cmd>.exe; each agent npm installs this way is
-// read through npm's claude.cmd (whose --version is its version) and
-// updated with that Node's npm.cmd, then mise reshim.
+// activation, finds shims\<cmd>.exe and reads each agent's version through
+// the npm script mise names.
 func TestMiseShimWindowsFiveAgents(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows' npm layout")
@@ -281,7 +212,6 @@ func TestMiseShimWindowsFiveAgents(t *testing.T) {
 	tmp := t.TempDir()
 	data := filepath.Join(tmp, `Users\flp\AppData\Local\mise`)
 	prefix := filepath.Join(data, `installs\node\24.20.0`)
-	npm := file(t, filepath.Join(prefix, "npm.cmd"), "")
 	mise := file(t, filepath.Join(tmp, `mise\bin\mise.exe`), "MZ")
 	t.Setenv("PATH", filepath.Dir(mise))
 	shims := filepath.Join(data, "shims")
@@ -308,19 +238,12 @@ func TestMiseShimWindowsFiveAgents(t *testing.T) {
 		cmd := file(t, filepath.Join(prefix, c.cmd+".cmd"), strings.ReplaceAll(cmdShim, `snow-ai\bundle\cli.mjs`, c.script))
 		shim := file(t, filepath.Join(shims, c.cmd+".exe"), "MZ")
 		asked = nil
-		real, u := installedAt(cliSpecs[c.id], shim)
+		real, s := throughShim(shim)
 		if !reflect.DeepEqual(asked, []string{c.cmd}) {
 			t.Errorf("%s: asked mise of %q", c.id, asked)
 		}
-		if real != cmd {
-			t.Errorf("%s: program %q", c.id, real)
-		}
-		if u == nil || !reflect.DeepEqual(u.cmd, []string{npm, "install", "-g", "--prefix", prefix, c.pkg + "@latest"}) {
-			t.Errorf("%s: %+v", c.id, u)
-			continue
-		}
-		if !reflect.DeepEqual(u.reshim, []string{mise, "reshim"}) {
-			t.Errorf("%s: reshim %q", c.id, u.reshim)
+		if real != cmd || s == nil || s.kind != "mise" {
+			t.Errorf("%s: program %q, shim %+v", c.id, real, s)
 		}
 	}
 }

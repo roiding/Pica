@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // openWatch turns each path into a FIFO and records every open of one for
@@ -206,10 +208,6 @@ func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 	MoveCandidates()
 	MoveRetiring(ctx)
 	HandOver(ctx, true)
-	CheckInWorkBuddy(ctx)
-	CheckInMiniMax(ctx)
-	CheckInTrae(ctx)
-	CheckInQoder(ctx)
 	CheckInPlugins(ctx)
 	if _, err := ImportLogins(ctx, "codex", []string{`{"tokens":{"access_token":"a"}}`}); err == nil {
 		t.Error("ImportLogins with discovery off")
@@ -256,7 +254,68 @@ func TestAccountDiscoverySetting(t *testing.T) {
 	if !restored.NoAccountDiscovery {
 		t.Error("a restored backup turned discovery back on")
 	}
-	if err := SwitchLogin("codex", "x@example.com"); err == nil || !strings.Contains(err.Error(), "magpie accounts discovery on") {
+	if err := SwitchLogin("codex", "x@example.com"); err == nil || !strings.Contains(err.Error(), "subscription accounts are off") {
 		t.Errorf("the refusal says how to turn it back on: %v", err)
+	}
+}
+
+// A plugin that reuses a retired built-in id serves its accounts under
+// PluginID(id), and under the plugin:<id> key the login store used before.
+// The bare built-in id still has no built-in sign-in.
+func TestPluginWithRetiredBuiltinIDServesItsAccounts(t *testing.T) {
+	claudeHome(t)
+	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
+	t.Setenv("FAKE_ID", "zed")
+	t.Cleanup(plugin.Settle)
+	ctx := t.Context()
+	id := "zed"
+	if !BuiltinRetired(id) {
+		t.Fatalf("%s is not retired", id)
+	}
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	key, err := plugin.Import(ctx, id, map[string]any{
+		"type": "oauth", "refresh": "r-zed", "access": "a", "expires": 9e15, "accountId": "zed@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveLogins(t, savedLogin{Agent: "plugin:" + id, User: "zed@example.com", Home: key, On: true})
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ForgetAccounts()
+
+	pluginID := PluginID(id)
+	if pluginID == id {
+		t.Fatalf("PluginID(%s) = %s, want the plugin id apart from the retired built-in id", id, pluginID)
+	}
+	if serveAccountID(id) {
+		t.Fatalf("bare retired id %s is served as a plugin account", id)
+	}
+	for _, builtIn := range []string{"claude", "codex", ChatGPTAPIID, "gemini"} {
+		if !serveAccountID(builtIn) {
+			t.Fatalf("built-in client account %s is refused", builtIn)
+		}
+	}
+	if !serveAccountID(pluginID) || !serveAccountID("plugin:"+id) {
+		t.Fatalf("plugin %s's accounts are refused: %s %v, plugin key %v", id, pluginID, serveAccountID(pluginID), serveAccountID("plugin:"+id))
+	}
+	if got := Logins(id); len(got) != 0 {
+		t.Fatalf("Logins(%s) = %+v, want none for the retired built-in", id, got)
+	}
+	if got := Logins(pluginID); len(got) != 1 || got[0].User != "zed@example.com" {
+		t.Fatalf("Logins(%s) = %+v, want the plugin account", pluginID, got)
+	}
+	if got := Logins("plugin:" + id); len(got) != 1 || got[0].User != "zed@example.com" {
+		t.Fatalf("Logins(plugin:%s) = %+v, want the plugin account", id, got)
+	}
+	if got := LoginUsage(ctx, pluginID); len(got) != 1 {
+		t.Fatalf("LoginUsage(%s) = %+v, want the plugin account's quota", pluginID, got)
+	}
+	if _, err := StartSignInWith(id, SignInOptions{}); err == nil || !strings.Contains(err.Error(), "runs on its plugin") {
+		t.Fatalf("built-in sign-in to retired %s: %v", id, err)
 	}
 }

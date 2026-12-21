@@ -19,8 +19,7 @@ import (
 // Adding gateway keys to a keyless backup must not make a later library
 // download treat its redacted MCP tokens as credentials to clear here.
 func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	f, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) {
@@ -50,7 +49,7 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 	remote := func() backup.Bundle {
 		t.Helper()
 		f.mu.Lock()
-		data := slices.Clone(f.objects["team x+y/magpie/magpie.magpie-backup"])
+		data := slices.Clone(f.files[backupFile])
 		f.mu.Unlock()
 		got, err := backup.Open(data, cfg.Passphrase)
 		if err != nil {
@@ -154,8 +153,7 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 // A computer leaving the library out must still sync its gateway keys without
 // exporting its local library or erasing a later client's private MCP token.
 func TestGatewayKeysWithLibraryOffSync(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	f, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, b, c := newComputer(t), newComputer(t), newComputer(t)
 	use := func(c computer) {
@@ -174,7 +172,7 @@ func TestGatewayKeysWithLibraryOffSync(t *testing.T) {
 	remote := func() backup.Bundle {
 		t.Helper()
 		f.mu.Lock()
-		data := slices.Clone(f.objects["team x+y/magpie/magpie.magpie-backup"])
+		data := slices.Clone(f.files[backupFile])
 		f.mu.Unlock()
 		got, err := backup.Open(data, cfg.Passphrase)
 		if err != nil {

@@ -4,13 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/testenv"
@@ -119,44 +116,6 @@ func TestTrayTimesInTheZoneSet(t *testing.T) {
 	}
 	if n := summed(); n != 1 {
 		t.Errorf("system: Today summed %d times within LA's day, want 1", n)
-	}
-}
-
-// The Usage page's Context tab reads the Routing history's day files,
-// which the gateway names by the zone set (gateway.HistoryZone), so it
-// asks for the days by that zone too: today's routes in the set zone's
-// file were left out when the computer's day was another. The computer
-// is held at UTC-11 and the zone set at UTC+14, a day apart at every
-// hour; the routes go in the set zone's today and tomorrow, so the test
-// can't cross a midnight between writing and reading.
-func TestContextDaysInTheZoneSet(t *testing.T) {
-	sandboxHome(t)
-	old := served.Swap(nil)
-	t.Cleanup(func() { served.Store(old) })
-	behind, err1 := time.LoadLocation("Pacific/Pago_Pago")
-	ahead, err2 := time.LoadLocation("Pacific/Kiritimati")
-	if err1 != nil || err2 != nil {
-		t.Skip(err1, err2)
-	}
-	testenv.Zone(t, behind)
-	s := settings.Load()
-	s.TimeZone = "Pacific/Kiritimati"
-	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(gateway.HistoryDir(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().In(ahead)
-	for _, d := range []time.Time{now, now.AddDate(0, 0, 1)} {
-		line := `{"id":7,"model":"m","provider":"p","done":true}` + "\n"
-		if err := os.WriteFile(filepath.Join(gateway.HistoryDir(), d.Format("2006-01-02")+".jsonl"), []byte(line), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	recs, _ := contextRecs(httptest.NewRequest("GET", "/api/context", nil), 1)
-	if len(recs) != 1 || recs[0].ID != 7 {
-		t.Fatalf("today's routes in the zone set: %+v", recs)
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// projectPiCmd is magpie library project pi …: the packages of a project's
+// projectPiCmd is pica library project pi …: the packages of a project's
 // .pi/settings.json (#7249), through the calls the Library page makes.
 func projectPiCmd(rest []string, usage func() error) error {
 	if len(rest) == 0 {

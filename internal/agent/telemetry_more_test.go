@@ -133,21 +133,29 @@ func TestPiForksHaveNoTelemetry(t *testing.T) {
 	}
 }
 
-// Settings › Privacy reaches them too.
-func TestTelemetryAllReachesMoreAgents(t *testing.T) {
-	home, _ := telemetryHome(t, ".config/crush/crush.json", `{}`)
+// Settings › Privacy reaches the supported clients only; adapters kept for
+// migration records stay untouched.
+func TestTelemetryAllReachesSupportedAgentsOnly(t *testing.T) {
+	home, piPath := telemetryHome(t, ".pi/agent/settings.json", `{"theme": "dark"}`)
 	onPath(t, "crush", "kimi", "goose", "pi", "cline")
 	for _, c := range moreTelemetry {
-		if c.name != "crush" {
-			writeAt(t, filepath.Join(home, c.file), c.before)
+		if c.name == "pi" {
+			continue
 		}
+		writeAt(t, filepath.Join(home, c.file), c.before)
 	}
 	if err := SetTelemetryAll(true); err != nil {
 		t.Fatal(err)
 	}
+	if got := readFile(piPath); !has(got, `"enableInstallTelemetry": false`) {
+		t.Errorf("Pi not turned off:\n%s", got)
+	}
 	for _, c := range moreTelemetry {
-		if got := readFile(filepath.Join(home, c.file)); !has(got, c.off) {
-			t.Errorf("%s not turned off:\n%s", c.name, got)
+		if c.name == "pi" {
+			continue
+		}
+		if got := readFile(filepath.Join(home, c.file)); got != c.before {
+			t.Errorf("unsupported %s was changed:\n%s", c.name, got)
 		}
 	}
 	if err := SetTelemetryAll(false); err != nil {
@@ -156,9 +164,15 @@ func TestTelemetryAllReachesMoreAgents(t *testing.T) {
 	if settings.Load().AgentTelemetryOff {
 		t.Fatal("still on")
 	}
+	if got := readFile(piPath); has(got, `"enableInstallTelemetry": false`) {
+		t.Errorf("Pi not back on:\n%s", got)
+	}
 	for _, c := range moreTelemetry {
-		if got := readFile(filepath.Join(home, c.file)); has(got, c.off) {
-			t.Errorf("%s not back on:\n%s", c.name, got)
+		if c.name == "pi" {
+			continue
+		}
+		if got := readFile(filepath.Join(home, c.file)); got != c.before {
+			t.Errorf("unsupported %s changed on turning the switch off:\n%s", c.name, got)
 		}
 	}
 }

@@ -129,6 +129,11 @@ func UseICloud() error {
 		return err
 	}
 	c.Dir = dir
+	// Choosing where they go doesn't turn backups on; without a passphrase
+	// they have to stay off until there is one (SaveAuto).
+	if c.Passphrase == "" {
+		c.Off = true
+	}
 	return SaveAuto(c)
 }
 

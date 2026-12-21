@@ -31,8 +31,8 @@ type ExternalSession struct {
 
 // MergeExternal adds external sessions to a file-backed listing. Native
 // sessions win on the exact Agent+ID identity and external entries are kept
-// read-only (no file of the agent's to resume or open) with a gateway transcript
-// reader; magpie's own record of one is deleted by DeleteGateway.
+// read-only gateway-only projections (no file of the agent's to resume or
+// open, no transcript); Pica's own record of one is deleted by DeleteGateway.
 func MergeExternal(native []Session, external []ExternalSession) []Session {
 	added := externalAdded(native, external)
 	out := make([]Session, len(native), len(native)+len(added))
@@ -40,49 +40,6 @@ func MergeExternal(native []Session, external []ExternalSession) []Session {
 	out = append(out, added...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Last.After(out[j].Last) })
 	return out
-}
-
-// EachMerged calls each with every session MergeExternal(native, external)
-// lists, in its order, until each returns false, without making that list:
-// the Sessions page's poll copied all ~17k sessions into it, then into its
-// own rows. external holds none of native's sessions, as GatewaySessions
-// gives them for native's GatewayKeys: the set of native's keys made again
-// to look was ~2 MB a poll. native is written by neither; when it isn't
-// newest first, as List gives it, it is sorted in a copy first.
-func EachMerged(native []Session, external []ExternalSession, each func(*Session) bool) {
-	newest := func(a, b Session) int { return b.Last.Compare(a.Last) }
-	if !slices.IsSortedFunc(native, newest) {
-		native = slices.Clone(native)
-		slices.SortStableFunc(native, newest)
-	}
-	// external's sessions in the order externalSessions then a stable
-	// sort by Last give them, as indexes: a row is made only when it is
-	// reached. Every gateway session past what native lists was made into
-	// a row on each poll, ~22 MB of a poll over ~15k sessions while one
-	// grew, though the page stops at sessions.All rows.
-	added := make([]int, 0, len(external))
-	for k, e := range external {
-		if e.Agent != "" && e.ID != "" {
-			added = append(added, k)
-		}
-	}
-	slices.SortStableFunc(added, func(a, b int) int { return external[b].Last.Compare(external[a].Last) })
-	names := desktopExternalTitles(external)
-	// a merge of the two, natives first among equals, as SliceStable over
-	// native then added gives
-	i, j := 0, 0
-	for i < len(native) || j < len(added) {
-		var s *Session
-		if j < len(added) && (i == len(native) || external[added[j]].Last.After(native[i].Last)) {
-			row := externalSession(external[added[j]], names)
-			s, j = &row, j+1
-		} else {
-			s, i = &native[i], i+1
-		}
-		if !each(s) {
-			return
-		}
-	}
 }
 
 // externalAdded are the external sessions MergeExternal adds to native, in
@@ -129,7 +86,7 @@ func externalSession(e ExternalSession, names map[string]string) Session {
 	if len(names) > 0 {
 		name = names[e.Agent+"|"+e.ID]
 	}
-	s := Session{ReadOnly: true, Gateway: true, Transcript: true, Agent: e.Agent, ID: e.ID, Title: cmp.Or(name, e.Title, e.ID), Start: e.Start, Last: e.Last, Models: []Model{}, Unpriced: e.Unpriced}
+	s := Session{ReadOnly: true, Gateway: true, Agent: e.Agent, ID: e.ID, Title: cmp.Or(name, e.Title, e.ID), Start: e.Start, Last: e.Last, Models: []Model{}, Unpriced: e.Unpriced}
 	for _, m := range e.Models {
 		s.Models = append(s.Models, Model{Model: m.Model, Tokens: m.Tokens, Cost: m.Cost, Priced: m.Priced})
 		s.Tokens.add(m.Tokens)

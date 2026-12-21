@@ -28,9 +28,6 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 	// below (a hook, a middleware, a held conversation), it goes as
 	// changed (plugin_as_sent.go)
 	entering := body
-	// the agent's own turn, which the user's model for requests masking
-	// would change is for (maskRouteFor)
-	r = agentTurn(r)
 	// a Responses request naming the response it follows is given the
 	// conversation whole before anything reads it (prev_response.go)
 	w, r, body, kept := previousResponse(w, r, from, body)
@@ -58,7 +55,7 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 		s.serve(w, r, from, body)
 		return
 	}
-	info := gwmw.Info{Protocol: string(from), Model: modelOf(body), Stream: streamOf(body), Path: r.URL.Path, Agent: agentOf(r), Caller: pluginCaller(r.Context())}
+	info := gwmw.Info{Protocol: string(from), Model: modelOf(body), Stream: streamOf(body), Path: r.URL.Path, Agent: agentOf(r), Caller: pluginCaller(r.Context()), Key: access.Caller(r.Context()).KeyID}
 	var runs mwRuns
 	for _, a := range agents {
 		// the user's middleware runs before a route is begun: a wait
@@ -76,6 +73,15 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 		if t, ok := run.(gwmw.Accounts); ok {
 			runs.accounts = append(runs.accounts, t)
 		}
+		if t, ok := run.(gwmw.Attempts); ok {
+			runs.attempts = append(runs.attempts, t)
+		}
+		if t, ok := run.(gwmw.CandidateRunner); ok {
+			runs.candidates = append(runs.candidates, t)
+		}
+		if t, ok := run.(gwmw.Binder); ok {
+			runs.binders = append(runs.binders, t)
+		}
 		var turned *gwmw.Reject
 		body, turned = run.Request(body)
 		waited()
@@ -87,7 +93,7 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 		w, done = run.Wrap(w)
 		defer done()
 	}
-	if len(runs.tried) > 0 || len(runs.accounts) > 0 {
+	if len(runs.tried) > 0 || len(runs.accounts) > 0 || len(runs.attempts) > 0 || len(runs.candidates) > 0 || len(runs.binders) > 0 {
 		r = r.WithContext(context.WithValue(r.Context(), triedKey{}, runs))
 	}
 	if len(runs.tried) > 0 || !bytes.Equal(body, entering) {
@@ -99,12 +105,71 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 
 type triedKey struct{}
 
+type routeTargetKey struct{}
+
+func routeTargetOf(ctx context.Context) gwmw.Target {
+	target, _ := ctx.Value(routeTargetKey{}).(gwmw.Target)
+	return target
+}
+
 // mwRuns are the middleware of an agent's request that are asked again on
 // each try: tried change its body (onProvider), accounts may pass its
-// account over (onAccount).
+// account over (onAccount), attempts repair a failed try before failover
+// (onAttempt).
 type mwRuns struct {
-	tried    []gwmw.Tried
-	accounts []gwmw.Accounts
+	tried      []gwmw.Tried
+	accounts   []gwmw.Accounts
+	attempts   []gwmw.Attempts
+	candidates []gwmw.CandidateRunner
+	binders    []gwmw.Binder
+}
+
+// candidateTarget is the complete target for one try: the gateway's route
+// target already carries the agent, key, protocol and group, and the
+// gateway adds the provider, the model it asks there and the strategy's
+// extra routing fields.
+func candidateTarget(ctx context.Context, p provider.Provider, model string, extra map[string]any) gwmw.Target {
+	t := routeTargetOf(ctx)
+	t.Provider, t.Model, t.Extra = p.ID, model, extra
+	return t
+}
+
+// candidateOn runs the scoped onRequest hooks for one candidate, starting
+// from body as the pre-routing Request left it. A reject ends this whole
+// request: there is nowhere to route it once a hook has turned it away.
+func candidateOn(ctx context.Context, p provider.Provider, model string, body []byte, extra map[string]any) ([]byte, *gwmw.Reject) {
+	runs, _ := ctx.Value(triedKey{}).(mwRuns)
+	if len(runs.candidates) == 0 {
+		return body, nil
+	}
+	to := toFor(ctx, p, model)
+	target := candidateTarget(ctx, p, model, extra)
+	for _, c := range runs.candidates {
+		if b, ok := c.(gwmw.Binder); ok {
+			b.Bind(target)
+		}
+		var turned *gwmw.Reject
+		body, turned = c.Candidate(body, to, target)
+		if turned != nil {
+			return body, turned
+		}
+	}
+	return body, nil
+}
+
+// bindCandidate tells the reply hooks which candidate they are seeing.
+func bindCandidate(ctx context.Context, target gwmw.Target) {
+	runs, _ := ctx.Value(triedKey{}).(mwRuns)
+	for _, b := range runs.binders {
+		b.Bind(target)
+	}
+}
+
+// toFor is the provider as a middleware is told it on this try.
+func toFor(ctx context.Context, p provider.Provider, model string) gwmw.To {
+	to := gwmw.To{ID: p.ID, Name: p.Name, Account: accountAgent(p), Model: model, Origin: p.UpstreamOrigin()}
+	to.Group = routeTargetOf(ctx).Group
+	return to
 }
 
 // triedOn is body as it goes to model on p, in the agent's API: what each
@@ -116,9 +181,13 @@ func triedOn(ctx context.Context, p provider.Provider, model string, body []byte
 	if len(runs.tried) == 0 {
 		return body
 	}
-	to := gwmw.To{ID: p.ID, Name: p.Name, Account: accountAgent(p), Model: model, Origin: p.UpstreamOrigin()}
+	to := toFor(ctx, p, model)
+	target := candidateTarget(ctx, p, model, routeTargetOf(ctx).Extra)
 	for _, t := range runs.tried {
-		body = t.Tried(body, to)
+		if b, ok := t.(gwmw.Binder); ok {
+			b.Bind(target)
+		}
+		body = t.Tried(body, to, target)
 	}
 	return body
 }
@@ -127,7 +196,7 @@ func triedOn(ctx context.Context, p provider.Provider, model string, body []byte
 // account p is may be used for this try of model, before anything of the
 // try is done: by is the middleware that passed it over, "" when none did.
 // A try on a key asks none, and tells them it is no account's.
-func accountSkipped(ctx context.Context, p provider.Provider, model string) (by string) {
+func accountSkipped(ctx context.Context, p provider.Provider, model string, extra map[string]any) (by string) {
 	runs, _ := ctx.Value(triedKey{}).(mwRuns)
 	if len(runs.accounts) == 0 {
 		return ""
@@ -136,8 +205,12 @@ func accountSkipped(ctx context.Context, p provider.Provider, model string) (by 
 	if p.Account != nil {
 		a.Agent, a.User, a.Plan = p.Account.Agent, p.Account.User, p.Account.Plan
 	}
+	target := candidateTarget(ctx, p, model, extra)
 	for _, t := range runs.accounts {
-		if skip, who := t.Account(a); skip {
+		if b, ok := t.(gwmw.Binder); ok {
+			b.Bind(target)
+		}
+		if skip, who := t.Account(a, target); skip {
 			return who
 		}
 	}
@@ -153,11 +226,32 @@ func accountSkipped(ctx context.Context, p provider.Provider, model string) (by 
 // onProvider on one runtime, and the gateway died of "concurrent map read
 // and map write" (#3695). Nor does the hooks' ctx describe them: a
 // description's body is Chat and a search's Anthropic, whatever
-// ctx.protocol names, and ctx.model and ctx.stream are the agent's. Nor
-// is it the agent's turn, which a model set for requests masking would
-// change takes (maskRouteFor): it is masked as magpie's own asks are.
+// ctx.protocol names, and ctx.model and ctx.stream are the agent's. It is
+// masked as magpie's own asks are.
 func ownAsk(ctx context.Context) context.Context {
 	return context.WithValue(context.WithValue(ctx, triedKey{}, mwRuns{}), agentTurnKey{}, false)
+}
+
+// repairedOnAttempt asks this request's middleware to repair one try that
+// returned before anything of it reached the agent. A plugin that asks
+// for a retry of the same candidate wins over the gateway's failover of
+// it; one that only rewrites the body changes this try's next ask.
+func repairedOnAttempt(ctx context.Context, p provider.Provider, model string, t gwmw.Target, body []byte, attempt gwmw.Attempt) ([]byte, bool, []byte) {
+	runs, _ := ctx.Value(triedKey{}).(mwRuns)
+	if len(runs.attempts) == 0 {
+		return body, false, nil
+	}
+	to := toFor(ctx, p, model)
+	for _, a := range runs.attempts {
+		repair := a.Attempt(body, to, attempt, t)
+		if repair.Retry {
+			return body, true, repair.Body
+		}
+		if len(repair.Body) > 0 {
+			body = repair.Body
+		}
+	}
+	return body, false, nil
 }
 
 // middlewareWanted: plugins.json has a JS middleware on, so plugins/middleware

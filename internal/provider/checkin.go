@@ -1,12 +1,13 @@
 package provider
 
-// A daily check-in, whichever vendor's: WorkBuddy's (workbuddy_checkin.go)
-// and Trae CN's (trae_checkin.go). Each account in use is checked in once
-// a Beijing day, except Qoder's campaigns and ZCode's gift plans,
+// A daily check-in, of a plugin that checks in itself (plugin_checkin.go),
+// scheduled by workbuddy_checkin.go. Each account in use is checked in
+// once a Beijing day, except Qoder's campaigns and ZCode's gift plans,
 // rechecked every 30 minutes but for a captcha, own-app or
-// action_required answer, which waits on the user, and an ineligible one, which waits for the day
-// (plugins#1926), and an answer that may be the vendor's day before
-// (provisional, #3326), asked again every 30 minutes until a claim or an answer from noon on.
+// action_required answer, which waits on the user, and an ineligible
+// one, which waits for the day (plugins#1926), and an answer that may be
+// the vendor's day before (provisional, #3326), asked again every 30
+// minutes until a claim or an answer from noon on.
 // The loop asks for a day from the time of day the user set on, the
 // check-in's own (settings.CheckinAtOf) or every vendor's
 // (settings.CheckinAt; checkinGate), else as the day turns.
@@ -75,9 +76,6 @@ func (c checkiner) clock() time.Time { return c.now() }
 // out wbCheckinRetry. It says how every account stands, those it didn't
 // ask as last kept.
 func (c checkiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
-	if discoveryOff() {
-		return nil
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
@@ -365,9 +363,8 @@ func checkinName(pid, user string) string {
 	return ""
 }
 
-// CheckinAccounts are the accounts in use that each vendor's check-in
-// reaches, WorkBuddy's, Trae CN's, MiniMax Code's, Qoder's and the
-// plugins' that check in themselves, each once; asks nothing.
+// CheckinAccounts are the accounts in use that a plugin check-in reaches,
+// each once; asks nothing.
 func CheckinAccounts() []CheckinAccount {
 	cs := checkiners()
 	off := checkinOff()
@@ -388,28 +385,17 @@ func CheckinAccounts() []CheckinAccount {
 	return out
 }
 
-// checkiners are every vendor's check-in: WorkBuddy's, Trae CN's, MiniMax
-// Code's, Qoder's, each plugin's that checks in itself and each relay's,
-// with its name (a plugin's or relay's provider's, for
-// WorkBuddyCheckin.Vendor; "" for a built-in).
+// checkiners are every remaining check-in: each plugin's that checks in
+// itself, with its provider's name for WorkBuddyCheckin.Vendor.
 func checkiners() []checkiner {
 	cs, _ := namedCheckiners()
 	return cs
 }
 
 func namedCheckiners() ([]checkiner, []string) {
-	cs := []checkiner{
-		newWBCheckiner().checkiner(),
-		newTraeCheckiner(traeCheckinAccounts),
-		newMiniMaxCheckiner(miniMaxCheckinAccounts),
-		newQoderCheckiner(qoderCheckinAccounts, time.Now),
-	}
-	names := make([]string, len(cs))
+	var cs []checkiner
+	var names []string
 	for _, p := range pluginCheckinProviders() {
-		cs = append(cs, p.checkiner(time.Now))
-		names = append(names, p.Name)
-	}
-	for _, p := range relayCheckinProviders() {
 		cs = append(cs, p.checkiner(time.Now))
 		names = append(names, p.Name)
 	}

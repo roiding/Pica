@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// status is what `magpie status` tells of the magpie serving the gateway.
+// status is what `pica status` tells of the magpie serving the gateway.
 type status struct {
 	Running bool   `json:"running"`
 	URL     string `json:"url"`
@@ -25,8 +25,8 @@ type status struct {
 	File string `json:"file"`
 }
 
-// statusUsage is magpie status --help.
-const statusUsage = `usage: magpie status [--json] [--addr host:port]
+// statusUsage is pica status --help.
+const statusUsage = `usage: pica status [--json] [--addr host:port]
   says which magpie serves the gateway on this computer: its role (app, tray, web,
   serve or tui), process id, version and listen address. magpie.exe tray and
   magpie.exe mcp image are one image name; the pid here is the one that serves.

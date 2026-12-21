@@ -55,13 +55,9 @@ import (
 // and VS Code have only setup's route, so they aren't offered here.
 //
 // An agent here by its folder whose command isn't (Claude Desktop's Code
-// tab, an editor's extension: ~/.claude with no claude CLI) is switched
-// with a Claude Code magpie downloads for it, as the Claude sign-in does
-// (claudecode.Install): Claude Code keeps plugins in its folder
-// (plugins/installed_plugins.json, settings.json's enabledPlugins), and
-// the desktop app's Code tab and the editors' extensions run on that
-// folder (Anthropic's docs: Desktop and the CLI read the same
-// configuration; a plugin in the Code tab itself not tried). Another agent without its command, and one in WSL, is listed
+// tab, an editor's extension: ~/.claude with no claude CLI) is listed with
+// why it can't take it from here, because Pica never downloads Claude Code.
+// Another agent without its command, and one in WSL, is listed
 // with why it can't take it from here, never left out: a page that said
 // none of the user's agents could take it hid Claude Code on Windows
 // (jtbbtnt54249 on X) while billion-context's listed it.
@@ -121,9 +117,6 @@ type CtxModeAgent struct {
 	// NoCLI: the agent's folder is here and the command context-mode is
 	// installed with isn't: listed, not switched until it is
 	NoCLI bool `json:"noCLI,omitempty"`
-	// Get: Claude Code with no claude command here; switching it on
-	// downloads Anthropic's build for magpie first (ctxGetClaude)
-	Get bool `json:"get,omitempty"`
 	// Version is the agent's context-mode's, "" when it is off or its
 	// version can't be read (ZCode's and OpenCode's are their command's)
 	Version string `json:"version,omitempty"`
@@ -237,38 +230,20 @@ func ctxAgents() []*agent.Agent {
 
 // ctxCant is why a can't be switched from here: in WSL (it runs the
 // distro's node and CLIs, which magpie doesn't run here), or with no
-// command to install it with. Claude Code with none has one: the one
-// magpie downloads (ctxGetClaude); a Pi's packages are its own files.
+// command to install it with. A Pi's packages are its own files.
 func ctxCant(a *agent.Agent) (wsl string, noCLI bool) {
 	if a.WSL != "" {
 		return a.WSL, false
 	}
 	switch ctxKind(a.ID) {
-	case "claude", "pi":
+	case "pi":
 		return "", false
 	}
 	return "", ctxBin(a) == ""
 }
 
-// ctxGetClaude downloads Anthropic's own build of Claude Code into
-// magpie's cache, as the Claude sign-in does for a machine with none, and
-// is its path. A var so tests never reach the network.
-var ctxGetClaude = func() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	r, err := claudecode.Latest(ctx)
-	if err == nil {
-		var p string
-		if p, err = claudecode.Install(ctx, r, nil); err == nil {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("context-mode is installed with Claude Code's own plugin command, and this computer has no claude command; downloading Claude Code for magpie failed: %w", err)
-}
-
-// ctxBin is the command of a's magpie runs to switch it: a Claude Code
-// folder's is Claude Code's own (the one magpie downloaded when the user
-// has none), an omp profile's omp.
+// ctxBin is the command Pica runs to switch it: a Claude Code folder's is
+// the user's installed Claude Code, an omp profile's omp.
 func ctxBin(a *agent.Agent) string {
 	switch ctxKind(a.ID) {
 	case "claude":
@@ -304,7 +279,6 @@ func ReadCtxMode() *CtxModeView {
 			view.Agents = append(view.Agents, x)
 			continue
 		}
-		x.Get = ctxKind(a.ID) == "claude" && ctxBin(a) == ""
 		on, err := ctxLanes[ctxKind(a.ID)].on(a)
 		if err != nil {
 			x.Err = err.Error()
@@ -475,12 +449,7 @@ func ctxClaudeSet(a *agent.Agent, on bool) error {
 		return err
 	}
 	if bin == "" {
-		// Claude Code here by its folder alone (Claude Desktop's Code tab,
-		// an editor's extension): its plugins are that folder's, so the
-		// Claude Code magpie downloads installs them there for every one
-		if bin, err = ctxGetClaude(); err != nil {
-			return err
-		}
+		return fmt.Errorf("Claude Code's command isn't on this computer: install Claude Code first")
 	}
 	switch {
 	case !on:

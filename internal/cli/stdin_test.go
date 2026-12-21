@@ -29,7 +29,7 @@ func swapStdin(t *testing.T, text string) {
 // TestPromptsReadStdinSetAfterInit: every CLI prompt reads os.Stdin as it
 // is when asked, not as it was when the package's variables were set. On
 // Windows a reader made at package init held the GUI binary's invalid
-// handle, and `magpie plugin login` failed with "read /dev/stdin: The
+// handle, and `pica plugin login` failed with "read /dev/stdin: The
 // handle is invalid" (tom047784).
 func TestPromptsReadStdinSetAfterInit(t *testing.T) {
 	// plugin login's question, as a line

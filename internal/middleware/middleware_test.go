@@ -210,7 +210,7 @@ export function onProvider(body, ctx) {
 		{gwmw.To{ID: "reject", Model: "m"}, `{"system":"Claude Agent SDK","to":"reject/m"}`},
 	} {
 		var got, want any
-		json.Unmarshal(r.Tried([]byte(in), c.to), &got)
+		json.Unmarshal(r.Tried([]byte(in), c.to, gwmw.Target{}), &got)
 		json.Unmarshal([]byte(c.want), &want)
 		if g, _ := json.Marshal(got); string(g) != func() string { w, _ := json.Marshal(want); return string(w) }() {
 			t.Fatalf("%s: got %s, want %s", c.to.ID, g, c.want)
@@ -221,7 +221,7 @@ export function onProvider(body, ctx) {
 		t.Fatalf("state %+v", st)
 	}
 	var none *Run
-	if body := none.Tried([]byte(in), gwmw.To{}); string(body) != in {
+	if body := none.Tried([]byte(in), gwmw.To{}, gwmw.Target{}); string(body) != in {
 		t.Fatalf("a nil Run changed %s", body)
 	}
 }
@@ -509,7 +509,7 @@ export function onEvent(ev, ctx) { ev.n = ctx.state.n; return ev; }`))
 	for i := range runs {
 		runs[i] = Begin(info())
 		runs[i].Request(body)
-		runs[i].Tried(body, gwmw.To{ID: "p1", Model: "m1"})
+		runs[i].Tried(body, gwmw.To{ID: "p1", Model: "m1"}, gwmw.Target{})
 	}
 	held := heap() - before
 	for _, r := range runs {

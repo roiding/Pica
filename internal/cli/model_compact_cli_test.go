@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie model compact off runs Codex's and Claude Code's conversations to
+// pica model compact off runs Codex's and Claude Code's conversations to
 // the model's whole window, on compacts them at the working window again
 // (Max on Discord found no way to it but the app's Settings); anything else
 // is refused.
@@ -52,7 +52,7 @@ func TestModelCompactCmd(t *testing.T) {
 	}
 }
 
-// magpie model compact codex 300k gives Codex a Long conversations of its
+// pica model compact codex 300k gives Codex a Long conversations of its
 // own, which Claude Code doesn't take; every takes it away, and an agent
 // that writes no compaction window is refused (molianyin4227 on Discord).
 func TestModelCompactAgentCmd(t *testing.T) {
@@ -91,7 +91,7 @@ func TestModelCompactAgentCmd(t *testing.T) {
 	}
 }
 
-// magpie model window dsh deepseek-v4-flash=500k gives dsh a window of its
+// pica model window dsh deepseek-v4-flash=500k gives dsh a window of its
 // own for that model (ul3140773077392 on X); a size alone is for every
 // model, off takes them away, and a size that is not one is refused.
 func TestModelAgentWindowCmd(t *testing.T) {
@@ -121,7 +121,7 @@ func TestModelAgentWindowCmd(t *testing.T) {
 	}
 }
 
-// magpie model compact-pct claude 65 has Claude Code compact at 65% of its
+// pica model compact-pct claude 65 has Claude Code compact at 65% of its
 // window (moooyo on Discord) and no other agent; default takes it away; an
 // agent with no knob for it, a percent out of range or a word is refused,
 // and changes nothing.
@@ -153,7 +153,7 @@ func TestModelCompactPctCmd(t *testing.T) {
 	}
 }
 
-// magpie model compact names an agent with a Long conversations of its
+// pica model compact names an agent with a Long conversations of its
 // own, which every agent's doesn't reach, and how to follow it again: in
 // Docker, Claude Code kept its own 272K while every agent's was changed
 // again and again, and nothing said so (zjy040525 on X).
@@ -168,7 +168,7 @@ func TestModelCompactNamesAgentsOwn(t *testing.T) {
 		if err != nil {
 			t.Fatal(args, err)
 		}
-		if !strings.Contains(out, "claude has its own: compacts at 272K") || !strings.Contains(out, "magpie model compact claude every") {
+		if !strings.Contains(out, "claude has its own: compacts at 272K") || !strings.Contains(out, "pica model compact claude every") {
 			t.Errorf("%v doesn't name Claude Code's own:\n%s", args, out)
 		}
 		if strings.Contains(out, "codex has its own") {

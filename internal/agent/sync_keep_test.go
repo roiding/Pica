@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway"
 )
 
 // providerAt is the object at providers.<id> (or provider.<id>) of a JSON
@@ -28,13 +30,14 @@ func providerAt(t *testing.T, path, top string) map[string]any {
 func TestPiKeepsTheirKeysInMagpiesProvider(t *testing.T) {
 	home := syncHome(t)
 	piModels := filepath.Join(home, ".pi", "agent", "models.json")
+	gw := gateway.URL()
 	// the block as magpie wrote it, with the optimizer's key added
 	writeFile(t, piModels, `{
   "providers": {
     "magpie": {
       "api": "openai-completions",
       "apiKey": "magpie",
-      "baseUrl": "http://127.0.0.1:3425/v1",
+      "baseUrl": "`+gw+`/v1",
       "compat": {
         "sendSessionAffinityHeaders": true
       },

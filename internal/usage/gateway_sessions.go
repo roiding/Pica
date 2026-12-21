@@ -126,8 +126,8 @@ func EachGatewaySession(nativeKeys map[string]bool, each func(GatewaySession) bo
 	}
 }
 
-// External is g as a session list holds it (sessions.MergeExternal),
-// without its usage by day: a list and a detail never read those.
+// External is g as a gateway session row holds it, without its usage by
+// day: a list and a detail never read those.
 func (s GatewaySession) External() sessions.ExternalSession {
 	e := sessions.ExternalSession{Agent: s.Agent, ID: s.ID, Start: s.Start, Last: s.Last, Tokens: s.Tokens, Cost: s.Cost, Unpriced: s.Unpriced}
 	e.Models = make([]sessions.ExternalModel, 0, len(s.Models))

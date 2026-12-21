@@ -237,7 +237,6 @@ func TestRefusedValueWritesNothing(t *testing.T) {
 		"trayUsageEvery": `4`,
 		"usageAlert":     `101`,
 		"updateChannel":  `"nightly"`,
-		"updateSource":   `"cloudflare"`,
 		"whatsNew":       `"always"`,
 	} {
 		cur := settings.Load()
@@ -443,6 +442,28 @@ func TestShowRequestTextKeptUnlessSent(t *testing.T) {
 	}
 	if in.ShowRequestText {
 		t.Error("showRequestText sent false left it on")
+	}
+}
+
+// Request debugging is switched by its own route and kept when a page save
+// omits it; the local archive always stays with its own route.
+func TestRequestDebugAndLocalArchiveKeptUnlessSent(t *testing.T) {
+	cur := settings.Defaults()
+	cur.RequestDebug = true
+	cur.RequestArchiveLocal = true
+	in, err := Merge([]byte(`{"theme":"dark"}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.RequestDebug || !in.RequestArchiveLocal {
+		t.Fatalf("a page save reset request switches: debug %v, archive %v", in.RequestDebug, in.RequestArchiveLocal)
+	}
+	in, err = Merge([]byte(`{"theme":"dark","requestDebug":false,"requestArchiveLocal":false}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.RequestDebug || !in.RequestArchiveLocal {
+		t.Fatalf("request debug sent off = %v, local archive = %v", in.RequestDebug, in.RequestArchiveLocal)
 	}
 }
 

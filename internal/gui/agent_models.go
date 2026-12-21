@@ -545,7 +545,7 @@ func agentModelsAPI(mux *http.ServeMux) {
 		writeJSON(rw, map[string]any{"fast": provider.IsFastPick(in.For, in.Ref), "ultra": provider.IsUltraPick(in.For, in.Ref)})
 	})
 	mux.HandleFunc("GET /api/agent-models/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		a, err := agent.Find(r.PathValue("id"))
+		a, err := agent.FindIn(agent.Supported(), r.PathValue("id"))
 		if err != nil {
 			fail(rw, err)
 			return
@@ -604,7 +604,7 @@ func agentModelsAPI(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		a, err := agent.Find(r.PathValue("id"))
+		a, err := agent.FindIn(agent.Supported(), r.PathValue("id"))
 		if err != nil {
 			fail(rw, err)
 			return

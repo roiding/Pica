@@ -1,5 +1,5 @@
-// The Usage page: the allowances, what was spent and on what, the
-// sessions, each request, and what filled the context window.
+// The Usage page: the allowances, what was spent and on what, the gateway
+// sessions and each request.
 //
 // A page the Usage plugin adds to the window (kernel.js), its words in
 // i18n.js beside this file. This file registers the page and its markup,
@@ -20,7 +20,6 @@ magpie.plugin("usage", (ctx) => {
     <div class="segs" id="usageTab"></div>
     <div class="segs" id="period"></div>
     <div class="segs" id="sessRange" hidden></div>
-    <span class="ctx-range" id="ctxRange" hidden></span>
     <button class="usage-range-menu" id="usageRangeMenu" type="button" aria-haspopup="menu" hidden></button>
     <span class="grow"></span>
     <span class="usage-refresh" id="usageRefresh">
@@ -105,7 +104,7 @@ magpie.plugin("usage", (ctx) => {
       <div class="heat-foot"></div>
       <div class="heat-tip" id="ledHeatTip" hidden></div>
     </section>
-    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><span class="led-arch" id="ledArchive"></span></div>
+    <div class="led-head"><p class="led-sum" id="ledSum"></p><span class="grow"></span><span class="led-arch led-debug" id="ledRequestDebug"></span><span class="led-arch" id="ledArchive"></span></div>
     <div class="led-strip led-vias" id="ledVia" hidden></div>
     <div class="led-wrap" id="ledWrap"></div>
             <div class="led-hscroll" id="ledHScroll" hidden><div></div></div>
@@ -113,7 +112,6 @@ magpie.plugin("usage", (ctx) => {
     <p class="usage-note" id="ledNote"></p>
   </div>
   <div class="usage-pane led-req" id="ledReqPane" hidden></div>
-  <div class="usage-pane ctx-pane" id="contextPane" hidden></div>
   <div class="usage-pane sess-pane" id="sessionsPane" hidden>
     <div class="sess-tools">
       <button class="sess-pick" id="sessAgent" type="button" hidden></button>

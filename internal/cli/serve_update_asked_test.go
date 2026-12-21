@@ -14,7 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// nnlrl_75403 on Discord: a `magpie serve` that another magpie uses as its
+// nnlrl_75403 on Discord: a `pica serve` that another magpie uses as its
 // Remote magpie is asked to update when that one has. It puts the latest
 // in where it runs from, once at a time, and never asks for a password;
 // in the Docker image, a package manager's copy or a folder it can't

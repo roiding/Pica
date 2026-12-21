@@ -35,7 +35,7 @@ var quitAgents = func() []quitAgentJSON {
 	if served.Load() == nil {
 		return nil
 	}
-	return wiredAgents(agent.Detected())
+	return wiredAgents(agent.DetectedIn(agent.Supported()))
 }
 
 // wiredAgents is the agents of as with magpie in their config.

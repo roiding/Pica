@@ -20,6 +20,7 @@ func TestOffAndOnAgainKeepsChangesHere(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
 	newComputer(t).use(t)
 	codex := func(model string) {
@@ -34,7 +35,7 @@ func TestOffAndOnAgainKeepsChangesHere(t *testing.T) {
 		t.Skipf("Codex isn't seen here: %v", profile.Fields())
 	}
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -4,23 +4,23 @@ These pages describe current responsibilities, runtime paths, state, and contrac
 
 | Subsystem | Reference |
 | --- | --- |
-| Built-in subscriptions moving to plugins | [Provider and plugin ownership](provider-plugins.md) |
-| Built-in plugins: registry, lifecycle, plugins.yml, presets, settings schemas, the window's kernel (slots, error boundary, kit) | [Plugin runtime](plugin-runtime.md) |
+| Provider plugins and the compatibility records left by removed built-in subscriptions | [Provider and plugin ownership](provider-plugins.md) |
+| Plugin registry, lifecycle, plugins.yml, presets, settings schemas, and the window's kernel (slots, error boundary, kit) | [Plugin runtime](plugin-runtime.md) |
 | Plugins that run on the gateway's requests and replies | [Gateway middleware](gateway-middleware.md) |
 | Tools that plugins give, offered to every agent as an MCP server | [Plugin tools](plugin-tools.md) |
 | Plugins that await context recall and observe completed replies | [Asynchronous gateway request hooks](gateway-request-hooks.md) |
-| Claude subscription turns across Claude Code runs | [Claude subscription bridge](claude-subscription-bridge.md) |
-| Driving an agent's interactive terminal UI in a pseudo-terminal of magpie's own | [TUI driving](tui-driving.md) |
+| Claude Code subscription turns across Claude Code runs | [Claude subscription bridge](claude-subscription-bridge.md) |
+| Driving an agent's interactive terminal UI in a pseudo-terminal of Pica's own | [TUI driving](tui-driving.md) |
 | How the gateway picks a provider, key or account, and falls back | [Gateway routing and fallback](gateway-routing.md) |
 | Gateway Session Aggregation | [Gateway Session Aggregation](gateway-sessions.md) |
 | Connecting an agent's config to the gateway, drift, disconnect, WSL twins | [Agent wiring](agent-wiring.md) |
-| Providers, keys, subscription accounts, refresh and allowance | [Providers and accounts](providers-accounts.md) |
+| Providers, keys, plugin accounts, refresh and allowance | [Providers and accounts](providers-accounts.md) |
 | Instructions, MCP servers, skills and RTK written into agents | [Library](library.md) |
-| One MCP server, magpie, given to every agent in place of the Library's servers | [MCP router](mcp-router.md) |
-| Antigravity's fast-tools plugin: batched search, reads, edits and checks (MCP), the workspace snapshot hook, the rules | [Fast tools](fast-tools.md) |
+| The MCP router server given to agents in place of the Library's servers | [MCP router](mcp-router.md) |
+| Pica’s own Antigravity plugin: batched search, reads, edits and checks (MCP), and the workspace snapshot hook | [Fast tools](fast-tools.md) |
 | One skill, magpie-skills (or a name the user gives it), listing the Library's skills in place of each agent's own | [Skill router](skill-router.md) |
-| Tray, panel, window, `magpie web` and the page's JSON API | [GUI app shell](gui-shell.md) |
-| Encrypted backups and setup synchronization over WebDAV, S3 or GitHub | [Sync and backup](sync-backup.md) |
+| Tray, panel, window, `pica web` and the page's JSON API | [GUI app shell](gui-shell.md) |
+| Encrypted backups and setup synchronization over WebDAV | [Sync and backup](sync-backup.md) |
 
 A subsystem can span several packages or repositories. Its reference describes the behavior those parts provide together; it does not need to list every function.
 
@@ -49,7 +49,7 @@ This is an author-provided explanation that a reviewer verifies against the diff
 
 A documentation update alone does not prove the implementation. Existing tests and runtime evidence remain necessary for behavior changes.
 
-Verification commands listed in subsystem references describe test coverage
-and, where present, record earlier runs. Execute tests, builds and browser
-suites only through the exact-SHA remote runners in [`../testing.md`](../testing.md);
-do not run them on the local Mac.
+Verification entries in subsystem references describe test coverage by naming
+the tests or files that exercise it. They are not local commands: execute
+tests, builds and browser suites only through the exact-SHA remote runners in
+[`../testing.md`](../testing.md); do not run them on the local Mac.

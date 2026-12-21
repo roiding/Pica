@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -121,10 +120,6 @@ func SpanOf(from, date string, zone *time.Location) (Day, error) {
 	if date > today {
 		return Day{}, fmt.Errorf("%s is after today, %s", date, today)
 	}
-	// the session folders listed once for the reads below, not once
-	// each: a long history's thousands of files were listed and stat'd
-	// for every one of them (WaiooT on X)
-	defer sessions.OneListing()()
 	f := usage.Filter{Zone: zone}
 	var p usage.Period
 	switch from {

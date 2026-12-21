@@ -12,34 +12,34 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Which models each agent is shown, from the terminal: magpie visible.
+// Which models each agent is shown, from the terminal: pica visible.
 
 const visibleUsage = `usage:
-  magpie visible                          which models each agent is shown
-  magpie visible <agent> <name>[,<name>…] show the agent only these: families (a tag set with
-                                          magpie provider set <id> family=relay, or magpie group set),
+  pica visible                          which models each agent is shown
+  pica visible <agent> <name>[,<name>…] show the agent only these: families (a tag set with
+                                          pica provider set <id> family=relay, or pica group set),
                                           provider ids and group ids
-  magpie visible <agent> all              show the agent every model again, the ones taken out of
+  pica visible <agent> all              show the agent every model again, the ones taken out of
                                           its list one by one too
-  magpie visible <agent> --only-picked    show the agent only the models ticked for it now (every
+  pica visible <agent> --only-picked    show the agent only the models ticked for it now (every
                                           model it is shown, so it hides none yet); a model that
                                           comes later, of any provider, stays off until it is
                                           ticked in its list on the Agents page
-  magpie visible <agent> --show-new       show it the models that come later again (the default)
-  magpie visible <agent> --provider-picks shown only its picks, it takes in the models picked for a
-                                          provider too (magpie provider models <id> …, or ticked in
+  pica visible <agent> --show-new       show it the models that come later again (the default)
+  pica visible <agent> --provider-picks shown only its picks, it takes in the models picked for a
+                                          provider too (pica provider models <id> …, or ticked in
                                           a provider's editor), as it is added or later; other new
                                           models still wait · --no-provider-picks: they wait too
 
   An agent not narrowed is shown every model. The gateway's model list and the model lists
   magpie writes into the agents' files are narrowed alike; a model kept from an agent still
-  answers when the agent asks for it by name. magpie models <agent> shows what it is shown,
+  answers when the agent asks for it by name. pica models <agent> shows what it is shown,
   and why the others aren't. --only-picked and --show-new keep the models shown as they are,
   and keep the providers, families and groups the agent is narrowed to.
 
-  e.g. magpie provider set opencode-go family=ocgo
-       magpie group set gpt-plus-auto family=relay
-       magpie visible zcode relay,ocgo`
+  e.g. pica provider set opencode-go family=ocgo
+       pica group set gpt-plus-auto family=relay
+       pica visible zcode relay,ocgo`
 
 // names is every name a visibility can hold: the families, and the
 // providers' and groups' ids.
@@ -62,7 +62,7 @@ func visibleCmd(args []string) error {
 	s := settings.Load()
 	if len(args) == 0 {
 		if len(s.Visible) == 0 && len(s.PickedModels) == 0 {
-			fmt.Println(muted.Render("  every agent is shown every model · magpie visible <agent> <family>,… narrows one"))
+			fmt.Println(muted.Render("  every agent is shown every model · pica visible <agent> <family>,… narrows one"))
 		}
 		ids := slices.Collect(maps.Keys(s.Visible))
 		for id := range s.PickedModels {
@@ -92,7 +92,7 @@ func visibleCmd(args []string) error {
 		}
 		return nil
 	}
-	a, err := agent.Find(args[0])
+	a, err := agent.FindIn(agent.Supported(), args[0])
 	if err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func visibleCmd(args []string) error {
 		}
 		fmt.Println(green.Render("✓"), "saved")
 		if _, only := provider.PickedModels(id); !only && args[1] == "--provider-picks" {
-			fmt.Println(faint.Render("  " + id + " is shown every model not taken out, a provider's picks among them; it takes them in once it is shown only its picks · magpie visible " + id + " --only-picked"))
+			fmt.Println(faint.Render("  " + id + " is shown every model not taken out, a provider's picks among them; it takes them in once it is shown only its picks · pica visible " + id + " --only-picked"))
 		}
 		return nil
 	}
@@ -129,13 +129,13 @@ func visibleCmd(args []string) error {
 			return nil // models said it is shown none, and how to tick some
 		}
 		fmt.Println(amber.Render("  !"), muted.Render("kept all "+fmt.Sprint(len(shown))+" models "+id+" is shown now as its picks, so this hid none of them")+
-			faint.Render(" · untick some in its list on the Agents page, or magpie visible "+id+" <provider>,… shows it only those providers"))
+			faint.Render(" · untick some in its list on the Agents page, or pica visible "+id+" <provider>,… shows it only those providers"))
 		return nil
 	}
 	list := splitList(strings.Join(args[1:], ","))
 	if len(list) == 1 && strings.EqualFold(list[0], "all") {
 		delete(s.Visible, id)
-		// all is the recovery the hints point at (magpie models, the
+		// all is the recovery the hints point at (pica models, the
 		// gateway's refusal to name a model): the models taken out of the
 		// agent's list one by one, and the only-picked switch, keep it
 		// shown none or fewer unless these go too (#4587)
@@ -146,7 +146,7 @@ func visibleCmd(args []string) error {
 		for i, n := range list {
 			n = strings.TrimPrefix(provider.CanonicalRef(n), provider.GroupPrefix)
 			if !slices.ContainsFunc(known, func(k string) bool { return strings.EqualFold(k, n) }) {
-				return fmt.Errorf("%s is no family, provider or group (families: %s; magpie provider set <id> family=%s makes one)",
+				return fmt.Errorf("%s is no family, provider or group (families: %s; pica provider set <id> family=%s makes one)",
 					n, orNone(provider.Families()), n)
 			}
 			list[i] = n
@@ -205,17 +205,17 @@ func explainHidden(id string, hidden []provider.Entry) {
 	}
 	if n > 0 {
 		if _, only := provider.PickedModels(id); only {
-			fmt.Println(faint.Render("  " + id + " is shown only the models picked for it: " + fmt.Sprint(n) + " not picked, and a new one stays off until it is ticked · magpie visible " + id + " --show-new shows new ones"))
+			fmt.Println(faint.Render("  " + id + " is shown only the models picked for it: " + fmt.Sprint(n) + " not picked, and a new one stays off until it is ticked · pica visible " + id + " --show-new shows new ones"))
 		} else {
 			fmt.Println(faint.Render("  " + fmt.Sprint(n) + " taken out of " + id + "'s list on the Agents page"))
 		}
 	} else if _, only := provider.PickedModels(id); only {
-		fmt.Println(faint.Render("  " + id + " is shown only the models picked for it; a new one stays off until it is ticked · magpie visible " + id + " --show-new shows new ones"))
+		fmt.Println(faint.Render("  " + id + " is shown only the models picked for it; a new one stays off until it is ticked · pica visible " + id + " --show-new shows new ones"))
 	}
 	hidden = kept
 	names, ok := provider.VisibleTo(id)
 	if !ok {
-		fmt.Println(faint.Render("  " + id + " is shown every provider's models · magpie visible " + id + " <family>,… narrows it"))
+		fmt.Println(faint.Render("  " + id + " is shown every provider's models · pica visible " + id + " <family>,… narrows it"))
 		return
 	}
 	fmt.Println(faint.Render("  " + id + " is shown " + strings.Join(names, ", ")))

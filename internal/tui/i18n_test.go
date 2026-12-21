@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/agent"
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // tuiWords is every word the TUI hands tr or trf, read from its source:
@@ -89,9 +88,7 @@ func tuiWords(t *testing.T) (all []string, fmts map[string]bool) {
 	for _, api := range customAPIs {
 		add(api.name)
 	}
-	for _, s := range []string{ruleHint, provider.TraeRefusedWords} {
-		add(s)
-	}
+	add(ruleHint)
 	for _, a := range agent.All() {
 		for _, f := range a.Fields {
 			if !keepAsIs[f.Label] {

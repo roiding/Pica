@@ -10,7 +10,7 @@ import (
 
 // Best in family serves the first 24 families' newest (#9871), so what it
 // leaves out is an older one of its family, or a family past the 24th:
-// `magpie provider show` says both, not only the first.
+// `pica provider show` says both, not only the first.
 func TestNotExposedBestInFamilyPastTheFirst(t *testing.T) {
 	cliHome(t)
 	const chat = "https://fam.example.invalid/v1"

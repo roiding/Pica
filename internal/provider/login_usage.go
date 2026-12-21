@@ -448,19 +448,7 @@ func usageLogins(agent string) (logins []Login, ok bool) {
 // builtinLogins are the accounts of a built-in subscription whose
 // allowance can be asked; false for an agent that tells none.
 func builtinLogins(agent string) (logins []Login, ok bool) {
-	switch agent {
-	case "claude", "codex":
-		logins = Logins(agent)
-	case "copilot":
-		logins = copilotLoginList()
-	case ChatGPTAPIID:
-		logins = siwcLoginList()
-	case "gemini", "antigravity":
-		logins = googleLoginList(agent)
-	default:
-		return nil, false
-	}
-	return logins, true
+	return nil, false
 }
 
 // loginProvider is the id of the provider l signs in: a plugin's

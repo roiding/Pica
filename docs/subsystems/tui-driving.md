@@ -194,6 +194,9 @@ in a folder of its own, and reads the answer from agy's transcript.
 
 ## Verification
 
+Run Go checks and cross-OS vet through the exact-SHA remote runner; do not run
+the coverage commands below on the local Mac. See [`../testing.md`](../testing.md).
+
 ```sh
 go test ./internal/tuidrive/ ./internal/claudetui/ -count=1
 go test ./internal/tuihelper/ ./internal/tuitools/ -count=1

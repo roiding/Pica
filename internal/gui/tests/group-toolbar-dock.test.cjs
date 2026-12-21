@@ -77,7 +77,7 @@ async function wheel(page, dy) {
 const where = (page) => page.evaluate(() => {
   const r = (e) => e.getBoundingClientRect().toJSON();
   const head = document.querySelector("#view-groups .rt-gsec > .row-head:first-child"), view = document.getElementById("view-groups");
-  const sel = ".rt-gplans, .rt-gtplbtn, .rt-togallery, .rt-gimportbtn, .rt-gsmartbtn, .rt-gselect, .rt-gnew";
+  const sel = ".rt-gplans, .rt-gtplbtn, .rt-gimportbtn, .rt-gsmartbtn, .rt-gselect, .rt-gnew";
   const bs = [...document.querySelectorAll("#view-groups " + sel.split(", ").join(", #view-groups "))].filter((b) => b.getClientRects().length);
   const crumb = [...document.getElementById("crumb").children].filter((e) => e.getClientRects().length);
   return {
@@ -139,7 +139,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await shot("top");
         // in sight: every button in the toolbar's row
         let w = await where(page);
-        assert.equal(w.buttons.length, 7, "Hide plans, Templates, gallery, Import, Smart create, Select, New group: " + w.buttons.map((b) => b.cls));
+        assert.equal(w.buttons.length, 6, "Hide plans, Templates, Import, Smart create, Select, New group: " + w.buttons.map((b) => b.cls));
         for (const b of w.buttons) assert(b.box.top >= w.head.top - 1 && b.box.bottom <= w.head.bottom + 1, "in the row: " + JSON.stringify([b, w.head]));
         assert.equal(await page.evaluate(() => window.dockMoves.length), 0, "nothing moves on arrival");
 
@@ -156,7 +156,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await shot("down");
         w = await where(page);
         assert(w.scroll > 0, "scrolled");
-        assert.equal(w.buttons.length, 7, "every button still there, once");
+        assert.equal(w.buttons.length, 6, "every button still there, once");
         for (const b of w.buttons) assert(b.clear, "clear to press: " + JSON.stringify(b));
         assert(w.over <= 0, `no sideways scroll (${w.over}px)`);
         if (side) {
@@ -212,7 +212,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await bar.locator("button:not(.rt-gremove)").last().click();
         await bar.waitFor({ state: "detached" });
         w = await where(page);
-        assert.equal(w.buttons.length, 7, "the buttons back after Done");
+        assert.equal(w.buttons.length, 6, "the buttons back after Done");
         if (side) for (const b of w.buttons) assert(b.box.top >= w.top.top - 1 && b.box.bottom <= w.top.bottom + 1, "still in the title bar: " + JSON.stringify(b));
 
         // Smart create from there: its box opens at the list's top, which

@@ -73,7 +73,7 @@ func (r *Report) Failed() bool {
 
 // what Run asks of the system; the tests put fakes in
 var (
-	agents          = agent.All
+	agents          = agent.Supported
 	endFailover     = agent.EndCodexFailover
 	endLeftovers    = agent.TakeCodexLeftovers
 	leaveTwin       = agent.LeaveClaudeMagpie

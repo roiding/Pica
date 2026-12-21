@@ -1,6 +1,6 @@
 // Package zipzstd reads and writes zip entries compressed with Zstandard,
 // zip method 93 (APPNOTE 4.4.5). A release build embeds its zips packed so
-// (build/assetpack, build/chatpack): at klauspost's best level the UI's
+// (build/assetpack): at klauspost's best level the UI's
 // scripts are a fifth smaller than deflate makes them, and every magpie
 // binary links the zstd decoder already.
 package zipzstd

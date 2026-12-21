@@ -12,7 +12,7 @@ import (
 // into another (Fold) — is named by the new id everywhere it was picked or
 // listed by the old one (#8934): a model picked for a job, a searcher, the
 // models turned off, the tray's and the Usage page's cards, an agent's
-// windows, a relay's check-in, and outside this package, the gateway
+// windows, and outside this package, the gateway
 // keys' models and accounts (access), the memory reader's model
 // and the automatic picks held (gateway). A ref left on the old id still routes
 // (Resolve falls back to Was), but every place that compares ids missed
@@ -158,23 +158,9 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 			s.UsageBound[k], changed = n, true
 		}
 	}
-	// a relay's check-in: on by its id, and its own time of day by
-	// "relay:<id>", with the zone it was set in
-	if moveKeys(s.RelayCheckins, exact) {
-		changed = true
-	}
-	relay := func(x string) string {
-		if id, ok := strings.CutPrefix(x, relayCheckinBy("")); ok && strings.EqualFold(id, from) {
-			return relayCheckinBy(to)
-		}
-		return x
-	}
-	if moveKeys(s.CheckinAtOf, relay) {
-		changed = true
-	}
 	if moveKeys(s.ClockZones, func(x string) string {
 		if k, ok := strings.CutPrefix(x, settings.ClockCheckinOf("")); ok {
-			return settings.ClockCheckinOf(relay(k))
+			return settings.ClockCheckinOf(k)
 		}
 		return x
 	}) {
@@ -224,7 +210,7 @@ func moveProviderRefs(s *settings.Settings, from, to string) bool {
 func mapJobModels(s *settings.Settings, move func(string) string) bool {
 	changed := false
 	for _, p := range []*string{
-		&s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech, &s.RedactRouteTo,
+		&s.Translate, &s.ImageGen, &s.VideoGen, &s.SpeechToText, &s.TextToSpeech,
 		&s.CodexTitles, &s.CodexDescriptions, &s.CodexPredictions, &s.CodexSuggestions,
 		&s.CodexAutoReview, &s.CodexImages, &s.CodexSubagentModel, &s.CodexCompactModel,
 		&s.AgySubagentModel, &s.DesktopSubagentModel, &s.DshCompactModel,

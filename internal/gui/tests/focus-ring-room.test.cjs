@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // The keyboard's focus ring is drawn outside its control, and a box that
 // scrolls clips at its own edge. A page had 2px of room at its top, a ring
-// takes 3, so the gallery's search had its ring's top cut off; a choice in
+// takes 3, so a page's search had its ring's top cut off; a choice in
 // a strip that scrolls sideways (the Plugins page's kinds) had all four.
 // On every page, each control that sits whole inside a box that scrolls
 // has its whole ring inside it too. The window and the web layout, every
@@ -14,10 +14,10 @@ const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
-const VIEWS = ["agents", "providers", "routing", "groups", "gallery", "gateway", "usage", "masking", "library", "plugins", "settings"];
+const VIEWS = ["agents", "providers", "routing", "groups", "gateway", "usage", "masking", "library", "plugins", "settings"];
 // drawn with nothing in the lists, and each once cut: the test reads them
 // before it reads the page, so a page drawn late fails rather than passes
-const KNOWN = { gallery: ".rt-gal-q", plugins: ".pm-kinds .opt" };
+const KNOWN = { plugins: ".pm-kinds .opt" };
 
 function serve(lang, web) {
   return async (r) => {
@@ -26,7 +26,6 @@ function serve(lang, web) {
     if (url.pathname === "/wails/runtime.js") return r.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return r.fulfill({ json: { agents: [], profiles: [], settings: { lang, theme: "light" } } });
     if (url.searchParams.get("wait")) return new Promise(() => {});
-    if (url.pathname === "/api/groups/community") return r.fulfill({ json: { groups: [], more: false } });
     if (url.pathname.startsWith("/api/")) return r.fulfill({ json: {} });
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
     const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];

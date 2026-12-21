@@ -29,7 +29,7 @@ func ConnectCodexTwins() {
 		return
 	}
 	var win *Agent
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if a.ID == "codex" {
 			win = a
 			break

@@ -308,10 +308,6 @@ type providerJSON struct {
 	// there, so the editor offers it
 	Flex      bool `json:"flex"`
 	TakesFlex bool `json:"takesFlex,omitempty"`
-	// TakesCheckin: a relay whose own daily check-in magpie can press with
-	// the access token saved for its balance (provider.RelayCheckinTakes,
-	// dsl_492), so its editor offers it under Advanced
-	TakesCheckin bool `json:"takesCheckin,omitempty"`
 	// Codex's compaction asked of it as Codex sent it, its sealed item
 	// back as it came (provider.NativeCompaction, #1099); CarriesCompaction: its
 	// wire can carry it, so the editor offers it
@@ -710,12 +706,9 @@ type providerJSON struct {
 	// (provider.ListError): the editor says so under its models
 	ListError string             `json:"listError,omitempty"`
 	Agents    []providerAgent    `json:"agents"` // detected agents, current ones flagged
-	Sponsored bool               `json:"sponsored"`
 	KeyList   []provider.KeyInfo `json:"keyList"`           // its keys, in the order requests try them
 	Account   *accountJSON       `json:"account,omitempty"` // a signed-in agent, see provider.Account
-	// Move is where a built-in subscription stands with the community
-	// plugin that can run it (provider.Move): set for those that have one
-	Move *moveJSON `json:"move,omitempty"`
+	Move      *moveJSON          `json:"move,omitempty"`
 	// ProxyGone names a saved proxy this provider (or one of its accounts)
 	// chooses that isn't on this computer: its requests fail until another
 	// is picked, as a missing proxy never means a direct connection.
@@ -745,13 +738,10 @@ type budgetJSON struct {
 }
 
 type moveJSON struct {
-	Package string `json:"package"`
-	// State is "" (built-in, never moved), "plugin", "back" or "failed";
-	// a retired built-in's row is its plugin's, "plugin"
-	State string `json:"state"`
-	Error string `json:"error,omitempty"`
-	// Why is a failed move's reason, which the page says in its language
-	Why *provider.MoveWhy `json:"why,omitempty"`
+	Package string          `json:"package"`
+	State   string          `json:"state"`
+	Error   string          `json:"error,omitempty"`
+	Why     *provider.MoveWhy `json:"why,omitempty"`
 }
 
 // accessKeyJSON is a provider's account access key as the editor sees
@@ -835,14 +825,14 @@ type accountJSON struct {
 // of them again for it: with the owner's config 58 MB of the 1.4 GB a
 // magpie allocated over 20 window polls.
 func agentNamed(q string) (*agent.Agent, error) {
-	return agent.FindIn(heldAgents(), q)
+	return agent.FindIn(agent.Supported(), q)
 }
 
-// heldAgents is agent.All, built once while a request holds it: the
+// heldAgents is agent.Supported, built once while a request holds it: the
 // Providers page, the state and the drift each looked at a list of their
 // own beside the one accountLabel looks names up in, every agent built
 // again (~0.2 MB a poll with real accounts). Shared, so read only.
-func heldAgents() []*agent.Agent { return provider.Held("agent.All", agent.All) }
+func heldAgents() []*agent.Agent { return provider.Held("agent.Supported", agent.Supported) }
 
 // accountLabel is the name and logo an account is shown with: its agent's,
 // the subscription's for one no agent magpie configures, and a plugin's
@@ -935,46 +925,6 @@ type presetJSON struct {
 	// OwnClient: its requests go as a client of the vendor's own
 	// (provider.OwnClient), whatever User-Agent the agent gave
 	OwnClient bool `json:"ownClient,omitempty"`
-	// a partner's tagline by language, and the languages it is listed in
-	Notes map[string]string `json:"notes,omitempty"`
-	Langs []string          `json:"langs,omitempty"`
-	// New: a partner listed since the add sheet last showed the partners,
-	// and not added; the add button marks it
-	New bool `json:"new,omitempty"`
-}
-
-// pluginPartnerJSON is a plugin's partner as the Plugins page lists it: its
-// package, its name and logo, its tagline by language and the languages
-// it is listed in, and its site (a usemagpie.ai/go link, siteHost the
-// host it sends the browser to).
-type pluginPartnerJSON struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
-	Plugin   string            `json:"plugin"`
-	Icon     string            `json:"icon,omitempty"`
-	Notes    map[string]string `json:"notes,omitempty"`
-	Langs    []string          `json:"langs,omitempty"`
-	Website  string            `json:"website,omitempty"`
-	SiteHost string            `json:"siteHost,omitempty"`
-	// New is a partner Discover hasn't shown the user yet, whose plugin
-	// they don't have: Plugins in the sidebar says so (provider.PartnerNoticed)
-	New bool `json:"new,omitempty"`
-}
-
-// pluginPartners are the Plugins page's partners listed now, each new
-// until Discover has shown it, unless its plugin is installed already.
-func pluginPartners() []pluginPartnerJSON {
-	pps := provider.PluginPartners()
-	if len(pps) == 0 {
-		return nil
-	}
-	installed := plugin.Load().Plugins
-	out := make([]pluginPartnerJSON, 0, len(pps))
-	for _, pa := range pps {
-		have := slices.ContainsFunc(installed, func(e plugin.Entry) bool { return plugin.PackageName(e.Spec) == pa.Plugin })
-		out = append(out, pluginPartnerJSON{ID: pa.ID, Name: pa.Name, Plugin: pa.Plugin, Icon: pa.Icon, Notes: pa.Notes, Langs: pa.Langs, Website: pa.Website, SiteHost: pa.SiteHost, New: !have && !provider.PartnerNoticed(pa.ID)})
-	}
-	return out
 }
 
 type gatewayJSON struct {
@@ -1034,8 +984,9 @@ type gatewayJSON struct {
 	DecisionGroups []gwGroupJSON `json:"decisionGroups"`
 	// Media are the models of the kinds agents don't chat with that the
 	// gateway serves (gatewayMedia), listed under the chat models by kind
-	Media   []gwMediaJSON `json:"media"`
-	Archive archiveJSON   `json:"archive"` // the request archive's switch, and where it goes
+	Media        []gwMediaJSON `json:"media"`
+	Archive      archiveJSON   `json:"archive"`
+	RequestDebug DebugStatus   `json:"requestDebug"`
 }
 
 // gwMediaJSON is a model of a kind agents don't chat with, as the Gateway
@@ -1140,9 +1091,6 @@ type excludedJSON struct {
 type providersJSON struct {
 	Providers []providerJSON `json:"providers"`
 	Presets   []presetJSON   `json:"presets"`
-	// PluginPartners are the partners whose product is a plugin: the
-	// Plugins page lists them first in Discover
-	PluginPartners []pluginPartnerJSON `json:"pluginPartners,omitempty"`
 	Excluded       []excludedJSON      `json:"excluded"` // sign-ins magpie found but will not share
 	Gateway        gatewayJSON         `json:"gateway"`
 	// Deciders are the decision models magpie offers, as a routing
@@ -1162,12 +1110,6 @@ type providersJSON struct {
 	CodexProjects bool `json:"codexProjects,omitempty"`
 	// Plugins are the providers the plugins sign in to, for the add sheet
 	Plugins []pluginSubJSON `json:"plugins"`
-	// OnPlugins are the built-in subscriptions moved onto their plugins,
-	// which the add sheet offers as the plugin's alone
-	OnPlugins []string `json:"onPlugins,omitempty"`
-	// Movable are the built-in subscriptions a community plugin can run,
-	// deprecated in magpie itself: the add sheet marks them so
-	Movable []string `json:"movable,omitempty"`
 	// ProviderGroups are the user's own groups of this list (#7230,
 	// provgroups.go), for the page to draw it in them; nothing else here
 	// follows them
@@ -1176,26 +1118,12 @@ type providersJSON struct {
 	// the page draws the providers in none, and that header folded
 	ProviderUngroupedAt     *int `json:"providerUngroupedAt,omitempty"`
 	ProviderUngroupedFolded bool `json:"providerUngroupedFolded,omitempty"`
-	// MovesTo is the plugin each of them goes to, for the add sheet's
-	// offer to install it before signing in
-	MovesTo map[string]string `json:"movesTo,omitempty"`
-	// NoNew are the ones whose plugin magpie gives to nobody new
-	// (plugin.WithdrawnOf): the add sheet offers one only to a user who
-	// still has its accounts
-	NoNew []string `json:"noNew,omitempty"`
-	// Unmoved are the retired built-ins whose accounts haven't moved onto
-	// their plugins yet, served by nothing until they do, with why
-	Unmoved []provider.MoveCandidate `json:"unmoved,omitempty"`
 	// Withdrawn are the plugins this magpie still has on that magpie gives
 	// to nobody new, for the page to say the risk and what to use instead
 	Withdrawn []withdrawnJSON `json:"withdrawn,omitempty"`
-	// AgyMove are the withdrawn Antigravity plugin's accounts (by email)
-	// that the user's own Antigravity (local agy CLI) can take as they
-	// are, which it doesn't have yet (provider.MoveToAgy; none without
-	// agy-cli installed), and AgyMoved what moving them did, account by
-	// account
-	AgyMove  []string                   `json:"agyMove,omitempty"`
-	AgyMoved []provider.ImportedAccount `json:"agyMoved,omitempty"`
+	Unmoved   []provider.MoveCandidate       `json:"unmoved,omitempty"`
+	AgyMove   []string                       `json:"agyMove,omitempty"`
+	AgyMoved  []provider.ImportedAccount     `json:"agyMoved,omitempty"`
 	// Moved is the agents the change moved off models it stopped serving
 	// (agent.Reseat), for the page to say so.
 	Moved []agent.Move `json:"moved,omitempty"`
@@ -1348,7 +1276,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		ID: p.ID, Name: p.Name, Icon: p.Icon, IconFrom: p.IconFrom, Preset: p.Preset, Host: p.Host(),
 		Chat: p.Chat, Responses: p.Responses, Anthropic: p.Anthropic, Gemini: p.Gemini, Decide: p.Decide, BaseAPI: p.BaseAPI, ModelTest: p.ModelTest(), TestsAs: p.TestClients(), TestPicks: p.TestPicks(), DecideTest: p.AsksDecideModels(), MarksKinds: p.MarksKinds(),
 		Catalog: p.Catalog, Website: p.Website, KeysURL: p.KeysURL,
-		Proxy: p.Proxy, AccountProxies: p.AccountProxies, AccountModels: p.AccountModels, AccountCaps: accountCaps, AccountWindowCaps: windowCaps, AccountWindowAmounts: p.AccountWindowAmounts, AccountNames: p.AccountNames, Headers: p.Headers, ExtraBody: p.ExtraBody, ReplyHeaders: p.ReplyHeaders, PassHeaders: p.PassHeaders, Searches: p.Searches, Cline: p.ClinePinnable(), PinUpstream: p.PinUpstream, Unredacted: p.Unredacted, CountFree: p.CountFree, Billing: p.Billing, BillingKind: p.BillingKind(), InsecureTLS: p.InsecureTLS, TakesInsecureTLS: p.TakesInsecureTLS(), HTTP1: p.HTTP1, TakesHTTP1: p.TakesHTTP1(), ClientCert: tilde(p.ClientCert), ClientKey: tilde(p.ClientKey), ServerCA: tilde(p.ServerCA), TakesClientCert: p.TakesClientCert(), ServerPin: p.ServerPin, TakesServerPin: p.TakesServerPin(), Resolve: p.Resolve, TakesResolve: p.TakesResolve(), Addresses: p.Addresses, TakesAddresses: p.TakesAddresses(), Socket: p.Socket, TakesSocket: p.TakesSocket(), LimitRestOff: p.LimitRestOff, TakesLimitRestOff: p.TakesLimitRestOff(), LimitRestCap: p.LimitRestCap, RetryInPlaceOff: p.RetryInPlaceOff, UpstreamProviders: p.UpstreamProviders, ImageFilesOff: p.ImageFilesOff, TakesImageFiles: p.TakesImageFiles(), NativeFetch: p.NativeFetch, TakesNativeFetch: p.TakesNativeFetch(), Flex: p.Flex, TakesFlex: p.TakesFlex(), TakesCheckin: provider.RelayCheckinTakes(p), NativeCompaction: p.NativeCompaction, CarriesCompaction: p.CarriesCompaction(), PassUserAgent: !p.MagpieUserAgent, OwnClient: p.OwnClient(), PassErrors: p.PassErrors, TakesPassErrors: p.TakesPassErrors(), StreamOff: p.StreamOff, AuthHeader: p.AuthHeader, BothAuth: p.BothAuth(), BalanceURL: p.BalanceURL, BalancePath: p.BalancePath, BalanceMethod: p.BalanceMethod, QuotaGroups: p.QuotaGroups, NoBalanceProbe: p.NoBalanceProbe, ModelsURL: p.ModelsURL, MediaURL: p.MediaURL, MediaAPI: p.MediaAPI, ListOff: p.ListsOff(), TakesListOff: p.Account == nil && !p.IsPlugin() && !p.DecideOnly(), TakesModelHeaders: p.Account == nil, PicksUpstream: p.PicksUpstream(), DecideAPIKind: p.DecideAPIKind(),
+		Proxy: p.Proxy, AccountProxies: p.AccountProxies, AccountModels: p.AccountModels, AccountCaps: accountCaps, AccountWindowCaps: windowCaps, AccountWindowAmounts: p.AccountWindowAmounts, AccountNames: p.AccountNames, Headers: p.Headers, ExtraBody: p.ExtraBody, ReplyHeaders: p.ReplyHeaders, PassHeaders: p.PassHeaders, Searches: p.Searches, Cline: p.ClinePinnable(), PinUpstream: p.PinUpstream, Unredacted: p.Unredacted, CountFree: p.CountFree, Billing: p.Billing, BillingKind: p.BillingKind(), InsecureTLS: p.InsecureTLS, TakesInsecureTLS: p.TakesInsecureTLS(), HTTP1: p.HTTP1, TakesHTTP1: p.TakesHTTP1(), ClientCert: tilde(p.ClientCert), ClientKey: tilde(p.ClientKey), ServerCA: tilde(p.ServerCA), TakesClientCert: p.TakesClientCert(), ServerPin: p.ServerPin, TakesServerPin: p.TakesServerPin(), Resolve: p.Resolve, TakesResolve: p.TakesResolve(), Addresses: p.Addresses, TakesAddresses: p.TakesAddresses(), Socket: p.Socket, TakesSocket: p.TakesSocket(), LimitRestOff: p.LimitRestOff, TakesLimitRestOff: p.TakesLimitRestOff(), LimitRestCap: p.LimitRestCap, RetryInPlaceOff: p.RetryInPlaceOff, UpstreamProviders: p.UpstreamProviders, ImageFilesOff: p.ImageFilesOff, TakesImageFiles: p.TakesImageFiles(), NativeFetch: p.NativeFetch, TakesNativeFetch: p.TakesNativeFetch(), Flex: p.Flex, TakesFlex: p.TakesFlex(), NativeCompaction: p.NativeCompaction, CarriesCompaction: p.CarriesCompaction(), PassUserAgent: !p.MagpieUserAgent, OwnClient: p.OwnClient(), PassErrors: p.PassErrors, TakesPassErrors: p.TakesPassErrors(), StreamOff: p.StreamOff, AuthHeader: p.AuthHeader, BothAuth: p.BothAuth(), BalanceURL: p.BalanceURL, BalancePath: p.BalancePath, BalanceMethod: p.BalanceMethod, QuotaGroups: p.QuotaGroups, NoBalanceProbe: p.NoBalanceProbe, ModelsURL: p.ModelsURL, MediaURL: p.MediaURL, MediaAPI: p.MediaAPI, ListOff: p.ListsOff(), TakesListOff: p.Account == nil && !p.IsPlugin() && !p.DecideOnly(), TakesModelHeaders: p.Account == nil, PicksUpstream: p.PicksUpstream(), DecideAPIKind: p.DecideAPIKind(),
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		Fallback: p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && len(p.Models) == 0 && !p.NoModels, FreeOnly: p.FreeOnly && len(p.Models) == 0 && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
@@ -1401,7 +1329,6 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	}
 	out.HideWords = hideWords(p)
 	if pr := provider.Preset(p.Preset); pr != nil {
-		out.Sponsored = pr.Sponsored
 		out.Key.Optional = pr.NoKey
 	}
 	out.BalanceToken.Takes, out.BalanceToken.Set = provider.TakesBalanceToken(p), p.BalanceToken != ""
@@ -1452,13 +1379,11 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		}
 	}
 	if provider.BuiltinRetired(p.ID) {
-		// only its plugin's row is listed now: built-in accounts not moved
-		// yet are providersJSON.Unmoved's
 		out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: provider.MovePlugin}
 	} else if provider.Movable(p.ID) {
-		m, _ := provider.MigrationOf(p.ID)
-		out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: m.State, Error: m.Err, Why: m.Why}
-		if m.State == provider.MoveMoving {
+		migration, _ := provider.MigrationOf(p.ID)
+		out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: migration.State, Error: migration.Err, Why: migration.Why}
+		if migration.State == provider.MoveMoving {
 			out.Move.State = ""
 		}
 	}
@@ -1751,9 +1676,8 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		}
 		if j.List != nil {
 			// an off-peak price, doubled at peak hours: the editor says so
-			if k := p.PeakOf(m.ID); k != "" {
-				j.List.Peak = k
-			}
+			pr := p.WithPeak(m.ID, *j.List)
+			j.List = &pr
 		} else if pr, ok := provider.SamePriceIn(held, p.ID, m.ID); ok {
 			j.List = &pr // the model it is the same as, beside it (#2344)
 		}
@@ -2028,34 +1952,13 @@ func providersState() providersJSON {
 	provider.FetchNewBehind(8 * time.Second)
 	agents := agent.DetectedIn(heldAgents())
 	s := providersJSON{Providers: []providerJSON{}, Presets: []presetJSON{}, Excluded: []excludedJSON{}}
-	s.OnPlugins = provider.OnPlugins()
-	s.Movable = provider.MovableIDs()
-	// a retired built-in whose plugin is installed is the plugin's, moved
-	// or not: the add sheet signs in to it through the plugin alone
-	for _, id := range s.Movable {
-		if _, ok := provider.PluginOf(id); ok && provider.BuiltinRetired(id) && !slices.Contains(s.OnPlugins, id) {
-			s.OnPlugins = append(s.OnPlugins, id)
-		}
-	}
-	for _, id := range s.Movable {
-		if s.MovesTo == nil {
-			s.MovesTo = map[string]string{}
-		}
-		s.MovesTo[id] = provider.MovePackage(id)
-		if _, ok := plugin.WithdrawnOf(s.MovesTo[id]); ok {
-			s.NoNew = append(s.NoNew, id)
-		}
-	}
 	s.AgyMove = provider.AgyMoveUsers()
-	for _, c := range provider.MoveCandidates() {
-		// Antigravity's plugin is retired too: its accounts go to the
-		// user's agy-cli (the one that can take them, auth.import), on
-		// AgyMove's line
-		if c.ID == "antigravity" && len(s.AgyMove) > 0 {
+	for _, candidate := range provider.MoveCandidates() {
+		if candidate.ID == "antigravity" && len(s.AgyMove) > 0 {
 			continue
 		}
-		if provider.BuiltinRetired(c.ID) {
-			s.Unmoved = append(s.Unmoved, c)
+		if provider.BuiltinRetired(candidate.ID) {
+			s.Unmoved = append(s.Unmoved, candidate)
 		}
 	}
 	s.Withdrawn = withdrawnLines()
@@ -2089,8 +1992,8 @@ func providersState() providersJSON {
 	// what forty polls of the Providers page allocated with real accounts
 	s.Providers = make([]providerJSON, 0, len(all))
 	media := []gwMediaJSON{}
-	partners, presets := provider.Partners(), provider.Presets()
-	s.Presets = make([]presetJSON, 0, len(partners)+len(presets))
+	presets := provider.Presets()
+	s.Presets = make([]presetJSON, 0, len(presets))
 	for _, p := range all {
 		// a preset is added once any provider is its, whatever its id
 		have[p.ID], have[p.Preset] = true, true
@@ -2111,17 +2014,12 @@ func providersState() providersJSON {
 		s.Providers = append(s.Providers, info)
 		media = append(media, gatewayMedia(p, info)...)
 	}
-	// partners first, as the add sheet lists them
-	for _, pa := range partners {
-		s.Presets = append(s.Presets, presetJSON{PresetDef: pa.PresetDef, Added: have[pa.ID], Notes: pa.Notes, Langs: pa.Langs, New: !have[pa.ID] && !provider.PartnerNoticed(pa.ID), OwnClient: presetOwnClient(pa.PresetDef)})
-	}
 	for _, pr := range presets {
 		bases := provider.Provider{Chat: pr.Chat, Responses: pr.Responses, Anthropic: pr.Anthropic}
 		team := provider.TakesZhipuTeam(bases)
 		vendor, keyRegions := presetAccessKey(pr)
 		s.Presets = append(s.Presets, presetJSON{PresetDef: pr, Added: have[pr.ID], ZhipuTeam: team, AccessKey: vendor != "", AccessKeyVendor: vendor, AccessKeyRegions: keyRegions, Vertex: pr.ID == provider.VertexPreset, OwnClient: presetOwnClient(pr)})
 	}
-	s.PluginPartners = pluginPartners()
 	cat, models := provider.CatalogGroups()
 	s.Gateway = gatewayJSON{URL: gateway.URL(), OnNetwork: gateway.OnNetwork(), Models: models, Calls: []gateway.Call{}, Groups: []gwGroupJSON{}, DecisionGroups: []gwGroupJSON{}, Media: media}
 	shared := settings.Shared()
@@ -2194,6 +2092,7 @@ func providersState() providersJSON {
 		}
 	}
 	s.Gateway.Archive = archiveState()
+	s.Gateway.RequestDebug = RequestDebugStatus()
 	s.CodexDaemon = provider.CodexDaemonStale()
 	s.CodexApp = provider.CodexAppStale()
 	s.CodexProjects = provider.CodexAppProjectsShort()
@@ -2204,53 +2103,34 @@ func providersState() providersJSON {
 	return s
 }
 
-// failMove is fail with why the move failed, for the page to say it in
-// its reader's language.
 func failMove(rw http.ResponseWriter, err error) {
 	rw.Header().Set("Content-Type", "application/json")
 	rw.WriteHeader(http.StatusBadRequest)
 	_ = json.NewEncoder(rw).Encode(map[string]any{"error": err.Error(), "why": provider.WhyOf(err)})
 }
 
-// errRetired answers a move back to a built-in subscription, which magpie
-// no longer runs: its plugin does.
-var errRetired = errors.New("magpie's built-in subscriptions are retired: their community plugins run them")
+var errRetired = errors.New("Pica's built-in subscriptions are retired: their community plugins run them")
 
-// moveProvider and adoptProvider are provider.Move and Adopt, for tests
-// to stand in for.
 var (
 	moveProvider  = provider.Move
 	adoptProvider = provider.Adopt
 	moveToAgy     = provider.MoveToAgy
 )
 
-// moveContext keeps a move going though the page that asked for it goes
-// (closed, reloaded): stopped halfway, a move leaves accounts in neither
-// place until it is run again.
 func moveContext(r *http.Request) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Minute)
 }
 
-// sponsorMail is where the Add sheet's "Become a sponsor" writes to, the
-// same address and subject as usemagpie.ai's; /api/open opens this one
-// mailto: link and no other
-const sponsorMail = "mailto:yetoneful@gmail.com?subject=Sponsoring%20magpie"
-
 // appLink hands an app's import link over once something here opens it
 // (agent.OpenAppLink); tests stand in for the system's answer.
 var appLink = agent.OpenAppLink
-
-// fetchClaudeCode starts magpie's download of Claude Code for a Claude
-// account added without a sign-in (provider.FetchClaudeCode); a var so
-// tests download nothing.
-var fetchClaudeCode = provider.FetchClaudeCode
 
 func providerRoutes(mux *http.ServeMux, w Windows) {
 	importAppsRoutes(mux)
 	pluginRoutes(mux, w)
 	traceRoutes(mux)
 	contextRoutesAPI(mux)
-	tuneRoutes(mux)
+	claudeSettingsRoutes(mux)
 	groupRoutes(mux)
 	localHostsRoutes(mux)
 	catalogModelsRoutes(mux)
@@ -2857,12 +2737,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 		case "move":
-			// a built-in subscription's accounts onto its community plugin,
-			// with the models the editor has picked kept first: a failed
-			// move says to untick one the plugin doesn't serve, and the
-			// editor's Try again is pressed with it unticked but not saved
-			// (noting_ever on X: deep-model unticked, and the move failed
-			// on it all the same)
 			if in.Models != nil && !in.NoModels {
 				var err error
 				if moved, err = agent.Reseat(func() error { return provider.SetModels(in.ID, in.Models) }); err != nil {
@@ -2877,8 +2751,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 		case "adopt":
-			// a built-in subscription not signed in to, onto its plugin
-			// first: the plugin installed, and its sign-in the plugin's
 			ctx, cancel := moveContext(r)
 			defer cancel()
 			if err := adoptProvider(ctx, in.ID); err != nil {
@@ -2886,9 +2758,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 		case "toagy":
-			// the retired Antigravity plugin's accounts onto Antigravity
-			// (local agy CLI), which signs in with the same Google client
-			// (@tongzhenbao on X)
 			ctx, cancel := moveContext(r)
 			defer cancel()
 			var err error
@@ -2897,7 +2766,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				return
 			}
 		case "moveback":
-			// the built-ins are retired: there is no going back to one
 			fail(rw, errRetired)
 			return
 		case "quiet":
@@ -4094,7 +3962,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			writeJSON(rw, struct {
 				Results  []provider.Result `json:"results"`
 				Provider providerJSON      `json:"provider"`
-			}{p.Test(ctx), providerInfo(saved, agentUses(agent.Detected(), provider.GroupFinder()))})
+			}{p.Test(ctx), providerInfo(saved, agentUses(agent.DetectedIn(agent.Supported()), provider.GroupFinder()))})
 			return
 		case "detect":
 			// which APIs answer at the URL typed (Model, or one from the
@@ -4377,7 +4245,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				// before it, none on a first fetch (chen on Discord)
 				Change   *provider.ListChange `json:"change,omitempty"`
 				Provider providerJSON         `json:"provider"`
-			}{fetchedCount(*p, len(ms)), dropped, p.ListChangeSince(before, had), providerInfo(*p, agentUses(agent.Detected(), provider.GroupFinder()))})
+			}{fetchedCount(*p, len(ms)), dropped, p.ListChangeSince(before, had), providerInfo(*p, agentUses(agent.DetectedIn(agent.Supported()), provider.GroupFinder()))})
 			return
 		default:
 			http.NotFound(rw, r)
@@ -4716,9 +4584,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			fail(rw, err)
 			return
 		}
-		// the account's requests run through Claude Code, which no
-		// sign-in downloaded for it (Alex on Discord, in Docker)
-		fetchClaudeCode()
 		writeJSON(rw, map[string]string{"user": user})
 	})
 	// Accounts brought in from another tool's export (Antigravity's, from
@@ -4784,13 +4649,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				more = []provider.ImportedAccount{{Status: "failed", Error: err.Error()}}
 			}
 			res = append(res, more...)
-		}
-		if in.Agent == "claude" && slices.ContainsFunc(res, func(a provider.ImportedAccount) bool {
-			return a.Status == "added" || a.Status == "updated" || a.Status == "exists"
-		}) {
-			// as for a setup-token: no sign-in downloaded Claude Code
-			// for an account imported
-			fetchClaudeCode()
 		}
 		agent.SyncCatalogSoon()
 		writeJSON(rw, struct {
@@ -5071,39 +4929,12 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		}
 		rw.WriteHeader(http.StatusNoContent)
 	})
-	// the add sheet and the Plugins page count what they showed of the
-	// partners and what was opened of them (provider.CountPartner); only
-	// listed partners count.
-	// Those shown are no longer new (provider.NoticePartners).
-	mux.HandleFunc("POST /api/partner", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct {
-			What string
-			IDs  []string
-		}
-		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
-		if len(in.IDs) <= provider.MaxPartners {
-			provider.CountPartner(in.What, in.IDs...)
-			if in.What == provider.PartnerShown {
-				provider.NoticePartners(in.IDs...)
-			}
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	// a page opened whose openings are counted (provider.CountPage): the
-	// Plugins page, where its partners are listed
-	mux.HandleFunc("POST /api/page", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Page string }
-		_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&in)
-		provider.CountPage(in.Page)
-		rw.WriteHeader(http.StatusNoContent)
-	})
 	mux.HandleFunc("POST /api/open", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ URL string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		// and System Settings' Login Items, where Open at login is allowed
-		// again: that one pane, not System Settings' scheme at large; and
-		// the Add sheet's "Become a sponsor", that one address, not mailto:
-		if in.URL == sponsorMail || strings.HasPrefix(in.URL, "https://") || strings.HasPrefix(in.URL, "http://") || strings.HasPrefix(in.URL, agent.CindyScheme) || strings.HasPrefix(in.URL, agent.LodyScheme) || strings.HasPrefix(in.URL, agent.AionUiScheme) || strings.HasPrefix(in.URL, agent.CherryStudioScheme) || in.URL == autostart.LoginItemsURL {
+		// again: that one pane, not System Settings' scheme at large
+		if strings.HasPrefix(in.URL, "https://") || strings.HasPrefix(in.URL, "http://") || strings.HasPrefix(in.URL, agent.CindyScheme) || strings.HasPrefix(in.URL, agent.LodyScheme) || strings.HasPrefix(in.URL, agent.AionUiScheme) || strings.HasPrefix(in.URL, agent.CherryStudioScheme) || in.URL == autostart.LoginItemsURL {
 			open := w.OpenURL
 			// an app's import link is handed over only when something
 			// here opens it: the system says nothing when nothing does,

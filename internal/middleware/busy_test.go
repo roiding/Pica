@@ -32,7 +32,7 @@ export function onEvent(ev) { work(100); ev.masked = true; return ev; }`)
 	if rej != nil || !strings.Contains(string(body), `"trimmed":true`) {
 		t.Fatalf("onRequest at 400ms: %s %v", body, rej)
 	}
-	if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}); !strings.Contains(string(b), `"shaped":true`) {
+	if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}, gwmw.Target{}); !strings.Contains(string(b), `"shaped":true`) {
 		t.Fatalf("onProvider at 400ms: %s", b)
 	}
 	rec := httptest.NewRecorder()
@@ -69,7 +69,7 @@ export function onEvent(ev) { ev.seen = true; return ev; }`)
 		t.Fatalf("the spin: %s", body)
 	}
 	requestLimit = was
-	if b := r.Tried([]byte(in), gwmw.To{ID: "p", Model: "m"}); string(b) != in {
+	if b := r.Tried([]byte(in), gwmw.To{ID: "p", Model: "m"}, gwmw.Target{}); string(b) != in {
 		t.Fatalf("onProvider after running out: %s", b)
 	}
 	rec := httptest.NewRecorder()
@@ -91,7 +91,7 @@ export function onEvent(ev) { ev.seen = true; return ev; }`)
 	r = Begin(info())
 	defer r.End()
 	body, _ := r.Request([]byte(`{}`))
-	if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}); !strings.Contains(string(b), `"req":true`) || !strings.Contains(string(b), `"prov":true`) {
+	if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}, gwmw.Target{}); !strings.Contains(string(b), `"req":true`) || !strings.Contains(string(b), `"prov":true`) {
 		t.Fatalf("the next request: %s", b)
 	}
 }
@@ -155,12 +155,12 @@ export const strategies = { slow: (p, s) => { work(%[2]d); return s.map((_, i) =
 				errs[i] = fmt.Sprintf("onRequest: %s %v", body, rej)
 				return
 			}
-			skip, _ := r.Account(acct)
+			skip, _ := r.Account(acct, gwmw.Target{})
 			if skip != (slow == "acct") {
 				errs[i] = fmt.Sprintf("onAccount skip %v", skip)
 				return
 			}
-			if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}); !strings.Contains(string(b), `"prov":true`) {
+			if b := r.Tried(body, gwmw.To{ID: "p", Model: "m"}, gwmw.Target{}); !strings.Contains(string(b), `"prov":true`) {
 				errs[i] = fmt.Sprintf("onProvider: %s", b)
 			}
 		})
@@ -204,7 +204,7 @@ export function onEvent(ev) { ev.seen = true; return ev; }`)
 	if body, _ := r.Request([]byte(`{}`)); string(body) != `{}` {
 		t.Fatalf("onRequest with no runtime: %s", body)
 	}
-	if b := r.Tried([]byte(`{}`), gwmw.To{ID: "p", Model: "m"}); string(b) != `{}` {
+	if b := r.Tried([]byte(`{}`), gwmw.To{ID: "p", Model: "m"}, gwmw.Target{}); string(b) != `{}` {
 		t.Fatalf("onProvider after the load ran out: %s", b)
 	}
 	rec := httptest.NewRecorder()

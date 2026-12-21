@@ -39,13 +39,13 @@ type account struct {
 // throws, takes too long or returns what isn't an object or undefined
 // skips nothing (fail open), counted as a failure. A try on a key (a.Agent
 // "") asks no hook, and takes ctx.account away.
-func (r *Run) Account(a gwmw.Account) (skip bool, by string) {
+func (r *Run) Account(a gwmw.Account, target gwmw.Target) (skip bool, by string) {
 	if r == nil {
 		return false, ""
 	}
 	defer r.letGo()
 	for i, m := range r.set.list {
-		if !m.hasAcct || r.out[i] {
+		if !m.hasAcct || r.out[i] || !m.scope.watch(target) {
 			continue
 		}
 		if a.Agent == "" {

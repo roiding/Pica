@@ -43,6 +43,10 @@ A tool's answer goes back to the agent that called it, on this computer or on a 
 
 ## Verification
 
+Run Go checks through the exact-SHA remote `go-test`/`go` runner and GUI files
+through the remote `ui` runner; do not run the coverage commands below on the
+local Mac. See [`../testing.md`](../testing.md).
+
 ```sh
 go test ./internal/plugin/ -run Tool
 go test ./internal/gateway/ -run 'ToolsMCP|ServingGates|OwnMCPRejects' -timeout 45m

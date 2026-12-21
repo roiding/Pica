@@ -1,11 +1,11 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// Settings › About › Download source (#893): updates come from usemagpie.ai,
-// then GitHub, or a mirror typed in for GitHub (a full https:// address, the
-// same setting as `magpie update mirror`), and no mirror is one click back. A download that
-// failed through the mirror says it's the mirror's and offers GitHub, which
-// takes the mirror away and downloads again. No click moves the page,
-// nothing is a native select, no left border. English and Chinese; the
-// line's way to the docs' Mirrors page and what a mirror's address is, in
+// Settings › About › Download source (#893): updates come from Pica's GitHub
+// Releases, or a mirror typed in for GitHub (a full https:// address, the
+// same setting as `pica update mirror`), and no mirror is one click back. A
+// download that failed through the mirror says it's the mirror's and offers
+// GitHub, which takes the mirror away and downloads again. No click moves
+// the page, nothing is a native select, no left border. English and Chinese;
+// the line's way to Pica's releases page and what a mirror's address is, in
 // every language, wide and narrow. No backend, the API is faked.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -18,11 +18,15 @@ const assets = path.resolve(__dirname, "../assets");
 
 const words = {
   en: { row: "Download source", use: "Use a mirror…", save: "Save", github: "Remove mirror", change: "Change", bad: "full https:// address",
-    tip: "a file from the mirror that doesn't match it is not installed",
-    viaGitHub: "from usemagpie.ai, and from GitHub when that fails", viaMirror: "and through this mirror when that fails", failed: "through the mirror", official: "Download from GitHub" },
+    tip: "A mirror is untrusted: a file whose SHA-256 does not match GitHub's asset digest is not installed.",
+    viaGitHub: "Updates come from Pica's GitHub Releases, each checked against GitHub's SHA-256 digest; a mirror can stand in for GitHub where it is slow",
+    viaMirror: "Updates come from Pica's GitHub Releases through this mirror, each checked against GitHub's SHA-256 digest",
+    failed: "Couldn't download", official: "Download from GitHub" },
   zh: { row: "下载源", use: "使用镜像…", save: "保存", github: "不用镜像", change: "修改", bad: "完整的 https:// 地址",
-    tip: "从镜像下载的文件如果与校验和不符，magpie 不会安装它",
-    viaGitHub: "从 usemagpie.ai 下载，失败时改从 GitHub 下载", viaMirror: "失败时经此镜像下载", failed: "经镜像", official: "改用官方下载" },
+    tip: "镜像不受信任：SHA-256 与 GitHub 资源摘要不一致的文件不会被安装。",
+    viaGitHub: "更新来自 Pica 的 GitHub Releases，每个文件都按 GitHub 提供的 SHA-256 摘要核对；GitHub 较慢时可以使用镜像",
+    viaMirror: "更新通过此镜像从 Pica 的 GitHub Releases 下载，每个文件都按 GitHub 提供的 SHA-256 摘要核对",
+    failed: "经镜像", official: "从 GitHub 下载" },
 };
 
 const M = "https://mirror.example/gh/";
@@ -96,14 +100,14 @@ async function click(page, loc) {
   assert.equal(await scrolls(page), before, "the click must not scroll the page");
 }
 
-// the row's way to the docs' Mirrors page, and, typing one, what a
+// the row's way to Pica's releases page, and, typing one, what a
 // mirror's address is (WeltAn_X on X), in every language
 const how = {
-  en: { use: "Use a mirror…", more: "How mirrors work", hint: "goes before the release's github.com link", docs: "https://usemagpie.ai/docs/mirrors#settings" },
-  zh: { use: "使用镜像…", more: "镜像怎么用", hint: "加在发布文件的 github.com 链接前面", docs: "https://usemagpie.ai/docs/zh/mirrors#settings" },
-  "zh-TW": { use: "使用鏡像…", more: "鏡像怎麼用", hint: "加在釋出檔案的 github.com 連結前面", docs: "https://usemagpie.ai/docs/zh/mirrors#settings" },
-  ja: { use: "ミラーを使う…", more: "ミラーの使い方", hint: "github.com リンクの前に付けます", docs: "https://usemagpie.ai/docs/ja/mirrors#settings" },
-  de: { use: "Spiegel verwenden…", more: "Wie Spiegel funktionieren", hint: "vor dem github.com-Link des Releases", docs: "https://usemagpie.ai/docs/mirrors#settings" },
+  en: { use: "Use a mirror…", more: "How mirrors work", hint: "goes before the release's github.com link", docs: "https://github.com/roiding/Pica/releases" },
+  zh: { use: "使用镜像…", more: "镜像怎么用", hint: "加在发布文件的 github.com 链接前面", docs: "https://github.com/roiding/Pica/releases" },
+  "zh-TW": { use: "使用鏡像…", more: "鏡像怎麼用", hint: "加在釋出檔案的 github.com 連結前面", docs: "https://github.com/roiding/Pica/releases" },
+  ja: { use: "ミラーを使う…", more: "ミラーの使い方", hint: "github.com リンクの前に付けます", docs: "https://github.com/roiding/Pica/releases" },
+  de: { use: "Spiegel verwenden…", more: "Wie Spiegel funktionieren", hint: "vor dem github.com-Link des Releases", docs: "https://github.com/roiding/Pica/releases" },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -140,7 +144,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
     });
   }
-  test(engine + ": Download source says what a mirror is and links the docs, in every language", async (t) => {
+  test(engine + ": Download source says what a mirror is and links Pica's releases, in every language", async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of Object.keys(how)) for (const width of [900, 420]) {
@@ -154,7 +158,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await showRow(page, row);
         const at = page.url();
         await click(page, more);
-        assert.deepEqual(ctl.posts, [["open", { url: w.docs }]], "the docs open outside, once");
+        assert.deepEqual(ctl.posts, [["open", { url: w.docs }]], "Pica's releases open outside, once");
         assert.equal(page.url(), at, "the window stays where it was");
         // typing one, the line says where its address goes; Cancel puts the line back
         await click(page, row.locator("button", { hasText: w.use }));
@@ -185,7 +189,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const { page, row } = await open(browser, lang, ctl, errors);
         assert.equal((await row.locator(".name").innerText()).trim(), w.row);
         await row.locator(".sub", { hasText: w.viaGitHub }).waitFor();
-        assert.equal((await row.locator("code").innerText()).trim(), "usemagpie.ai");
+        assert.equal((await row.locator("code").innerText()).trim(), "github.com");
         // the tooltip's second half reads as a sentence (AlwaySleepyZzz on Discord)
         assert.ok((await row.locator(".sub").getAttribute("title")).includes(w.tip), "the tooltip says a mismatched mirror file is not installed");
         assert.equal(await page.locator("#about select").count(), 0, "no native select");

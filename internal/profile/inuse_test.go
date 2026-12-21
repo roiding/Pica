@@ -12,7 +12,7 @@ import (
 // reads them: every detected agent's values once, passed in.
 func inUse(t *testing.T) []string {
 	t.Helper()
-	detected := agent.Detected()
+	detected := agent.DetectedIn(agent.Supported())
 	now := map[string]map[string]string{}
 	for _, a := range detected {
 		now[a.ID] = a.Values()
@@ -33,7 +33,7 @@ func inUse(t *testing.T) []string {
 
 func setModel(t *testing.T, id, model string) {
 	t.Helper()
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		if a.ID == id {
 			if err := a.Apply("model", model); err != nil {
 				t.Fatal(err)
@@ -140,7 +140,7 @@ func TestProfileInUse(t *testing.T) {
 
 	// one synced from a computer whose agents aren't here does nothing
 	// applied, so it isn't the setup in use
-	if InUse(Profile{Fields: map[string]string{"opencode.model": "relay/m1"}}, agent.Detected(), nil) {
+	if InUse(Profile{Fields: map[string]string{"opencode.model": "relay/m1"}}, agent.DetectedIn(agent.Supported()), nil) {
 		t.Error("a profile of agents not here is in use")
 	}
 }

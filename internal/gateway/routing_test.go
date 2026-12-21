@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/routes"
 )
 
 // Tests don't ask vendors how much of an allowance is used: the gateway
@@ -32,6 +33,34 @@ func TestRouting(t *testing.T) {
 	p := provider.Provider{ID: "r"}
 	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "r#a r#b r#c " {
 		t.Fatalf("smart: %s", got)
+	}
+
+	// A plugin strategy asks for one published field. The gateway gives
+	// that field to the strategy and carries it to the chosen candidate
+	// for onAttempt; fields it didn't ask for stay out.
+	routes.ClearFields()
+	t.Cleanup(routes.ClearFields)
+	remove := routes.Register("field-route", routes.Strategy{
+		Order:  func(pool string, seats []routes.Seat) []int { return []int{1, 0} },
+		Fields: []string{"keep"},
+	})
+	defer remove()
+	p.ID, p.Routing = "field", "field-route"
+	fieldCandidates := []candidate{
+		{rest: "key-a", p: p, model: "m"},
+		{rest: "key-b", p: p, model: "m"},
+	}
+	fieldCandidates[1].p = provider.Provider{
+		ID:      "field",
+		Routing: "field-route",
+		Account: &provider.Account{
+			Agent:       "plugin:fields",
+			RouteFields: map[string]map[string]any{"": {"keep": "yes", "other": "no"}},
+		},
+	}
+	got := route(p, fieldCandidates, "m", provider.Chat)
+	if len(got) != 2 || got[0].rest != "key-b" || len(got[0].extra) != 1 || got[0].extra["keep"] != "yes" {
+		t.Fatalf("requested field not carried: %+v", got)
 	}
 
 	p.Routing = provider.Rotate

@@ -46,7 +46,7 @@ func entryOptions(t *testing.T) map[string]any {
 	return nil
 }
 
-// plugins#550: `magpie plugin options cursor '{"wire_trace": true}'` wrote
+// plugins#550: `pica plugin options cursor '{"wire_trace": true}'` wrote
 // plugins.json, which the Cursor provider never reads; its switches are
 // settings' PluginOptions, as the editor's Plugin options saves them.
 func TestPluginOptionsSetsDeclaredSwitch(t *testing.T) {

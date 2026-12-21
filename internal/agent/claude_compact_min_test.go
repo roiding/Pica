@@ -7,6 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // Claude Code reads a settings window below 100000 as absent, so a small
@@ -109,9 +110,8 @@ func TestClaudeSmallTopWindowWritesAcceptedMinimum(t *testing.T) {
 	if got, _ := edit.GetJSON(path, "autoCompactWindow"); got != "100000" {
 		t.Fatalf("the top-level threshold is not accepted by Claude Code: %q", got)
 	}
-	s, err := TuneRead(home, "claude", TuneCompact, "claude-opus-5-5")
-	if err != nil || s.Source != TuneLong || s.Value != "64000" {
-		t.Fatalf("Long conversations lost the user's threshold: %+v, %v", s, err)
+	if got := settings.Load().CompactAt; got != 64000 {
+		t.Fatalf("Long conversations lost the user's threshold: %d", got)
 	}
 	if err := claudeDesktop(home).Field("provider").Set(""); err != nil {
 		t.Fatal(err)

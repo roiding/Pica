@@ -109,7 +109,7 @@ func TestPiTellsAResponsesToolsStrictIsOff(t *testing.T) {
     "magpie": {
       "api": "openai-completions",
       "apiKey": "magpie",
-      "baseUrl": "http://127.0.0.1:3425/v1",
+      "baseUrl": "`+gatewayV1()+`",
       "compat": {
         "sendSessionAffinityHeaders": true
       },

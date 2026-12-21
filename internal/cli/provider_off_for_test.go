@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider off <id> --for 1h (KaCli Core H on Discord) switches a
+// pica provider off <id> --for 1h (KaCli Core H on Discord) switches a
 // provider off for that long, then on by itself; off with no --for, or
 // on, keeps no time; --for on on, or a time that doesn't read, is
 // refused and changes nothing.

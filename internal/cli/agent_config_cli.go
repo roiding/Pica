@@ -12,8 +12,8 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// agentConfigUsage is `magpie agent config --help`.
-var agentConfigUsage = `usage: magpie agent config <agent> --gateway <url> (--key-env <NAME> | --key <key>|-) [--model <provider/model>] [--models <a,b,...>] [--version <v>] [--json]
+// agentConfigUsage is `pica agent config --help`.
+var agentConfigUsage = `usage: pica agent config <agent> --gateway <url> (--key-env <NAME> | --key <key>|-) [--model <provider/model>] [--models <a,b,...>] [--version <v>] [--json]
 
   An agent's config files for a computer magpie isn't on (a container, a
   sandbox, a server), printed, each with its path under that computer's
@@ -32,12 +32,12 @@ var agentConfigUsage = `usage: magpie agent config <agent> --gateway <url> (--ke
   values as JSON (agent, gateway, key_env or key, model, models, version).
 `
 
-// agentConfigCmd is `magpie agent config …` (and `magpie agents config …`).
+// agentConfigCmd is `pica agent config …` (and `pica agents config …`).
 func agentConfigCmd(args []string) error { return agentConfigTo(os.Stdout, os.Stdin, args) }
 
 func agentConfigTo(out io.Writer, in io.Reader, args []string) error {
 	if len(args) == 0 || args[0] != "config" {
-		return fmt.Errorf("usage: magpie agent config <agent> --gateway <url> --key-env <NAME> (magpie agent config --help)")
+		return fmt.Errorf("usage: pica agent config <agent> --gateway <url> --key-env <NAME> (pica agent config --help)")
 	}
 	args = args[1:]
 	var req agent.GenRequest
@@ -95,11 +95,11 @@ func agentConfigTo(out io.Writer, in io.Reader, args []string) error {
 		case "--version":
 			req.Version = val
 		default:
-			return fmt.Errorf("unknown flag %s (magpie agent config --help)", name)
+			return fmt.Errorf("unknown flag %s (pica agent config --help)", name)
 		}
 	}
 	if req.Agent == "" {
-		return fmt.Errorf("which agent? magpie agent config <%s> --gateway <url> --key-env <NAME>", strings.Join(agent.GenSupported(), "|"))
+		return fmt.Errorf("which agent? pica agent config <%s> --gateway <url> --key-env <NAME>", strings.Join(agent.GenSupported(), "|"))
 	}
 	if modelsSet && len(req.Models) == 0 {
 		return fmt.Errorf("--models: none given")

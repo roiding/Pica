@@ -311,7 +311,7 @@ func iconExt(b []byte) string {
 }
 
 // pruneIcons removes pictures no provider points at any more, nor a plugin
-// gave its provider (PluginIcon), nor a partner listed now shows, nor a
+// gave its provider (PluginIcon), nor a
 // client the user named shows (settings.ClientLooks), nor an app found
 // holding a caller's connection shows (clientapp.Found). One picked in the
 // editor is stored before its provider is saved, so a fresh one stays.
@@ -343,9 +343,6 @@ func pruneIcons(f file) {
 		}
 	}
 	for _, name := range keptPluginIcons() {
-		used[name] = true
-	}
-	for _, name := range keptPartnerIcons() {
 		used[name] = true
 	}
 	ents, _ := os.ReadDir(IconDir())

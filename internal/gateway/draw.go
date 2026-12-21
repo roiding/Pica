@@ -37,7 +37,7 @@ import (
 // generateContent. A request that names no model draws with the Settings'
 // image generation model, or one magpie picks (AutoDrawer).
 
-// DrawAgent is the User-Agent magpie's generate_image tool adds to its own.
+// DrawAgent is the User-Agent the images API adds to its own.
 const DrawAgent = "magpie-image/1"
 
 // drawTimeout is how long a vendor is given to draw: to answer, and to send
@@ -948,7 +948,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		s.record(call)
 		// asked for the image itself, one the vendor keeps at a URL is
 		// fetched through the vendor's proxy (#1576: the 4K image a relay
-		// drew in 40 s was lost to generate_image's own download), from
+		// drew in 40 s was lost to the old tool's own download), from
 		// public addresses or the vendor's own host only: the URL is in
 		// its answer, which the request can steer (vendorClient). One
 		// that can't be fetched is answered by its URL all the same, never
@@ -2185,7 +2185,7 @@ func inline(format string) bool { return strings.EqualFold(format, "b64_json") }
 // at the least: as long as drawTimeout where Settings gives drawing longer,
 // as a vendor slow to draw can be as slow to hand the image over. A slow
 // download goes on while it moves: a 4K PNG is 10 MB and more, and a cap
-// on the whole of it (generate_image's was 2 minutes) lost one that was
+// on the whole of it (the old tool's was 2 minutes) lost one that was
 // still coming (#1576).
 var (
 	ImageStall   = time.Minute

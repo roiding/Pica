@@ -52,7 +52,7 @@ func TestDrainOnSignal(t *testing.T) {
 	t.Cleanup(func() { lingerSleep = old })
 	t.Setenv("MAGPIE_DRAIN", "")
 
-	drainOnSignal(nil, syscall.SIGTERM) // magpie web beside another magpie's gateway
+	drainOnSignal(nil, syscall.SIGTERM) // pica web beside another magpie's gateway
 
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGHUP} {

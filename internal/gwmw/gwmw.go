@@ -33,6 +33,10 @@ type Info struct {
 	Stream   bool   `json:"stream"`
 	Path     string `json:"path"`
 	Agent    string `json:"agent,omitempty"`
+	// Key is the gateway key that authenticated this request, by id,
+	// never its secret; empty when no key did. Scope matches it before
+	// the gateway picks a provider.
+	Key string `json:"key,omitempty"`
 	// Caller is the agent the request came from, here or on the first of
 	// the magpies that passed it on: what a plugin's chat.headers is told
 	// as input.caller. nil when no agent is known.
@@ -58,6 +62,24 @@ type Reject struct {
 	Message string
 }
 
+// Attempt is one upstream try as a middleware sees it after the vendor
+// answered and before magpie gives up on that candidate. Body is the
+// vendor's response when it is whole JSON; Error is what the vendor
+// said when it failed. Neither holds a body already sent to the agent.
+type Attempt struct {
+	Status int
+	Body   []byte
+	Error  []byte
+}
+
+// Repair is what an onAttempt hook asks of one try: a body for the next
+// attempt and whether that same candidate should be asked again before
+// failover moves on.
+type Repair struct {
+	Body  []byte
+	Retry bool
+}
+
 // Agent is a middleware on agents' requests.
 type Agent interface {
 	// Begin is asked as a request starts; nil leaves it alone
@@ -69,10 +91,32 @@ type Run interface {
 	// Request is the body the gateway, or the next middleware, gets; a
 	// Reject ends the request there
 	Request(body []byte) ([]byte, *Reject)
+	// Candidate runs hooks that need the provider, group or model of a
+	// candidate, which onRequest cannot know before routing. It returns
+	// the body for that candidate and a reject when a scoped onRequest
+	// turned the request away. Each call starts from the same body left
+	// by Request, so one try's changes never reach another's.
+	Candidate(body []byte, to To, target Target) ([]byte, *Reject)
+	// Bind says which candidate the reply's events and whole response
+	// belong to. The gateway binds again on failover, before that try's
+	// first write, so a hook scoped to another candidate isn't asked.
+	Bind(target Target)
 	// Wrap is the writer the reply goes through; done writes what it holds
 	Wrap(w http.ResponseWriter) (http.ResponseWriter, func())
 	// End is the request's end, after done
 	End()
+}
+
+// CandidateRunner is a Run with onRequest hooks scoped to a provider,
+// group or model: those dimensions aren't known when Request runs, so
+// the gateway asks Candidate for each try.
+type CandidateRunner interface {
+	Candidate(body []byte, to To, target Target) ([]byte, *Reject)
+}
+
+// Binder is a Run whose reply hooks need the candidate that answered.
+type Binder interface {
+	Bind(target Target)
 }
 
 // To is the provider a request is tried on, as a middleware is told it.
@@ -81,6 +125,10 @@ type To struct {
 	Name    string `json:"name"`
 	Account string `json:"account,omitempty"` // the subscription's kind (claude, antigravity, …); empty for a key
 	Model   string `json:"model"`             // the model asked of it, by its id there
+	// Agent, Group and Key are for a plugin's declared scope; empty when
+	// the gateway doesn't know it. A request for a group names the group
+	// here (Group), whichever member the try is on.
+	Group string `json:"group,omitempty"`
 	// Origin is the scheme://host[:port] the provider is sent to, with no
 	// userinfo, path, query or fragment (provider.UpstreamOrigin); empty for a
 	// plugin, or a provider whose protocols go to different hosts.
@@ -91,7 +139,7 @@ type To struct {
 // tried on is sent: Tried is that try's body, in the agent's API, and
 // changes no other try's.
 type Tried interface {
-	Tried(body []byte, to To) []byte
+	Tried(body []byte, to To, target Target) []byte
 }
 
 // Account is the subscription account a request is about to be tried on,
@@ -109,7 +157,22 @@ type Account struct {
 // goes on to the next as it does past an account that can't be used,
 // resting nothing. by names the middleware that said so.
 type Accounts interface {
-	Account(a Account) (skip bool, by string)
+	Account(a Account, target Target) (skip bool, by string)
+}
+
+// Attempts is a Run that plugins can ask to repair one upstream try
+// before the gateway decides whether to fail over from it.
+type Attempts interface {
+	Attempt(body []byte, to To, attempt Attempt, target Target) Repair
+}
+
+// Target is the production scope of a try after failover has picked the
+// candidate actually sent. A plugin with no declared scope ignores it.
+type Target struct {
+	Provider, Group, Model, Agent, Key, Protocol string
+	// Extra holds only the fields the routing this request uses asked a
+	// plugin's strategy for. It is nil for ordinary routings.
+	Extra map[string]any
 }
 
 // Masker masks what magpie sends to a vendor and puts the values back in

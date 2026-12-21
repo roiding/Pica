@@ -1,8 +1,8 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// kawa_tsura on X: a group from the gallery named a classifier this magpie
-// couldn't ask, the import had no way to change it, and it failed with
-// "magpie knows no model ... to classify with". The preview now shows the
-// classifier as importing makes it (magpie's pick in place of the shared
+// kawa_tsura on X: a copied group named a classifier this magpie couldn't
+// ask, the import had no way to change it, and it failed with "magpie
+// knows no model ... to classify with". The preview now shows the
+// classifier as importing makes it (magpie's pick in place of the copied
 // one, said so), a click picks another or none, and Import posts that
 // pick (use.classifier). At 420px, in every language, Chromium and WebKit.
 const assert = require("node:assert/strict");

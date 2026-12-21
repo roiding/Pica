@@ -58,7 +58,7 @@ func extraFiles(t *testing.T) []string {
 	return out
 }
 
-// magpie library instructions extra <agent> sets, shows and clears what
+// pica library instructions extra <agent> sets, shows and clears what
 // one agent gets besides the shared text, and writes it into its file
 // once the agent is switched on.
 func TestLibraryInstructionsExtraCmd(t *testing.T) {
@@ -131,7 +131,7 @@ func TestLibraryInstructionsExtraNotOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "isn't switched on") || !strings.Contains(out, "magpie library instructions agents") {
+	if !strings.Contains(out, "isn't switched on") || !strings.Contains(out, "pica library instructions agents") {
 		t.Errorf("no warning: %s", out)
 	}
 	r := instrRowOf(t, "codex")

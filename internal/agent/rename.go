@@ -26,7 +26,7 @@ func RenameProvider(from, to string) ([]string, error) {
 		return moved, err
 	}
 	if from != to {
-		for _, a := range Detected() {
+		for _, a := range DetectedIn(Supported()) {
 			if a.RenameRefs == nil || a.handWired() || migrationOwned(a) {
 				continue
 			}
@@ -147,7 +147,7 @@ func relisted(id, listed string, save func() error) ([]string, error) {
 // be told to skip them while it runs.
 func holdForeignSync() func() {
 	var ids []string
-	for _, a := range Detected() {
+	for _, a := range DetectedIn(Supported()) {
 		if migrationOwned(a) {
 			ids = append(ids, a.ID)
 		}
@@ -178,7 +178,7 @@ func renameRefs(renamed func(ref string) (string, bool), rename func() error) ([
 	}
 	var moves []move
 	var kept []*Agent
-	for _, a := range Detected() {
+	for _, a := range DetectedIn(Supported()) {
 		// a provider named magpie written by hand is the user's, the
 		// models it names too (handWired); a client another gateway owns
 		// is not ours to move either

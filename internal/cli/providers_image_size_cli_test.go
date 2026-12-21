@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// magpie provider set image-size=1024 fits every image of a request to the
+// pica provider set image-size=1024 fits every image of a request to the
 // provider to 1024 px before it is sent (loved0ln on X), show says so,
 // image-size=off sends them as they came again, and a size out of range
 // is refused and leaves the saved one alone.

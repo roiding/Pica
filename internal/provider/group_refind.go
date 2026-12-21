@@ -91,8 +91,5 @@ func RefindGroup(id string) error {
 	if err := store(f); err != nil {
 		return err
 	}
-	// its shared link and where it was imported from were the user's
-	// group's, as for one removed (groupshare)
-	groupsGone([]string{id})
 	return nil
 }

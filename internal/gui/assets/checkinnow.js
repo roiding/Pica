@@ -151,9 +151,7 @@ function checkinNowLine(r, who) {
     case "action_required":
       return { text: t("{user} needs your action", { user: who }) + why };
     case "own-app":
-      return { text: r.by === "trae"
-        ? t("{user}: Trae CN refused this check-in (9074: too many taking part); check in in the Trae CN app", { user: who })
-        : t("{user}: {name} only gives check-in credits to its own app; check in in the {name} app", { user: who, name: checkinVendorName(r) }) };
+      return { text: t("{user}: {name} only gives check-in credits to its own app; check in in the {name} app", { user: who, name: checkinVendorName(r) }) };
     default:
       return { bad: true, text: t("Couldn't check in {who}: {why}", { who, why: r?.msg || t("Check-in failed") }) };
   }
@@ -245,52 +243,6 @@ window.ciOwnAtFill = function (row, s, by, redraw = renderSettings) {
   row.hidden = false;
 };
 
-// relayCheckinField is the Check in field of relay id's editor, under
-// Advanced (dsl_492): its daily check-in on its site, with the access
-// token saved for its balance, and once on, its own time, its accounts
-// and Check in now. No password is kept: a site whose check-in asks for
-// a captcha says so, and is checked in by hand.
-window.relayCheckinField = function (id) {
-  const box = el("div", "list prefs ci-relay");
-  box.dataset.provider = id;
-  const draw = () => {
-    const s = prefs || {};
-    const r = (s.checkinRelays || []).find((x) => x.id === id);
-    if (!r) return box.replaceChildren();
-    const by = "relay:" + id;
-    const row = el("div", "row pref");
-    const who = el("div", "who");
-    who.append(el("div", "name", t("Daily check-in")), el("div", "sub",
-      [t("Checks each account in on {name}'s site once a day, with the access token saved for its balance", { name: r.name || id }), ...ciLines(r.checkins)].filter(Boolean).join(" · ")));
-    const segBox = el("div");
-    segBox.append(segs([["off", t("Off")], ["on", t("On")]], r.on ? "on" : "off", async (v) => {
-      try {
-        prefs = await writingPrefs(api("settings/relay-checkin", { provider: id, on: v === "on" }));
-        state.settings = prefs;
-        loadQuotas();
-      } catch (err) {
-        statusErr(err);
-      }
-      draw();
-    }));
-    row.append(who, segBox);
-    const accts = (s.checkinAccounts || []).filter((a) => a.by === by);
-    box.replaceChildren(row, ...r.on ? [
-      ciRow("ci-own-at", "ciOwnAtFill", s, by, draw),
-      ...accts.length > 1 ? accts.map((a) => ciRow("ci-acct", "ciAcctRowFill", a, draw)) : [],
-    ] : [], ...checkinNowRow(s, by));
-  };
-  // the switch and the accounts are Settings' (/api/settings), read
-  // once when no page has read them yet
-  if (prefs) draw();
-  else loadSettings().then(draw, statusErr);
-  // laid out as the editor's other check-ins and warm-ups (.prov-prefs):
-  // a Settings row's picks ran past the column at 420 wide (de)
-  const slot = el("div", "prov-prefs");
-  slot.append(box);
-  return field(t("Check in"), slot);
-};
-
 // ciLines: wbCheckinLine's, the accounts of one line said once
 // (leeoswald368), for Settings' Daily check-in rows, a built-in vendor's
 // and a plugin's (plugincheckins.js)
@@ -325,9 +277,7 @@ function wbCheckinLine(r) {
     case "action_required":
       return t("{user} needs your action", { user: ciWho(r) }) + (r.msg ? " · " + r.msg : "");
     case "own-app":
-      return r.by === "trae"
-        ? t("{user}: Trae CN refused this check-in (9074: too many taking part); check in in the Trae CN app", { user: ciWho(r) })
-        : t("{user}: {name} only gives check-in credits to its own app; check in in the {name} app", { user: ciWho(r), name: checkinVendorName(r) });
+      return t("{user}: {name} only gives check-in credits to its own app; check in in the {name} app", { user: ciWho(r), name: checkinVendorName(r) });
     default:
       return t("{user} couldn't check in, tried again later", { user: ciWho(r) });
   }

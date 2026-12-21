@@ -29,13 +29,11 @@ import (
 // written to a folder on this computer, the last few kept, and any of them
 // can be put back from Settings › Sync and backup.
 //
-// What goes in is what an export without the API keys holds, by the same
-// Collect(false): no key, no key-like header, no gateway key, no token, no
-// sign-in (and no proxy, autoCollect). There is no passphrase to seal with
-// here, so nothing that needs one is written; the file is the bundle as JSON, 0600 in a 0700 folder.
-// A restore of one is the export's import (Restore, every part): a provider
-// that came without a key keeps the one it has here, so going back to a
-// version never takes a key away.
+// What goes in is what an export holds: every provider and its keys, the
+// gateway keys, settings, profiles, the Library, plugin state and sign-ins,
+// sealed with the passphrase. A backup with no passphrase is never written.
+// An older plain backup is still read and restored, and the next one made
+// is sealed.
 
 // AutoConfig is how backups are made by themselves. It is this computer's
 // own, in autobackup.json beside the settings, never in a bundle or a sync.
@@ -46,12 +44,12 @@ type AutoConfig struct {
 	Hours int    `json:"hours,omitempty"` // between backups; 0 is DefaultHours
 	Keep  int    `json:"keep,omitempty"`  // backups kept of each kind; 0 is DefaultKeep
 	Dir   string `json:"dir,omitempty"`   // the folder; "" is AutoDefaultDir
-	// SignIns puts the sign-ins (subscription accounts, the plugins'
-	// sign-ins) in each backup too, sealed with Passphrase: the rest of an
-	// automatic backup is plain JSON without credentials. Off unless the
-	// user turns it on.
-	SignIns    bool   `json:"signIns,omitempty"`
+	// Passphrase seals every backup. An automatic backup never writes
+	// without it.
 	Passphrase string `json:"passphrase,omitempty"`
+	// SignIns is kept in autobackup.json so an old setting still parses;
+	// every backup carries sign-ins now.
+	SignIns bool `json:"signIns,omitempty"`
 	// NoSkills and NoMCP leave the Library's skills or MCP servers out
 	// of each scheduled backup (GenevaVelm7852 on X): a restore of one
 	// keeps this computer's. In unless the user turns one off.
@@ -146,9 +144,10 @@ func SaveAuto(c AutoConfig) error {
 	if c.Dir != "" && !filepath.IsAbs(c.Dir) {
 		return fmt.Errorf("the backup folder must be a full path, not %q", c.Dir)
 	}
-	if c.SignIns && c.Passphrase == "" {
-		return errors.New("sign-ins go in a backup sealed with a passphrase: set one")
+	if c.Passphrase == "" && !c.Off {
+		return errors.New("automatic backups are sealed with a passphrase: set one")
 	}
+	c.SignIns = false // accepted on read for compatibility; every backup carries sign-ins
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -178,55 +177,36 @@ type AutoBackup struct {
 	// passphrase set when it was made.
 	SignIns bool `json:"signIns,omitempty"`
 	sum     string
-	siSum   string
+	sealed  []byte
 }
 
-// autoFile is a backup as written: what it is and when, then the bundle,
-// with a hash of the bundle's bytes so a file damaged after it was written
-// is never offered.
+// autoFile is a backup as written: what it is and when, then the bundle
+// sealed (Sealed), with a hash of the bundle's bytes so a file damaged
+// after it was written is never offered. Bundle and SignIns read the plain
+// files an older magpie wrote, never one written now; SignIns was the
+// sign-ins sealed on their own, before the whole bundle was.
 type autoFile struct {
-	Format    string          `json:"format"`
-	Version   int             `json:"version"`
-	Reason    string          `json:"reason"`
-	Made      time.Time       `json:"made"`
-	App       string          `json:"app,omitempty"`
-	Providers int             `json:"providers"`
-	Library   bool            `json:"library"`
-	Sum       string          `json:"sum"`
-	Bundle    json.RawMessage `json:"bundle"`
-	// SignIns is the sign-ins (provider.SignIns as JSON) sealed with the
-	// passphrase (SealData), never in the clear; SignInsSum tells a
-	// backup's from the next one's without opening them.
+	Format    string    `json:"format"`
+	Version   int       `json:"version"`
+	Reason    string    `json:"reason"`
+	Made      time.Time `json:"made"`
+	App       string    `json:"app,omitempty"`
+	Providers int       `json:"providers"`
+	Library   bool      `json:"library"`
+	Sum       string    `json:"sum"`
+	// SealedSum is a hash of Sealed's bytes: a sealed file damaged after it
+	// was written is refused when it is listed, not only when decrypted.
+	SealedSum string `json:"sealedSum,omitempty"`
+	Bundle    json.RawMessage `json:"bundle,omitempty"`
+	// Sealed is Seal(bundle); it carries every part, sign-ins included.
+	Sealed []byte `json:"sealed,omitempty"`
+	// HasSignIns says the sealed bundle carries sign-ins, so the list can
+	// say so without the passphrase. Older sealed files lack it.
+	HasSignIns bool `json:"hasSignIns,omitempty"`
+	// SignIns is the old separate sign-ins blob, kept only so a backup from
+	// before whole-bundle sealing can still be restored.
 	SignIns    []byte `json:"signIns,omitempty"`
 	SignInsSum string `json:"signInsSum,omitempty"`
-}
-
-// autoSealed is the sign-ins an automatic backup carries, sealed.
-type autoSealed struct {
-	data []byte
-	sum  string
-}
-
-// autoSignIns seals the sign-ins here for an automatic backup, when c
-// has them go in one.
-func autoSignIns(c AutoConfig) (autoSealed, error) {
-	if !c.SignIns {
-		return autoSealed{}, nil
-	}
-	s, err := provider.CollectSignIns()
-	if err != nil {
-		return autoSealed{}, fmt.Errorf("the sign-ins couldn't be read: %w", err)
-	}
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return autoSealed{}, err
-	}
-	sum := sha256.Sum256(raw)
-	sealed, err := SealData(raw, c.Passphrase)
-	if err != nil {
-		return autoSealed{}, err
-	}
-	return autoSealed{data: sealed, sum: hex.EncodeToString(sum[:])}, nil
 }
 
 // autoName is a backup's file name; anything else in the folder (the
@@ -271,14 +251,19 @@ func bundleBytes(b Bundle) ([]byte, string, error) {
 // writeAuto writes b into dir as a backup made at now for reason, through
 // a temporary file renamed into place, so a backup cut short (the machine
 // going off mid-write) is never at a backup's name.
-func writeAuto(dir, reason string, b Bundle, si autoSealed, now time.Time) (AutoBackup, error) {
+func writeAuto(dir, reason, pass string, b Bundle, now time.Time) (AutoBackup, error) {
 	raw, sum, err := bundleBytes(b)
 	if err != nil {
 		return AutoBackup{}, err
 	}
+	sealed, err := Seal(b, pass)
+	if err != nil {
+		return AutoBackup{}, err
+	}
+	ss := sha256.Sum256(sealed)
 	f := autoFile{Format: autoFormat, Version: sealVersion(b), Reason: reason, Made: now.UTC(), App: b.App,
-		Providers: len(b.Providers), Library: b.Library != nil, Sum: sum, Bundle: raw,
-		SignIns: si.data, SignInsSum: si.sum}
+		Providers: len(b.Providers), Library: b.Library != nil, Sum: sum, SealedSum: hex.EncodeToString(ss[:]), Sealed: sealed,
+		HasSignIns: b.SignIns != nil}
 	data, err := json.Marshal(f)
 	if err != nil {
 		return AutoBackup{}, err
@@ -323,7 +308,7 @@ func writeAuto(dir, reason string, b Bundle, si autoSealed, now time.Time) (Auto
 		return AutoBackup{}, err
 	}
 	return AutoBackup{Name: name, Made: f.Made, Reason: reason, App: f.App, Size: int64(len(data)),
-		Providers: f.Providers, Library: f.Library, SignIns: len(si.data) > 0, sum: sum, siSum: si.sum}, nil
+		Providers: f.Providers, Library: f.Library, SignIns: b.SignIns != nil, sum: sum, sealed: sealed}, nil
 }
 
 var errNewer = errors.New("this backup was made by a newer magpie; update magpie to open it")
@@ -342,12 +327,22 @@ func readAuto(path string) (AutoBackup, autoFile, error) {
 	if f.Version < 1 || f.Version > maxSealVersion {
 		return AutoBackup{}, f, errNewer
 	}
-	s := sha256.Sum256(f.Bundle)
-	if hex.EncodeToString(s[:]) != f.Sum || (f.Reason != ReasonAuto && f.Reason != ReasonRestore) {
+	if f.Reason != ReasonAuto && f.Reason != ReasonRestore {
 		return AutoBackup{}, f, ErrCorrupt
 	}
+	if len(f.Sealed) == 0 {
+		s := sha256.Sum256(f.Bundle)
+		if hex.EncodeToString(s[:]) != f.Sum {
+			return AutoBackup{}, f, ErrCorrupt
+		}
+	} else if f.SealedSum != "" {
+		s := sha256.Sum256(f.Sealed)
+		if hex.EncodeToString(s[:]) != f.SealedSum {
+			return AutoBackup{}, f, ErrCorrupt
+		}
+	}
 	return AutoBackup{Name: filepath.Base(path), Made: f.Made, Reason: f.Reason, App: f.App, Size: int64(len(data)),
-		Providers: f.Providers, Library: f.Library, SignIns: len(f.SignIns) > 0, sum: f.Sum, siSum: f.SignInsSum}, f, nil
+		Providers: f.Providers, Library: f.Library, SignIns: f.HasSignIns || len(f.SignIns) > 0, sum: f.Sum, sealed: f.Sealed}, f, nil
 }
 
 // listAuto is the backups in dir, newest first: only files at a backup's
@@ -520,23 +515,13 @@ func pruneAuto(dir, reason string, keep int, now time.Time) {
 	}
 }
 
-// autoCollect is the setup as an export without keys holds it, and the
-// proxies (plugin downloads' too) taken out: it may name a password, the file isn't sealed, and
-// a restore keeps this computer's own proxy (KeepOwn) anyway. The
-// Library leaves off out (AutoConfig.libraryOff).
-func autoCollect(app string, off []string) (Bundle, error) {
-	b, err := Collect(false, app)
+// autoCollect is the setup as an export holds it: keys, plugin state,
+// sign-ins, and the Library's parts not left out (AutoConfig.libraryOff).
+// The bundle is always sealed before it is written.
+func autoCollect(c AutoConfig, app string, off []string) (Bundle, error) {
+	b, err := Collect(true, app)
 	if err == nil {
 		b.Library = b.Library.Leaving(off...)
-	}
-	if err == nil && b.Settings != nil {
-		s := *b.Settings
-		s.Proxy, s.ProxyCustom = "", ""
-		s.PluginProxy, s.PluginProxyCustom = "", ""
-		s.UpdateProxy, s.UpdateProxyCustom = "", ""
-		s.SyncProxy, s.SyncProxyCustom = "", ""
-		s.Proxies = nil
-		b.Settings = &s
 	}
 	return b, err
 }
@@ -552,7 +537,7 @@ func AutoTick(now time.Time, app string) (*AutoBackup, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.Off {
+	if c.Off || c.Passphrase == "" {
 		return nil, nil
 	}
 	dir := c.dir()
@@ -575,19 +560,21 @@ func AutoTick(now time.Time, app string) (*AutoBackup, error) {
 	if !last.IsZero() && !now.Before(last) && now.Sub(last) < c.every() {
 		return nil, nil
 	}
-	b, err := autoCollect(app, c.libraryOff())
+	b, err := autoCollect(c, app, c.libraryOff())
 	if err != nil {
 		return nil, err
 	}
-	si, err := autoSignIns(c)
-	if err != nil {
-		return nil, err
+	if _, sum, err := bundleBytes(b); err == nil && newest != nil && newest.sum == sum {
+		// Opened with the passphrase set now: another one is another backup,
+		// and nothing can say it is the same setup without opening it.
+		if prev, err := Open(newest.sealed, c.Passphrase); err == nil {
+			if _, prevSum, err := bundleBytes(prev); err == nil && prevSum == sum {
+				autoChecked = now // nothing changed, under the same passphrase: none made, looked at again in an interval
+				return nil, nil
+			}
+		}
 	}
-	if _, sum, err := bundleBytes(b); err == nil && newest != nil && newest.sum == sum && newest.siSum == si.sum {
-		autoChecked = now // nothing changed: none made, looked at again in an interval
-		return nil, nil
-	}
-	made, err := writeAuto(dir, ReasonAuto, b, si, now)
+	made, err := writeAuto(dir, ReasonAuto, c.Passphrase, b, now)
 	if err != nil {
 		return nil, err
 	}
@@ -604,16 +591,15 @@ func AutoNow(app string) (AutoBackup, error) {
 	if err != nil {
 		return AutoBackup{}, err
 	}
-	b, err := autoCollect(app, c.libraryOff())
-	if err != nil {
-		return AutoBackup{}, err
+	if c.Passphrase == "" {
+		return AutoBackup{}, errors.New("automatic backups are sealed with a passphrase: set one in Settings")
 	}
-	si, err := autoSignIns(c)
+	b, err := autoCollect(c, app, c.libraryOff())
 	if err != nil {
 		return AutoBackup{}, err
 	}
 	now := time.Now()
-	made, err := writeAuto(c.dir(), ReasonAuto, b, si, now)
+	made, err := writeAuto(c.dir(), ReasonAuto, c.Passphrase, b, now)
 	if err != nil {
 		return made, err
 	}
@@ -641,12 +627,20 @@ func AutoRestore(name, app string) (Result, AutoBackup, error) {
 		return Result{}, AutoBackup{}, err
 	}
 	var b Bundle
-	if err := json.Unmarshal(f.Bundle, &b); err != nil {
+	if len(f.Sealed) > 0 {
+		if c.Passphrase == "" {
+			return Result{}, AutoBackup{}, errors.New("this backup is sealed: set its passphrase in Settings")
+		}
+		b, err = Open(f.Sealed, c.Passphrase)
+		if err != nil {
+			return Result{}, AutoBackup{}, err
+		}
+	} else if err := json.Unmarshal(f.Bundle, &b); err != nil {
 		return Result{}, AutoBackup{}, ErrCorrupt
 	}
 	b.Created, b.App = f.Made, f.App
 	locked := false // sign-ins the passphrase set now doesn't open
-	if len(f.SignIns) > 0 {
+	if len(f.Sealed) == 0 && len(f.SignIns) > 0 {
 		var s provider.SignIns
 		raw, err := OpenData(f.SignIns, c.Passphrase)
 		if err == nil && json.Unmarshal(raw, &s) == nil {
@@ -655,16 +649,12 @@ func AutoRestore(name, app string) (Result, AutoBackup, error) {
 			locked = true
 		}
 	}
-	cur, err := autoCollect(app, nil) // the whole of it, to undo the restore
+	cur, err := autoCollect(c, app, nil) // the whole of it, to undo the restore
 	if err != nil {
 		return Result{}, AutoBackup{}, fmt.Errorf("couldn't back up the setup here first, so nothing was put back: %w", err)
 	}
 	now := time.Now()
-	si, err := autoSignIns(c)
-	if err != nil {
-		return Result{}, AutoBackup{}, fmt.Errorf("couldn't back up the setup here first, so nothing was put back: %w", err)
-	}
-	before, err := writeAuto(dir, ReasonRestore, cur, si, now)
+	before, err := writeAuto(dir, ReasonRestore, c.Passphrase, cur, now)
 	if err != nil {
 		return Result{}, AutoBackup{}, fmt.Errorf("couldn't back up the setup here first, so nothing was put back: %w", err)
 	}
@@ -676,11 +666,14 @@ func AutoRestore(name, app string) (Result, AutoBackup, error) {
 
 // AutoView is what Settings shows.
 type AutoView struct {
-	On     bool   `json:"on"`
-	Hours  int    `json:"hours"`
-	Keep   int    `json:"keep"`
-	Dir    string `json:"dir"`
-	Custom bool   `json:"custom"` // a folder the user picked
+	On bool `json:"on"`
+	// NeedsPassphrase: the setup is on but saved before every backup was
+	// sealed, so no backup is made until one is set.
+	NeedsPassphrase bool   `json:"needsPassphrase,omitempty"`
+	Hours           int    `json:"hours"`
+	Keep            int    `json:"keep"`
+	Dir             string `json:"dir"`
+	Custom          bool   `json:"custom"` // a folder the user picked
 	// Inside: the folder is in magpie's own, so a wiped disk or a
 	// reinstalled system takes the backups along with what they back up
 	// (two_2025. on Discord: everything is on C:, lost on a reinstall).
@@ -695,8 +688,9 @@ type AutoView struct {
 	// ICloudPath is the folder's path in iCloud Drive when it is there.
 	ICloud     bool   `json:"icloud,omitempty"`
 	ICloudPath string `json:"icloudPath,omitempty"`
-	// SignIns: backups have the sign-ins in them, sealed with the
-	// passphrase set (never sent: Passphrase says one is).
+	// SignIns is always true: every backup has sign-ins in it, sealed with
+	// the passphrase set (never sent: Passphrase says one is). Kept in the
+	// view for older pages and clients.
 	SignIns    bool `json:"signIns,omitempty"`
 	Passphrase bool `json:"passphrase,omitempty"`
 	// Skills and MCP: the Library's skills and MCP servers are in each
@@ -705,12 +699,15 @@ type AutoView struct {
 	MCP    bool `json:"mcp"`
 }
 
-// AutoStatus is the setup and the backups in its folder.
+// AutoStatus is the setup and the backups in its folder. A saved setup
+// without a passphrase, from before every backup was sealed, is off until
+// one is set: no plain backup is made.
 func AutoStatus() AutoView {
 	c, err := LoadAuto()
-	v := AutoView{On: !c.Off, Hours: int(c.every() / time.Hour), Keep: c.keep(), Dir: c.dir(), Custom: c.Dir != "", Backups: []AutoBackup{},
-		Inside: inside(c.dir(), settings.Dir()), SignIns: c.SignIns, Passphrase: c.Passphrase != "",
+	v := AutoView{On: !c.Off && c.Passphrase != "", Hours: int(c.every() / time.Hour), Keep: c.keep(), Dir: c.dir(), Custom: c.Dir != "", Backups: []AutoBackup{},
+		Inside: inside(c.dir(), settings.Dir()), SignIns: true, Passphrase: c.Passphrase != "",
 		Skills: !c.NoSkills, MCP: !c.NoMCP}
+	v.NeedsPassphrase = !c.Off && c.Passphrase == ""
 	v.ICloud, v.ICloudPath = ICloudDrive() != "", inICloud(v.Dir)
 	if err != nil {
 		v.On, v.Error = false, err.Error()

@@ -14,7 +14,7 @@ import (
 func TestProviderUserAgentPair(t *testing.T) {
 	p := provider.Provider{ID: "plan", Name: "Plan", Chat: "https://plan.example/v1", Key: "k"}
 	if err := applyPairs(&p, []string{"user-agent=magpie"}); err != nil || !p.MagpieUserAgent || p.PassesUserAgent() {
-		t.Fatalf("magpie: %v %v", p.MagpieUserAgent, err)
+		t.Fatalf("pica: %v %v", p.MagpieUserAgent, err)
 	}
 	if err := applyPairs(&p, []string{"user-agent=agent"}); err != nil || p.MagpieUserAgent || !p.PassesUserAgent() {
 		t.Fatalf("agent: %v %v", p.MagpieUserAgent, err)
@@ -40,7 +40,7 @@ func TestProviderCompactionPair(t *testing.T) {
 		t.Fatalf("native: %v %v", p.NativeCompaction, err)
 	}
 	if err := applyPairs(&p, []string{"compaction=magpie"}); err != nil || p.NativeCompaction {
-		t.Fatalf("magpie: %v %v", p.NativeCompaction, err)
+		t.Fatalf("pica: %v %v", p.NativeCompaction, err)
 	}
 	if err := applyPairs(&p, []string{"compaction=sometimes"}); err == nil || !strings.Contains(err.Error(), "native|magpie") {
 		t.Fatalf("a made-up value: %v", err)

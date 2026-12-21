@@ -66,6 +66,9 @@ func nameComputer(t *testing.T, name string) {
 // off a Mac, it isn't offered and can't be picked.
 func TestAutoBackupToICloud(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	root, _ := fakeICloud(t, false, "Studio")
 	if v := AutoStatus(); v.ICloud || v.ICloudPath != "" {
 		t.Fatalf("no iCloud Drive: offered %+v", v)
@@ -120,6 +123,9 @@ func TestAutoBackupToICloud(t *testing.T) {
 // that a folder can't hold is made one that it can.
 func TestAutoICloudEachMacItsOwn(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	root, _ := fakeICloud(t, true, "Work: Mac/2")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)
@@ -127,7 +133,7 @@ func TestAutoICloudEachMacItsOwn(t *testing.T) {
 	if v := AutoStatus(); v.ICloudPath != "magpie/Work- Mac-2" {
 		t.Fatalf("folder %q", v.ICloudPath)
 	}
-	if err := SaveAuto(AutoConfig{Dir: AutoStatus().Dir, Keep: 3, Hours: 24}); err != nil {
+	if err := SaveAuto(AutoConfig{Dir: AutoStatus().Dir, Keep: 3, Hours: 24, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	first, err := AutoTick(t0, "test")
@@ -188,6 +194,9 @@ func TestAutoUnreadIsUnknown(t *testing.T) {
 		t.Skip("root reads a file of any mode")
 	}
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	fakeICloud(t, true, "Studio")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)
@@ -229,12 +238,15 @@ func TestAutoUnreadIsUnknown(t *testing.T) {
 // too is the file.
 func TestAutoICloudPlaceholder(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	_, asks := fakeICloud(t, true, "Studio")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)
 	}
 	dir := AutoStatus().Dir
-	if err := SaveAuto(AutoConfig{Dir: dir, Keep: 1, Hours: 24}); err != nil {
+	if err := SaveAuto(AutoConfig{Dir: dir, Keep: 1, Hours: 24, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	stub := func(name string) string {
@@ -285,12 +297,15 @@ func TestAutoICloudPlaceholder(t *testing.T) {
 // listed, put back or removed, and the backups beside it work as before.
 func TestAutoICloudConflictCopy(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	fakeICloud(t, true, "Studio")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)
 	}
 	dir := AutoStatus().Dir
-	if err := SaveAuto(AutoConfig{Dir: dir, Keep: 1, Hours: 1}); err != nil {
+	if err := SaveAuto(AutoConfig{Dir: dir, Keep: 1, Hours: 1, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := AutoTick(t0, "test")
@@ -325,6 +340,9 @@ func TestAutoICloudConflictCopy(t *testing.T) {
 // out): unknown, said, and no plain folder made where iCloud Drive's was.
 func TestAutoICloudSignedOut(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	root, _ := fakeICloud(t, true, "Studio")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)
@@ -352,6 +370,9 @@ func TestAutoICloudSignedOut(t *testing.T) {
 // takes), its download is asked for, and once it is down it is listed.
 func TestAutoICloudDataless(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	_, asks := fakeICloud(t, true, "Studio")
 	if err := UseICloud(); err != nil {
 		t.Fatal(err)

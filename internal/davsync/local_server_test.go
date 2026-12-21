@@ -18,8 +18,7 @@ import (
 // its place nor is taken from it, and syncs either way leave both as they
 // are.
 func TestLocalServerThroughSync(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	_, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) {

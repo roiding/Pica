@@ -25,7 +25,7 @@ const tr = (lang, k, vars = {}) => {
   return s.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
 };
 
-const base = { on: true, kind: "s3", url: "s3://bkt/magpie", user: "AKID", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: new Date(Date.now() - 60000).toISOString() };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: new Date(Date.now() - 60000).toISOString() };
 
 function serve(lang, posts) {
   const settings = {
@@ -120,6 +120,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const tick = tickL.locator("input");
         assert.equal(await tick.count(), 1, "the tick is under Advanced");
         assert.equal(await tick.isChecked(), false);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         assert.ok(!("providerSettingsHere" in await waitPost(1)), "an old setup posted providerSettingsHere");
         await form.waitFor({ state: "detached" });
@@ -129,6 +130,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await click(adv.locator("summary"));
         await click(tick);
         await noneWider(page);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         assert.equal((await waitPost(2)).providerSettingsHere, true);
         await form.waitFor({ state: "detached" });
@@ -144,6 +146,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await tickL.waitFor({ state: "visible" });
         await click(tick);
         await noneWider(page);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         assert.equal((await waitPost(3)).providerSettingsHere, false, "unticked posts providerSettingsHere: false");
         await form.waitFor({ state: "detached" });

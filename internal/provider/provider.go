@@ -1239,24 +1239,7 @@ func All() []Provider {
 // account's keys and headers, to read one (~15 MB in 2 minutes of an
 // idle magpie with its window open).
 func sharedAll() []Provider {
-	held := heldOf("all", allProviders)
-	// asked once, from the settings a held look has read already: asked for
-	// each account, settings.json was parsed for every account of every
-	// model's price (agent.magpieModels, the GUI's drift every 15s and dsh's
-	// round every 30s), most of an idle magpie's CPU (xsw on Discord)
-	off := sync.OnceValue(func() bool { return settings.AccountDiscoveryOffIn(heldSettings()) })
-	for i, p := range held {
-		if p.Account != nil && off() && !p.publicAccount() {
-			out := held[:i:i] // the first append copies
-			for _, p := range held[i+1:] {
-				if p.Account == nil || p.publicAccount() {
-					out = append(out, p)
-				}
-			}
-			return out
-		}
-	}
-	return held
+	return heldOf("all", allProviders)
 }
 
 // clone is p with its settings unshared: slices, maps and pointers copied.
@@ -2089,10 +2072,6 @@ func add(p Provider, once bool) (string, error) {
 	p.ID, p.Name = freeID(p.ID), freeName(p.Name)
 	if err := Save(p); err != nil {
 		return p.ID, err
-	}
-	if p.Preset != "" {
-		// a provider added from a partner counts for it (partner_events.go)
-		CountPartner(PartnerAdded, p.Preset)
 	}
 	return p.ID, nil
 }

@@ -1124,12 +1124,10 @@ whose reply it knows (new-api's `/api/usage/token` and `/api/user/self`, a
 sub2api panel's `/api/v1/user/profile`, OpenAI's `credit_grants`), following
 the URL as it is typed; any other URL keeps the example.
 
-`cli-update.test.cjs` draws the agents' CLI versions on the Agents page
-(#202) from a faked API: the version after each name, "Update to x.y.z" only
-where magpie knows how the CLI was installed, the rows' height kept, an
-update clicked with the view scrolled (busy, then the new version, the page
-left where it was), a failed one giving its reason and the pill back, and
-the words in Chinese. Nothing is installed.
+Pica reads the agents' CLI versions and lists them; it installs, updates
+and uninstalls none of them, so the Agents page has no Update pill, no
+Update all and no Install another agent list. `agent-plugin-agents.test.cjs`
+covers the one row there that names another agent, the ones a plugin adds.
 
 `panel-profiles.test.cjs` saves a profile in the tray panel with the list
 scrolled to its end: "＋ Save current" opens the name field beside it, the
@@ -1235,29 +1233,8 @@ cny (#212): the Usage page's total converts, the row's tooltip carries the
 rate, picking it with the settings list scrolled well down moves nothing,
 and the choice survives a reload — in English and Chinese.
 
-`context-window.test.cjs` opens Usage's Context tab: each agent's score, its
-grade and tags, its sessions counted one or many, the score bars toned by how
-much of them there is; a refresh with the same answer keeps the pane; a
-session opened draws its latest request's window in 400 cells without moving
-the page, a cell hovered names its part and what is largest in it, and the
-Tools tab of the contents lists only tools; nothing scrolls sideways — in
-Chromium and WebKit, in English, Chinese, Japanese and German, at 1100px and
-420px. With the state answering after the history, the cards drawn by the
-agents' ids take their names once it is in, though the history is the same.
-
-`context-upstream.test.cjs` draws supermc5657's request (Discord: Pi through
-the agy-cli plugin, 11.3K counted where Pi sent 1.5K): the legend shows Pi's
-system prompt at 651 and its tools at 812, and the 9.9K the vendor counted
-beyond them as Added upstream, in a plain grey that is no part's colour and
-not the free cells'; its grid cells, its map tile and its legend entry open
-no text, it is no tab of the contents, Pi's own parts still open, and the
-state's tip says what was added upstream; nothing scrolls sideways — in
-Chromium and WebKit, in all five languages, at 1100px and 420px.
-`MAGPIE_ASSETS` selects older assets to see it fail; `BROWSER`, `LANGS` and
-`WIDTHS` narrow a run, and `ARTIFACT_DIR` keeps a screenshot of each card.
-
 `ctx-session-line.test.cjs` checks Routing's context card's "This session"
-line against Usage's Context attribution: only the lead's turns contribute,
+line against the gateway trace's attribution: only the lead's turns contribute,
 not subagent turns or tool-less side calls, and a subagent's own card has no
 lead-session line. The points, count and token figure match the session's
 conversation in Chromium and WebKit.
@@ -1445,7 +1422,7 @@ border. English and Chinese.
 
 `refresh-page.test.cjs` checks the header's refresh reads again what the
 page shown draws (#844): on Agents it looks for the agents again (one just
-installed shows, and leaves Install another agent), on Usage it reads the
+installed shows, and its CLI's version), on Usage it reads the
 allowances afresh, on Providers it refreshes the model lists. It never looks
 for a newer magpie (Settings › About's Check does), its tooltip says what it
 reads, and no click moves the page. Window and panel, English and Chinese.
@@ -2195,52 +2172,29 @@ app turned off left Windows' proxy at its port). The proxy line names the
 address found and says requests go direct until it runs again, in all five
 languages, at 1100px and 420px, Chromium and WebKit. The API is faked.
 
-`s3-sync.test.cjs` sets up sync to an S3 bucket from Settings (#296). It
-works as follows, in English and Chinese:
-
-- WebDAV is picked first. Picking S3 shows the fields for the endpoint,
-  bucket, prefix, region, access key, secret and path-style, each label
-  fitting its column. Switching between WebDAV and S3 leaves the page where
-  it was, and what was typed for WebDAV is still there after switching back.
-- With no bucket, the form says so and posts nothing.
-- Save posts `s3://bucket/prefix`, the access key as the user and the
-  secret as the password, together with the endpoint, region and path-style.
-  The row then reads "S3 sync" with the bucket and server.
-- Edit opens the form with S3 picked, marked "S3 · on", and the fields as
-  saved. The secret field is empty, with "saved" as its placeholder.
-
-`github-sync.test.cjs` checks that Settings offers GitHub beside WebDAV and
-S3 in English, Chinese, Traditional Chinese, Japanese and German at 900px and 440px. It verifies
-the owner/repo, optional folder and branch, separate GitHub token, passphrase
-and sync toggles are posted as expected, rejects an incomplete binding and
-reopens the saved setup with the token kept secret. The API is faked; the
-test never contacts GitHub.
-
-`sync-other-kind.test.cjs` checks that moving sync between WebDAV and S3
-keeps the other's settings (ARNO on Discord: trying S3 wiped the WebDAV
-address, user and password). With S3 synced to and a WebDAV server kept,
-the row ends "WebDAV settings kept", the form marks S3 "on" and says the
-WebDAV settings are kept; picking WebDAV, which leaves the page where it
-was, shows the kept address and user, the password as saved, says saving
-moves sync there and the button reads "Move sync to WebDAV". Saving posts
-that server with the password left empty for the one kept, and the row
-then reads "WebDAV sync", "S3 settings kept". English and Chinese,
-Chromium and WebKit, API faked. Before the fix the WebDAV fields were
-empty and nothing said which was on or kept.
+`sync-setup-text.test.cjs` checks copying a sync setup as sealed text from
+the open form and pasting it into the Nutstore WebDAV-only form on another
+computer: the paste asks for the passphrase, a wrong one is said, the right
+one opens the setup, fills its user, sealed server password and choices
+without guessing a password before it opens, and posts the fixed 坚果云
+address without the removed backend fields; the form has no backend
+picker. In all five languages, at 900px and 440px, Chromium and WebKit,
+API faked.
 
 `webdav-settings-refresh.test.cjs` checks the Settings page's sync row
-against a setup changed behind the window (#305: magpie webdav / magpie s3
-at the terminal): the faked `/api/davsync` answers differently between
-reads, and the window's focus — or the page becoming visible again — must
-re-read it, the row, its status and the form's ticks following what the CLI
-left (a WebDAV setup with agents and the library out, then an S3 one) rather
-than what the page first read. A focus while a form is open never rebuilds
-it: what was typed stays (#104). Off, the description is built from the
-view's toggles and names only what is turned on — providers without their
-API keys, no agents' models — as the CLI's list does; a view that says
-nothing of the toggles reads as the whole lot. English and Chinese,
-Chromium and WebKit. Before the fix, the row kept the first view it had
-read and the description was the hardcoded whole list.
+against a setup changed behind the window (#305: `pica webdav` at the
+terminal): the faked `/api/davsync` answers differently between reads, and
+the window's focus — or the page becoming visible again — must re-read it,
+the row, its status and the form's ticks following what the CLI left (a
+WebDAV setup with agents and the library out, then one with them back on)
+rather than what the page first read. A focus while a form is open never
+rebuilds it: what was typed stays (#104). Off, the description is built
+from the view's toggles and names only what is turned on — providers
+without their API keys, no agents' models — as the CLI's list does; a view
+that says nothing of the toggles reads as the whole lot, and the row is
+"WebDAV sync" whether on or off. English and Chinese, Chromium and WebKit.
+Before the fix, the row kept the first view it had read and the description
+was the hardcoded whole list.
 
 `market-have.test.cjs` checks that the Library's Discover cards follow
 the library without the window being focused again (#300). Removing a
@@ -2529,15 +2483,16 @@ unticked), each a click from a group; `?view=groups&newgroup=` opens the
 window on one, and the tray panel asks `window/main` for it. The page doesn't
 move, no left-border accent; English and Chinese, Chromium and WebKit.
 
-`request-archive.test.cjs` turns the request archive on and off from its
-switch at the top right of the Usage page's request list (Jorben on Discord):
-off unless turned on, refused with sync not set up with an s3:// bucket (the
-reason in the footer, the switch left off), on with one, the bucket in its
-tooltip, and a failed upload said beside it. The Gateway page has no switch
-any more, and its recent calls, even one the archive kept, show their own
-bodies with no "Fetch from archive" under them. No click moves the page; no
-left-border accent. English and Chinese, Chromium and WebKit, with
-`/api/plugins` faked.
+`request-archive.test.cjs` turns the local request archive on and off from
+its switch at the top right of the Usage page's request list (Jorben on
+Discord): off unless turned on, its tooltip gives the folder and size kept
+under, and a separate Request debug switch and local viewer sit beside it
+with their own status, action and error. A failed save is said beside the
+switch that failed, neither switch changes the other, and no click moves
+the page. The Gateway page has no switch any more, and its recent calls,
+even one the archive kept, show their own bodies with no "Fetch from
+archive" under them. No left-border accent. English and Chinese, Chromium
+and WebKit, with `/api/plugins` faked.
 
 `request-archive-usage.test.cjs` opens the request archive from the Usage
 page's Requests (jorben, #447): a request the archive kept names it in its
@@ -2982,12 +2937,10 @@ build/test/run.sh ui "$SHA" internal/gui/tests/routing-columns.test.cjs
 trace redraws it, at 440x620, 600x700, 900x500, 1200x600 and 1400x700, and
 checks that it stays there (#1249: in WebKit, container queries pulled it
 back). It also checks the stage, request and column layouts that those
-widths select. `context-scroll-end.test.cjs` does the same on Usage's
-Context tab, with a session open, across its timed reads. Both run in
-English and Chinese, on Chromium and WebKit.
+widths select. It runs in English and Chinese, on Chromium and WebKit.
 
 ```sh
-build/test/run.sh ui "$SHA" internal/gui/tests/routing-scroll-end.test.cjs internal/gui/tests/context-scroll-end.test.cjs
+build/test/run.sh ui "$SHA" internal/gui/tests/routing-scroll-end.test.cjs
 ```
 
 `routing-scroll-while-flying.test.cjs` wheels the Routing request list down
@@ -3069,17 +3022,28 @@ build/test/run.sh ui "$SHA" internal/gui/tests/cli-path.test.cjs
 ```
 
 `update-mirror.test.cjs` checks Settings › About › Download source (#893):
-the row says updates come from usemagpie.ai, then GitHub; Use a mirror… opens an address field,
-an http:// address is refused with the reason in red and the draft kept, an
-https:// one saved with Enter posts `/api/settings/update-mirror` and is
-shown, and Remove mirror posts an empty mirror. A download that failed through
-the mirror says so on the Version row and offers Download from GitHub, which
-posts the empty mirror then `/api/update/install`. No native select, no left
-border, no click scrolls. English and Chinese, Chromium and WebKit; the API
-is faked.
+the row says updates come from Pica's GitHub Releases, each checked against
+GitHub's SHA-256 digest, with an optional mirror; Use a mirror… opens an
+address field, an http:// address is refused with the reason in red and the
+draft kept, an https:// one saved with Enter posts
+`/api/settings/update-mirror` and is shown, and Remove mirror posts an empty
+mirror. A download that failed through the mirror says so on the Version row
+and offers Download from GitHub, which posts the empty mirror then
+`/api/update/install`. The "How mirrors work" link opens Pica's GitHub
+Releases page. No native select, no left border, no click scrolls. English
+and Chinese, Chromium and WebKit; the API is faked.
 
 ```sh
 build/test/run.sh ui "$SHA" internal/gui/tests/update-mirror.test.cjs
+```
+
+`settings-update-source.test.cjs` checks the removed Update source menu is
+not drawn in Settings › About or Network, and that Download source names
+Pica's GitHub Releases with an optional mirror, in every language at 1100 and
+420px, Chromium and WebKit; the API is faked.
+
+```sh
+build/test/run.sh ui "$SHA" internal/gui/tests/settings-update-source.test.cjs
 ```
 
 `update-network.test.cjs` checks the Version row after a download the

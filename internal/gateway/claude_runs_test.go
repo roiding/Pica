@@ -19,7 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// listClaudeRuns asks srv for its Claude Code runs as `magpie claude-code
+// listClaudeRuns asks srv for its Claude Code runs as `pica claude-code
 // runs` does, over loopback.
 func listClaudeRuns(t *testing.T, srv *Server) ClaudeRuns {
 	t.Helper()

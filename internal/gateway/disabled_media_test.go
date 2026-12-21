@@ -12,8 +12,8 @@ import (
 
 // An image or video model disabled in Settings › Models is refused by the
 // image and video routes (#1867), so no list offers it and Automatic never
-// picks it: /v1/models?kind=image,video, the Magpie Image MCP's choices
-// and AutoDrawer/AutoVideomaker leave it out, as /v1/models?kind=embedding
+// picks it: /v1/models?kind=image,video, the media model list and
+// AutoDrawer/AutoVideomaker leave it out, as /v1/models?kind=embedding
 // leaves out a disabled embedding model (apiListed).
 func TestDisabledMediaModelsLeaveTheLists(t *testing.T) {
 	grokSignedIn(t)
@@ -53,7 +53,7 @@ func TestDisabledMediaModelsLeaveTheLists(t *testing.T) {
 	}
 	for _, films := range []bool{false, true} {
 		if all, _ := mediaModels(films); slices.Contains(all, image) || slices.Contains(all, video) {
-			t.Errorf("disabled: the image MCP offers %v", all)
+			t.Errorf("disabled: the media list offers %v", all)
 		}
 	}
 }

@@ -19,14 +19,13 @@ var actorMarker = regexp.MustCompile(`"?x-openai-actor-authorization"?\s*[=:]\s*
 // Settings → Network and sharing → Advanced → Require a key on this
 // computer (mrchi110108 on X: the gateway on loopback answered any token,
 // so any program on this computer could spend the user's subscriptions).
-// Turned on, every agent magpie connected has the key it sends written
-// anew, and keeps working: no file still sends the gateway's token or one
-// naming an agent as a key, the local key is written as a key or, for an agent
-// magpie writes no key for, in its address, and a key sealed where it
-// can't be read back (Avibe's Model Hub, Kun's credential store, Nowledge
-// Mem's, Zed's in the system's) is sealed again; none drifts. Turned off,
-// every agent is back on the token, with no local key left anywhere, and
-// each is still magpie's to take back (Aside refused to be set again).
+// Turned on, every supported client magpie connected has the key it sends
+// written anew, and keeps working: no file still sends the gateway's token or
+// one naming an agent as a key, the local key is written as a key or, for a
+// client magpie writes no key for, in its address, and a key sealed where it
+// can't be read back (Zed's in the system's) is sealed again; none drifts.
+// Turned off, every supported client is back on the token, with no local key
+// left anywhere, and each is still magpie's to take back.
 func TestKeyHereRekeysEveryAgent(t *testing.T) {
 	t.Setenv("PICA_ADDR", "")
 	home, _ := codexHome(t, "", "")
@@ -40,17 +39,9 @@ func TestKeyHereRekeysEveryAgent(t *testing.T) {
 	oc := filepath.Join(home, ".opencode", "bin", "opencode")
 	writeFile(t, oc, "#!/bin/sh\n")
 	airOpenCodeAt(t, home, oc)
-	startAlma(t)
-	startShelley(t)
-	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
-	os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
-	craftFixture(t, home)
-	os.MkdirAll(filepath.Join(home, ".astrbot", "data"), 0o755)
-	os.WriteFile(filepath.Join(home, ".astrbot", "data", "cmd_config.json"), []byte(astrbotConfig), 0o644)
-	qwenpawFixture(t, home)
 	setPort(t, 3591)
 	var wired []*Agent
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if a.Check == nil || a.Launch != nil || a.WSL != "" {
 			continue
 		}
@@ -92,7 +83,7 @@ func TestKeyHereRekeysEveryAgent(t *testing.T) {
 		return out
 	}
 	files := theirs(filesWith(home, "127.0.0.1:3591"))
-	if len(files) < 20 {
+	if len(files) < 3 {
 		t.Fatalf("only %d files have the gateway's address: %v", len(files), files)
 	}
 	tokenSent := func(p string) []string {
@@ -168,7 +159,7 @@ func TestKeyHereRekeysEveryAgent(t *testing.T) {
 			t.Errorf("on: %s still sends the gateway's token %v:\n%s", strings.TrimPrefix(p, home), v, b)
 		}
 	}
-	if keyed := theirs(filesWith(home, k)); len(keyed) < 20 {
+	if keyed := theirs(filesWith(home, k)); len(keyed) < 3 {
 		t.Errorf("on: only %d files have the local key: %v", len(keyed), keyed)
 	}
 	for id, v := range sealed() {

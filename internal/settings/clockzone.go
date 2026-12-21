@@ -19,7 +19,6 @@ import (
 // The ClockZones keys: each names the setting whose times of day it holds.
 const (
 	ClockCheckin    = "checkinAt"
-	ClockBarkDaily  = "barkDaily"
 	ClockCodexWarm  = "codexWarmAts" // CodexWarmAt, the list's first, with it
 	ClockClaudeWarm = "claudeWarmAts"
 )
@@ -74,7 +73,7 @@ func (s *Settings) SetClockZone(key, zone string) {
 
 // ClocksSetIn is the settings page's save, s, over cur: cur's zones, and
 // zone (the browser's, "" when the save sent none) for each time of day
-// s changes. Bark's daily time is set on its own (SetClockZone there).
+// s changes.
 func (s *Settings) ClocksSetIn(cur Settings, zone string) {
 	s.ClockZones = cur.ClockZones
 	for _, c := range []struct {
@@ -120,8 +119,6 @@ func normalClockZones(s Settings) map[string]string {
 		switch k {
 		case ClockCheckin:
 			return s.CheckinAt != ""
-		case ClockBarkDaily:
-			return s.BarkDaily != ""
 		case ClockCodexWarm:
 			return len(s.CodexWarmAts) > 0
 		case ClockClaudeWarm:

@@ -1,9 +1,9 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // Sign-ins that work on one computer at a time, kept on the server for the
 // computer that has them (migken, plugins#2476):
-// - under Sign-ins in Sync's form, Advanced has the tick, shown only while
-//   Sign-ins is on; Save posts signInsPark, and a setup from before posts
-//   none at all;
+// - the sync form no longer offers the removed sign-ins or parked-sign-ins
+//   ticks; Advanced says sign-ins are always carried, and Save posts neither
+//   flag;
 // - another computer's set is a line under the sync's status with the
 //   computer, its subscriptions and a "Take them here…" button; Cancel in
 //   the confirmation posts nothing, Take posts davsync/take-parked with
@@ -27,7 +27,7 @@ const tr = (lang, k, vars = {}) => {
   return s.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
 };
 
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, signIns: true, last: new Date(Date.now() - 60000).toISOString() };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, signIns: true, last: new Date(Date.now() - 60000).toISOString() };
 const parked = [
   { computer: "c-old", name: "Old MacBook", at: new Date(Date.now() - 3 * 86400000).toISOString(), subs: ["MiniMax Code", "WorkBuddy"] },
   { computer: "c-gone", name: "Studio PC", at: new Date(Date.now() - 9 * 86400000).toISOString(), subs: ["Qoder"] },
@@ -55,7 +55,7 @@ function serve(lang, posts, takes, opts) {
     if (pathname === "/api/davsync/save") {
       const b = request.postDataJSON();
       posts.push(b);
-      sync = { ...sync, signIns: !!b.signIns, signInsPark: !!b.signInsPark };
+      sync = { ...sync, signIns: true, signInsPark: false };
       return json(sync);
     }
     if (pathname === "/api/davsync/take-parked") {
@@ -172,41 +172,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(errors, []);
       });
 
-      test(`${engine} ${width}px ${lang}: this computer keeps its own on the server only when ticked`, async (t) => {
+      test(`${engine} ${width}px ${lang}: the sync form no longer offers sign-in toggles`, async (t) => {
         const { page, list, first, errors, posts } = await open(engine, width, lang, t);
-        const edit = async () => {
-          await click(page, first.locator("button", { hasText: exact(w("Edit")) }));
-          return list.locator(".sync-form");
-        };
-        let form = await edit();
-        assert.equal(await form.locator("details.sync-advanced").evaluate((d) => d.open), true, "Advanced folded with sign-ins on");
-        const row = form.locator("label.sync-park");
-        await row.waitFor({ state: "visible" });
-        assert.equal((await row.textContent()).trim(), w("Keep the ones that work on one computer at a time on the server, for this computer"));
-        const box = row.locator("input");
-        assert.equal(await box.isChecked(), false);
+        await click(page, first.locator("button", { hasText: exact(w("Edit")) }));
+        const form = list.locator(".sync-form");
+        assert.equal(await form.locator("details.sync-advanced").evaluate((d) => d.open), false, "Advanced folded with nothing in it set");
+        await click(page, form.locator("details.sync-advanced summary"));
+        const say = form.locator(".sync-signins-say");
+        await say.waitFor({ state: "visible" });
+        assert.equal(await say.textContent(), w("Every sync carries subscription and plugin sign-ins, sealed with the passphrase. Anyone with the passphrase and the server's file can use those accounts. An account used on two computers can be signed out on one when the other renews it."));
+        assert.equal(await form.locator("label.tick", { hasText: w("Sign-ins: subscription accounts and plugin sign-ins") }).count(), 0, "the removed sign-ins tick is still shown");
+        assert.equal(await form.locator(".sync-park").count(), 0, "the removed parked-sign-ins tick is still shown");
         await noneWider(page);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(page, form.locator("button.primary"));
-        assert.ok(!("signInsPark" in await waitFor(page, posts, 1, "saves posted")), "an old setup posted signInsPark");
-        await form.waitFor({ state: "detached" });
-
-        form = await edit();
-        await click(page, box);
-        await click(page, form.locator("button.primary"));
-        assert.equal((await waitFor(page, posts, 2, "saves posted")).signInsPark, true);
-        await form.waitFor({ state: "detached" });
-
-        // opened again: ticked; the sign-ins unticked hide it and save it off
-        form = await edit();
-        await row.waitFor({ state: "visible" });
-        assert.equal(await box.isChecked(), true);
-        const siTick = form.locator("label.tick", { hasText: w("Sign-ins: subscription accounts and plugin sign-ins") }).locator("input");
-        await click(page, siTick);
-        await row.waitFor({ state: "hidden" });
-        await click(page, form.locator("button.primary"));
-        const off = await waitFor(page, posts, 3, "saves posted");
-        assert.equal(off.signIns, false);
-        assert.equal(off.signInsPark, false);
+        const saved = await waitFor(page, posts, 1, "saves posted");
+        assert.equal("signIns" in saved, false, "the form posted a removed signIns flag");
+        assert.equal("signInsPark" in saved, false, "the form posted a removed signInsPark flag");
         await form.waitFor({ state: "detached" });
         assert.deepEqual(errors, []);
       });

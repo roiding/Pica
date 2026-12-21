@@ -31,7 +31,7 @@ func pluginOut(t *testing.T, args ...string) (string, error) {
 	return out, err
 }
 
-// magpie library plugin import (#7429, jinpwng): Find plugins and Install
+// pica library plugin import (#7429, jinpwng): Find plugins and Install
 // from a terminal, through the call the page makes. An extension-only Pi
 // package is imported from a folder typed relative to the one you're in,
 // listed, and given to a project with the project command; anything
@@ -99,7 +99,7 @@ func TestLibraryPluginImportCmd(t *testing.T) {
 	}
 	for _, help := range [][]string{{"--help"}, {"help"}, {"import", "--help"}, {"import", "../pkgs/guard", "-h"}} {
 		out, err := pluginOut(t, help...)
-		if err != nil || !strings.Contains(out, "magpie library plugin import <source>") {
+		if err != nil || !strings.Contains(out, "pica library plugin import <source>") {
 			t.Errorf("library plugin %v: %v\n%s", help, err, out)
 		}
 	}
@@ -108,7 +108,7 @@ func TestLibraryPluginImportCmd(t *testing.T) {
 	}
 	// what main prints for --help anywhere in the words, before the command runs
 	for _, help := range [][]string{{"library", "plugin", "--help"}, {"library", "plugin", "import", "../pkgs/guard", "--help"}} {
-		if !helpAsked(help) || !strings.Contains(helpFor(help), "magpie library plugin import <source>") {
+		if !helpAsked(help) || !strings.Contains(helpFor(help), "pica library plugin import <source>") {
 			t.Errorf("magpie %v --help prints:\n%s", help, helpFor(help))
 		}
 	}
@@ -177,7 +177,7 @@ func TestLibraryPluginImportCmd(t *testing.T) {
 	}
 }
 
-// magpie library plugin update, on, off, agents and rm (#6137, bolin12):
+// pica library plugin update, on, off, agents and rm (#6137, bolin12):
 // a plugin from a folder is edited and fetched again from a terminal, as
 // the page's Update does, switched off and on, given to other agents and
 // removed, each through the call the page makes. A wrong word or an

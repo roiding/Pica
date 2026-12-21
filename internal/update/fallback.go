@@ -11,113 +11,69 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/source"
 )
 
-// A network that lets github.com through and nothing else (a company's
-// allow list: ssharpcc on X) can't reach usemagpie.ai's feed. When the
-// default feed fails, the newest release is read from GitHub itself:
-// yetone/magpie-releases' API, or, when the API is rate-limited, the
-// release page's redirect and the SHA256SUMS beside the files. Nothing
-// is configured. The result goes through Release.verify like the feed's,
-// and here a release must be signed whatever its version: the feed is the
-// only thing that may carry an unsigned old release, and this isn't the
-// feed. The files themselves are on github.com (Asset.GitHub), which
-// download already takes, with its API route.
-//
-// The Stable and Daily channels are the site's choice (a release a week,
-// a release a day), which GitHub's own release list can't give. The site
-// makes the pick and .github/workflows/channels.yml copies it each hour to
-// GitHub, as <channel>.json on yetone/magpie's channels branch
-// (channelsRepo, channelsRef): on Stable or Daily the release GitHub gives
-// is that pick's tag, never the newest (coldin04 on X: GitHub only on
-// Daily still asked usemagpie.ai, and couldn't update without it). The
-// pick names a version and nothing else; what is installed is held to the
-// signature as any other release is.
+// Pica's release source is GitHub itself. The API gives the newest
+// release and, for every asset, its browser download address, size and
+// GitHub-computed SHA-256 digest. The digest is what download checks;
+// an old feed that carries a signed checksum list is still verified.
+// Where the API is rate limited or unreachable, the release page's
+// redirect gives the tag alone. Every channel resolves to the same
+// latest release: Pica publishes no separate channel picks.
 
 // releaseRepo is where releases are published.
-const releaseRepo = "yetone/magpie-releases"
+const releaseRepo = "roiding/Pica"
 
-// feedWait is how long the feed has to answer when GitHub stands behind
-// it: a network that drops usemagpie.ai's packets would otherwise hold
-// the check for the client's ten minutes. A var for tests.
+// feedWait bounds the optional feed used by tests before GitHub is tried.
+// A var for tests.
 var feedWait = 20 * time.Second
-
-// siteFeed is the default feed; a var for tests.
-var siteFeed = Site + "/api/latest"
 
 // maxSmall bounds SHA256SUMS and its signature.
 const maxSmall = 1 << 20
 
-// channelsRepo and channelsRef are where GitHub keeps each channel's pick:
-// <channel>.json ({"version": "0.1.5000", "urgent": false}) on that
-// branch. Vars for tests.
-var (
-	channelsRepo = "yetone/magpie"
-	channelsRef  = "channels"
-)
-
-// fallsBack says whether a failed feed goes on to GitHub: the default
-// feed, on every channel, and not an ask already cancelled.
+// fallsBack says whether a failed configured feed goes on to GitHub.
 func fallsBack(ctx context.Context) bool {
-	return ctx.Err() == nil && Feed() == siteFeed && Source() == ""
+	return ctx.Err() == nil && Feed() != ""
 }
 
-// githubOnly says whether the release is read from GitHub alone, with no
-// try at the feed: Settings' GitHub only, on the default feed, on every
-// channel (Stable's and Daily's pick read from GitHub too).
+// githubOnly says whether the release is read from GitHub alone.
 func githubOnly() bool {
-	return Feed() == siteFeed && Source() == settings.UpdateSourceGitHub
+	return Feed() == ""
 }
 
 // githubLatest is channel's release as GitHub gives it, verified: the
 // newest on every version (""), the pick GitHub keeps on Stable or Daily.
 func githubLatest(ctx context.Context, lang, channel string) (*Release, error) {
-	want := ""
-	if channel != "" {
-		v, err := githubPick(ctx, channel)
-		if err != nil {
-			return nil, err
-		}
-		want = "v" + v
-	}
-	tag, notes, page, files, err := githubTag(ctx, want)
+	tag, notes, page, files, sums, err := githubTag(ctx, "")
 	if err != nil {
 		return nil, err
 	}
 	base := fmt.Sprintf("%s/%s/releases/download/%s/", githubWeb, releaseRepo, tag)
-	sums, err := githubFile(ctx, base+"SHA256SUMS", files["SHA256SUMS"].api)
-	if err != nil {
-		return nil, err
-	}
-	sig, err := githubFile(ctx, base+"SHA256SUMS.sig", files["SHA256SUMS.sig"].api)
-	if err != nil {
-		return nil, fmt.Errorf("%s has no signature: %w", tag, err)
-	}
 	rel := &Release{
 		Version: strings.TrimPrefix(tag, "v"),
 		Notes:   InLang(notes, lang),
 		URL:     page,
 		Assets:  map[string]Asset{},
-		Signed:  &Signed{Sums: sums, Sig: strings.TrimSpace(sig)},
 	}
 	if parse(rel.Version) == nil {
 		return nil, fmt.Errorf("GitHub's release tag %q is no version", tag)
 	}
-	// the names come from the signed list; verify() drops any other and
-	// gives each file its hash
-	for _, line := range strings.Split(sums, "\n") {
-		f := strings.Fields(line)
-		if len(f) != 2 {
+	if sums != nil {
+		sig, err := githubFile(ctx, base+"SHA256SUMS.sig", files["SHA256SUMS.sig"].api)
+		if err != nil {
+			return nil, fmt.Errorf("%s has no signature: %w", tag, err)
+		}
+		rel.Signed = &Signed{Sums: *sums, Sig: strings.TrimSpace(sig)}
+	}
+	for name, file := range files {
+		if name == "SHA256SUMS" || name == "SHA256SUMS.sig" || file.sha256 == "" {
 			continue
 		}
-		name := strings.TrimPrefix(f[1], "*")
-		if name == "" || strings.ContainsAny(name, `/\`) || name == "SHA256SUMS" || name == "SHA256SUMS.sig" {
-			continue
-		}
-		u := base + url.PathEscape(name)
-		rel.Assets[name] = Asset{URL: u, GitHub: u, API: files[name].api, Size: files[name].size}
+		rel.Assets[name] = Asset{URL: file.browser, GitHub: file.browser, API: file.api, Size: file.size, SHA256: file.sha256}
+	}
+	if len(rel.Assets) == 0 {
+		return nil, fmt.Errorf("%s names no installable asset with a GitHub SHA-256 digest", tag)
 	}
 	if err := rel.verify(); err != nil {
 		return nil, err
@@ -126,40 +82,17 @@ func githubLatest(ctx context.Context, lang, channel string) (*Release, error) {
 }
 
 type ghFile struct {
-	api  string
-	size int64
-}
-
-// githubPick is the version GitHub keeps as channel's pick (Stable or
-// Daily), read from the API, else from github.com (through the mirror the
-// user gave). A pick that can't be read is an error, never the newest
-// release: that would hand a week's releases to someone who chose one.
-func githubPick(ctx context.Context, channel string) (string, error) {
-	name := url.PathEscape(channel) + ".json"
-	b, err := githubSmall(ctx,
-		smallTry{u: fmt.Sprintf("%s/repos/%s/contents/%s?ref=%s", githubAPI, channelsRepo, name, url.QueryEscape(channelsRef)), accept: "application/vnd.github.raw"},
-		smallTry{u: mirrored(mirrorOf(ctx), fmt.Sprintf("%s/%s/raw/%s/%s", githubWeb, channelsRepo, channelsRef, name))})
-	if err != nil {
-		return "", fmt.Errorf("the %s channel's release on GitHub: %w", channel, err)
-	}
-	var pick struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal([]byte(b), &pick); err != nil {
-		return "", fmt.Errorf("the %s channel's release on GitHub: %w", channel, err)
-	}
-	v := strings.TrimPrefix(strings.TrimSpace(pick.Version), "v")
-	if parse(v) == nil {
-		return "", fmt.Errorf("the %s channel's release on GitHub names no version (%q)", channel, pick.Version)
-	}
-	return v, nil
+	api     string
+	browser string
+	size    int64
+	sha256  string
 }
 
 // githubTag is the release's tag, notes, page and the files the API
 // lists: want's ("v0.1.5000"), or the newest when want is "". The API is
 // asked first; limited or unreachable, want stands as it is, and the
 // newest comes from the release page's redirect, the tag alone.
-func githubTag(ctx context.Context, want string) (tag, notes, page string, files map[string]ghFile, err error) {
+func githubTag(ctx context.Context, want string) (tag, notes, page string, files map[string]ghFile, sums *string, err error) {
 	files = map[string]ghFile{}
 	which := "latest"
 	if want != "" {
@@ -179,18 +112,27 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 				Body   string `json:"body"`
 				Page   string `json:"html_url"`
 				Assets []struct {
-					Name string `json:"name"`
-					URL  string `json:"url"`
-					Size int64  `json:"size"`
+					Name   string `json:"name"`
+					URL    string `json:"url"`
+					Browser string `json:"browser_download_url"`
+					Size   int64  `json:"size"`
+					Digest string `json:"digest"`
 				} `json:"assets"`
 			}
 			if derr := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&gh); derr == nil && gh.Tag != "" && (want == "" || gh.Tag == want) {
 				for _, a := range gh.Assets {
 					if strings.HasPrefix(a.URL, githubAPI+"/") {
-						files[a.Name] = ghFile{api: a.URL, size: a.Size}
+						files[a.Name] = ghFile{api: a.URL, browser: a.Browser, size: a.Size, sha256: digestSHA256(a.Digest)}
 					}
 				}
-				return gh.Tag, gh.Body, gh.Page, files, nil
+				if _, ok := files["SHA256SUMS"]; ok {
+					raw, serr := githubFile(ctx, fmt.Sprintf("%s/%s/releases/download/%s/SHA256SUMS", githubWeb, releaseRepo, gh.Tag), files["SHA256SUMS"].api)
+					if serr == nil {
+						text := raw
+						sums = &text
+					}
+				}
+				return gh.Tag, gh.Body, gh.Page, files, sums, nil
 			}
 		} else {
 			aerr = fmt.Errorf("GitHub's API: %s", res.Status)
@@ -199,7 +141,7 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 	if want != "" {
 		// the tag is known: its files are fetched by their github.com
 		// address, and their names come from the signed list
-		return want, "", fmt.Sprintf("%s/%s/releases/tag/%s", githubWeb, releaseRepo, want), files, nil
+		return want, "", fmt.Sprintf("%s/%s/releases/tag/%s", githubWeb, releaseRepo, want), files, nil, nil
 	}
 	// the release page: /releases/latest redirects to /releases/tag/<tag>
 	c := *client
@@ -228,7 +170,21 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 		}
 		return
 	}
-	return tag, "", fmt.Sprintf("%s/%s/releases/tag/%s", githubWeb, releaseRepo, tag), files, nil
+	return tag, "", fmt.Sprintf("%s/%s/releases/tag/%s", githubWeb, releaseRepo, tag), files, nil, nil
+}
+
+func digestSHA256(digest string) string {
+	const prefix = "sha256:"
+	sum := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(digest)), prefix)
+	if len(sum) != 64 {
+		return ""
+	}
+	for _, c := range sum {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return ""
+		}
+	}
+	return sum
 }
 
 // githubFile reads a small release file from its github.com address (the

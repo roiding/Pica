@@ -206,7 +206,7 @@ func TestEveryAgentFieldNameWritesNothing(t *testing.T) {
 			before = homeFiles(t)
 		}
 	}
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		var names []string
 		for _, f := range a.Fields {
 			for _, n := range []string{f.Key, f.Label} {
@@ -230,9 +230,9 @@ func TestEveryAgentFieldNameWritesNothing(t *testing.T) {
 	}
 }
 
-// Claude Code's tiers are named as its model's aliases are: magpie claude
+// Claude Code's tiers are named as its model's aliases are: pica claude
 // opus sets its model to opus, as the docs have it, where another field's
-// name alone shows that field; magpie claude help says so.
+// name alone shows that field; pica claude help says so.
 func TestClaudeTierNamesSetTheModel(t *testing.T) {
 	cliHome(t)
 	path := writeHomeFile(t, filepath.Join(".claude", "settings.json"), "{\n  \"model\": \"claude-opus-4-5\",\n  \"theme\": \"dark\"\n}\n")
@@ -244,14 +244,14 @@ func TestClaudeTierNamesSetTheModel(t *testing.T) {
 		}
 	}
 	out, err := printed(t, func() error { return run([]string{"claude", "help"}) })
-	if err != nil || !strings.Contains(out, "\n  opus, sonnet, haiku and fable alone name the model: magpie claude opus sets its model to opus\n") {
-		t.Errorf("magpie claude help: %v\n%s", err, out)
+	if err != nil || !strings.Contains(out, "\n  opus, sonnet, haiku and fable alone name the model: pica claude opus sets its model to opus\n") {
+		t.Errorf("pica claude help: %v\n%s", err, out)
 	}
 	// in another case too, where Claude Code takes its aliases as they are
 	// spelled: the tier's field isn't shown for it
 	out, err = printed(t, func() error { return run([]string{"claude", "Opus"}) })
 	if err == nil || !strings.HasPrefix(err.Error(), `"Opus" is no model of Claude Code's`) || out != "" {
-		t.Errorf("magpie claude Opus: %v %q, want it refused as a model", err, out)
+		t.Errorf("pica claude Opus: %v %q, want it refused as a model", err, out)
 	}
 }
 
@@ -267,8 +267,8 @@ func TestClaudeUltracodeNamedAsAValue(t *testing.T) {
 	before := homeFiles(t)
 	for _, args := range [][]string{{"claude", "model", "ultracode"}, {"claude", "effort", "ultracode"}, {"claude", "effort", "Ultracode"}} {
 		out, err := printed(t, func() error { return run(args) })
-		if err == nil || !strings.HasSuffix(err.Error(), ": magpie claude ultracode on") || out != "" {
-			t.Errorf("magpie %s: %v %q, want it to say magpie claude ultracode on", strings.Join(args, " "), err, out)
+		if err == nil || !strings.HasSuffix(err.Error(), ": pica claude ultracode on") || out != "" {
+			t.Errorf("magpie %s: %v %q, want it to say pica claude ultracode on", strings.Join(args, " "), err, out)
 		}
 		if diff := filesChanged(before, homeFiles(t)); diff != "" {
 			t.Fatalf("magpie %s wrote:\n%s", strings.Join(args, " "), diff)
@@ -278,7 +278,7 @@ func TestClaudeUltracodeNamedAsAValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `"ultracode": true`) {
-		t.Errorf("magpie claude ultracode on wrote:\n%s", b)
+		t.Errorf("pica claude ultracode on wrote:\n%s", b)
 	}
 }
 
@@ -289,12 +289,7 @@ func TestClaudeUltracodeNamedAsAValue(t *testing.T) {
 // where magpie codex disconnect set model = "disconnect".
 func TestAgentDisconnect(t *testing.T) {
 	path := codexOnAdvanced(t)
-	// cindy is added through its own link: nothing is opened for it
-	oldOpen, oldLink := openInBrowser, appLink
-	t.Cleanup(func() { openInBrowser, appLink = oldOpen, oldLink })
-	openInBrowser = func(u string) { t.Errorf("opened %s", u) }
-	appLink = func(u string, _ func(string) error) error { t.Errorf("handed %s to its app", u); return nil }
-	// a Codex disconnected has its MCP servers synced, in the background
+	// a Codex disconnected has its MCP servers synced in the background
 	// (library's agent.Rewired): counted here, so nothing writes into
 	// the home after the test looked
 	var rewired []string
@@ -319,8 +314,13 @@ func TestAgentDisconnect(t *testing.T) {
 	if err != nil || !strings.Contains(out, "already") || filesChanged(before, homeFiles(t)) != "" {
 		t.Fatalf("disconnect again: %v\n%s", err, out)
 	}
-	if err := run([]string{"cindy", "disconnect"}); err == nil || !strings.Contains(err.Error(), "remove magpie in") {
-		t.Fatalf("disconnect an import-only agent: %v", err)
+	before = homeFiles(t)
+	out, err = printed(t, func() error { return run([]string{"cindy", "disconnect"}) })
+	if err == nil || !strings.Contains(err.Error(), "remove magpie in") || out != "" {
+		t.Fatalf("disconnect an import-only agent: %v %q", err, out)
+	}
+	if diff := filesChanged(before, homeFiles(t)); diff != "" {
+		t.Fatalf("disconnect an import-only agent wrote:\n%s", diff)
 	}
 	for _, args := range [][]string{{"--help"}, {"codex", "--help"}} {
 		out, err = printed(t, func() error { return run(args) })
@@ -360,7 +360,7 @@ func TestAgentDefaultInAnyCase(t *testing.T) {
 	}
 }
 
-// magpie claude sonnet, run by an agent that took it for a query of the
+// pica claude sonnet, run by an agent that took it for a query of the
 // sonnet tier, put Claude Code back on the DeepSeek endpoint it had before
 // magpie, which refused Sonnet with a 400, and printed only "✓ Claude Code
 // model sonnet" (#2000, marshalys). An alias set while Claude Code is on
@@ -377,22 +377,22 @@ func TestClaudeAliasSaysItTookMagpieOut(t *testing.T) {
 			}
 		}
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), "deepseek.invalid") {
-			t.Fatalf("Claude Code isn't on magpie:\n%s", b)
+			t.Fatalf("Claude Code isn't on pica:\n%s", b)
 		}
 		out, err := printed(t, func() error { return run([]string{"claude", alias}) })
 		b, _ := os.ReadFile(path)
-		if err != nil || !strings.HasPrefix(out, "✓ Claude Code model "+alias+"\n  disconnected from magpie: "+alias+" is Claude Code's own") ||
-			!strings.Contains(out, "magpie claude <model>") || !strings.Contains(string(b), "deepseek.invalid") {
-			t.Errorf("magpie claude %s: %v %q, want it to say magpie is out\n%s", alias, err, out, b)
+		if err != nil || !strings.HasPrefix(out, "✓ Claude Code model "+alias+"\n  disconnected from pica: "+alias+" is Claude Code's own") ||
+			!strings.Contains(out, "pica claude <model>") || !strings.Contains(string(b), "deepseek.invalid") {
+			t.Errorf("pica claude %s: %v %q, want it to say magpie is out\n%s", alias, err, out, b)
 		}
 		// set again, off magpie already: nothing to say
 		out, err = printed(t, func() error { return run([]string{"claude", alias}) })
 		if err != nil || strings.Contains(out, "disconnected") {
-			t.Errorf("magpie claude %s, off magpie: %v %q", alias, err, out)
+			t.Errorf("pica claude %s, off pica: %v %q", alias, err, out)
 		}
 	}
 	out, err := printed(t, func() error { return run([]string{"claude", "help"}) })
 	if err != nil || !strings.Contains(out, "they are Claude Code's own models, not magpie's: setting one takes magpie out") {
-		t.Errorf("magpie claude help: %v\n%s", err, out)
+		t.Errorf("pica claude help: %v\n%s", err, out)
 	}
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// #10276: magpie group and magpie groups agree with provider.ResolveRoute for
+// #10276: pica group and magpie groups agree with provider.ResolveRoute for
 // members served without appearing in provider.Served(): Codex's hidden
 // codex-auto-review and a model typed for a provider with no picks and no
 // fetched list (#2642). Models truly missing from a fetched list stay skipped.

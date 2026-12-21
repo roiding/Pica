@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// `magpie serve` runs on as the new version once an update is put in where
+// `pica serve` runs on as the new version once an update is put in where
 // it runs from (acezan on Discord: the service's serve ran on from
-// "magpie.real (deleted)" after `magpie web` updated the program they
+// "magpie.real (deleted)" after `pica web` updated the program they
 // share; #4335 on a Mac). Here the test binary, copied to magpie.real, is
 // a released serve on a port of the test's own; the update renames a new
 // program over it, a script that notes its pid and arguments. serve runs

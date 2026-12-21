@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/tui"
 )
 
-// magpie tui --gateway is gateway mode, as magpie web --gateway is; a word
+// pica tui --gateway is gateway mode, as pica web --gateway is; a word
 // it doesn't know starts nothing.
 func TestTUIGatewayFlag(t *testing.T) {
 	old := tuiRun
@@ -27,7 +27,7 @@ func TestTUIGatewayFlag(t *testing.T) {
 // none is here.
 func TestListNoAgentsSaysAgentConfig(t *testing.T) {
 	err := list(nil, true, 0)
-	if err == nil || !strings.Contains(err.Error(), "magpie agent config <agent> --gateway") {
+	if err == nil || !strings.Contains(err.Error(), "pica agent config <agent> --gateway") {
 		t.Fatalf("no agents: %v", err)
 	}
 }

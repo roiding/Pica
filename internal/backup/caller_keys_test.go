@@ -86,8 +86,8 @@ func TestGatewayKeysWithoutSecretsOrSettingsRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain, _ := json.Marshal(without)
-	if strings.Contains(string(plain), secret) || without.Settings.LANKey != "" || without.Settings.LANKeyID != "" {
-		t.Fatal("--no-keys backup contains a gateway credential")
+	if !strings.Contains(string(plain), secret) || without.Settings == nil || without.Settings.LANKey != secret || without.Settings.LANKeyID == "" || without.GatewayKeys == nil {
+		t.Fatal("Collect(false) returned a keyless bundle; the legacy bool is ignored")
 	}
 	home(t)
 	if err := access.ConfigureLAN(true, false); err != nil {
@@ -97,7 +97,10 @@ func TestGatewayKeysWithoutSecretsOrSettingsRestore(t *testing.T) {
 	if _, err := Restore(full, Parts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Restore(without, Parts{Settings: true}); err != nil {
+	// A keyless bundle from before every backup was whole still restores
+	// preferences without taking this machine's gateway key away.
+	legacy := Bundle{Version: 1, Keys: false, Settings: &settings.Settings{Theme: "light"}}
+	if _, err := Restore(legacy, Parts{Settings: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := settings.Load(); got.LANKey != current.LANKey || got.LANKeyID != current.LANKeyID {

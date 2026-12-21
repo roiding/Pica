@@ -3,7 +3,6 @@ package davsync
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"runtime"
@@ -33,8 +32,9 @@ func TestSyncUnchangedIsNotRead(t *testing.T) {
 				cond: true, putETag: c.putETag, lastModified: c.lastModified}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
+			useNutstoreServer(t, srv)
 			ctx := context.Background()
-			cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 			now := func(t *testing.T) {
 				t.Helper()
 				if err := Now(ctx); err != nil {
@@ -138,8 +138,9 @@ func TestPreviewReadsAsASync(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, cond: true, putETag: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(ctx); err != nil {
@@ -230,9 +231,10 @@ func TestSyncIgnoringConditions(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, putETag: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	newComputer(t).use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	for range 4 {
@@ -253,8 +255,9 @@ func TestSyncRateLimited(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	newComputer(t).use(t)
-	if err := Configure(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	fake.tooMany = true
@@ -290,43 +293,5 @@ func TestSyncRateLimited(t *testing.T) {
 	}
 	if backoff(errLogin, 30*time.Minute) != Every {
 		t.Fatal("another error waits longer")
-	}
-}
-
-// Through S3 as well: the read is sent with If-None-Match, signed with the
-// rest, and an object unchanged isn't sent again; a 503 SlowDown is the
-// server limiting requests.
-func TestS3Unchanged(t *testing.T) {
-	f, srv := newFakeS3(t)
-	newComputer(t).use(t)
-	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(f.config(srv)); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	for range 3 {
-		if err := Now(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	etag := f.etags["team x+y/magpie/magpie.magpie-backup"]
-	if want := []string{"GET", "PUT none:*", "GET none:" + etag, "GET none:" + etag}; !slices.Equal(f.log, want) || f.sent != 0 {
-		t.Fatalf("requests %q (%d bytes read), want %q", f.log, f.sent, want)
-	}
-
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "600")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>SlowDown</Code><Message>Please reduce your request rate.</Message></Error>`))
-	}))
-	defer slow.Close()
-	s, err := newS3(f.config(slow))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = s.get(ctx, version{})
-	var rl *rateLimited
-	if !errors.As(err, &rl) || backoff(err, Every) != 10*time.Minute || !strings.Contains(err.Error(), "S3 server is busy, or limiting") {
-		t.Fatalf("SlowDown: %v", err)
 	}
 }

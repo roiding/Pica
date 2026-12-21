@@ -4,7 +4,7 @@ package tui
 // go in, how requests spread over them and how long a conversation stays,
 // and the rules that send a turn to one of them first, with the classifier
 // that tells a message's intent. What the app's Routing view does, in the
-// terminal; the rules are typed as magpie group rule add takes them.
+// terminal; the rules are typed as pica group rule add takes them.
 
 import (
 	"fmt"
@@ -217,13 +217,13 @@ func (m model) updateGroups(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, saveGroup(g.ID, nextRouting, trf("%s routing changed", g.Name))
 	case "u":
 		// a found group the user changed, magpie's again (chen on Discord;
-		// the GUI's "Restore magpie's auto-discovered group"), asked first
+		// the GUI's "Restore pica's auto-discovered group"), asked first
 		if !provider.FoundChanged()[g.ID] {
 			return m, nil
 		}
 		if m.confirm != "refind/"+g.ID {
 			m.confirm = "refind/" + g.ID
-			m.flash, m.flashOK = trf("press u again to give %s back to magpie · history keeps your version", g.Name), false
+			m.flash, m.flashOK = trf("press u again to give %s back to pica · history keeps your version", g.Name), false
 			return m, nil
 		}
 		m.confirm = ""
@@ -231,7 +231,7 @@ func (m model) updateGroups(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if err := provider.RefindGroup(g.ID); err != nil {
 				return flashMsg{text: err.Error()}
 			}
-			return flashMsg{text: trf("%s is magpie's auto-discovered group again", g.Name), ok: true}
+			return flashMsg{text: trf("%s is pica's auto-discovered group again", g.Name), ok: true}
 		}
 	case "d":
 		if m.confirm != "group/"+g.ID {
@@ -292,11 +292,11 @@ func memberOptions(skip []string, self string) []agent.Option {
 func (m *model) openMemberPicker(p pickMsg) {
 	var skip []string
 	crumbs := []string{tr("routing"), p.newGroup, tr("first model")}
-	empty := tr("magpie has no models yet · add a provider first")
+	empty := tr("pica has no models yet · add a provider first")
 	if p.group != "" {
 		g, _ := findGroup(p.group)
 		skip, crumbs = g.Members, []string{tr("routing"), g.Name, tr("add a model")}
-		empty = tr("every model magpie has is in it")
+		empty = tr("every model pica has is in it")
 	}
 	m.pk = picker{
 		crumbs: crumbs,
@@ -349,7 +349,7 @@ func (m *model) openClassifier(g provider.Group) {
 		input:  newInput(tr("filter models · best a small fast one without reasoning")),
 		items:  list(),
 		relist: list,
-		empty:  tr("magpie has no models yet · add a provider first"),
+		empty:  tr("pica has no models yet · add a provider first"),
 		onPick: func(id string) tea.Cmd {
 			return saveGroup(g.ID, func(g *provider.Group) error { g.SetClassifiers(append([]string{id}, g.ClassifierMore...)); return nil }, trf("%s classifies with %s", g.Name, id))
 		},
@@ -515,7 +515,7 @@ func (m model) updateGroup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		in := newInput(tr("a tag, e.g. relay"))
 		in.SetValue(g.Family)
 		m.openAsk(ask{crumbs: []string{tr("routing"), g.Name, tr("family")}, input: in, empty: true,
-			hint: tr("agents can be shown only some families: magpie visible <agent> <family>"),
+			hint: tr("agents can be shown only some families: pica visible <agent> <family>"),
 			onEnter: func(v string) tea.Cmd {
 				return saveGroup(g.ID, func(g *provider.Group) error { g.Family = v; return nil }, trf("%s family %s", g.Name, dash(v)))
 			}})
@@ -655,7 +655,7 @@ func (m model) viewGroups() string {
 	for i := start; i < min(len(m.groups), start+visible); i++ {
 		g := m.groups[i]
 		if i == m.shown {
-			b.WriteString("\n" + pad + "  " + sFaint.Render(tr("removed · found by magpie, taken away: u brings one back")) + "\n")
+			b.WriteString("\n" + pad + "  " + sFaint.Render(tr("removed · found by pica, taken away: u brings one back")) + "\n")
 		}
 		marker, name := "  ", sName.Render(padRight(dash(g.Name), nameW))
 		if g.Hidden {
@@ -719,7 +719,7 @@ func (m model) viewGroup() string {
 		head = append(head, trf("family %s", g.Family))
 	}
 	if g.Auto {
-		head = append(head, tr("found by magpie: a change makes it yours"))
+		head = append(head, tr("found by pica: a change makes it yours"))
 	}
 	b.WriteString(pad + "  " + sMuted.Render(strings.Join(head, " · ")) + "\n")
 	if g.Note != "" {

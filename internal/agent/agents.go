@@ -42,12 +42,12 @@ func init() {
 	// a search's agent is any of the names the agent goes by
 	sessions.AgentNames = func() map[string][]string {
 		names := map[string][]string{}
-		for _, a := range All() {
+		for _, a := range Supported() {
 			names[a.ID] = append(append(names[a.ID], a.SharedName(), a.Name), a.Aliases...)
 		}
 		return names
 	}
-	// the Sessions page reads the sessions of the agents in WSL distros
+	// native session hooks stay wired for the off-by-default readers
 	sessions.WSLHomes = wslHomes
 	sessions.WSLRunning = WSLRunning
 	sessions.WSLListed = wslAnswered
@@ -371,7 +371,7 @@ var others = []*Agent{
 // wsl.exe that hangs held the Sessions and Usage pages' first open (Looks)
 // and the gateway's naming of a request's agent for its timeouts, ~10s
 // to 20s (shangyuan0818 on X).
-func Clients() []*Agent { return ClientsIn(local()) }
+func Clients() []*Agent { return ClientsIn(supportedLocal()) }
 
 // ClientsIn is Clients among all, a list of All() the caller has built
 // already.
@@ -386,8 +386,55 @@ func ClientsIn(all []*Agent) []*Agent {
 	return append(out, others...)
 }
 
-// All returns every agent magpie knows about, detected or not: its own,
-// then those plugins add.
+// SupportedIDs are the built-in clients Pica offers: its own wiring, its
+// Agents page and its CLI. The rest of this package's adapters stay for
+// migration records and their own tests, never as a client a user can pick.
+var SupportedIDs = map[string]bool{
+	"codex":    true,
+	"claude":   true,
+	"opencode": true,
+	"gemini":   true,
+	"pi":       true,
+	"dsh":      true,
+}
+
+// Supported is every agent Pica offers: the six built-in clients, Claude
+// Code's own config folders, the six in WSL's distros, then those plugins
+// add. Product paths that list or resolve a client use it, directly or
+// through one of the lists it builds.
+func Supported() []*Agent {
+	home, cfg := homes()
+	own := supportedOnMachine(home, cfg)
+	if wslLooks() {
+		own = append(own, wslSupportedAgentsOf(wslDistros())...)
+	}
+	return append(own, pluggedAgents(home, own, nil)...)
+}
+
+// SupportedKnown is Supported with the six clients in WSL's distros as
+// they were last listed, without waiting on wsl.exe (AllKnown's reasons).
+func SupportedKnown() []*Agent {
+	home, cfg := homes()
+	own := supportedOnMachine(home, cfg)
+	if wslLooks() {
+		own = append(own, wslSupportedAgentsOf(wslDistrosWithin(0))...)
+	}
+	return append(own, pluggedAgents(home, own, nil)...)
+}
+
+// supportedLocal is Supported without WSL's distros, which wsl.exe is
+// asked for: what a page that only names and draws agents builds, since a
+// hung wsl.exe held the Sessions and Usage pages' first open.
+func supportedLocal() []*Agent {
+	home, cfg := homes()
+	own := supportedOnMachine(home, cfg)
+	return append(own, pluggedAgents(home, own, nil)...)
+}
+
+// All returns every adapter this package knows about, detected or not:
+// its own, then those plugins add. It is not what Pica offers: use
+// Supported for every production list. It stays for migration records and
+// for the adapters' own tests, which name clients Pica no longer ships.
 func All() []*Agent {
 	home, cfg := homes()
 	own := builtins(home, cfg)
@@ -396,7 +443,7 @@ func All() []*Agent {
 
 // AllKnown is All() with the agents in WSL's distros as they were last
 // listed: it starts a listing but never waits on wsl.exe, for a page's
-// path (whether the Sessions page reads this machine's sessions), where a
+// path (the native session hooks), where a
 // hung wsl.exe held the first open for its timeouts (shangyuan0818 on X).
 func AllKnown() []*Agent {
 	home, cfg := homes()
@@ -421,6 +468,21 @@ func builtins(home, cfg string) []*Agent {
 	return append(onMachine(home, cfg), wslAgents()...)
 }
 
+// supportedOnMachine are the six built-in clients on this machine, with
+// Claude Code's other config folders, and but those a plugin serves now.
+func supportedOnMachine(home, cfg string) []*Agent {
+	own := []*Agent{
+		claude(home),
+		codex(home),
+		opencode(home, cfg),
+		gemini(home),
+		pi(home),
+		dsh(home),
+	}
+	own = append(own, claudeDirAgents(home)...)
+	return dropMoved(own)
+}
+
 // local is All() without the agents in WSL distros, which wsl.exe is asked
 // for: what start-up moves look in, on every command, `magpie version`
 // too, and the moves came before WSL agents. A wsl.exe that hangs held each
@@ -435,7 +497,7 @@ func local() []*Agent {
 // (no prefix: every argument after it is the agent's), that magpie starts
 // from the command line (Agent.Start); nil for none.
 func Starter(q string) *Agent {
-	for _, a := range local() {
+	for _, a := range SupportedKnown() {
 		if a.Start == nil {
 			continue
 		}

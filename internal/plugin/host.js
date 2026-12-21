@@ -291,7 +291,7 @@ function proxied(env) {
 // the host's: the host runs in magpie's config folder, beside
 // settings.json and providers.json, so whatever a program saved by a
 // relative name went there, and a tool told to write "providers.json"
-// would write over magpie's. The chat page plugin (magpie-chat) starts
+// would write over magpie's. A page plugin starts
 // the user's MCP servers this way and runs their tools for a model,
 // whose fetched pages and saved files (jiakun_zhao on 𝕏 asked whose
 // page_<hash>.html and magpie_*.md files they had found) belong in a
@@ -1474,6 +1474,56 @@ function accountKey(provider, account) {
   return accountsOf(readAuth(), provider)[0] ?? provider
 }
 
+// routeFieldsOf is the provider plugin's extra routing values as magpie
+// keeps them: model id → field → value, plus "" for the provider's own.
+function isFieldMap(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  const entries = Object.entries(value)
+  return entries.every(([, v]) => v && typeof v === "object" && !Array.isArray(v))
+}
+
+function mergeRouteFields(out, from) {
+  if (!from || typeof from !== "object" || Array.isArray(from)) return
+  for (const [name, value] of Object.entries(from)) {
+    if (name !== "" && name !== "common" && name !== "provider" && name !== "model") out[name] = value
+  }
+}
+
+function routeFieldsOf(provider, fields) {
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return {}
+  const common = {}
+  const named = {}
+  if (isFieldMap(fields)) {
+    for (const [key, value] of Object.entries(fields)) mergeRouteFields(named[key] ??= {}, value)
+    return named
+  }
+  const commonAlias = fields[""] ?? fields.common ?? fields.provider
+  mergeRouteFields(common, commonAlias)
+  for (const [name, value] of Object.entries(fields)) {
+    if (name === "" || name === "common" || name === "provider") continue
+    const model = name === "model" ? fields.model : value
+    if (isFieldMap(model)) mergeRouteFields(named[name] ??= {}, model)
+    else if (value !== undefined) common[name] = value
+  }
+  return Object.keys(common).length ? { "": common, ...named } : named
+}
+
+function accountRouteFieldsOf(key) {
+  const fields = readAuth()[key]?.routeFields
+  return fields && typeof fields === "object" && !Array.isArray(fields) ? routeFieldsOf(key.split("#")[0], fields) : {}
+}
+
+function routeFieldsForModel(fields, id, apiId, former) {
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return undefined
+  const out = routeFieldsOf(id, fields)
+  const names = [id, apiId, ...(Array.isArray(former) ? former : [])].filter((x) => typeof x === "string" && x !== "")
+  for (const name of names) {
+    const part = fields[name] ?? fields[id]?.[name]
+    if (isFieldMap(part)) mergeRouteFields(out[name] ??= {}, part)
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 // freshKey is where a new sign-in to provider goes: its own id while that
 // is free.
 function freshKey(provider) {
@@ -2561,6 +2611,7 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
     // request as the agent sent it (its bytes, path, query and headers),
     // which magpie then relays without a change of its own
     passthrough: cfg?.passthrough === true,
+    ...(cfg?.routeFields && typeof cfg.routeFields === "object" ? { routeFields: routeFieldsOf(id, cfg.routeFields) } : {}),
     models: {},
   }
   if (md) for (const m of Object.values(md.models ?? {})) out.models[m.id] = fromModelsDev(md, m)
@@ -2598,10 +2649,15 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
       ...(typeof m.searchTool === "boolean" ? { searchTool: m.searchTool } : was?.searchTool !== undefined ? { searchTool: was.searchTool } : {}),
       // and its own few words (tagOf), as the models hook's are
       ...(typeof m.tag === "string" ? { tag: m.tag } : was?.tag !== undefined ? { tag: was.tag } : {}),
+      // and its explicit peak-hour metadata, validated by peakOf
+      ...(m.peak !== undefined ? { peak: m.peak } : was?.peak !== undefined ? { peak: was.peak } : {}),
       // and the other APIs its vendor serves it on, by their AI SDK packages
       ...(Array.isArray(m.also) ? { also: m.also } : was?.also !== undefined ? { also: was.also } : {}),
       // and the ids it was listed by before (Model.Former)
       ...(Array.isArray(m.former) ? { former: m.former } : was?.former !== undefined ? { former: was.former } : {}),
+      // and its own routing values, told to a strategy that asks for
+      // them and to no other plugin
+      ...(m.routeFields && typeof m.routeFields === "object" ? { routeFields: routeFieldsForModel(id, m.routeFields, m.id ?? was?.api.id ?? key, m.former ?? was?.former) } : was?.routeFields !== undefined ? { routeFields: was.routeFields } : {}),
     }
   }
   const server = auths().get(id)?.spec
@@ -2638,7 +2694,8 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
     try {
       const given = JSON.parse(JSON.stringify(out))
       const l = { tried: false, lastOk: false }
-      const ask = () => listing.run(l, () => inScope(id, k, () => ph.models(given, { auth: authCopy(k), signal: ctl.signal, ...(refresh ? { refresh: true } : {}) })))
+      const askFields = routeFieldsOf(id, given.routeFields)
+      const ask = () => listing.run(l, () => inScope(id, k, () => ph.models(given, { auth: authCopy(k), routeFields: askFields, signal: ctl.signal, ...(refresh ? { refresh: true } : {}) })))
       const next = limit > 0 ? await inTime(ask, Math.max(limit - (Date.now() - began), 0), "the plugin's model list", ctl) : await ask()
       // a hook that asked its vendor, got no list and gave back the one it
       // was given fell back: magpie keeps the list it had, as a built-in
@@ -2655,6 +2712,8 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
       const why = next?.[Symbol.for("magpie.fellBackWhy")]
       if (out.fellBack) out.listError = (typeof why === "string" && why.trim()) || l.said || "the plugin couldn't get its vendor's list"
       out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
+      const route = routeFieldsOf(id, given.routeFields)
+      if (Object.keys(route).length) out.routeFields = { ...(out.routeFields ?? {}), ...route }
       refusedLists.delete(k)
       listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
     } catch (e) {
@@ -3063,6 +3122,74 @@ function tiersOf(v) {
   return out
 }
 
+// peakOf reads a model's explicit peak-hour metadata (m.peak): a multiplier
+// above 1, weekday windows with start < end, an optional IANA timezone
+// (UTC when absent), and optional excluded dates. Unknown keys or any invalid
+// field drop the whole peak object, so an older plugin or a bad row never
+// breaks the model list.
+function peakOf(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined
+  const allowed = ["multiplier", "timezone", "windows", "excludeDates"]
+  if (Object.keys(v).some((k) => !allowed.includes(k))) return undefined
+  if (typeof v.multiplier !== "number" || !Number.isFinite(v.multiplier) || v.multiplier <= 1 || v.multiplier > 1000) return undefined
+  let timezone
+  if (v.timezone !== undefined) {
+    if (typeof v.timezone !== "string" || !v.timezone.trim()) return undefined
+    timezone = v.timezone.trim()
+    if (timezone !== "UTC" && !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+$/.test(timezone)) return undefined
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone })
+    } catch {
+      return undefined
+    }
+  }
+  if (!Array.isArray(v.windows) || v.windows.length === 0 || v.windows.length > 16) return undefined
+  const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+  const windows = []
+  for (const w of v.windows) {
+    if (!w || typeof w !== "object" || Array.isArray(w)) return undefined
+    const keys = Object.keys(w)
+    if (keys.length !== 3 || !keys.includes("days") || !keys.includes("start") || !keys.includes("end")) return undefined
+    if (!Array.isArray(w.days) || w.days.length === 0 || w.days.length > 7) return undefined
+    const days = []
+    for (const d of w.days) {
+      if (typeof d !== "string") return undefined
+      const day = d.trim().toLowerCase()
+      if (!weekdays.includes(day)) return undefined
+      if (!days.includes(day)) days.push(day)
+    }
+    const clock = (s) => {
+      if (typeof s !== "string") return undefined
+      const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s.trim())
+      return m ? `${m[1]}:${m[2]}` : undefined
+    }
+    const start = clock(w.start)
+    const end = clock(w.end)
+    if (!start || !end || start >= end) return undefined
+    windows.push({ days, start, end })
+  }
+  let excludeDates
+  if (v.excludeDates !== undefined) {
+    if (!Array.isArray(v.excludeDates) || v.excludeDates.length > 1000) return undefined
+    excludeDates = []
+    for (const d of v.excludeDates) {
+      if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined
+      const [y, m, day] = d.split("-").map(Number)
+      const t = new Date(0)
+      t.setUTCFullYear(y, m - 1, day)
+      t.setUTCHours(0, 0, 0, 0)
+      if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== day) return undefined
+      if (!excludeDates.includes(d)) excludeDates.push(d)
+    }
+  }
+  return {
+    multiplier: v.multiplier,
+    ...(timezone !== undefined ? { timezone } : {}),
+    windows,
+    ...(excludeDates && excludeDates.length ? { excludeDates } : {}),
+  }
+}
+
 // providers lists each provider and its accounts' models, each asked
 // through its proxy (proxies[provider][key], "" the provider's own), as a
 // built-in fetches each account's list through the account's. A caller
@@ -3129,6 +3256,7 @@ function rowOf(id, a, keys, stored, p, own) {
   for (const q of own) for (const [k, m] of Object.entries(q?.models ?? {})) models[k] ??= m
   const ids = (q) => Object.values(q.models).filter((m) => m.status !== "deprecated").map((m) => m.id)
   const first = stored[keys[0]]
+  const routeFields = p.routeFields && typeof p.routeFields === "object" && !Array.isArray(p.routeFields) ? routeFieldsOf(id, p.routeFields) : {}
   // the provider's list is its accounts' union, so it fell back only when
   // no account told a list of its own: a lapsed account kept first beside
   // a live one doesn't say the provider fell back, and its list goes on
@@ -3171,6 +3299,7 @@ function rowOf(id, a, keys, stored, p, own) {
     searches: p.searches === true,
     deferredTools: p.deferredTools === true,
     passthrough: p.passthrough === true,
+    ...(Object.keys(routeFields).length ? { routeFields } : {}),
     maxConcurrency: concurrencyOf(a),
     maxAccounts: atOnceOf(a),
     signedIn: keys.length > 0,
@@ -3183,13 +3312,16 @@ function rowOf(id, a, keys, stored, p, own) {
       type: stored[k]?.type ?? "",
       accountId: whoOf(stored[k]),
       hint: hintOf(stored[k]),
+      ...(Object.keys(accountRouteFieldsOf(k)).length ? { routeFields: accountRouteFieldsOf(k) } : {}),
       models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
       fellBack: i === 0 ? !!p.fellBack : !!(own[i - 1]?.fellBack || own[i - 1]?.failed),
       listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
     })),
     models: Object.values(models)
       .filter((m) => m.status !== "deprecated")
-      .map((m) => ({
+      .map((m) => {
+        const peak = peakOf(m.peak)
+        return {
         id: m.id,
         name: m.name,
         npm: m.api?.npm ?? p.npm ?? "",
@@ -3244,7 +3376,9 @@ function rowOf(id, a, keys, stored, p, own) {
         // has as variants (agy-tui's claude-opus-5-5-low): a pick or a
         // setting naming one is this model's
         former: Array.isArray(m.former) ? m.former.filter((x) => typeof x === "string" && x !== "" && x !== m.id) : [],
-      })),
+        routeFields: m.routeFields && typeof m.routeFields === "object" ? routeFieldsForModel(id, m.routeFields, m.api?.id ?? m.id, m.former) : undefined,
+        ...(peak ? { peak } : {}),
+      }}),
   }
 }
 

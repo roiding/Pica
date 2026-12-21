@@ -9,6 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // TestClaudeCompactHeldToClaudeMax (ZeroX2017 on X, 0.1.4404): a
@@ -139,9 +140,8 @@ func TestClaudeTopCompactHeldToClaudeMax(t *testing.T) {
 	if top, _ := edit.GetJSON(path, "autoCompactWindow"); top != "1000000" {
 		t.Fatalf("top-level autoCompactWindow: %q; want 1000000: %s", top, readFile(path))
 	}
-	s, err := TuneRead(home, "claude", TuneCompact, "claude-opus-5-5")
-	if err != nil || s.Source != TuneLong || s.Value != "1048576" {
-		t.Fatalf("tune reads %+v, %v", s, err)
+	if got := settings.Load().CompactAt; got != 1048576 {
+		t.Fatalf("Long conversations lost the user's threshold: %d", got)
 	}
 }
 

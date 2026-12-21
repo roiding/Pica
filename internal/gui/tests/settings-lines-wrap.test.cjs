@@ -116,7 +116,7 @@ for (const engine of engines) {
       assert.ok(seen > 30, `only ${seen} setting rows were looked at`);
       // the reported rows were among them, and read whole
       await openPart(page, "models");
-      for (const sel of ["#imagesList .image-gen-vendor", "#imageMcpRow .sub"]) {
+      for (const sel of ["#imagesList .image-gen-vendor", "#imageGenRow > .who > .sub"]) {
         const s = page.locator(sel).first();
         await s.waitFor({ state: "attached" });
         if (await s.evaluate((e) => getComputedStyle(e).getPropertyValue("--hint").trim() === "1")) {

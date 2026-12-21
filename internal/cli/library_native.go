@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// libraryNativeCmd is magpie library native: what the plugins Codex and
+// libraryNativeCmd is pica library native: what the plugins Codex and
 // Claude Code (#7266) and the packages Pi installed themselves declare. It
 // writes nothing; the agent loads them, and whether one is loaded in a
 // session isn't known from its files. copy puts one of their MCP servers
@@ -63,7 +63,7 @@ func libraryNativeCmd(rest []string) error {
 	return nil
 }
 
-// libraryNativeCopy is magpie library native copy <server> [agent], the
+// libraryNativeCopy is pica library native copy <server> [agent], the
 // Library's Copy to the library (0xRichardH on X): the MCP server an
 // agent's own plugin declares, as a library server given to no agent yet.
 // A name more than one plugin declares needs the agent, and one plugin.
@@ -82,14 +82,14 @@ func libraryNativeCopy(name string, agent []string) error {
 	}
 	switch len(found) {
 	case 0:
-		return fmt.Errorf("no plugin an agent installed itself declares a server called %s (magpie library native lists them)", name)
+		return fmt.Errorf("no plugin an agent installed itself declares a server called %s (pica library native lists them)", name)
 	case 1:
 	default:
 		var ofs []string
 		for _, f := range found {
 			ofs = append(ofs, f.of)
 		}
-		return fmt.Errorf("%s is declared by %s: say which agent's (magpie library native copy %s <agent>)", name, strings.Join(ofs, ", "), name)
+		return fmt.Errorf("%s is declared by %s: say which agent's (pica library native copy %s <agent>)", name, strings.Join(ofs, ", "), name)
 	}
 	res, err := library.CopyNativeServer(found[0].agent, found[0].dir, name)
 	if err != nil {
@@ -100,6 +100,6 @@ func libraryNativeCopy(name string, agent []string) error {
 		return nil
 	}
 	fmt.Println(green.Render("✓"), name, "is in the library, given to no agent yet")
-	fmt.Println(muted.Render("  magpie library mcp agents " + name + " <a,b…> gives it to them"))
+	fmt.Println(muted.Render("  pica library mcp agents " + name + " <a,b…> gives it to them"))
 	return nil
 }

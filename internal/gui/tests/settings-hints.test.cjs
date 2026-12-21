@@ -3,8 +3,8 @@
 // shown on hover, so the page reads as its names and controls ("很简洁，很有
 // 呼吸感"). In the window, in both engines, at 1100px and 420px, in every
 // language, on Settings › Models:
-// - at rest a row's explanation is out of sight (Image generation's and its
-//   MCP server's), but still in the page, for a screen reader and the search;
+// - at rest a row's explanation is out of sight (Image generation's), but
+//   still in the page, for a screen reader and the search;
 // - the pointer resting on the row shows it whole in a card under or over
 //   the row, not over its name, and no row on the page moves;
 // - the pointer leaving the row takes the card away;
@@ -82,11 +82,11 @@ for (const engine of engines) {
         await page.goto("http://magpie.test/?view=settings&tab=models");
         await settingsDrawn(page);
         await openPart(page, "models");
-        const mcp = page.locator("#imageMcpRow");
-        await mcp.waitFor();
-        const hint = mcp.locator(":scope > .who > .sub").first();
+        const image = page.locator("#imageGenRow");
+        await image.waitFor();
+        const hint = image.locator(":scope > .who > .sub").first();
         const text = (await hint.textContent()).trim();
-        assert.ok(text.length > 20, "the MCP server row has its explanation");
+        assert.ok(text.length > 20, "the image model row has its explanation");
 
         // at rest: out of sight, but in the page
         assert.equal(await hint.evaluate(inSight), false, "the explanation shows at rest");
@@ -98,27 +98,19 @@ for (const engine of engines) {
         const warn = page.locator("#imagesList .image-gen-hidden");
         await warn.waitFor({ state: "attached" });
         assert.equal(await warn.evaluate(inSight), true, "the unticked image model's warning is out of sight");
-        // a line with something to press in it stays in sight, as it is
-        // drawn: given a link, the MCP line shows; the link gone, it rests
-        // again (settingshints.js marks it .acts; Safari 15.0 has no :has())
-        await hint.evaluate((e) => e.append(Object.assign(document.createElement("a"), { href: "#", textContent: "Open" })));
-        await page.waitForFunction((e) => { const b = e.getBoundingClientRect(); return b.height > 4 && b.width > 4; }, await hint.elementHandle());
-        await hint.evaluate((e) => e.querySelector("a").remove());
-        await page.waitForFunction((e) => e.getBoundingClientRect().height <= 4, await hint.elementHandle());
-
         // the pointer resting on the row: a card with the whole line, and
         // nothing moves
         // wheeled into sight, as a reader would: the app puts back a scroll
         // by code, so in ja and de at 420px, where the row starts below the
         // window, the pointer landed on the row above (#6353)
-        await reach(page, mcp.locator(":scope > .who > .name"));
+        await reach(page, image.locator(":scope > .who > .name"));
         await page.mouse.move(1, 1);
         const before = await page.evaluate(boxes);
-        await mcp.locator(":scope > .who > .name").hover();
+        await image.locator(":scope > .who > .name").hover();
         const card = page.locator(".set-hint.on");
         await card.waitFor();
         assert.equal((await card.textContent()).includes(text), true, "the card doesn't say the row's line");
-        const name = await mcp.locator(":scope > .who > .name").boundingBox(), cb = await card.boundingBox();
+        const name = await image.locator(":scope > .who > .name").boundingBox(), cb = await card.boundingBox();
         assert.ok(cb.y >= name.y + name.height || cb.y + cb.height <= name.y, "the card covers the row's name");
         assert.ok(cb.x >= 15 && cb.x + cb.width <= width - 15, `the card runs out of the window: ${JSON.stringify(cb)}`);
         // the card starts at the pointer (11-11, mmmg_btc on X: it stood at the far left of the row)
@@ -132,19 +124,19 @@ for (const engine of engines) {
         await page.locator(".set-hint").waitFor({ state: "hidden" });
 
         // a key reaching the row's control shows it
-        const ctl = mcp.locator(":scope > .val button").first();
+        const ctl = image.locator(":scope > .val button").first();
         await ctl.focus();
         // (WebKit's Tab passes buttons by, as Safari's does; Option-Tab doesn't)
         const tab = engine === "webkit" ? "Alt+Tab" : "Tab";
         await page.keyboard.press("Shift+" + tab);
         await page.keyboard.press(tab);
-        assert.equal(await mcp.evaluate((r) => r.contains(document.activeElement)), true, "Tab didn't come back to the row's copy button");
+        assert.equal(await image.evaluate((r) => r.contains(document.activeElement)), true, "Tab didn't come back to the row's control");
         await card.waitFor();
         assert.equal((await card.textContent()).includes(text), true, "focus showed another row's card");
         // asked by a key, its text starts where the row's name does (11-11, mmmg_btc on X: "设置里面的提示也没有对齐"),
         // where the window leaves room for the card's padding to the left of it
         {
-          const nm = await mcp.locator(":scope > .who > .name").boundingBox(), line = await card.locator("p").first().boundingBox();
+          const nm = await image.locator(":scope > .who > .name").boundingBox(), line = await card.locator("p").first().boundingBox();
           if (nm.x >= 16 + 12) assert.ok(Math.abs(line.x - nm.x) <= 1, `the card's text is at x=${line.x}, the row's name at x=${nm.x}`);
           else assert.ok(line.x >= nm.x - 1, `the card's text is at x=${line.x}, left of the row's name at x=${nm.x}`);
         }
@@ -154,7 +146,7 @@ for (const engine of engines) {
         const words = text.split(/\s+/).find((w) => w.length > 5 && !/[<>:]/.test(w)) || text.slice(0, 6);
         await page.locator("#setQ").fill(words.toLowerCase());
         await page.locator("#view-settings.set-searching").waitFor();
-        await mcp.waitFor();
+        await image.waitFor();
         assert.equal(await hint.evaluate(inSight), true, "a search keeps the explanation out of sight");
         assert.deepEqual(errors, []);
         await ctx.close();

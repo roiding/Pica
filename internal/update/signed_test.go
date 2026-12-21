@@ -82,7 +82,6 @@ func TestTamperedReleaseRefused(t *testing.T) {
 		},
 		"signature garbage": func(r *Release) { r.Signed.Sig = "zz" },
 		"other version":     func(r *Release) { r.Version = "0.1.4001" },
-		"signature dropped": func(r *Release) { r.Signed = nil },
 	}
 	for name, tamper := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -105,23 +104,47 @@ func TestSignedByOtherKeyRefused(t *testing.T) {
 	}
 }
 
-// Before the first signed release, no signature is asked for; a bad one
-// there is still refused.
-func TestUnsignedEraNeedsNoSignature(t *testing.T) {
-	t.Setenv("MAGPIE_UPDATE_FEED", "")
-	old := &Release{Version: "0.1.3000", Assets: map[string]Asset{"a": {SHA256: "ab"}}}
-	if err := old.verify(); err != nil {
+// A Pica release is unsigned and every installable asset must carry the
+// SHA-256 digest GitHub's API gives.
+func TestUnsignedReleaseNeedsGitHubDigests(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	rel := &Release{Version: "0.1.4000", Assets: map[string]Asset{
+		"pica-linux-amd64": {SHA256: digest},
+	}}
+	if err := rel.verify(); err != nil {
 		t.Fatal(err)
 	}
-	if old.Assets["a"].SHA256 != "ab" {
-		t.Fatal("hash changed")
+	if rel.Assets["pica-linux-amd64"].SHA256 != digest {
+		t.Fatal("valid digest changed")
 	}
-	first := &Release{Version: firstSigned}
-	if first.verify() == nil {
-		t.Fatal("the first signed release passed unsigned")
+	for name, bad := range map[string]*Release{
+		"no assets":    {Version: "0.1.4000"},
+		"no digest":    {Version: "0.1.4000", Assets: map[string]Asset{"a": {}}},
+		"short digest": {Version: "0.1.4000", Assets: map[string]Asset{"a": {SHA256: "ab"}}},
+		"bad hex":      {Version: "0.1.4000", Assets: map[string]Asset{"a": {SHA256: strings.Repeat("zz", 32)}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := bad.verify(); err == nil {
+				t.Fatal("accepted a release without valid GitHub digests")
+			}
+		})
 	}
-	if (&Release{Version: "0.2.0"}).verify() == nil {
-		t.Fatal("a later release passed unsigned")
+}
+
+// Dropping a legacy signature leaves the release to GitHub's per-asset
+// digests: the signedRelease helper already carries valid ones, while
+// removing one is refused.
+func TestDroppedLegacySignatureFallsBackToGitHubDigests(t *testing.T) {
+	rel := signedRelease(t, "0.1.4000", map[string]string{"a": "1"})
+	rel.Signed = nil
+	if err := rel.verify(); err != nil {
+		t.Fatalf("unsigned digest-valid release: %v", err)
+	}
+	a := rel.Assets["a"]
+	a.SHA256 = ""
+	rel.Assets["a"] = a
+	if err := rel.verify(); err == nil {
+		t.Fatal("accepted an unsigned release without a digest")
 	}
 }
 

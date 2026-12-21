@@ -3,7 +3,7 @@
 // words, and a model drafts it from their models (POST groups/draft).
 // While it drafts, the box says so and Stop gives the words back. The
 // draft is shown before anything is saved: its name and summary, the
-// routing played on a stage (flowOf, as the gallery plays a group), each
+// routing played on a stage (flowOf), each
 // member with what it is there for, and what the models can't do. A
 // change in words goes back with the draft (before). Allow and create
 // saves it (groups/save), under an id no group has now; Cancel leaves

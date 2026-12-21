@@ -205,9 +205,9 @@ func TestGeminiNeedsAProject(t *testing.T) {
 	writeGeminiLogin(t, "")
 	g, _ := geminiOwnLogin()
 	_, err := g.project(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "magpie accounts project gemini me@example.com") ||
+	if err == nil || !strings.Contains(err.Error(), "GOOGLE_CLOUD_PROJECT=<project-id>") ||
 		!strings.Contains(err.Error(), "no longer supported") || !strings.Contains(err.Error(), "~/.gemini/.env") ||
-		!strings.Contains(err.Error(), "magpie accounts add antigravity") || !strings.Contains(err.Error(), "Plugins page") ||
+		!strings.Contains(err.Error(), "pica accounts add antigravity") || !strings.Contains(err.Error(), "Plugins page") ||
 		!strings.Contains(err.Error(), "Antigravity (agy TUI)") || strings.Contains(err.Error(), "agy CLI") {
 		t.Fatalf("err = %v", err)
 	}
@@ -238,7 +238,7 @@ func TestGeminiProjectFromEnv(t *testing.T) {
 	}
 }
 
-// An account named in magpie gets its project from `magpie accounts project`.
+// An account named in magpie gets its project from the CLI's own settings.
 func TestSetGoogleProject(t *testing.T) {
 	f := &fakeGoogle{load: `{"currentTier":{"id":"standard-tier","name":"Gemini Code Assist Standard"}}`}
 	googleSandbox(t, f)

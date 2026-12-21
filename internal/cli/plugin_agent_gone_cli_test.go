@@ -59,7 +59,7 @@ func fileIs(t *testing.T, path, want string) {
 	}
 }
 
-// `magpie plugin off` and `magpie plugin rm` put the agent's config back
+// `pica plugin off` and `pica plugin rm` put the agent's config back
 // byte for byte before the plugin goes (#3810).
 func TestPluginOffAndRemovePutTheAgentBack(t *testing.T) {
 	for _, op := range []string{"off", "rm"} {

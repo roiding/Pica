@@ -16,7 +16,6 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/redact"
-	"github.com/yetone/magpie/internal/sessions"
 )
 
 // endProbesOnSignal: the probes magpie asks a CLI with lead a session of
@@ -64,23 +63,12 @@ func finishSignalGateway(s os.Signal) {
 	provider.FlushServed() // a gateway's last answers, noted and not yet written
 	gateway.FlushSticks()  // and who answered which conversation
 	redact.FlushSent()     // and how each text it sent was masked
-	// and the session index, or the next start reads every
-	// file a scan read since the last save again
-	savedWithin(sessionsSaved, saveOnSignal)
 	die(s)
 }
-
-// saveOnSignal bounds how long a signal waits for the session index to be
-// written: a long history's takes a second or two, and a signal is asked to
-// end magpie now.
-var saveOnSignal = 5 * time.Second
 
 // hostsOnSignal bounds how long a signal waits for the plugin hosts to
 // end: past the 15s EndHosts lets a host renewing a sign-in finish.
 var hostsOnSignal = 20 * time.Second
-
-// sessionsSaved is sessions.Saved; a var so tests can hold it.
-var sessionsSaved = sessions.Saved
 
 // savedWithin runs save and waits for it up to d.
 func savedWithin(save func(), d time.Duration) {

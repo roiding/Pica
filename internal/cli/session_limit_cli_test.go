@@ -60,11 +60,11 @@ func TestGatewayKeySessionsCLI(t *testing.T) {
 		t.Fatal(help)
 	}
 	if !strings.Contains(providerUsage, "provider sessions <id> [n|off]") {
-		t.Fatal("magpie provider's usage doesn't name sessions")
+		t.Fatal("pica provider's usage doesn't name sessions")
 	}
 }
 
-// magpie provider sessions sets how many conversations each key serves
+// pica provider sessions sets how many conversations each key serves
 // at once (gakiclin1 on X), off for none; a number out of range is an
 // error.
 func TestProviderSessionsCmd(t *testing.T) {

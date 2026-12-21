@@ -133,7 +133,7 @@ func Restore(ctx context.Context) ([]string, error) {
 					}
 					continue
 				}
-				if err := bring(remote, p, here); err != nil {
+				if err := bring(remote, p, here, &st); err != nil {
 					return fmt.Errorf("bringing in the %s: %w", p, err)
 				}
 			}
@@ -145,8 +145,7 @@ func Restore(ctx context.Context) ([]string, error) {
 		}
 		// the server's sign-ins, when they go: put in as a backup's are,
 		// nothing renewed later here written over
-		// (those of the subscriptions left out here aren't)
-		if theirs, _ := remote.SignIns.Except(c.SignInsExcept); c.SignIns && theirs != nil {
+		if theirs := remote.SignIns; c.SignIns && theirs != nil {
 			if _, err := provider.RestoreSignIns(theirs); err != nil {
 				return fmt.Errorf("bringing in the sign-ins: %w", err)
 			}
@@ -357,7 +356,8 @@ func (c Config) left() []string {
 func (c Config) only(b backup.Bundle) backup.Bundle {
 	if !c.syncs("providers") {
 		b.Providers, b.Groups, b.Icons, b.Order, b.GroupOrder = nil, nil, nil, nil, nil
-		b.Plugins, b.Proxies = nil, nil
+		b.PluginState, b.Plugins = nil, nil
+		b.Proxies = nil
 	}
 	if !c.syncs("settings") {
 		s := settings.Defaults()

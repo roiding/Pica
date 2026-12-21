@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -50,10 +49,15 @@ func setTheme(t *testing.T, theme string) {
 
 var t0 = time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
 
+const autoPass = "a test passphrase"
+
 // On with nothing set, a backup is made at once, then again only once the
 // interval has gone by, and only when the setup changed (jwaitq on Discord).
 func TestAutoBackupOnSchedule(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	tick := func(at time.Time, want bool) {
 		t.Helper()
 		b, err := AutoTick(at, "test")
@@ -89,6 +93,9 @@ func TestAutoBackupOnSchedule(t *testing.T) {
 // a fresh start: no backup at every launch.
 func TestAutoBackupAfterRestartWaits(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := AutoTick(t0, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,11 +134,32 @@ func TestAutoBackupOffOrUnreadable(t *testing.T) {
 	if _, err := os.Stat(AutoDefaultDir()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a backup folder was made: %v", err)
 	}
+	if err := SaveAuto(AutoConfig{}); err == nil {
+		t.Fatal("automatic backups were saved on with no passphrase")
+	}
+	if err := os.WriteFile(autoPath(), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := AutoTick(t0, "test"); err != nil || b != nil {
+		t.Fatalf("on with no passphrase made %+v, %v", b, err)
+	}
+	if v := AutoStatus(); v.On || !v.NeedsPassphrase {
+		t.Fatalf("on with no passphrase reads %+v, want off until one is set", v)
+	}
+	if _, err := AutoNow("test"); err == nil {
+		t.Fatal("Back up now wrote without a passphrase")
+	}
 	if err := SaveAuto(AutoConfig{Hours: 5}); err == nil {
 		t.Fatal("an interval Settings doesn't offer was saved")
 	}
 	if err := SaveAuto(AutoConfig{Dir: "relative/dir"}); err == nil {
 		t.Fatal("a relative folder was saved")
+	}
+	if err := SaveAuto(AutoConfig{Off: true}); err != nil {
+		t.Fatal(err)
+	}
+	if v := AutoStatus(); v.On || v.NeedsPassphrase {
+		t.Fatalf("off with no passphrase reads %+v, want plainly off", v)
 	}
 }
 
@@ -143,7 +171,7 @@ func TestAutoBackupPrunes(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveAuto(AutoConfig{Keep: 3, Dir: dir, Hours: 1}); err != nil {
+	if err := SaveAuto(AutoConfig{Keep: 3, Dir: dir, Hours: 1, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	mine := []string{"notes.txt", "magpie-2026-11-01.magpie-backup", "magpie-20200101-000000-auto.json.bak"}
@@ -187,7 +215,7 @@ func TestAutoBackupPrunes(t *testing.T) {
 func TestAutoBackupPilePruned(t *testing.T) {
 	autoHome(t)
 	dir := filepath.Join(t.TempDir(), "backups")
-	if err := SaveAuto(AutoConfig{Keep: 2, Dir: dir, Hours: 24}); err != nil {
+	if err := SaveAuto(AutoConfig{Keep: 2, Dir: dir, Hours: 24, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	var made []string
@@ -249,7 +277,7 @@ func TestAutoBackupPilePruned(t *testing.T) {
 func TestAutoBackupKeepLowered(t *testing.T) {
 	autoHome(t)
 	dir := filepath.Join(t.TempDir(), "backups")
-	if err := SaveAuto(AutoConfig{Keep: 5, Dir: dir, Hours: 1}); err != nil {
+	if err := SaveAuto(AutoConfig{Keep: 5, Dir: dir, Hours: 1, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	var made []string
@@ -263,7 +291,7 @@ func TestAutoBackupKeepLowered(t *testing.T) {
 		}
 		made = append(made, b.Name)
 	}
-	if err := SaveAuto(AutoConfig{Keep: 2, Dir: dir, Hours: 1}); err != nil {
+	if err := SaveAuto(AutoConfig{Keep: 2, Dir: dir, Hours: 1, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	// due, but nothing changed: none made, and the three past the keep go
@@ -275,10 +303,14 @@ func TestAutoBackupKeepLowered(t *testing.T) {
 	}
 }
 
-// What a backup holds is what an export without keys holds, the proxies
-// (plugin downloads' too) left out: nothing secret is in the file.
-func TestAutoBackupHoldsNoSecrets(t *testing.T) {
+// An automatic backup is the whole setup: every key, gateway key and plugin
+// state, sealed so none of it can be read from the file. Opening it gives
+// the keys back.
+func TestAutoBackupIsSealedAndCarriesKeys(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	s := settings.Load()
 	s.GitHubToken, s.LANKey, s.Proxy = "ghp_SYNTHETIC_PRIVATE_TOKEN", "lan-SYNTHETIC-KEY", "http://user:proxy-SYNTHETIC-pass@10.0.0.1:8080"
 	s.PluginProxy = "socks5://user:plugin-SYNTHETIC-pass@10.0.0.2:1080"
@@ -304,26 +336,58 @@ func TestAutoBackupHoldsNoSecrets(t *testing.T) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
-	var got Bundle
-	if err := json.Unmarshal(f.Bundle, &got); err != nil {
-		t.Fatal(err)
+	if len(f.Bundle) != 0 || len(f.Sealed) == 0 {
+		t.Fatalf("the backup is not sealed: %d plain bytes, %d sealed", len(f.Bundle), len(f.Sealed))
 	}
-	// the export's own keyless collect, through JSON as a file carries it
-	want, err := Collect(false, "test")
+	got, err := Open(f.Sealed, autoPass)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := *want.Settings
-	ws.Proxy, ws.ProxyCustom = "", ""
-	ws.PluginProxy, ws.PluginProxyCustom = "", ""
-	ws.UpdateProxy, ws.UpdateProxyCustom = "", ""
-	ws.SyncProxy, ws.SyncProxyCustom = "", ""
-	want.Settings, want.Created, want.App = &ws, time.Time{}, ""
-	raw, _ := json.Marshal(want)
-	var wantBack Bundle
-	json.Unmarshal(raw, &wantBack)
-	if !reflect.DeepEqual(got, wantBack) {
-		t.Fatalf("the backup is not the keyless export:\n%s\n%s", f.Bundle, raw)
+	p, _ := provider.Find("acme")
+	if len(got.Providers) != 2 || got.Providers[0].Key != "sk-acme" || got.Providers[0].BalanceToken != "balance-acme" ||
+		got.Providers[0].AccessKeyID != "AK-acme" || got.Providers[0].Headers["X-Api-Key"] != "hdr-secret" {
+		t.Fatalf("providers opened from the backup: %+v", got.Providers)
+	}
+	if got.Settings == nil || got.Settings.GitHubToken != "ghp_SYNTHETIC_PRIVATE_TOKEN" {
+		t.Fatalf("settings opened from the backup: %+v", got.Settings)
+	}
+	if p.Key != "sk-acme" {
+		t.Fatalf("collect changed the stored provider: %+v", p)
+	}
+}
+
+// A backup is the same setup only under the same passphrase: another one
+// written after a passphrase change is a new sealed file, and the one before
+// opens with the one it was made with.
+func TestAutoBackupPassphraseChangeMakesOne(t *testing.T) {
+	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := AutoTick(t0, "test")
+	if err != nil || first == nil {
+		t.Fatal(first, err)
+	}
+	if b, err := AutoTick(t0.Add(24*time.Hour), "test"); err != nil || b != nil {
+		t.Fatalf("the same setup under the same passphrase made %+v, %v", b, err)
+	}
+	if err := SaveAuto(AutoConfig{Passphrase: "another passphrase"}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := AutoTick(t0.Add(48*time.Hour), "test")
+	if err != nil || second == nil {
+		t.Fatalf("another passphrase made %+v, %v", second, err)
+	}
+	for _, c := range []struct {
+		name, pass string
+	}{{first.Name, autoPass}, {second.Name, "another passphrase"}} {
+		_, f, err := readAuto(filepath.Join(AutoDefaultDir(), c.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(f.Sealed, c.pass); err != nil {
+			t.Fatalf("%s with its passphrase: %v", c.name, err)
+		}
 	}
 }
 
@@ -331,6 +395,9 @@ func TestAutoBackupHoldsNoSecrets(t *testing.T) {
 // what was here, so restoring that one undoes it.
 func TestAutoRestoreRoundTripAndUndo(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	a, err := AutoTick(t0, "test")
 	if err != nil || a == nil {
 		t.Fatal(a, err)
@@ -388,6 +455,9 @@ func TestAutoRestoreRoundTripAndUndo(t *testing.T) {
 // put back over it.
 func TestAutoRestoreNeedsTheBackupFirst(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	a, err := AutoTick(t0, "test")
 	if err != nil || a == nil {
 		t.Fatal(a, err)
@@ -421,6 +491,9 @@ func TestAutoRestoreNeedsTheBackupFirst(t *testing.T) {
 // backup's name.
 func TestAutoHalfWrittenNeverListed(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	good, err := AutoTick(t0, "test")
 	if err != nil || good == nil {
 		t.Fatal(good, err)
@@ -472,18 +545,21 @@ func TestAutoHalfWrittenNeverListed(t *testing.T) {
 // isn't, nor one in a folder whose name only starts like magpie's.
 func TestAutoInsideMagpiesFolder(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	if v := AutoStatus(); !v.Inside || v.Custom {
 		t.Fatalf("default folder %q: inside %v, custom %v; want inside", v.Dir, v.Inside, v.Custom)
 	}
 	in := filepath.Join(settings.Dir(), "mine")
-	if err := SaveAuto(AutoConfig{Dir: in}); err != nil {
+	if err := SaveAuto(AutoConfig{Dir: in, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	if v := AutoStatus(); !v.Inside {
 		t.Errorf("picked %q in magpie's folder: not said to be inside", v.Dir)
 	}
 	for _, out := range []string{t.TempDir(), settings.Dir() + "-backups"} {
-		if err := SaveAuto(AutoConfig{Dir: out}); err != nil {
+		if err := SaveAuto(AutoConfig{Dir: out, Passphrase: autoPass}); err != nil {
 			t.Fatal(err)
 		}
 		if v := AutoStatus(); v.Inside {
@@ -491,7 +567,7 @@ func TestAutoInsideMagpiesFolder(t *testing.T) {
 		}
 	}
 	if runtime.GOOS != "linux" {
-		if err := SaveAuto(AutoConfig{Dir: strings.ToUpper(settings.Dir())}); err != nil {
+		if err := SaveAuto(AutoConfig{Dir: strings.ToUpper(settings.Dir()), Passphrase: autoPass}); err != nil {
 			t.Fatal(err)
 		}
 		if v := AutoStatus(); !v.Inside {

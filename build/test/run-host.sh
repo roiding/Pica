@@ -290,7 +290,7 @@ publish_result_file() {
 }
 
 write_result() {
-    local rc=$1 result_tmp exit_tmp result_file exit_code_file
+    local rc=$1 result_tmp exit_tmp result_file exit_code_file target_index
     [[ -z "$result_written" ]] || return 0
     result_file="$run_dir/result.txt"
     exit_code_file="$run_dir/exit-code"
@@ -301,6 +301,11 @@ write_result() {
         printf 'runner_sha=%s\n' "$runner_sha"
         printf 'repo_url=%s\n' "$repo_url"
         printf 'cache=%s\n' "$cache_dir"
+        printf 'scope=%s\n' "$scope"
+        printf 'target_count=%d\n' "${#target_args[@]}"
+        for target_index in "${!target_args[@]}"; do
+            printf 'target_%d=%q\n' "$((target_index + 1))" "${target_args[$target_index]}"
+        done
         if [[ "$mode" == go-test || "$mode" == go ]]; then
             printf 'go_timeout=%s\n' "$go_timeout"
             printf 'race=%s\n' "$race"
@@ -500,6 +505,8 @@ fi
 mode=$1
 sha=$2
 shift 2
+target_args=("$@")
+scope=full
 case "$mode" in
     go|go-vet|go-build|go-test|guards|site|ui) ;;
     *) die "unknown mode: $mode" ;;
@@ -541,13 +548,16 @@ case "$mode" in
                 *"/../"*) die "$mode paths must stay inside the checkout: $arg" ;;
             esac
         done
+        if ((${#target_args[@]} > 0)); then
+            scope=targets
+        fi
         ;;
     go|go-build|guards|site)
         (($# == 0)) || die "$mode takes no path arguments"
         ;;
 esac
 
-for tool in go node bun git tee env mktemp find; do
+for tool in go node bun git tee env mktemp find flock; do
     command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 done
 
@@ -734,6 +744,9 @@ case "$mode" in
                 || die "PICA_UI_SHARD must be a 1-based I/N value, such as 2/10"
             (( BASH_REMATCH[1] <= BASH_REMATCH[2] )) \
                 || die "PICA_UI_SHARD index must not exceed its shard count"
+            if ((${#target_args[@]} == 0)); then
+                scope=shard
+            fi
         fi
         [[ "$ui_batch_size" =~ ^[0-9]+$ ]] \
             || die "PICA_UI_BATCH_SIZE must be a non-negative integer"
@@ -815,30 +828,28 @@ browser_dir="$work_dir/browsers"
 
 check_path_layout
 
-if command -v flock >/dev/null 2>&1; then
-    lock_file="$state_dir/run.lock"
-    if [[ -L "$lock_file" ]]; then
-        die "state lock must not be a symlink: $lock_file"
-    fi
-    if [[ -e "$lock_file" ]]; then
-        [[ -f "$lock_file" ]] || die "state lock must be a regular file: $lock_file"
-        [[ "$(stat -c '%u' -- "$lock_file")" == "$host_uid" ]] \
-            || die "state lock $lock_file is owned by uid $(stat -c '%u' -- "$lock_file"), not $host_uid"
-        lock_mode=$(stat -c '%a' -- "$lock_file") \
-            || die "cannot stat state lock $lock_file"
-        (( (8#$lock_mode & 8#22) == 0 )) \
-            || die "state lock $lock_file must not be group- or world-writable (mode $lock_mode)"
-    fi
-    exec 9>>"$lock_file" || die "cannot open state lock $lock_file"
-    [[ -f "$lock_file" && ! -L "$lock_file" ]] \
-        || die "state lock must be a regular file after opening: $lock_file"
+lock_file="$state_dir/run.lock"
+if [[ -L "$lock_file" ]]; then
+    die "state lock must not be a symlink: $lock_file"
+fi
+if [[ -e "$lock_file" ]]; then
+    [[ -f "$lock_file" ]] || die "state lock must be a regular file: $lock_file"
     [[ "$(stat -c '%u' -- "$lock_file")" == "$host_uid" ]] \
-        || die "state lock $lock_file changed owner after opening"
-    chmod 0600 -- "$lock_file" || die "cannot secure state lock $lock_file"
-    if ! flock -n 9; then
-        printf 'pica-test-host: waiting for the active run in this sandbox...\n' >&2
-        flock 9
-    fi
+        || die "state lock $lock_file is owned by uid $(stat -c '%u' -- "$lock_file"), not $host_uid"
+    lock_mode=$(stat -c '%a' -- "$lock_file") \
+        || die "cannot stat state lock $lock_file"
+    (( (8#$lock_mode & 8#22) == 0 )) \
+        || die "state lock $lock_file must not be group- or world-writable (mode $lock_mode)"
+fi
+exec 9>>"$lock_file" || die "cannot open state lock $lock_file"
+[[ -f "$lock_file" && ! -L "$lock_file" ]] \
+    || die "state lock must be a regular file after opening: $lock_file"
+[[ "$(stat -c '%u' -- "$lock_file")" == "$host_uid" ]] \
+    || die "state lock $lock_file changed owner after opening"
+chmod 0600 -- "$lock_file" || die "cannot secure state lock $lock_file"
+if ! flock -n 9; then
+    printf 'pica-test-host: waiting for the active run in this sandbox...\n' >&2
+    flock 9
 fi
 
 ensure_safe_directory "work root" "$work_root"

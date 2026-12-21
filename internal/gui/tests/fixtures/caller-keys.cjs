@@ -169,7 +169,6 @@ function fixture(lang, theme, events, options = {}) {
     // the MCP servers and tools a key may be held to: magpie's own, then
     // the Library's (wakaka on Discord)
     if (url.pathname === "/api/caller-keys/mcp") return json({ servers: [
-      { name: "magpie-image", title: "Magpie Image", tools: ["generate_image"], own: true },
       { name: "github", tools: ["create_issue", "search_code"] },
     ] });
     // the subscription accounts' windows a key's limit can follow (ljayic

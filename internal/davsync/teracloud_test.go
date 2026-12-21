@@ -151,8 +151,9 @@ func TestSyncTeraCloudGzipETag(t *testing.T) {
 	fake := newApacheDAV()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 
 	a, b := newComputer(t), newComputer(t)
 	a.use(t)
@@ -228,6 +229,7 @@ func TestSyncTeraCloudStillSeesOtherWrites(t *testing.T) {
 	fake := newApacheDAV()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
 	const name = "/dav/magpie/magpie.magpie-backup"
 
@@ -256,7 +258,7 @@ func TestSyncTeraCloudStillSeesOtherWrites(t *testing.T) {
 	delete(fake.etags, name)
 
 	// the whole sync: b's write lands between a's read and a's write
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	a, b := newComputer(t), newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})

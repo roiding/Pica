@@ -46,14 +46,14 @@ func pick(t *testing.T, id string, models ...string) {
 
 // With ProviderSettingsHere a computer's providers sync and their model
 // picks, among their settings, stay its own (StudyingPython on X, 0.1.4787
-// on S3: synced providers, each computer keeping its own model
+// on WebDAV: synced providers, each computer keeping its own model
 // selection): a key changed on one comes
 // in on the other with that one's picks left as they are, a pick made on
 // either goes nowhere, and a provider new on one comes in with the
 // picks it was made with. Off on the other computer, that one's picks
 // sync as ever, among the computers that let them.
 func TestModelPicksStayOnEachComputer(t *testing.T) {
-	f, srv := newFakeS3(t)
+	_, _, cfg := newFakeWebDAV(t)
 	ctx := context.Background()
 	a, b := newComputer(t), newComputer(t)
 	sync := func(c computer) {
@@ -66,7 +66,7 @@ func TestModelPicksStayOnEachComputer(t *testing.T) {
 
 	// a syncs first, its picks as ever
 	a.use(t)
-	cfgA := f.config(srv)
+	cfgA := cfg
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "k1", Models: []string{"gpt-5", "claude-sonnet-4-5"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestModelPicksStayOnEachComputer(t *testing.T) {
 	// b joins with its picks kept here, having the same provider with
 	// other picks: it takes a's key, and keeps its own picks
 	b.use(t)
-	cfgB := f.config(srv)
+	cfgB := cfg
 	cfgB.ProviderSettingsHere = true
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "old", Models: []string{"deepseek-v3"}}); err != nil {
 		t.Fatal(err)
@@ -180,11 +180,10 @@ func TestModelPicksStayOnEachComputer(t *testing.T) {
 // Turning ProviderSettingsHere on is no change to send: the settings
 // here, now kept here, are not taken for an edit.
 func TestProviderSettingsHereTurnedOnSendsNothing(t *testing.T) {
-	f, srv := newFakeS3(t)
+	f, _, cfg := newFakeWebDAV(t)
 	ctx := context.Background()
 	a := newComputer(t)
 	a.use(t)
-	cfg := f.config(srv)
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "k1", Models: []string{"gpt-5"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +237,7 @@ func settingsOf(t *testing.T) []string {
 // (a header of its own, the proxy, a limit, on or off, routing) stay on
 // each computer, and a provider taken away on one goes on the other.
 func TestProviderSettingsStayOnEachComputer(t *testing.T) {
-	f, srv := newFakeS3(t)
+	_, _, cfg := newFakeWebDAV(t)
 	ctx := context.Background()
 	a, b := newComputer(t), newComputer(t)
 	sync := func(c computer) {
@@ -269,13 +268,13 @@ func TestProviderSettingsStayOnEachComputer(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gone", Name: "Gone", Chat: "https://gone.example/v1", Key: "g1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Configure(f.config(srv)); err != nil {
+	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	sync(a)
 
 	b.use(t)
-	cfgB := f.config(srv)
+	cfgB := cfg
 	cfgB.ProviderSettingsHere = true
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example/v1", Key: "old",
 		Headers: map[string]string{"X-Team": "b"}, Proxy: "socks5://b.proxy:1080", MaxRPM: 60, Off: true}); err != nil {

@@ -46,7 +46,7 @@ var syncStall = time.Minute
 
 // syncAgents is the agents a round syncs: All, a var so a test can put
 // one in it.
-var syncAgents = All
+var syncAgents = Supported
 
 // SyncCatalog brings every model list magpie wrote into an agent's files up
 // to the catalog as it is now. It is what catalog.Changed is set to, so a

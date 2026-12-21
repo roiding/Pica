@@ -100,7 +100,7 @@ func joinProviders(base, local, remote backup.Bundle, own map[string]bool, hereA
 	// the rest: by what changed on each side
 	j.mix.Groups = joinChanged(base.Groups, local.Groups, remote.Groups, func(g provider.Group) string { return g.ID }, newer, &j)
 	j.mix.Proxies = joinPtr(base.Proxies, local.Proxies, remote.Proxies, func(p settings.NamedProxy) string { return p.ID }, newer, &j)
-	j.mix.Plugins = joinPtr(base.Plugins, local.Plugins, remote.Plugins, func(e plugin.Entry) string { return plugin.Name(e.Spec) }, newer, &j)
+	backup.SetPluginState(&j.mix, joinPluginState(base, local, remote, newer, &j))
 	j.mix.Order = joinWhole(base.Order, local.Order, remote.Order, newer, &j)
 	j.mix.GroupOrder = joinWhole(base.GroupOrder, local.GroupOrder, remote.GroupOrder, newer, &j)
 
@@ -263,11 +263,90 @@ func lastSeen(c Config, st *state, prev map[string]bool) (backup.Bundle, bool) {
 	return b, true
 }
 
+// joinPluginState joins plugins.json as the providers part does: an entry
+// by plugin name, a config key by its name, and a provider binding by its
+// id. A removal on one side is kept as a removal.
+func joinPluginState(base, local, remote backup.Bundle, newer bool, j *joined) plugin.State {
+	bs, ls, rs := backup.PluginStateOf(base), backup.PluginStateOf(local), backup.PluginStateOf(remote)
+	entries := joinPtr(
+		slicePtr(bs.Plugins), slicePtr(ls.Plugins), slicePtr(rs.Plugins),
+		func(e plugin.Entry) string { return plugin.Name(e.Spec) }, newer, j,
+	)
+	var plugins []plugin.Entry
+	if entries != nil {
+		plugins = *entries
+	}
+	return plugin.State{
+		Plugins: plugins,
+		Config:  joinMap(bs.Config, ls.Config, rs.Config, newer, j),
+		Prefer:  joinMap(bs.Prefer, ls.Prefer, rs.Prefer, newer, j),
+	}
+}
+
+func slicePtr[T any](s []T) *[]T {
+	if s == nil {
+		return nil
+	}
+	return &s
+}
+
+// joinMap joins a JSON object key by key. A key removed on one side only
+// is removed; one changed on both is the newer side's.
+func joinMap[T any](b, l, r map[string]T, newer bool, j *joined) map[string]T {
+	if l == nil && r == nil {
+		return nil
+	}
+	keys := make([]string, 0, len(l)+len(r))
+	for k := range r {
+		keys = append(keys, k)
+	}
+	for k := range l {
+		if _, ok := r[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	out := map[string]T{}
+	for _, k := range keys {
+		bv, bok := b[k]
+		lv, lok := l[k]
+		rv, rok := r[k]
+		changed := func(v T, ok bool) bool {
+			return ok != bok || ok && (!bok || !sameJSON(bv, v))
+		}
+		lc, rc := changed(lv, lok), changed(rv, rok)
+		takeRemote := false
+		switch {
+		case !rc:
+		case !lc:
+			takeRemote = true
+		case lok && rok && sameJSON(lv, rv):
+		case newer:
+		default:
+			takeRemote = true
+		}
+		if takeRemote {
+			if rok && (!lok || !sameJSON(lv, rv)) {
+				j.fromThere = true
+			}
+			if rok {
+				out[k] = rv
+			}
+		} else if lok {
+			out[k] = lv
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // withProvidersOf is b with from's providers part, keys marker included:
 // what a join brings in here.
 func withProvidersOf(b, from backup.Bundle) backup.Bundle {
 	b.Providers, b.Icons, b.Groups = from.Providers, from.Icons, from.Groups
-	b.Order, b.GroupOrder, b.Plugins, b.Proxies = from.Order, from.GroupOrder, from.Plugins, from.Proxies
+	b.Order, b.GroupOrder, b.Proxies = from.Order, from.GroupOrder, from.Proxies
+	backup.SetPluginState(&b, backup.PluginStateOf(from))
 	b.ProvidersKeys, b.Keys = from.ProvidersKeys, b.Keys || providersKeys(from)
 	return b
 }

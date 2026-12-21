@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 )
 
-// `magpie claude-desktop launcher` (#5671): add and remove turn the
+// `pica claude-desktop launcher` (#5671): add and remove turn the
 // isolated Desktop on and off, nothing else is a word it takes, --help
 // changes nothing, and off a Mac it refuses.
 func TestClaudeDesktopLauncher(t *testing.T) {
@@ -33,8 +33,8 @@ func TestClaudeDesktopLauncher(t *testing.T) {
 		want  string
 		calls []bool
 	}{
-		{[]string{"claude-desktop", "launcher"}, "run `magpie claude-desktop launcher add`", nil},
-		{[]string{"claude-desktop", "launcher", "--help"}, "magpie claude-desktop launcher [add|remove]", nil},
+		{[]string{"claude-desktop", "launcher"}, "run `pica claude-desktop launcher add`", nil},
+		{[]string{"claude-desktop", "launcher", "--help"}, "pica claude-desktop launcher [add|remove]", nil},
 		{[]string{"claude-desktop", "launcher", "add"}, "Claude Magpie: /Users/x/Applications/Claude Magpie.app", []bool{true}},
 		{[]string{"claude-app", "launcher"}, "/Users/x/Applications/Claude Magpie.app\n", []bool{true}},
 		{[]string{"claude-desktop", "launcher", "remove"}, "removed /Users/x/Applications/Claude Magpie.app", []bool{true, false}},
@@ -61,7 +61,7 @@ func TestClaudeDesktopLauncher(t *testing.T) {
 	}
 }
 
-// `magpie claude-desktop launcher claude-dir` (#6459): on and off reach
+// `pica claude-desktop launcher claude-dir` (#6459): on and off reach
 // the setting, nothing says which folder, another word refuses, and off a
 // Mac it refuses too.
 func TestClaudeDesktopLauncherClaudeDir(t *testing.T) {

@@ -26,7 +26,6 @@ import (
 	"github.com/yetone/magpie/internal/claudelock"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
@@ -647,15 +646,6 @@ func (o ordered) MarshalYAML() (any, error) {
 	return n, nil
 }
 
-// selfTimeout is the seconds an agent waits for a tool of s: what
-// magpie-image's video tool needs, else def.
-func selfTimeout(s *Server, def int) int {
-	if s.Name == selfServerName && s.Command != "" {
-		return int(imagemcp.ToolTimeout().Seconds())
-	}
-	return def
-}
-
 // callWait is how long the MCP hub waits for a call of one of s's tools:
 // its callSecs, 0 for the hub's own.
 func (s *Server) callWait() time.Duration {
@@ -800,14 +790,10 @@ func splitWrote(w map[string]timesWrote) (startup, calls map[string]float64) {
 	return startup, calls
 }
 
-// gooseOldTimeout is the timeout magpie wrote for every Goose server before
-// magpie-image was given a longer one.
-const gooseOldTimeout = 300
-
 // behind says whether an entry magpie wrote before lacks the timeout it
 // gives s now: its tool timeout isn't the one magpie gives s
-// (callBehind: Codex's tool_timeout_sec missing, Goose's timeout still the
-// gooseOldTimeout every server had), or the startup timeout isn't the
+// (callBehind: Codex's tool_timeout_sec missing), or the startup timeout
+// isn't the
 // one s has (startupBehind). A value the user chose is none of these, so
 // it is left as it is.
 func (f *mcpFile) behind(s *Server, old map[string]any) bool {
@@ -828,10 +814,8 @@ func (f *mcpFile) behind(s *Server, old map[string]any) bool {
 // callKey is, for an agent whose entry for a server says how long the
 // agent waits for one of its tools, that key; per is how many of its units
 // make a second, most the longest the agent takes (0 for no cap), and def
-// the seconds magpie writes for a server that has no CallTimeout. self is
-// whether magpie's own servers that take a while are given theirs there
-// (selfTimeout), as they were before the Library had a call timeout. Each
-// is the agent's own name for it, from its source.
+// the seconds magpie writes for a server that has no CallTimeout. Each is
+// the agent's own name for it, from its source.
 type callKey struct {
 	key       string
 	per, most int
@@ -959,16 +943,16 @@ func (f *mcpFile) callKeyName() string {
 }
 
 // callFor is the tool timeout magpie gives s in an entry of the agent's,
-// in the entry's unit: s's callSecs, else selfTimeout's where the agent
-// is given those; 0 for none, and for an agent with no such key.
+// in the entry's unit: s's callSecs, else def; 0 for none, and for an
+// agent with no such key.
 func (f *mcpFile) callFor(s *Server) int {
 	k, ok := f.callKey()
 	if !ok {
 		return 0
 	}
 	sec := s.callSecs()
-	if sec == 0 && k.self {
-		sec = selfTimeout(s, k.def)
+	if sec == 0 {
+		sec = k.def
 	}
 	if k.most > 0 {
 		sec = min(sec, k.most)
@@ -977,10 +961,9 @@ func (f *mcpFile) callFor(s *Server) int {
 }
 
 // callTheirs says whether old, an entry of s's, has a tool timeout magpie
-// didn't write: one other than the one magpie wrote last (callWrote), and
-// than the selfTimeout magpie wrote for s before it kept that, or Goose's
-// gooseOldTimeout. That one is the user's, and magpie's value never goes
-// over it.
+// didn't write: one other than the one magpie wrote last (callWrote), or
+// Goose's gooseOldTimeout. That one is the user's, and magpie's value
+// never goes over it.
 func (f *mcpFile) callTheirs(s *Server, old map[string]any) bool {
 	k, ok := f.callKey()
 	if !ok {
@@ -991,9 +974,6 @@ func (f *mcpFile) callTheirs(s *Server, old map[string]any) bool {
 		return false
 	}
 	if s.callWrote > 0 && isNumber(v, s.callWrote) {
-		return false
-	}
-	if t := selfTimeout(s, k.def) * k.per; k.self && t > 0 && isNumber(v, float64(t)) {
 		return false
 	}
 	return !(f.Format == fmtGoose && isNumber(v, gooseOldTimeout))

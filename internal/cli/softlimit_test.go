@@ -144,8 +144,8 @@ func TestUsableMemoryHere(t *testing.T) {
 	}
 }
 
-// softLimitEnv starts the test binary again as `magpie serve --web` or
-// `magpie web` (softLimitChild), on a port already taken so the command
+// softLimitEnv starts the test binary again as `pica serve --web` or
+// `pica web` (softLimitChild), on a port already taken so the command
 // returns once it set up and failed to listen.
 const softLimitEnv = "MAGPIE_CLI_TEST_SOFT_LIMIT"
 

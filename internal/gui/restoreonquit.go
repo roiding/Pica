@@ -27,9 +27,9 @@ func restoreOnQuit() bool {
 // hooks, vars for the tests
 var (
 	servedHere       = func() bool { return served.Load() != nil }
-	quitDetect       = agent.Detected
+	quitDetect       = func() []*agent.Agent { return agent.DetectedIn(agent.Supported()) }
 	quitRestore      = agent.RestoreOnQuit
-	startAgents      = agent.All
+	startAgents      = agent.Supported
 	startRewire      = agent.RewireOnStart
 	endCodexAtQuit   = agent.EndCodexFailover
 	portCodexAtQuit  = agent.PortCodexRollouts

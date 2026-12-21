@@ -32,16 +32,15 @@ func codexHere() (string, string) {
 	return f["codex.model"], f["codex.effort"]
 }
 
-// Two computers on one GitHub sync, each wanting its own Codex model
+// Two computers on one sync, each wanting its own Codex model
 // (hayden4608 on Discord). A sets its model and syncs; B picks another and
 // syncs, which brings B's over A's at A's next sync, as before. A puts its
 // own back: from then on it stays A's, neither B's later picks come in nor
 // A's own go up. The rest still syncs both ways: Codex's effort, Claude
 // Code's model, a provider. Follow the others gives it back to sync.
 func TestOwnModelStaysOnEachComputer(t *testing.T) {
-	f := newGithubFixture(t)
+	f, _, c := newFakeWebDAV(t)
 	ctx := context.Background()
-	c := githubConfig()
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(ctx); err != nil {
@@ -53,7 +52,7 @@ func TestOwnModelStaysOnEachComputer(t *testing.T) {
 	}
 	server := func(t *testing.T) map[string]string {
 		t.Helper()
-		b, err := backup.Open(f.objects[backupAt], c.Passphrase)
+		b, err := backup.Open(onServer(f, backupFile), c.Passphrase)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,9 +198,8 @@ func TestOwnModelStaysOnEachComputer(t *testing.T) {
 // changes it for the others, however often the two take turns. Only
 // putting back the value sync wrote over keeps one.
 func TestNewPicksStillGoBothWays(t *testing.T) {
-	newGithubFixture(t)
+	_, _, c := newFakeWebDAV(t)
 	ctx := context.Background()
-	c := githubConfig()
 	a, b := newComputer(t), newComputer(t)
 	a.use(t)
 	codexPick(t, "gpt-1", "low")

@@ -428,7 +428,7 @@ type subscriptionRun struct {
 	parkedAt time.Time
 
 	// started is when it was started, and active when its turn under way
-	// began (r.mu), for `magpie claude-code runs` (claudeRunList)
+	// began (r.mu), for `pica claude-code runs` (claudeRunList)
 	started time.Time
 	active  time.Time
 	// ends is when its timer lets it go (endIn), under r.mu
@@ -862,10 +862,8 @@ type claudeCLI struct {
 // from comparing a machine's Claude Code with their stand-ins.
 var claudeFind = claudecode.ForRuns
 
-// claudeBinary is this machine's Claude Code, or the one magpie downloaded
-// for it (claudecode.ForRuns: in place of the machine's own when that one
-// loads no tap, which the replies' stream and auto mode's review come
-// through), else one in WSL.
+// claudeBinary is the user's installed Claude Code on this machine, else
+// one in WSL. Pica never downloads or installs Claude Code.
 func claudeBinary() (claudeCLI, error) {
 	if p := claudeFind(); p != "" {
 		return claudeCLI{path: p}, nil
@@ -873,15 +871,8 @@ func claudeBinary() (claudeCLI, error) {
 	if t, ok := wslrun.Find("claude"); ok {
 		return claudeCLI{wsl: &t}, nil
 	}
-	if claudecode.DownloadOff() {
-		return claudeCLI{}, errors.New("Claude Code is not installed; " + claudecode.Hint())
-	}
-	return claudeCLI{}, errors.New("Claude Code is not installed; install it and run `claude auth login`, " + claudecode.InstallHint)
+	return claudeCLI{}, errors.New(claudeMissingSaid + ": " + claudecode.Hint())
 }
-
-// fetchClaudeCode is provider.FetchClaudeCode; a var so tests never
-// download Claude Code.
-var fetchClaudeCode = provider.FetchClaudeCode
 
 // claudeMissingSaid is in the words of claudeToRun's errors, as routing
 // finds them (claudeNoRoom).
@@ -895,25 +886,12 @@ type claudeMissing struct{ error }
 func (e *claudeMissing) Unwrap() error { return e.error }
 
 // claudeToRun is claudeBinary for a run a request or an account's test
-// asks for. With no Claude Code here, magpie's download of it is started
-// (provider.FetchClaudeCode), and the error says so: an account added by
-// setup-token or imported never ran the sign-in that downloads it, and in
-// magpie's Docker image its requests asked for `magpie claude-code
-// install` typed into the container (Alex on Discord).
+// asks for. With no Claude Code here it returns claudeMissing: the error is
+// answered 503, no account rests, and another provider is asked.
 func claudeToRun() (claudeCLI, error) {
 	binary, err := claudeBinary()
 	if err == nil {
 		return binary, nil
-	}
-	switch fetching, ferr := fetchClaudeCode(); {
-	case errors.Is(ferr, claudecode.ErrDownloadOff):
-		// the user turned magpie's download off (Alex on Discord): say
-		// how to install it, nothing downloaded
-		return claudeCLI{}, &claudeMissing{errors.New(claudeMissingSaid + ": " + claudecode.Hint())}
-	case fetching:
-		return claudeCLI{}, &claudeMissing{errors.New(claudeMissingSaid + ": magpie is downloading Anthropic's build of it, about 240 MB; try again in a minute or two")}
-	case ferr != nil:
-		return claudeCLI{}, &claudeMissing{fmt.Errorf(claudeMissingSaid+": magpie's download of it failed (%v) and is tried again in a few minutes, %s", ferr, claudecode.InstallHint)}
 	}
 	return claudeCLI{}, &claudeMissing{err}
 }
@@ -9843,12 +9821,8 @@ func allowedTools(req *Request) map[string]bool {
 // LetGoIdleClaudeCode ends the Claude Code runs every subscription bridge
 // keeps waiting for their conversations' next turns, each one's session
 // shelved for that turn as a run let go past idleMost is, and waits for
-// them to have exited. It says how many it ended. An update of Claude
-// Code by npm on Windows asks it first (agent.UpdateCLI): a run holds the
-// package's claude.exe for up to idleLongest, which npm can't remove
-// while it runs (EPERM), so the update stopped partway and left
-// %APPDATA%\npm without claude.cmd (CLJY on Discord). A run in a turn is
-// left to finish it.
+// them to have exited. It says how many it ended. A run in a turn is left
+// to finish it.
 func LetGoIdleClaudeCode() int {
 	var runs []*subscriptionRun
 	bridges.Range(func(b, _ any) bool {

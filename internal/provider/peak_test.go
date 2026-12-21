@@ -8,12 +8,37 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
 )
 
+// ccWeekdayPeak is the schedule Command Code's plugin publishes for its
+// DeepSeek V4 models: 01:00-04:00 and 06:00-10:00 UTC on weekdays.
+func ccWeekdayPeak() *catalog.PeakSchedule {
+	return &catalog.PeakSchedule{
+		Multiplier: catalog.PeakFactor,
+		Timezone:   "UTC",
+		Windows: []catalog.PeakWindow{
+			{Days: []string{"mon", "tue", "wed", "thu", "fri"}, Start: "01:00", End: "04:00"},
+			{Days: []string{"mon", "tue", "wed", "thu", "fri"}, Start: "06:00", End: "10:00"},
+		},
+	}
+}
+
 // ccPlugin is the Command Code plan as its plugin serves it: its
-// requests go to plugin://, which names no vendor (treeman on Discord).
-var ccPlugin = Provider{ID: CommandCodePlanID, Chat: pluginBase + CommandCodePlanID + "/v1", Responses: pluginBase + CommandCodePlanID + "/v1"}
+// requests go to plugin://, and its plugin explicitly publishes peak hours
+// for the DeepSeek V4 models it bills by the hour.
+var ccPlugin = func() Provider {
+	peak := ccWeekdayPeak()
+	pp := &plugin.Provider{ID: CommandCodePlanID, Models: []plugin.Model{
+		{ID: "deepseek/deepseek-v4.1-flash", Peak: peak},
+		{ID: "deepseek/deepseek-v4-pro", Peak: peak},
+		{ID: "deepseek/deepseek-v4-flash-fast"},
+		{ID: "moonshotai/kimi-k3"},
+	}}
+	return Provider{ID: CommandCodePlanID, Chat: pluginBase + CommandCodePlanID + "/v1", Responses: pluginBase + CommandCodePlanID + "/v1",
+		Account: &Account{Agent: "plugin", plugin: pp}}
+}()
 
 // Only the vendors whose own pricing bills DeepSeek's models by the hour
 // are: DeepSeek's API, Command Code's DeepSeek V4 models (not its flat
@@ -39,8 +64,8 @@ func TestPeakOf(t *testing.T) {
 		{"commandcode pro", preset("commandcode"), "deepseek/deepseek-v4-pro", catalog.PeakWeekdays},
 		{"commandcode flash-fast", preset("commandcode"), "deepseek/deepseek-v4-flash-fast", ""},
 		{"commandcode other", preset("commandcode"), "moonshotai/kimi-k3", ""},
-		{"commandcode plan", Provider{ID: CommandCodePlanID}, "deepseek/deepseek-v4.1-flash", catalog.PeakWeekdays},
-		{"commandcode plan's plugin", ccPlugin, "deepseek/deepseek-v4.1-flash", catalog.PeakWeekdays},
+		{"commandcode plan", Provider{ID: CommandCodePlanID}, "deepseek/deepseek-v4.1-flash", ""},
+		{"commandcode plan's plugin static peak", ccPlugin, "deepseek/deepseek-v4.1-flash", ""},
 		{"commandcode plan's plugin flash-fast", ccPlugin, "deepseek/deepseek-v4-flash-fast", ""},
 		{"another plugin", Provider{ID: "zen-free", Chat: pluginBase + "zen-free/v1"}, "deepseek-v4.1-flash", ""},
 		{"opencode go", preset("opencode-go"), "deepseek-v4.1-flash", catalog.PeakWeekdays},

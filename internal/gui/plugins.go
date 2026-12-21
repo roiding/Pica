@@ -825,7 +825,7 @@ func pluginRoutes(mux *http.ServeMux, w Windows) {
 		writeJSON(rw, out)
 	})
 	// the agents a suggested plugin adds that aren't installed here: the
-	// Agents page's Install another agent says Plugins has them
+	// Agents page's plugin row says Plugins has them
 	mux.HandleFunc("GET /api/plugins/agents", func(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, pluginAgents(r.Context()))
 	})
@@ -1078,12 +1078,6 @@ func pluginRoutes(mux *http.ServeMux, w Windows) {
 			fail(rw, err)
 			return
 		}
-		// a deprecated built-in the plugin now serves is the plugin's, so
-		// it isn't listed twice; one with accounts moves in the background
-		// loop (provider.KeepRetiringMoved)
-		if op := r.PathValue("op"); op == "add" || op == "update" || op == "upgrade" {
-			provider.HandOver(ctx, false)
-		}
 		writeJSON(rw, pluginsState(ctx, w))
 	})
 	// signing in to a plugin's provider: the method's questions one at a
@@ -1217,7 +1211,7 @@ func pluginAgentOf(spec string, errs map[string]string) *pluginAgentJSON {
 	if err := errs[spec]; err != "" {
 		return &pluginAgentJSON{Error: err}
 	}
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		if a.Plugin != spec {
 			continue
 		}

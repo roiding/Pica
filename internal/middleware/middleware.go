@@ -57,6 +57,7 @@ import (
 // they run.
 var (
 	requestLimit  = 15 * time.Second
+	attemptLimit  = 15 * time.Second
 	responseLimit = 5 * time.Second
 	eventLimit    = time.Second
 	loadLimit     = 15 * time.Second
@@ -73,11 +74,17 @@ type mw struct {
 	onAcct     moejs.Hook
 	onEv       moejs.Hook
 	onResp     moejs.Hook
+	onAttempt  moejs.Hook
 	hasReq     bool
 	hasProv    bool
 	hasAcct    bool
 	hasEv      bool
 	hasResp    bool
+	hasAttempt bool
+	// fields are the extra routing fields this module asked for. An
+	// empty list leaves the original strategy shape.
+	fields   []string
+	scope    scope
 	// events are the stream events onEvent is called for, by name; nil
 	// is every one
 	events  map[string]bool
@@ -101,8 +108,7 @@ type set struct {
 	stamp string
 	list  []*mw
 	errs  map[string]string // by spec: why it didn't load
-	// hooked: some module of list has onRequest, onAccount, onProvider,
-	// onEvent or onResponse
+	// hooked: some module of list has a hook this request can call
 	hooked      bool
 	droppedSaid atomic.Int64
 }
@@ -189,7 +195,7 @@ func load(st string) *set {
 			continue
 		}
 		s.list = append(s.list, m)
-		s.hooked = s.hooked || m.hasReq || m.hasAcct || m.hasProv || m.hasEv || m.hasResp
+		s.hooked = s.hooked || m.hasReq || m.hasAcct || m.hasProv || m.hasEv || m.hasResp || m.hasAttempt
 	}
 	return s
 }
@@ -216,6 +222,7 @@ func compile(e plugin.Entry, file string) (*mw, error) {
 			m.options = b
 		}
 	}
+	m.scope = scopeFromOptions(e.Options)
 	// a runtime of its own says which hooks it has, and is the pool's first
 	in, err := m.newInst()
 	if err != nil {
@@ -226,11 +233,16 @@ func compile(e plugin.Entry, file string) (*mw, error) {
 	m.onAcct, m.hasAcct = in.hook("onAccount")
 	m.onEv, m.hasEv = in.hook("onEvent")
 	m.onResp, m.hasResp = in.hook("onResponse")
+	m.onAttempt, m.hasAttempt = in.hook("onAttempt")
+	m.hasAttempt = m.hasAttempt && plugin.MiddlewareExtension(plugin.Target(e.Spec), "attempts")
 	if err := m.discover(in); err != nil {
 		return nil, err
 	}
-	if !m.hasReq && !m.hasAcct && !m.hasProv && !m.hasEv && !m.hasResp && len(m.strats) == 0 && !m.hasUse {
-		return nil, errors.New("exports none of onRequest, onAccount, onProvider, onEvent, onResponse, strategies and onUsage")
+	if !m.hasReq && !m.hasAcct && !m.hasProv && !m.hasEv && !m.hasResp && !m.hasAttempt && len(m.strats) == 0 && !m.hasUse {
+		return nil, errors.New("exports none of onRequest, onAccount, onProvider, onAttempt, onEvent, onResponse, strategies and onUsage")
+	}
+	if err := m.readFields(in); err != nil {
+		return nil, err
 	}
 	if names, ok := in.strings("events"); ok {
 		m.events = map[string]bool{}
@@ -241,6 +253,60 @@ func compile(e plugin.Entry, file string) (*mw, error) {
 	m.pool.Put(in)
 	return m, nil
 }
+
+// readFields reads an optional declaration of the extra routing fields a
+// strategy asks for. A module with no declaration asks for none and its
+// strategy sees the original seat array.
+func (m *mw) readFields(in *inst) error {
+	v, ok := in.rt.Export("scope")
+	if !ok || v.IsUndefined() {
+		if d, has := in.rt.Export("default"); has && !d.IsUndefined() {
+			v, ok = in.rt.Get(d, "scope")
+		}
+	}
+	if !ok || v.IsUndefined() {
+		return nil
+	}
+	g, err := in.rt.ToGo(v)
+	if err != nil {
+		return fmt.Errorf("scope isn't readable: %w", err)
+	}
+	obj, ok := g.(map[string]any)
+	if !ok {
+		return errors.New("scope isn't an object")
+	}
+	for _, name := range []string{"fields", "routingFields"} {
+		raw, has := obj[name]
+		if !has {
+			continue
+		}
+		list, ok := raw.([]any)
+		if !ok {
+			return fmt.Errorf("scope.%s isn't a list of field names", name)
+		}
+		for _, item := range list {
+			want, _ := item.(string)
+			want = strings.TrimSpace(want)
+			if want == "" || len(want) > 64 || strings.ContainsAny(want, "\x00\r\n.") {
+				return fmt.Errorf("scope.%s names an invalid field %q", name, want)
+			}
+			if !containsField(m.fields, want) {
+				m.fields = append(m.fields, want)
+			}
+		}
+	}
+	return nil
+}
+
+func containsField(names []string, want string) bool {
+	for _, name := range names {
+		if name == want {
+			return true
+		}
+	}
+	return false
+}
+
 
 // inst is one runtime of a middleware.
 type inst struct {
@@ -502,7 +568,7 @@ func States() map[string]State {
 		for _, h := range []struct {
 			ok   bool
 			name string
-		}{{m.hasReq, "onRequest"}, {m.hasAcct, "onAccount"}, {m.hasProv, "onProvider"}, {m.hasEv, "onEvent"}, {m.hasResp, "onResponse"}} {
+		}{{m.hasReq, "onRequest"}, {m.hasAcct, "onAccount"}, {m.hasProv, "onProvider"}, {m.hasAttempt, "onAttempt"}, {m.hasEv, "onEvent"}, {m.hasResp, "onResponse"}} {
 			if h.ok {
 				st.Hooks = append(st.Hooks, h.name)
 			}

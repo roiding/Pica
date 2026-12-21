@@ -43,8 +43,9 @@ func TestSyncRebuildsFromCachedCopy(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 
 	a := newComputer(t)
 	a.use(t)
@@ -83,8 +84,9 @@ func TestSyncFreshComputerDoesNotRebuild(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 
 	// A sets up and syncs, then the file is damaged.
 	a := newComputer(t)
@@ -149,8 +151,9 @@ func TestSyncOutOfDateComputerDoesNotRebuild(t *testing.T) {
 			fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
+			useNutstoreServer(t, srv)
 			ctx := context.Background()
-			cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 
 			a := newComputer(t)
 			a.use(t)
@@ -230,8 +233,9 @@ func TestSyncPageIsNotDamage(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 	a := newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})

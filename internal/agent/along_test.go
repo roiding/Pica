@@ -32,11 +32,34 @@ func namesOf(as []*Agent) []string {
 	return out
 }
 
+// linksOf is the product's linked set, without reaching an adapter's own
+// internal list from the test.
+func linksOf(a *Agent) Linked { return LinkedOf(a) }
+
+// alongSupported is what the product says a Disconnect takes along, with
+// the same supported shelf LinkedOf uses.
+func alongSupported(a *Agent) []*Agent { return Along(a, RanBy(supportedLocal())) }
+
 // eerttreeeert on X: on the Agents page Codex and Orca switched each
 // other on and off, with nothing said why. Orca runs the user's own Codex
 // on ~/.codex/config.toml, so they can't be switched apart; what moved
 // with the agent switched is said, and a Disconnect names it first.
 func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
+	t.Run("hidden adapter has no product link", func(t *testing.T) {
+		a, cx, _ := orcaHere(t)
+		if !a.Detected() {
+			t.Fatal("Orca not found by its data folder")
+		}
+		if got := namesOf(alongSupported(cx)); len(got) != 0 {
+			t.Errorf("Codex's product Disconnect takes along %v, want none", got)
+		}
+		if got := namesOf(linksOf(cx).by); len(got) != 0 {
+			t.Errorf("Codex's product link found %v, want none", got)
+		}
+		if got := namesOf(linksOf(a).runs); !slices.Equal(got, []string{"Codex"}) {
+			t.Errorf("Orca's own link no longer names what it runs: %v", got)
+		}
+	})
 	t.Run("Codex alone installed", func(t *testing.T) {
 		a, cx, cc := orcaHere(t)
 		if err := os.RemoveAll(cc.Dir); err != nil {
@@ -58,8 +81,8 @@ func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
 		if got, want := l.Said(), "Orca runs Codex on Codex's own settings, so Orca is on magpie too."; got != want {
 			t.Errorf("Codex connected: said %q, want %q", got, want)
 		}
-		if got := namesOf(Along(cx, RanBy(local()))); !slices.Equal(got, []string{"Orca"}) {
-			t.Errorf("Codex's Disconnect takes along %v, want Orca", got)
+		if got := namesOf(alongSupported(cx)); len(got) != 0 {
+			t.Errorf("Codex's product Disconnect takes along %v, want none", got)
 		}
 		l = LinkedOf(cx)
 		if err := cx.Disconnect(); err != nil {
@@ -79,7 +102,7 @@ func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
 		if got := l.Said(); got != "" {
 			t.Errorf("Orca connected: said %q beside its notice %q", got, a.Notice())
 		}
-		if got := namesOf(Along(a, RanBy(local()))); !slices.Equal(got, []string{"Codex"}) {
+		if got := namesOf(alongSupported(a)); !slices.Equal(got, []string{"Codex"}) {
 			t.Errorf("Orca's Disconnect takes along %v, want Codex", got)
 		}
 		l = LinkedOf(a)
@@ -106,7 +129,7 @@ func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
 		if got := l.Said(); got != "" {
 			t.Errorf("said %q with Orca still off", got)
 		}
-		if got := Along(cx, RanBy(local())); len(got) != 0 {
+		if got := alongSupported(cx); len(got) != 0 {
 			t.Errorf("Codex's Disconnect takes along %v with Orca off", namesOf(got))
 		}
 		l = LinkedOf(cc)
@@ -119,7 +142,7 @@ func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
 		// both the user's own: Orca's Disconnect takes neither, and is
 		// refused saying how (eerttreeeert on X: turning Orca off took
 		// their Codex off too)
-		if got := Along(a, RanBy(local())); len(got) != 0 {
+		if got := alongSupported(a); len(got) != 0 {
 			t.Errorf("Orca's Disconnect takes along %v, the user's own", namesOf(got))
 		}
 		l = LinkedOf(a)
@@ -148,7 +171,7 @@ func TestOrcaAndCodexSwitchTogetherSaid(t *testing.T) {
 		}
 		// only the Codex Orca connected goes off with it; the user's
 		// Claude Code stays
-		if got := namesOf(Along(a, RanBy(local()))); !slices.Equal(got, []string{"Codex"}) {
+		if got := namesOf(alongSupported(a)); !slices.Equal(got, []string{"Codex"}) {
 			t.Errorf("Orca's Disconnect takes along %v, want Codex", got)
 		}
 		if err := a.Disconnect(); err != nil {

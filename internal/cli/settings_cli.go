@@ -9,14 +9,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/requestdebug"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/settingsapi"
 )
 
-const settingsUsage = `  magpie settings [list] [--json]          every setting the window's Settings saves: its value now and its default
-  magpie settings get <key> [--json]       one setting's value
-  magpie settings set <key> <value>        set one, checked and saved as the window saves it
-  magpie settings reset <key>              one back to its default
+const settingsUsage = `  pica settings [list] [--json]          every setting the window's Settings saves: its value now and its default
+  pica settings get <key> [--json]       one setting's value
+  pica settings set <key> <value>        set one, checked and saved as the window saves it
+  pica settings reset <key>              one back to its default
 
   a value is on|off (or true|false) for a switch, a number, words, a list as a,b,c
   (or a JSON array), and JSON for an object; a key with a closed set lists its choices.
@@ -24,7 +25,7 @@ const settingsUsage = `  magpie settings [list] [--json]          every setting 
   app's Dock, fonts and tray menu follow a change made here when it starts next.
 `
 
-// settingsCmd is `magpie settings …` (#4745): the settings POST
+// settingsCmd is `pica settings …` (#4745): the settings POST
 // /api/settings saves, read and written through settingsapi, the same
 // save the window's Settings makes.
 func settingsCmd(args []string) error {
@@ -47,17 +48,17 @@ func settingsCmd(args []string) error {
 	switch rest[0] {
 	case "list", "ls":
 		if len(rest) != 1 {
-			return fmt.Errorf("usage: magpie settings list [--json]")
+			return fmt.Errorf("usage: pica settings list [--json]")
 		}
 		return settingsList(asJSON)
 	case "get":
 		if len(rest) != 2 {
-			return fmt.Errorf("usage: magpie settings get <key> [--json]")
+			return fmt.Errorf("usage: pica settings get <key> [--json]")
 		}
 		return settingsGet(rest[1], asJSON)
 	case "set":
 		if len(rest) != 3 {
-			return fmt.Errorf("usage: magpie settings set <key> <value>: nothing was changed")
+			return fmt.Errorf("usage: pica settings set <key> <value>: nothing was changed")
 		}
 		if err := notFlag(rest[2], "a value"); err != nil {
 			return err
@@ -65,7 +66,7 @@ func settingsCmd(args []string) error {
 		return settingsSet(rest[1], rest[2], false)
 	case "reset":
 		if len(rest) != 2 {
-			return fmt.Errorf("usage: magpie settings reset <key>: nothing was changed")
+			return fmt.Errorf("usage: pica settings reset <key>: nothing was changed")
 		}
 		return settingsSet(rest[1], "", true)
 	}
@@ -77,7 +78,7 @@ func isNumber(s string) bool {
 	return err == nil
 }
 
-// settingRow is one setting as `magpie settings list --json` gives it.
+// settingRow is one setting as `pica settings list --json` gives it.
 type settingRow struct {
 	Key     string   `json:"key"`
 	Type    string   `json:"type"`
@@ -147,10 +148,14 @@ func settingsGet(key string, asJSON bool) error {
 
 // settingsSet saves key as text says, or as its default when reset,
 // through settingsapi.Apply: every other setting stays as it is, and a
-// value that doesn't check out writes nothing.
+// value that doesn't check out writes nothing. requestDebug is switched
+// through its own setter (settingsSetRequestDebug).
 func settingsSet(key, text string, reset bool) error {
 	if err := knownSetting(key); err != nil {
 		return err
+	}
+	if key == "requestDebug" {
+		return settingsSetRequestDebug(text, reset)
 	}
 	f, _ := settingsapi.Field(key)
 	var value json.RawMessage
@@ -190,6 +195,33 @@ func settingsSet(key, text string, reset bool) error {
 	return nil
 }
 
+// settingsSetRequestDebug switches request debugging through its own
+// setter, which clears the in-memory watches and last error as the
+// Usage page's switch and the request_debug MCP tool do. The generic
+// settings save isn't used: it would leave that state behind.
+func settingsSetRequestDebug(text string, reset bool) error {
+	on := false
+	if reset {
+		if d, ok := settingsapi.Value(settings.Defaults(), "requestDebug"); ok {
+			on, _ = d.(bool)
+		}
+	} else {
+		f, _ := settingsapi.Field("requestDebug")
+		raw, err := settingValue("requestDebug", f.Type, text)
+		if err != nil {
+			return fmt.Errorf("%w: nothing was changed", err)
+		}
+		if err := json.Unmarshal(raw, &on); err != nil {
+			return fmt.Errorf("%v: nothing was changed", err)
+		}
+	}
+	if err := requestdebug.Set(on); err != nil {
+		return fmt.Errorf("%w: nothing was changed", err)
+	}
+	fmt.Println(green.Render("✓"), bold.Render("requestDebug"), shown(on))
+	return nil
+}
+
 func knownSetting(key string) error {
 	if settingsapi.Known(key) {
 		return nil
@@ -204,7 +236,7 @@ func knownSetting(key string) error {
 	if len(near) > 0 {
 		msg += ": did you mean " + strings.Join(near, ", ") + "?"
 	}
-	return fmt.Errorf("%s (magpie settings list names them all): nothing was changed", msg)
+	return fmt.Errorf("%s (pica settings list names them all): nothing was changed", msg)
 }
 
 // settingValue is text as the JSON a setting of type t is saved as.

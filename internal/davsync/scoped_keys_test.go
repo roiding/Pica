@@ -21,8 +21,7 @@ import (
 func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 	for _, libraryOff := range []bool{false, true} {
 		t.Run(fmt.Sprintf("libraryOff=%v", libraryOff), func(t *testing.T) {
-			f, srv := newFakeS3(t)
-			cfg := f.config(srv)
+			f, _, cfg := newFakeWebDAV(t)
 			cfg.Keys, cfg.Agents = false, false
 			a, b, c := newComputer(t), newComputer(t), newComputer(t)
 			use := func(c computer) {
@@ -41,7 +40,7 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 			remote := func() backup.Bundle {
 				t.Helper()
 				f.mu.Lock()
-				data := slices.Clone(f.objects["team x+y/magpie/magpie.magpie-backup"])
+				data := slices.Clone(f.files[backupFile])
 				f.mu.Unlock()
 				got, err := backup.Open(data, cfg.Passphrase)
 				if err != nil {

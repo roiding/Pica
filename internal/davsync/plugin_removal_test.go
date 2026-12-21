@@ -48,19 +48,20 @@ func TestSyncPluginRemovalSpreads(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse"}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse"}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	oldAdd, oldRemove := addPlugins, removePlugin
-	t.Cleanup(func() { addPlugins, removePlugin = oldAdd, oldRemove })
+	oldAdd, oldRemove := addPluginState, removePlugin
+	t.Cleanup(func() { addPluginState, removePlugin = oldAdd, oldRemove })
 	var removed []string
-	addPlugins = func(es []plugin.Entry) ([]string, map[string]string) {
+	addPluginState = func(s plugin.State) ([]string, map[string]string) {
 		here := pluginsHere()
-		for _, e := range es {
+		for _, e := range s.Plugins {
 			if !slices.Contains(here, e.Spec) {
 				here = append(here, e.Spec)
 			}

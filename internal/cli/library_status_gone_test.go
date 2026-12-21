@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// windy on Discord: `magpie library` listed, beside a skill or a server,
+// windy on Discord: `pica library` listed, beside a skill or a server,
 // agents not installed here. It lists those installed, as the page does;
 // one not installed is kept ticked in the library for the day it is back,
 // and named only while it still holds that kind, to be taken out.

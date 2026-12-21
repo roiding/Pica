@@ -8,14 +8,14 @@ import (
 	stats "github.com/yetone/magpie/internal/usage"
 )
 
-const budgetUsage = "magpie provider budget <id> [day|week|month <amount>|off]"
+const budgetUsage = "pica provider budget <id> [day|week|month <amount>|off]"
 
 // budgetCmd shows, or sets, how much a provider of API keys may spend a
 // day, a week or a month, every key and model of it together (#1410): in
 // USD as the Usage page prices its calls, or typed in yuan ("¥140"). At
 // one, routing takes the provider for used up until that period renews
 // (provider/budget.go), as a gateway key's limit holds the key
-// (magpie gateway-key limit).
+// (pica gateway-key limit).
 func budgetCmd(rest []string) error {
 	if len(rest) != 1 && len(rest) != 3 {
 		return fmt.Errorf("%s", budgetUsage)
@@ -25,7 +25,7 @@ func budgetCmd(rest []string) error {
 		return err
 	}
 	if p.Account != nil {
-		return fmt.Errorf("%s is a subscription: a budget is for a provider of API keys (an account's cap is a share of its usage windows, magpie provider account-cap)", p.Name)
+		return fmt.Errorf("%s is a subscription: a budget is for a provider of API keys (an account's cap is a share of its usage windows, pica provider account-cap)", p.Name)
 	}
 	if len(rest) == 3 {
 		c, err := provider.ParseBudget(rest[1], rest[2])

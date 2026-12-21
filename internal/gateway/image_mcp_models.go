@@ -12,28 +12,19 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// generate_image and generate_video take the model to use (XYenon on
-// Discord): one of those set up for it, as provider/model, else the one
-// Settings › Models › Images picks. The tool's schema lists those the caller may use
-// (mediaModelsFor), and a model none of them is, is a tool error naming
-// them, never a drawing with another. The model chosen is named to the
-// images and videos APIs, so a gateway key's models hold it there as they
-// hold one named at /v1/images (keyHolds, #882): that check is the API's,
-// on every route to it.
-
-// MediaModelMethod is the image MCP server's JSON-RPC method, not a tool,
-// that the stdio Magpie Image server asks which model a call's model
-// argument stands for: {"tool": …, "model": …} → {"model": provider/model},
-// or an error naming those it may be.
-const MediaModelMethod = "magpie/media_model"
+// The images and videos APIs take the model to use (XYenon on Discord):
+// one set up for it, as provider/model, else the one Settings › Models ›
+// Images picks. The model chosen is named to the images and videos APIs,
+// so a gateway key's models hold it there as they hold one named at
+// /v1/images (keyHolds, #882): that check is the API's, on every route.
 
 // mediaEnumMost is the most models a tool's schema lists as its model's
 // enum; more are described instead, and named in full by the error an
 // unknown one gets.
 const mediaEnumMost = 40
 
-// mediaModels are the models generate_image (video false) or
-// generate_video (true) may be asked for, as provider/model, the default
+// mediaModels are the models the images (video false) or videos (true)
+// APIs may be asked for, as provider/model, the default
 // first, and the default itself: "" when image generation is off or
 // nothing makes them. Image models are each provider's OfferedDrawers (one
 // the user unticked is left out, as Automatic leaves it), videos its
@@ -73,7 +64,7 @@ type ImageModel struct {
 	Images bool   // it takes images as input too
 }
 
-// ImageModelsFor are the models generate_image may be asked for
+// ImageModelsFor are the models the images APIs may be asked for
 // (mediaModels), the Settings › Models › Images default first, each named
 // as the agent of that id's list names a chat model (provider.LabelsFor):
 // "GPT Image 2 · ChatGPT", the name the user gave it, or with Model IDs as
@@ -237,12 +228,4 @@ func pickMediaModel(tool, asked string, video bool, all, shown []string, def str
 		list, more = list[:100], ", and "+strconv.Itoa(len(shown)-100)+" more"
 	}
 	return "", fmt.Errorf("%s: %q isn't %s model that can be used here. Pick one of: %s%s; or leave model out to use the default (%s)", tool, asked, a, strings.Join(list, ", "), more, def)
-}
-
-// mediaModelFor is the model r's call of tool asked for (pickMediaModel),
-// among those r's key may use.
-func mediaModelFor(r *http.Request, tool, asked string) (string, error) {
-	video := tool == GenerateVideoTool
-	all, shown, def := mediaModelsFor(r, video)
-	return pickMediaModel(tool, asked, video, all, shown, def)
 }

@@ -798,11 +798,11 @@ func lastLines(s string, n int) string {
 	return strings.Join(ls, " ")
 }
 
-// detected is the agents on this machine, as agent.Detected says; a var for
-// tests. Detecting them probes a file or a command for every agent magpie
-// knows of, which is a few hundred milliseconds, so it is asked once per read
-// and not once per pass over the list (see ReadRTK).
-var detected = agent.Detected
+// detected is the product's agents on this machine; a var for tests. It
+// probes a file or a command for every supported client, including enabled
+// agent plugins, which is a few hundred milliseconds, so it is asked once
+// per read and not once per pass over the list (see ReadRTK).
+var detected = func() []*agent.Agent { return agent.DetectedIn(agent.Supported()) }
 
 // rtkAgents are the agents on this machine rtk can be given to. They are as
 // detected says, so a caller with a list already in hand passes it rather
@@ -826,7 +826,7 @@ func rtkAgents(agents []*agent.Agent) []*agent.Agent {
 	// one whose folder holds only what magpie wrote there, rtk's hook
 	// among it, isn't detected at all (#7994): it shows while it has the
 	// hook, as above
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		if sp, ok := rtkSpecs[rtkKind(a.ID)]; ok && !in[a.ID] && a.WSL == "" && sp.has(a) {
 			out = append(out, a)
 		}
@@ -1242,7 +1242,7 @@ func InstallRTK() (*RTKView, error) {
 
 // RTKTakes is the id of the agent q names when rtk can be given to it.
 func RTKTakes(q string) (string, error) {
-	a, err := agent.Find(q)
+	a, err := agent.FindIn(agent.Supported(), q)
 	if err != nil {
 		return "", err
 	}

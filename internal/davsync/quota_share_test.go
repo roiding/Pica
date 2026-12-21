@@ -22,7 +22,8 @@ func TestQuotaHistorySharedBetweenComputers(t *testing.T) {
 	fake := &usageDAV{fakeDAV: &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Usage: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Usage: true}
 	sync := func(t *testing.T) {
 		t.Helper()
 		if err := Now(context.Background()); err != nil {

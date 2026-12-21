@@ -1,14 +1,14 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // #843 (evilgaoshu): DeepSeek Harness uninstalled, its ~/.dsh left behind,
-// was listed on the Agents page as if it were installed, and Install
-// another agent didn't offer it. Its row says its CLI isn't found, and
-// Install another agent has it with its install command, marked the same.
-// #2177 (mengyianx), #2173 (SkyTodInfi): such a row still offered every
-// setting, and Hermes, left as its config.yaml alone, looked installed. A
-// row whose CLI is gone offers none of its settings now, nor Apply again;
-// one still connected keeps its switch and Disconnect, and one that isn't
-// folds under Not set up. In the window, wide and narrow, and the tray
-// panel, in every language. No backend: the API is faked here.
+// was listed on the Agents page as if it were installed. Its row says its
+// CLI isn't found. #2177 (mengyianx), #2173 (SkyTodInfi): such a row still
+// offered every setting, and Hermes, left as its config.yaml alone, looked
+// installed. A row whose CLI is gone offers none of its settings now, nor
+// Apply again; one still connected keeps its switch and Disconnect, and one
+// that isn't folds under Not set up. Pica installs no agent, so the tip says
+// only that its settings come back once it is installed. In the window,
+// wide and narrow, and the tray panel, in every language. No backend: the
+// API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -30,12 +30,7 @@ const AGENTS = [
     fields: [{ key: "model", label: "model", value: "magpie/relay/glm-4.6", options: refs }, { key: "effort", label: "effort", value: "high", options: ["low", "high"].map((value) => ({ value })) }],
   }),
 ];
-const CLIS = { crush: { version: "0.3.0", latest: "0.3.0", via: "brew", command: "brew upgrade crush" } };
-const INSTALLS = [
-  { id: "dsh", name: "DeepSeek Harness", icon: "deepseek-color", missing: true, commands: [{ via: "npm", command: "npm install -g @deepseek-ai/dsh" }] },
-  { id: "opencode", name: "OpenCode", icon: "opencode", commands: [{ via: "npm", command: "npm install -g opencode-ai" }] },
-];
-const OFFERED = "{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Install another agent, below the list, has its install command.";
+const CLIS = { crush: { version: "0.3.0" } };
 const NOT_OFFERED = "{agent}'s settings are still here ({path}), but its command-line program isn't found: it may have been uninstalled. Its settings are offered here again once it is installed.";
 
 function server(lang, agents = AGENTS, posts = []) {
@@ -54,7 +49,7 @@ function server(lang, agents = AGENTS, posts = []) {
       return route.fulfill({ json: state() });
     }
     if (url.pathname === "/api/agents/cli" && req.method() === "GET") return route.fulfill({ json: { agents: CLIS, pending: false } });
-    if (url.pathname === "/api/agents/install") return route.fulfill({ json: { agents: INSTALLS, packageManager: "npm" } });
+    if (url.pathname === "/api/plugins/agents") return route.fulfill({ json: [] });
     if (url.pathname === "/api/usage/quotas") return route.fulfill({ json: [] });
     if (url.pathname === "/api/groups") return route.fulfill({ json: { groups: [] } });
     if (url.pathname === "/api/plugins") return route.fulfill({ json: { plugins: [] } });
@@ -94,7 +89,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", server(lang));
           await page.goto("http://magpie.test/");
           await page.locator(`${row("crush")} .ag-ver`).waitFor();
-          await page.locator("#agentsInstall .ag-install-head").waitFor();
           const gone = await said(page, lang, "CLI not found");
           assert(gone, "CLI not found has no " + lang);
           // each gone row says so, with nothing of its settings to pick
@@ -107,16 +101,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           }
           assert.equal(await page.locator(`${row("crush")} .ag-missing`).count(), 0, "an installed one says nothing of it");
           assert(await page.locator(`${row("crush")} .field`).count() > 0, "an installed one lost its settings");
-          // where it is installed again: Install another agent for dsh,
-          // nowhere magpie knows for Hermes
-          await page.locator(`${row("hermes")} .ag-missing`).hover();
+          // its settings come back once the user installs one: Pica
+          // installs none
           const tip = (id) => page.locator(`${row(id)} .ag-missing`).getAttribute("title");
-          const dshTip = await said(page, lang, OFFERED, { agent: "DeepSeek Harness", path: "~/.dsh/config.yaml" });
+          const dshTip = await said(page, lang, NOT_OFFERED, { agent: "DeepSeek Harness", path: "~/.dsh/config.yaml" });
           const hermesTip = await said(page, lang, NOT_OFFERED, { agent: "Hermes Agent", path: "~/.hermes/config.yaml" });
           assert(dshTip && hermesTip, "a tip has no " + lang);
-          assert.equal(await tip("hermes"), hermesTip);
           await page.locator(`${row("dsh")} .ag-missing`).evaluate((m) => m.dispatchEvent(new MouseEvent("mouseenter")));
           assert.equal(await tip("dsh"), dshTip);
+          assert.equal(await tip("hermes"), hermesTip);
           // still connected: its switch stays, on, to put back what it had
           const sw = page.locator(`${row("hermes")} .ag-conn`);
           assert.equal(await sw.count(), 1);
@@ -137,15 +130,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await page.locator(`#agents > ${row("hermes")}`).count(), 1, "the connected one folded");
           assert.equal(await page.locator(`.agent-fold ${row("dsh")}`).count(), 1, "the one not connected stayed up");
           assert(await noSideScroll(page), "the page scrolls sideways");
-          // Install another agent offers dsh, though it is listed above
-          const inst = page.locator("#agentsInstall");
-          assert.equal(await inst.locator(".ag-install-head").textContent(), await said(page, lang, "Install another agent ({n})", { n: 2 }));
-          await inst.locator(".ag-install-head").click();
-          assert.deepEqual(await inst.locator(".ag-install-row").evaluateAll((rs) => rs.map((r) => r.dataset.id)), ["dsh", "opencode"]);
-          const dsh = inst.locator('.ag-install-row[data-id="dsh"]');
-          assert.equal(await dsh.locator(".ag-install-missing").textContent(), gone);
-          assert.equal(await dsh.locator("code").textContent(), "npm install -g @deepseek-ai/dsh");
-          assert(await dsh.locator("b").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "name cut");
+          // no install list: Pica installs no agent, and offers none
+          assert.equal(await page.locator("#agentsInstall").count(), 0, "an install list");
           // the tag isn't cut, nor the name beside it
           for (const id of ["dsh", "hermes"]) {
             assert(await page.locator(`${row(id)} .name`).evaluate((b) => b.scrollWidth <= b.clientWidth + 1), id + "'s name cut");

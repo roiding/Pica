@@ -31,7 +31,7 @@ func groupsHome(t *testing.T) {
 
 // storedGroups: the groups as the file keeps them.
 // A group an agent is on carries Claude Code's [1m] mark in the agent's
-// own settings, as a model's does: `magpie group` lists "← agent" beside a
+// own settings, as a model's does: `pica group` lists "← agent" beside a
 // group by its id, so the mark has to come off the id before it is looked
 // up. Claude Code on group/auto-gpt-5[1m] was on no row at all.
 func TestGroupUsesTakesTheOneMMarkOff(t *testing.T) {
@@ -313,7 +313,7 @@ func TestCloseMatches(t *testing.T) {
 	}
 }
 
-// magpie group set <id> id=<new>: a found group loses its auto- prefix,
+// pica group set <id> id=<new>: a found group loses its auto- prefix,
 // and its old id finds it under the new one, never as a second group.
 func TestGroupSetID(t *testing.T) {
 	groupsHome(t)
@@ -343,7 +343,7 @@ func TestGroupSetID(t *testing.T) {
 	}
 }
 
-// `magpie group help` and `magpie group --help` describe the migration an
+// `pica group help` and `pica group --help` describe the migration an
 // id change performs, and keep the configurations it leaves alone (#5284,
 // coygeek).
 func TestGroupHelpSaysManagedSelectionsFollowAnIDChange(t *testing.T) {
@@ -351,7 +351,7 @@ func TestGroupHelpSaysManagedSelectionsFollowAnIDChange(t *testing.T) {
 	for _, help := range []string{"help", "--help"} {
 		out, err := runOut(t, "group", help)
 		if err != nil {
-			t.Fatalf("magpie group %s: %v", help, err)
+			t.Fatalf("pica group %s: %v", help, err)
 		}
 		for _, want := range []string{
 			"agents magpie set on it move to the new id",
@@ -359,16 +359,16 @@ func TestGroupHelpSaysManagedSelectionsFollowAnIDChange(t *testing.T) {
 			"a running client may need a restart",
 		} {
 			if !strings.Contains(out, want) {
-				t.Errorf("magpie group %s did not say %q:\n%s", help, want, out)
+				t.Errorf("pica group %s did not say %q:\n%s", help, want, out)
 			}
 		}
 		if strings.Contains(out, "an agent set to the old id needs setting again") {
-			t.Errorf("magpie group %s still requires every agent to be set again:\n%s", help, out)
+			t.Errorf("pica group %s still requires every agent to be set again:\n%s", help, out)
 		}
 	}
 }
 
-// magpie group set <id> name=… says the id stays, and what agents ask for,
+// pica group set <id> name=… says the id stays, and what agents ask for,
 // so a renamed group isn't taken for one with a new id (MOMO on Discord).
 func TestGroupRenameSaysTheIDStays(t *testing.T) {
 	groupsHome(t)
@@ -384,7 +384,7 @@ func TestGroupRenameSaysTheIDStays(t *testing.T) {
 	}
 }
 
-// magpie group auto skip keeps providers out of the groups magpie finds
+// pica group auto skip keeps providers out of the groups magpie finds
 // (chenxiang0010 on Discord), refuses a name it has no provider of or a
 // flag, and skip none lets them back in.
 func TestGroupAutoSkip(t *testing.T) {
@@ -419,7 +419,7 @@ func TestGroupAutoSkip(t *testing.T) {
 }
 
 // A member saved in another case than its provider lists the model by is
-// that model, served, in `magpie groups` and `magpie group <id>` as in the
+// that model, served, in `magpie groups` and `pica group <id>` as in the
 // gateway: deepseek-agents/DeepSeek-V4-Pro read "not served" and the group
 // "no member ready" (@CHENGJIAHEGOXIS on X).
 func TestGroupsMemberInAnotherCaseIsServed(t *testing.T) {
@@ -451,7 +451,7 @@ func TestGroupsMemberInAnotherCaseIsServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out, "only-a") || strings.Contains(out, "not served") {
-		t.Errorf("magpie group ds:\n%s", out)
+		t.Errorf("pica group ds:\n%s", out)
 	}
 }
 
@@ -536,7 +536,7 @@ func TestGroupsListServesFoundGroupMembers(t *testing.T) {
 	if l := row("Of dead"); !strings.Contains(l, "not served") || !strings.Contains(l, "no member ready") {
 		t.Errorf("a group of a group that serves nothing: %s", l)
 	}
-	// magpie group <id> names the found group as a routing group
+	// pica group <id> names the found group as a routing group
 	for _, id := range []string{"of-found", "of-public"} {
 		g, err := findGroup(id)
 		if err != nil {
@@ -544,7 +544,7 @@ func TestGroupsListServesFoundGroupMembers(t *testing.T) {
 		}
 		shown, err := stdoutOf(t, func() error { return showGroup(g) })
 		if err != nil || !strings.Contains(shown, "routing group") || strings.Contains(shown, "not served") {
-			t.Errorf("magpie group %s: %v\n%s", id, err, shown)
+			t.Errorf("pica group %s: %v\n%s", id, err, shown)
 		}
 	}
 }

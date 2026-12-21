@@ -83,7 +83,7 @@ func TestMiddlewarePreservesUnsafeIntegers(t *testing.T) {
 		}
 	}
 
-	provOut := r.Tried(out, gwmw.To{ID: "ollama-cloud", Name: "Ollama Cloud", Model: "deepseek-v4.1-flash"})
+	provOut := r.Tried(out, gwmw.To{ID: "ollama-cloud", Name: "Ollama Cloud", Model: "deepseek-v4.1-flash"}, gwmw.Target{})
 	if !strings.Contains(string(provOut), `"order_id":9007199254740993`) || !strings.Contains(string(provOut), `"provider_tag":"ok"`) {
 		t.Fatalf("onProvider lost unsafe integer: %s", provOut)
 	}

@@ -16,7 +16,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/library"
-	"github.com/yetone/magpie/internal/libshare"
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -274,7 +273,6 @@ func revealable(v *library.View) []string {
 }
 
 func libraryRoutes(mux *http.ServeMux, w Windows) {
-	libShareRoutes(mux)
 	mux.HandleFunc("GET /api/library", func(rw http.ResponseWriter, r *http.Request) {
 		v, err := libraryRead(nil, r.URL.Query().Get("glance") == "1")
 		if err != nil {
@@ -369,10 +367,6 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 	// once asked for, which skills.sh gives one at a time
 	mux.HandleFunc("GET /api/library/market/servers", func(rw http.ResponseWriter, r *http.Request) {
 		list, err := library.MarketServers(r.URL.Query().Get("q"))
-		for i := range list {
-			// magpie's own that can't answer yet says why on its row
-			list[i].Unready = gateway.OwnUnready(list[i].ID)
-		}
 		m := marketOf(list, err)
 		m.Custom = library.CustomAt(r.URL.Query().Get("q"), list)
 		writeJSON(rw, m)
@@ -1219,9 +1213,6 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			Subagent library.Subagent
 			Command  library.Command
 			Rule     library.Rule
-			// the shared rule on usemagpie.ai a rule saved was taken from
-			// (rules/save), or the shared set to add (instructions/from-market)
-			From   *libshare.From    `json:"from"`
 			Agent  string            // the agent whose own skill is in the library's way
 			App    string            // the app the MCP hub is added to (servers/hub-open)
 			Note   string            // what the MCP router says of itself (servers/hub-note), or a skill's note (skills/note)
@@ -1273,13 +1264,6 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			c := in.InstructionsChange
 			c.Agents = in.Agents
 			res, err = library.SaveInstructions(c)
-			if err == nil && c.Remove != "" {
-				shareNote(libshare.Forget(libshare.Instructions, []string{c.Remove}))
-			}
-		case "instructions/from-market":
-			// a set shared on usemagpie.ai, fetched again rather than
-			// taken from the page, added as a set of its own
-			res, err = setFromMarket(r.Context(), in.ID)
 		case "instructions/import":
 			res, err = library.ImportInstructionsInto(in.Name, in.Set, in.NewSet)
 		case "servers/save":
@@ -1423,20 +1407,10 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			res, err = library.RemoveCommands([]string{in.Name})
 		case "rules/save":
 			res, err = library.SaveRule(in.Old, in.Rule)
-			if err == nil {
-				name := strings.TrimSpace(in.Rule.Name)
-				shareNote(libshare.Renamed(libshare.Rules, in.Old, name))
-				if f := in.From; f != nil && in.Old == "" && libshare.ValidID(f.ID) {
-					shareNote(libshare.Imported(libshare.Key(libshare.Rules, name), libshare.Page{ID: f.ID, Version: f.Version, Title: f.Title}))
-				}
-			}
 		case "rules/agents":
 			res, err = library.RuleAgentsSet(in.Name, in.Agents)
 		case "rules/remove":
 			res, err = library.RemoveRules([]string{in.Name})
-			if err == nil {
-				shareNote(libshare.Forget(libshare.Rules, []string{in.Name}))
-			}
 		case "commands/import":
 			res, err = library.ImportCommands(in.Paths)
 		case "subagents/import":

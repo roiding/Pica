@@ -62,14 +62,6 @@ func TestCodeBuddyIDEIsCodeBuddy(t *testing.T) {
 	if a.Name != "CodeBuddy" {
 		t.Fatalf("the row is %q, not the CLI's and the IDE's both", a.Name)
 	}
-	offered := func() bool {
-		for _, x := range installsOf([]*Agent{a}, "darwin", "") {
-			if x.ID == "codebuddy" {
-				return true
-			}
-		}
-		return false
-	}
 
 	if a.Detected() {
 		t.Fatal("detected with neither the CLI nor the IDE")
@@ -80,8 +72,8 @@ func TestCodeBuddyIDEIsCodeBuddy(t *testing.T) {
 		{userApps, "CodeBuddy.app", codebuddyIntlPlist},
 	} {
 		installApp(t, c.dir, c.name, c.plist)
-		if !a.Detected() || a.CLIMissing() || offered() {
-			t.Fatalf("%s alone: detected %v, missing %v, offered %v", c.name, a.Detected(), a.CLIMissing(), offered())
+		if !a.Detected() || a.CLIMissing() {
+			t.Fatalf("%s alone: detected %v, missing %v", c.name, a.Detected(), a.CLIMissing())
 		}
 		if v, ok := a.CLI(); !ok || v.App != "4.12.2" || v.Version != "" {
 			t.Fatalf("%s's version: %+v %v", c.name, v, ok)

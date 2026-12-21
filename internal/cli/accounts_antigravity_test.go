@@ -14,7 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// addAntigravityWith runs `magpie accounts add <name>` with answer typed
+// addAntigravityWith runs `pica accounts add <name>` with answer typed
 // at the risk question, agy-tui's plugin installed or not, and returns
 // what was added, what was signed in to and what it printed (#7828).
 func addAntigravityWith(t *testing.T, name, answer string, installed bool) (added bool, login string, out string, err error) {
@@ -47,7 +47,7 @@ func addAntigravityWith(t *testing.T, name, answer string, installed bool) (adde
 	return added, login, <-got, err
 }
 
-// The account card sends a personal Google account to `magpie accounts add
+// The account card sends a personal Google account to `pica accounts add
 // antigravity`, which looked for a plugin of the withdrawn id and failed
 // (#7828). It signs in through agy-tui's plugin, adding it first: the only
 // plugin magpie suggests for Antigravity (the owner, 12-11: 只建议用

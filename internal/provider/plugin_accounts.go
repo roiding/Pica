@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // A plugin's provider is signed in to as many times as the user likes, as
@@ -217,12 +216,6 @@ var pluginLoginLocks atomic.Int64
 // own account is named as the agent is signed in now; removed in magpie,
 // it is only hidden, and shows again once the agent signs in anew.
 func pluginLogins(pp plugin.Provider) []pluginLogin {
-	if settings.AccountDiscoveryOff() {
-		if publicPlugin(pp) {
-			return publicLogins(pp)
-		}
-		return nil
-	}
 	agent := pluginAgent(pp)
 	byKey := map[string]plugin.Account{}
 	for _, a := range pp.Accounts {

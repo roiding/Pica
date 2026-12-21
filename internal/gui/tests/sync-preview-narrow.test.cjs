@@ -17,7 +17,7 @@ const { openPart } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const minAgo = new Date(Date.now() - 60000).toISOString();
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, memory: true, last: minAgo };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, last: minAgo };
 // the reporter's: providers come here over a change made here too, and
 // more parts after them
 const items = (kind, names, change) => names.map((name) => ({ kind, name, change }));
@@ -32,9 +32,7 @@ const plan = (token) => ({
     { part: "library", do: "in", items: items("skills", ["review", "a-skill-named-at-length-".repeat(4)], "added") },
     { part: "agents", do: "up", items: items("agent", ["Claude Code", "Codex"], "changed") },
     { part: "profiles", do: "same" },
-    { part: "memory", do: "same" },
   ],
-  memory: { in: 3, up: 0 },
 });
 
 function serve(lang, web) {

@@ -9,12 +9,12 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// gatewayFreeEvery is how often magpie serve, waiting for the gateway's
+// gatewayFreeEvery is how often pica serve, waiting for the gateway's
 // port (awaitGatewayFree), looks again: as often as the app does
 // (gui.gatewayWatch). A var for tests.
 var gatewayFreeEvery = 15 * time.Second
 
-// plainServe says args are magpie serve's for the gateway alone: no
+// plainServe says args are pica serve's for the gateway alone: no
 // --web, whose page shows the gateway another magpie serves and so starts
 // beside it (gui.StartWeb), and nothing serveCmd refuses, which it says
 // at once.
@@ -34,7 +34,7 @@ func plainServe(args []string) bool {
 // awaitGatewayFree returns once nothing holds the gateway's port, looking
 // every so often while another magpie serves it (the app, a second
 // service, the copy an update left finishing its requests) or another
-// program holds it. magpie serve waits here before it moves or starts
+// program holds it. pica serve waits here before it moves or starts
 // anything: started beside the app by the service (launchd's KeepAlive,
 // systemd's Restart), it used to run the start-up moves, start the plugin
 // host and fetch every account's models, fail to bind and exit 1, and be
@@ -69,7 +69,7 @@ func awaitGatewayFree(every time.Duration) {
 	}
 }
 
-// standbyLine says, once, why magpie serve waits: who has the port.
+// standbyLine says, once, why pica serve waits: who has the port.
 func standbyLine(o gateway.Served) string {
 	who := "another program has " + gateway.URL()
 	if o.Running {

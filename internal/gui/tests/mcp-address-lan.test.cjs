@@ -1,69 +1,73 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// xzhih on X: magpie as a server on the local network, and Settings › Models'
-// Image generation MCP server address still said 127.0.0.1. While magpie is
-// shared, the row has the gateway's This computer / Local network switch
-// beside it; the pick is kept, a page other machines opened starts at the
-// network address, and with sharing off there is no switch. Chromium and
-// WebKit, every language; no backend.
+// The gateway's own MCP server address still said 127.0.0.1 on a server
+// shared over the local network. While magpie is shared, the address uses
+// the network address, and a page other machines opened starts there.
+// Chromium and WebKit, every language; no backend.
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { fixture } = require("./fixtures/caller-keys.cjs");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const assets = path.resolve(__dirname, "../assets");
 
 const LAN = "http://192.168.1.10:3999";
-const ROWS = { imageMcpRow: "/mcp/magpie/image" };
+const MCP_PATH = "/mcp/magpie/tools";
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
 
-async function setup(t, engine, lang, width, options) {
+function serve(lang, options) {
+  return async (route) => {
+    const url = new URL(route.request().url());
+    const json = (data) => route.fulfill({ json: data });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:${!!options.web}};` });
+    if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
+    if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: {
+      lang, theme: "light", lan: !!options.lan, lanURLs: options.lan ? ["http://192.168.1.10:3999"] : [],
+      gateway: "http://127.0.0.1:3999",
+    } });
+    if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: {
+      running: true, window: true, url: "http://127.0.0.1:3999", lan: !!options.lan,
+      lanURLs: options.lan ? ["http://192.168.1.10:3999"] : [],
+    } });
+    if (url.pathname === "/api/plugins") return json({ bun: true, bunVersion: "1.4.2", plugins: [{ spec: "/plugins/weather-tools", named: true, tools: [{ name: "now", mcp: "weather_now" }] }], picker: false, movable: [] });
+    if (url.pathname.startsWith("/api/")) return json({});
+    const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
+    const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];
+    const body = await fs.readFile(file).catch(() => null);
+    await (body ? route.fulfill({ body, contentType }) : route.fulfill({ status: 404, body: "" }));
+  };
+}
+
+async function open(t, engine, lang, options) {
   const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
   t.after(() => browser.close());
-  const page = await (await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" })).newPage();
+  const page = await (await browser.newContext({
+    viewport: { width: 1100, height: 900 },
+    reducedMotion: "reduce",
+  })).newPage();
   page.setDefaultTimeout(6000);
   page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/*", fixture(lang, "light", [], options));
-  const open = () => page.goto("http://magpie.test/?view=settings&tab=models");
-  const code = (id) => page.locator(`#${id} code`);
-  return { page, errors, open, code };
+  await page.route("**/*", serve(lang, options));
+  await page.goto("http://magpie.test/?view=plugins");
+  await page.locator("#view-plugins .pm-row").first().waitFor();
+  return { page, errors };
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of LANGS) {
-    for (const width of [1100, 420]) {
-      test(`${engine} ${lang} ${width}: the MCP server address switches to the network address`, async (t) => {
-        const { page, errors, open, code } = await setup(t, engine, lang, width, { lan: true });
-        await open();
-        for (const [id, path] of Object.entries(ROWS)) {
-          await page.locator(`#${id} .segs`).waitFor();
-          assert.match(await code(id).textContent(), new RegExp("^http://127\\.0\\.0\\.1:\\d+" + path + "$"), id + " starts at this computer");
-          assert.equal(await page.locator(`#${id} .segs [data-seg]`).count(), 2);
-        }
-        await page.locator("#imageMcpRow .segs [data-seg=lan]").click();
-        for (const [id, path] of Object.entries(ROWS)) {
-          await page.waitForFunction(([i, a]) => document.querySelector(`#${i} code`)?.textContent === a, [id, LAN + path]);
-        }
-        assert(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1), "no sideways scroll");
-        // kept across a reload
-        await open();
-        await page.locator("#imageMcpRow .segs").waitFor();
-        assert.equal(await code("imageMcpRow").textContent(), LAN + ROWS.imageMcpRow);
-        await page.locator("#imageMcpRow .segs [data-seg=this]").click();
-        await page.waitForFunction(() => /127\.0\.0\.1/.test(document.querySelector("#imageMcpRow code")?.textContent));
-        assert.deepEqual(errors, []);
-      });
-    }
+    test(`${engine} ${lang}: a shared gateway's MCP tools address is the network address`, async (t) => {
+      const { page, errors } = await open(t, engine, lang, { lan: true, web: true });
+      await page.waitForFunction((p) => [...document.querySelectorAll(".pm-row .pm-tools .copy")]
+        .some((b) => b.title.includes(p)), LAN + MCP_PATH);
+      const copied = await page.evaluate((p) => {
+        const b = [...document.querySelectorAll(".pm-row .pm-tools .copy")]
+          .find((b) => b.title.includes(p));
+        return b?.title || "";
+      }, LAN + MCP_PATH);
+      assert.ok(copied.includes(LAN + MCP_PATH), copied);
+      assert.deepEqual(errors, []);
+    });
   }
-  test(`${engine}: a page other machines opened starts at the network address; sharing off has no switch`, async (t) => {
-    let h = await setup(t, engine, "en", 1100, { lan: true, web: true });
-    await h.open();
-    await h.page.waitForFunction((a) => document.querySelector("#imageMcpRow code")?.textContent === a, LAN + ROWS.imageMcpRow);
-    assert.equal(await h.page.locator("#imageMcpRow .segs").count(), 1);
-    assert.deepEqual(h.errors, []);
-    h = await setup(t, engine, "en", 1100, { lan: false });
-    await h.open();
-    await h.page.locator("#imageMcpRow code").waitFor();
-    assert.match(await h.code("imageMcpRow").textContent(), /127\.0\.0\.1/);
-    assert.equal(await h.page.locator("#imageMcpRow .segs").count(), 0);
-  });
 }

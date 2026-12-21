@@ -20,7 +20,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/davsync"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -60,7 +59,7 @@ func ctxRouteOf(r *http.Request, id int64) (gateway.Route, bool) {
 }
 
 // archivedCopy is a call as the archive kept it, read from this computer's
-// archive, else the bucket, as the Routing page's archivePanel reads it
+// archive, as the Routing page's archivePanel reads it
 // (openArchive). The last one read is kept, in memory, so the items opened
 // one by one read it once.
 type archivedCopy struct {
@@ -134,25 +133,17 @@ func readArchived(ctx context.Context, archive string) (archivedCopy, error) {
 var errArchiveCut = errors.New("the archive's copy can't be read whole")
 
 // openArchiveName opens the archive's file name, this computer's first;
-// errNotArchived when neither it nor the bucket has it.
+// errNotArchived when this computer doesn't have it.
 func openArchiveName(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	if body, size, err := localArchive().Open(ctx, name); !errors.Is(err, gateway.ErrNotArchived) {
 		return body, size, err
 	}
-	b, ok := archiveBucket()
-	if !ok {
-		return nil, 0, errNotArchived
-	}
-	body, size, err := b.Open(ctx, name)
-	if errors.Is(err, davsync.ErrNoObject) {
-		return nil, 0, errNotArchived
-	}
-	return body, size, err
+	return nil, 0, errNotArchived
 }
 
 // archiveGone is the ctxGone of an error reading a route's archive; ""
-// for one the page shows as it is (a bucket that failed to answer: not
-// known to be gone).
+// for one the page shows as it is (a read that failed: not known to be
+// gone).
 func archiveGone(err error) string {
 	switch {
 	case errors.Is(err, errNotArchived):

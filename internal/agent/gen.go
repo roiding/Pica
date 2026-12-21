@@ -386,7 +386,7 @@ func Generate(req GenRequest) (GenResult, error) {
 	k, ok := genKindOf(req.Agent)
 	if !ok {
 		why := "not an agent magpie knows"
-		if a, err := Find(req.Agent); err == nil && a != nil {
+		if a, err := FindIn(Supported(), req.Agent); err == nil && a != nil {
 			why = "magpie wires " + a.Name + " on the computer it runs on only; its files can't be made for another one yet"
 		}
 		return GenResult{}, &UnsupportedError{Agent: req.Agent, Why: why, Supported: GenSupported()}

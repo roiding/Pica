@@ -37,7 +37,7 @@ func printed(t *testing.T, fn func() error) (string, error) {
 }
 
 // A providers.json that can't be read is not "no providers yet": magpie
-// providers and magpie models end in why, and leave the file as it is
+// providers and pica models end in why, and leave the file as it is
 // (#415's review). With no good providers.json.bak to read instead
 // (#1505), it is unknown.
 func TestProvidersCmdSaysUnreadable(t *testing.T) {

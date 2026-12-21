@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yetone/magpie/internal/agentenv"
 	"github.com/yetone/magpie/internal/backup"
@@ -47,17 +51,37 @@ type davServer struct {
 	pass  string
 	files map[string][]byte
 	sent  []string
-	url   string
 }
 
 func newDAVServer(t *testing.T, pass string) *davServer {
 	t.Helper()
 	d := &davServer{pass: pass, files: map[string][]byte{}}
-	srv := httptest.NewServer(d)
+	srv := httptest.NewTLSServer(d)
 	t.Cleanup(srv.Close)
-	d.url = srv.URL + "/dav/"
+	// davsync's client holds http.DefaultTransport: route the fixed
+	// Nutstore host to this local TLS server, as davsync's own tests do.
+	tr := http.DefaultTransport.(*http.Transport)
+	tr.CloseIdleConnections()
+	oldDial, oldTLS, oldProxy := tr.DialContext, tr.TLSClientConfig, tr.Proxy
+	cfg := &tls.Config{InsecureSkipVerify: true}
+	if oldTLS != nil {
+		cfg = oldTLS.Clone()
+		cfg.InsecureSkipVerify = true
+	}
+	addr := srv.Listener.Addr().String()
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, addr)
+	}
+	tr.TLSClientConfig = cfg
+	tr.Proxy = nil
+	t.Cleanup(func() {
+		tr.CloseIdleConnections()
+		tr.DialContext, tr.TLSClientConfig, tr.Proxy = oldDial, oldTLS, oldProxy
+	})
 	return d
 }
+
+const nutstoreURL = "https://dav.jianguoyun.com/dav/"
 
 func (d *davServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
@@ -136,18 +160,18 @@ func TestWebdavCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// a wrong address is said before any secret is asked for
-	if err := webdavCmd([]string{"on", "dav.example.com", "user=me"}); err == nil || !strings.Contains(err.Error(), "not a WebDAV address") {
-		t.Fatalf("an address with no https://: %v", err)
+	// the address is fixed: an override is refused before any secret is asked for
+	if err := webdavCmd([]string{"on", "address=https://dav.example.com/dav/", "user=me"}); err == nil || !strings.Contains(err.Error(), "fixed to 坚果云 WebDAV") {
+		t.Fatalf("an address override: %v", err)
 	}
 
 	// on: the password and the passphrase asked for, and a sync at once
 	piped(t, "pw", "correct horse")
-	if err := webdavCmd([]string{"on", first.url, "user=me", "library=no"}); err != nil {
+	if err := webdavCmd([]string{"on", "user=me", "library=no"}); err != nil {
 		t.Fatal(err)
 	}
 	c, ok := davsync.Load()
-	if !ok || c.URL != first.url || c.User != "me" || c.Password != "pw" || c.Passphrase != "correct horse" ||
+	if !ok || c.URL != nutstoreURL || c.User != "me" || c.Password != "pw" || c.Passphrase != "correct horse" ||
 		!c.Keys || !c.Agents || c.Library == nil || *c.Library {
 		t.Fatalf("on: %v %+v", ok, c)
 	}
@@ -162,7 +186,7 @@ func TestWebdavCmd(t *testing.T) {
 	if err := webdavCmd([]string{"set", "agents=no", "keys=no"}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := davsync.Load(); c.Agents || c.Keys || c.Password != "pw" || c.Passphrase != "correct horse" || c.URL != first.url {
+	if c, _ := davsync.Load(); c.Agents || !c.Keys || c.Password != "pw" || c.Passphrase != "correct horse" || c.URL != nutstoreURL {
 		t.Fatalf("set: %+v", c)
 	}
 	// providers and settings can stay as they are on each computer (#6428)
@@ -178,14 +202,14 @@ func TestWebdavCmd(t *testing.T) {
 	if c, _ := davsync.Load(); c.Providers != nil && !*c.Providers {
 		t.Fatalf("set providers=yes: %+v", c)
 	}
-	// an address with = in it, bare: the same server, so the password stays
-	if err := webdavCmd([]string{"set", first.url + "?k=v"}); err != nil {
-		t.Fatal(err)
+	// the fixed address is refused, and the saved password stays
+	if err := webdavCmd([]string{"set", "address=" + nutstoreURL}); err == nil || !strings.Contains(err.Error(), "no longer accepted") {
+		t.Fatalf("address override: %v", err)
 	}
-	if c, _ := davsync.Load(); c.URL != first.url+"?k=v" || c.Password != "pw" {
-		t.Fatalf("an address with = in it: %+v", c)
+	if c, _ := davsync.Load(); c.URL != nutstoreURL || c.Password != "pw" {
+		t.Fatalf("after a refused address: %+v", c)
 	}
-	for _, bad := range [][]string{{"set", "passphrase=on-the-command-line"}, {"set", "password=on-the-command-line"}, {"set", "keys=maybe"}, {"set", "colour=red"}, {"set", first.url, first.url}} {
+	for _, bad := range [][]string{{"set", "passphrase=on-the-command-line"}, {"set", "password=on-the-command-line"}, {"set", "keys=maybe"}, {"set", "colour=red"}, {"set", nutstoreURL}} {
 		if err := webdavCmd(bad); err == nil {
 			t.Errorf("%v: no error", bad)
 		}
@@ -205,29 +229,15 @@ func TestWebdavCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// another server: the password saved is not sent there, and one is
-	// asked for
-	second := newDAVServer(t, "pw2")
-	piped(t, "pw2")
-	if err := webdavCmd([]string{"set", second.url}); err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(second.passwords(), "pw") {
-		t.Fatal("the first server's password went to the second")
-	}
-	if c, _ := davsync.Load(); c.URL != second.url || c.Password != "pw2" || c.Passphrase != "correct horse" {
-		t.Fatalf("moved: %+v", c)
-	}
-
 	// user= alone: no sign-in, nothing asked for, no password sent
-	sent := len(second.passwords())
+	sent := len(first.passwords())
 	if err := webdavCmd([]string{"set", "user="}); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("no sign-in, on a server that asks for one: %v", err)
 	}
 	if c, _ := davsync.Load(); c.User != "" || c.Password != "" {
 		t.Fatalf("user= alone: %+v", c)
 	}
-	if n := len(second.passwords()); n != sent {
+	if n := len(first.passwords()); n != sent {
 		t.Fatalf("%d passwords sent with no user", n-sent)
 	}
 
@@ -237,7 +247,7 @@ func TestWebdavCmd(t *testing.T) {
 	if _, ok := davsync.Load(); ok {
 		t.Fatal("still on after off")
 	}
-	if len(second.file()) == 0 {
+	if len(first.file()) == 0 {
 		t.Fatal("off took the file off the server")
 	}
 }
@@ -255,13 +265,13 @@ func TestWebdavCmdReportsRotatingSignInStay(t *testing.T) {
 	}
 	piped(t, "pw", "correct horse")
 	if _, err := stdoutOf(t, func() error {
-		return webdavCmd([]string{"on", server.url, "user=me", "sign-ins=yes"})
+		return webdavCmd([]string{"on", "user=me", "sign-ins=yes"})
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	webdavHome(t)
-	cfg := davsync.Config{URL: server.url, User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
+	cfg := davsync.Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", SignIns: true}
 	if err := davsync.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}

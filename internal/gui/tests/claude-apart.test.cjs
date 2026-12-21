@@ -113,7 +113,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const box = await l.boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= width, `the tick fits across ${width}`);
         await l.locator("input").click();
-        // Advanced has Download Claude Code automatically's tick too, ticked by default: only this one counts
+        // only the keep-apart tick counts
         await page.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some((e) => e.textContent.includes(w) && e.querySelector("input").checked), [tickSel, label[lang]]);
         assert.deepEqual(posts, [{ id: "claude", isolated: true }]);
         // kept apart, nothing moves Claude Code's sign-in, once redrawn

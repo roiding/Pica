@@ -146,11 +146,12 @@ func TestSync123panConditionalRead(t *testing.T) {
 	fake := newPan123DAV()
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
 	a := newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Now(ctx); err != nil {
@@ -198,7 +199,7 @@ func TestSync123panConditionalRead(t *testing.T) {
 	}
 	b := newComputer(t)
 	b.use(t)
-	if err := Configure(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Now(ctx); err != nil {

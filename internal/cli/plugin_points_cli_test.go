@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// magpie plugin says the tools a plugin gives agents, by their names on
+// pica plugin says the tools a plugin gives agents, by their names on
 // the plugin tools MCP server, and the page it adds to the window with
 // what that page may read: the list had neither, so a plugin with only
 // tools or a page had nothing under it.

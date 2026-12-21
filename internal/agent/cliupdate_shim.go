@@ -186,20 +186,3 @@ func runnable(p string) string {
 	}
 	return p
 }
-
-// installedAt is how the CLI found at bin was installed, read from the
-// program it is: bin itself, or what the version manager's shim at bin
-// runs. A program npm puts under mise's Node needs a new shim (mise
-// reshim), which mise's npm runs itself on a Mac or Linux but not on
-// Windows: the update is followed by one.
-func installedAt(spec cliSpec, bin string) (string, *updater) {
-	real, s := throughShim(bin)
-	u := howInstalled(spec, real)
-	if u != nil && u.via == "self" && spec.line != nil {
-		u.pkg = spec.line(installedVersion(real))
-	}
-	if u != nil && s != nil && s.kind == "mise" {
-		u.reshim = []string{s.mgr, "reshim"}
-	}
-	return real, u
-}

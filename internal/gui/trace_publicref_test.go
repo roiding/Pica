@@ -97,25 +97,6 @@ func TestRoutesNameFoundGroupsByTheirPublicID(t *testing.T) {
 		t.Errorf("one route: %q %v", r.Model, err)
 	}
 
-	// the Context page's sessions and agents, of the same routes (today's)
-	h := filepath.Join(gateway.HistoryDir(), time.Now().Format("2006-01-02")+".jsonl")
-	if err := os.WriteFile(h, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	recs, _ := contextRecs(httptest.NewRequest("GET", "/api/context", nil), 1)
-	for _, r := range recs {
-		if r.ID == 1 {
-			found = true
-			if r.Model != "auto/claude-opus-5.5:high" {
-				t.Errorf("the Context page's model: %q", r.Model)
-			}
-		}
-	}
-	if !found {
-		t.Error("the Context page has no route 1")
-	}
-
 	// Usage › Requests' Requested column, which the ledger keeps the same way
 	for _, req := range []string{"group/auto-claude-opus-5-5", "group/mine"} {
 		usage.Append(usage.Record{Time: time.Now(), Provider: "a", Model: "claude-opus-5-5", Requested: req, Status: 200, Input: 10})

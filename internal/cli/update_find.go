@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// updateBase is where `magpie update` asks the running magpie to restart.
+// updateBase is where `pica update` asks the running magpie to restart.
 // A magpie from before gateway.json never wrote where it listens (ljlwlcz
 // on X: a service with PICA_ADDR=0.0.0.0:10100 was found nowhere by the
 // first update, which said "isn't running" and left it on the old version

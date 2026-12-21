@@ -36,7 +36,7 @@ func init() {
 // left as it is.
 func UnwirePlugin(spec string) error {
 	var a *Agent
-	for _, x := range All() {
+	for _, x := range Supported() {
 		if x.Plugin == spec {
 			a = x
 			break
@@ -94,7 +94,7 @@ type Gone struct {
 // no plugin switched off adds it.
 func RestoreGone(id string) (g Gone, ok bool, err error) {
 	id = strings.ToLower(strings.TrimSpace(id))
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if strings.EqualFold(a.ID, id) {
 			return g, false, nil
 		}

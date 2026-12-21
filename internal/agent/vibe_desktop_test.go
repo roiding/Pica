@@ -56,14 +56,6 @@ func TestVibeDesktopAppDetected(t *testing.T) {
 	a := vibe(home)
 	// a name no machine has: proc.FindTool also looks where users' tools go
 	a.Bin = "magpie-test-gone-vibe"
-	offered := func() bool {
-		for _, x := range installsOf([]*Agent{a}, "darwin", "") {
-			if x.ID == vibeID {
-				return true
-			}
-		}
-		return false
-	}
 
 	// nothing here
 	if a.Detected() || a.Notice() != "" {
@@ -77,8 +69,8 @@ func TestVibeDesktopAppDetected(t *testing.T) {
 
 	// the app in /Applications, never opened: no ~/.vibe yet
 	installApp(t, apps, "Vibe.app", vibeAppPlist)
-	if !a.Detected() || a.CLIMissing() || offered() {
-		t.Fatalf("app only: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), offered())
+	if !a.Detected() || a.CLIMissing() {
+		t.Fatalf("app only: detected %v, missing %v"
 	}
 	if c, ok := a.CLI(); !ok || c.App != "1.3.0" || c.Version != "" {
 		t.Fatalf("the desktop app's version: %+v %v", c, ok)
@@ -92,8 +84,8 @@ func TestVibeDesktopAppDetected(t *testing.T) {
 	cli = false
 	// opened: ~/.vibe is the app's too, no leftover
 	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), vibeConfig)
-	if !a.Detected() || a.CLIMissing() || offered() {
-		t.Fatalf("app opened: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), offered())
+	if !a.Detected() || a.CLIMissing() {
+		t.Fatalf("app opened: detected %v, missing %v"
 	}
 
 	// another app called Vibe is not Mistral's
@@ -118,8 +110,8 @@ func TestVibeDesktopAppDetected(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("MZ"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !a.HasApp() || a.CLIMissing() || offered() {
-		t.Fatalf("with the Windows app: has %v, missing %v, offered %v", a.HasApp(), a.CLIMissing(), offered())
+	if !a.HasApp() || a.CLIMissing() {
+		t.Fatalf("with the Windows app: has %v, missing %v"
 	}
 
 	// Vibe in a WSL distro is not the Windows app's, nor is Avibe, whose

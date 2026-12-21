@@ -14,15 +14,15 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `magpie claude run [args…]` is claude-magpie (baranwang on X): Claude
+// `pica claude run [args…]` is claude-magpie (baranwang on X): Claude
 // Code through magpie, while a plain `claude` stays on the user's own
 // account. claude starts with --settings and magpie's launch file
 // (agent/claude_launch.go), so ~/.claude/settings.json isn't switched;
-// every argument is claude's, --help too. `magpie claude launcher` puts
+// every argument is claude's, --help too. `pica claude launcher` puts
 // the claude-magpie command beside the magpie one on the PATH.
 
-const claudeRunUsage = `magpie claude run [args…]      start Claude Code through magpie
-magpie claude launcher [add|remove]
+const claudeRunUsage = `pica claude run [args…]      start Claude Code through magpie
+pica claude launcher [add|remove]
                                the claude-magpie command, which runs this
 
 claude starts with --settings and a settings file magpie keeps for it, wired
@@ -33,7 +33,7 @@ plain claude stay as they are. Every argument after run is claude's.
 // claudeLauncherName is the command a terminal runs for claude-magpie.
 const claudeLauncherName = "claude-magpie"
 
-// claudeLaunchCmd is `magpie claude run|launcher …`; ok false for
+// claudeLaunchCmd is `pica claude run|launcher …`; ok false for
 // another form.
 func claudeLaunchCmd(args []string) (ok bool, err error) {
 	if len(args) < 2 || args[0] != "claude" && args[0] != "claude-code" && args[0] != "cc" {
@@ -75,10 +75,7 @@ var claudeLetGo = func() {
 func claudeRun(args []string) error {
 	bin := claudeFind()
 	if bin == "" {
-		if claudecode.DownloadOff() {
-			return errors.New("Claude Code isn't installed: " + claudecode.Hint())
-		}
-		return errors.New("Claude Code isn't installed: install it from https://claude.com/claude-code, " + claudecode.InstallHint)
+		return errors.New("Claude Code isn't installed: " + claudecode.Hint())
 	}
 	if self, err := os.Executable(); err == nil && sameProgram(self, bin) {
 		return errors.New("the claude on your PATH is magpie itself; install Claude Code")
@@ -91,13 +88,13 @@ func claudeRun(args []string) error {
 		return fmt.Errorf("writing claude-magpie's settings: %w", err)
 	}
 	if !claudeGatewayUp() {
-		fmt.Fprintln(os.Stderr, "magpie: the gateway isn't running, so Claude Code's requests will fail: open magpie, or run `magpie serve`")
+		fmt.Fprintln(os.Stderr, "pica: the gateway isn't running, so Claude Code's requests will fail: open magpie, or run `pica serve`")
 	}
 	mark := agent.ClaudeLaunchBefore(home)
 	claudeLetGo()
 	runErr := claudeRunExec(bin, append([]string{"--settings", path}, args...), os.Environ())
 	if err := agent.ClaudeLaunchAfter(home, mark); err != nil {
-		fmt.Fprintln(os.Stderr, "magpie: putting your settings.json's model back:", err)
+		fmt.Fprintln(os.Stderr, "pica: putting your settings.json's model back:", err)
 	}
 	return runErr
 }
@@ -108,7 +105,7 @@ func claudeLauncher(args []string) error {
 		what = args[0]
 	}
 	if len(args) > 1 {
-		return fmt.Errorf("magpie claude launcher takes one word, not %q", args[1])
+		return fmt.Errorf("pica claude launcher takes one word, not %q", args[1])
 	}
 	switch what {
 	case "status":
@@ -116,14 +113,14 @@ func claudeLauncher(args []string) error {
 			fmt.Println(p)
 			return nil
 		}
-		fmt.Println("claude-magpie isn't on your PATH: run `magpie claude launcher add`")
+		fmt.Println("claude-magpie isn't on your PATH: run `pica claude launcher add`")
 		return nil
 	case "add":
 		p, err := update.AddLauncher(claudeLauncherName, "claude", "run")
 		if err != nil {
 			return err
 		}
-		fmt.Println("claude-magpie:", p)
+		fmt.Println("claude-pica:", p)
 		return nil
 	case "remove":
 		p, err := update.RemoveLauncher(claudeLauncherName)
@@ -135,5 +132,5 @@ func claudeLauncher(args []string) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("magpie claude launcher: add, remove or nothing, not %q", what)
+	return fmt.Errorf("pica claude launcher: add, remove or nothing, not %q", what)
 }

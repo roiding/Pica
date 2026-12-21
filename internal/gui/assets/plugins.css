@@ -334,6 +334,16 @@ body.window .pm-manual { --bleed-l: 16px; }
 .pm-opts textarea:focus { border-color: var(--accent); }
 .pm-opts-err { font-size: 11.5px; color: var(--red); }
 .pm-opts-err:empty { display: none; }
+.mw-scope-head { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+.mw-scope-head .note { font-size: 11.5px; color: var(--muted); }
+.mw-scope { display: grid; gap: 6px; }
+.mw-scope-line { display: grid; grid-template-columns: minmax(90px, 130px) minmax(0, 1fr); gap: 3px 8px; align-items: center; }
+.mw-scope-label { font-size: 12px; }
+.mw-scope-field { min-width: 0; }
+.mw-scope-field .pc-field { width: 100%; }
+.mw-scope-menu { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-scope-note { grid-column: 2; font-size: 11px; color: var(--faint); }
+.pop.proto-menu.mw-scope-opts { width: 320px; max-width: calc(100vw - 16px); }
 .pm-opts-bar { display: flex; align-items: center; gap: 2px; }
 .pm-opts-bar > span { flex: 1; min-width: 0; font-size: 11.5px; color: var(--muted); }
 /* a row whose words and buttons don't fit side by side puts the buttons
@@ -437,20 +447,6 @@ body.window .pm-manual { --bleed-l: 16px; }
 .pm-share.done { background: var(--green-soft); color: var(--green); }
 @media (hover: hover) and (pointer: fine) { .pm-share:hover { background: var(--pill-hover); color: var(--fg); } .pm-share.done:hover { background: var(--green-soft); color: var(--green); } }
 @media (prefers-reduced-motion: reduce) { .pm-share:active { transform: none; } }
-
-/* Partners (partnerSection): the sponsors whose product is a plugin, a
-   quiet list of rows at the top of Discover, each its logo, its name and
-   tagline, its site and its one button */
-.pm-partners .pm-sechead { align-items: center; }
-.pm-plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 2px 12px; padding: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
-.pm-prow { min-width: 0; }
-.pm-prow .pm-logo { width: 32px; height: 32px; border-radius: 9px; }
-.pm-prow .pm-logo .ic { width: 18px; height: 18px; }
-.pm-psite { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--faint); cursor: pointer; transition: color .15s ease, background .15s ease; }
-.pm-psite:focus-visible { outline: none; color: var(--fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
-@media (hover: hover) and (pointer: fine) {
-  .pm-psite:hover { color: var(--fg); background: var(--pill); }
-}
 
 /* what each version changed (pluginchanges.js, plugins#1736): an update's
    What's new in its row, a plugin's Changelog on its page; folded */

@@ -73,7 +73,7 @@ func PushedRelease(m PushMeta, own, want string) (*Release, error) {
 	case !Newer(m.Version, own):
 		return nil, fmt.Errorf("%s is not newer than %s, which this magpie runs", m.Version, own)
 	case strings.TrimSpace(m.Sums) == "" || strings.TrimSpace(m.Sig) == "":
-		return nil, fmt.Errorf("release %s came without its signed checksums; not installed", m.Version)
+		return nil, fmt.Errorf("release %s came without its signed checksums; Pica's GitHub-digest-only releases can be pulled from GitHub but are not pushed; not installed", m.Version)
 	}
 	rel := &Release{Version: m.Version, Assets: map[string]Asset{m.Asset: {}}, Signed: &Signed{Sums: m.Sums, Sig: m.Sig}}
 	if err := rel.verify(); err != nil {

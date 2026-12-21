@@ -36,7 +36,7 @@ func TestKeepGatewayAsTheTerminalQuits(t *testing.T) {
 	gone := gatewayGoneNote()
 
 	d := setup("linux", false, false, false, nil)
-	if msg := keepGateway(true); !d.installed || d.bg || !strings.Contains(msg, "magpie daemon uninstall") {
+	if msg := keepGateway(true); !d.installed || d.bg || !strings.Contains(msg, "pica daemon uninstall") {
 		t.Errorf("no service: %+v %q", *d, msg)
 	}
 	d = setup("linux", false, true, false, nil)

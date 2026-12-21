@@ -8,8 +8,8 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// plugins#304: an inactive or ineligible check-in says the plugin's (or
-// vendor's) reason beside its label; one without a reason reads as before.
+// plugins#304: an inactive or ineligible plugin check-in says its reason
+// beside its label; one without a reason reads as before.
 func TestCheckinSaysWhyNoneWasOffered(t *testing.T) {
 	const why = "Qoder check-in: Qoder offered this device's identity no daily credits campaign right now"
 	old := checkinAll
@@ -17,19 +17,19 @@ func TestCheckinSaysWhyNoneWasOffered(t *testing.T) {
 	checkinAll = func(context.Context) []provider.WorkBuddyCheckin {
 		return []provider.WorkBuddyCheckin{
 			{User: "arno", By: "plugin:qoder", Vendor: "Qoder", Outcome: provider.CheckinInactive, Msg: why},
-			{User: "lei", By: "trae", Outcome: provider.CheckinIneligible, Msg: "this device has checked in today"},
+			{User: "lei", By: "plugin:fakeco", Vendor: "FakeCo", Outcome: provider.CheckinIneligible, Msg: "this device has checked in today"},
 			{User: "ann", By: "plugin:qoder", Vendor: "Qoder", Outcome: provider.CheckinInactive},
 			{User: "bo", By: "plugin:qoder", Vendor: "Qoder", Outcome: provider.CheckinInactive, Msg: why, Again: true},
 		}
 	}
-	out, err := stdoutOf(t, func() error { return checkinWorkBuddy(false) })
+	out, err := stdoutOf(t, func() error { return checkinPlugins(false) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		"Qoder arno no check-in event now · " + why,
-		"Trae CN lei not eligible for the check-in · this device has checked in today",
-		"Qoder bo no check-in event now · " + why + " · magpie asks again later",
+		"FakeCo lei not eligible for the check-in · this device has checked in today",
+		"Qoder bo no check-in event now · " + why + " · pica asks again later",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
@@ -42,7 +42,7 @@ func TestCheckinSaysWhyNoneWasOffered(t *testing.T) {
 	}
 }
 
-// plugins#2220: `magpie accounts checkin` says a captcha's plugin message
+// plugins#2220: `pica accounts checkin` says a captcha's plugin message
 // in place of "in its own app": raccoon's names its client, its web page
 // and the day's deadline. A relay's follows the sentence; none reads as
 // before.
@@ -53,7 +53,7 @@ func TestCaptchaSaysThePluginsWhere(t *testing.T) {
 		want string
 	}{
 		{provider.WorkBuddyCheckin{By: "plugin:raccoon", Outcome: provider.CheckinCaptcha, Msg: hint}, "asks for a captcha · " + hint},
-		{provider.WorkBuddyCheckin{By: "relay:any", Outcome: provider.CheckinCaptcha, Msg: "Turnstile token is empty"}, "asks for a captcha: check in in its own app · Turnstile token is empty"},
+		{provider.WorkBuddyCheckin{By: "plugin:fakeco", Vendor: "FakeCo", Outcome: provider.CheckinCaptcha, Msg: "Turnstile token is empty"}, "asks for a captcha · Turnstile token is empty"},
 		{provider.WorkBuddyCheckin{By: "plugin:raccoon", Outcome: provider.CheckinCaptcha}, "asks for a captcha: check in in its own app"},
 		{provider.WorkBuddyCheckin{By: "plugin:raccoon", Outcome: provider.CheckinCaptcha, Msg: " \n "}, "asks for a captcha: check in in its own app"},
 	} {
@@ -63,7 +63,7 @@ func TestCaptchaSaysThePluginsWhere(t *testing.T) {
 	}
 }
 
-// A relay's or vendor's check-in message is printed as text: its ESC
+// A plugin's check-in message is printed as text: its ESC
 // sequences (OSC 52 sets the clipboard, others the title or the screen)
 // never reach the terminal.
 func TestCheckinMessageCantDriveTheTerminal(t *testing.T) {
@@ -72,12 +72,12 @@ func TestCheckinMessageCantDriveTheTerminal(t *testing.T) {
 	t.Cleanup(func() { checkinAll = old })
 	checkinAll = func(context.Context) []provider.WorkBuddyCheckin {
 		return []provider.WorkBuddyCheckin{
-			{User: "ann", By: "relay:any", Outcome: provider.CheckinCaptcha, Msg: evil},
+			{User: "ann", By: "plugin:fakeco", Vendor: "FakeCo", Outcome: provider.CheckinCaptcha, Msg: evil},
 			{User: "bo", By: "plugin:qoder", Vendor: "Qoder", Outcome: provider.CheckinInactive, Msg: evil},
-			{User: "cy", By: "trae", Outcome: provider.CheckinFailed, Msg: evil},
+			{User: "cy", By: "plugin:fakeco", Vendor: "FakeCo", Outcome: provider.CheckinFailed, Msg: evil},
 		}
 	}
-	out, _ := stdoutOf(t, func() error { return checkinWorkBuddy(false) })
+	out, _ := stdoutOf(t, func() error { return checkinPlugins(false) })
 	if strings.Count(out, "]52;") != 3 {
 		t.Fatalf("not every message was printed, so this tests nothing:\n%q", out)
 	}
@@ -89,7 +89,7 @@ func TestCheckinMessageCantDriveTheTerminal(t *testing.T) {
 }
 
 // #9960 (IceCodeNew; new_niu_ma on X): an action_required check-in says
-// the plugin's words on what the user is to do on the vendor's page, and
+// the plugin's words on what the user is to do, and
 // isn't counted as an account that couldn't check in.
 func TestActionRequiredIsTheUsersNotAFailure(t *testing.T) {
 	const what = "pick a billing account and accept the terms at https://aistudio.google.com/"
@@ -101,7 +101,7 @@ func TestActionRequiredIsTheUsersNotAFailure(t *testing.T) {
 			{User: "bo", By: "plugin:aistudio", Vendor: "Google AI Studio", Outcome: provider.CheckinActionRequired},
 		}
 	}
-	out, err := stdoutOf(t, func() error { return checkinWorkBuddy(false) })
+	out, err := stdoutOf(t, func() error { return checkinPlugins(false) })
 	if err != nil {
 		t.Fatalf("counted as a failure: %v\n%s", err, out)
 	}
@@ -115,7 +115,7 @@ func TestActionRequiredIsTheUsersNotAFailure(t *testing.T) {
 	}
 }
 
-// #9907: `magpie accounts checkin` is a Check in all, so what the user
+// #9907: `pica accounts checkin` is a Check in all, so what the user
 // left out of it stays out (provider.ForCheckinAll).
 func TestCheckinCommandIsCheckInAll(t *testing.T) {
 	old := checkinAll
@@ -125,7 +125,7 @@ func TestCheckinCommandIsCheckInAll(t *testing.T) {
 		all = provider.InCheckinAll(ctx)
 		return nil
 	}
-	if _, err := stdoutOf(t, func() error { return checkinWorkBuddy(true) }); err != nil {
+	if _, err := stdoutOf(t, func() error { return checkinPlugins(true) }); err != nil {
 		t.Fatal(err)
 	}
 	if !all {

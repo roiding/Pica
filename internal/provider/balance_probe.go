@@ -156,16 +156,13 @@ func relayPreset(id string) bool {
 	}
 	for _, d := range presets {
 		if d.ID == id {
-			return d.Kind == KindRelay || d.Kind == KindPartner
+			return d.Kind == KindRelay
 		}
-	}
-	if d := partnerPreset(id); d != nil {
-		return d.Kind == KindPartner
 	}
 	return false
 }
 
-// TakesBalanceQuery is a provider from a relay's or a partner's preset
+// TakesBalanceQuery is a provider from a relay's preset
 // whose balance magpie looks for (the switch for it aside), or that named
 // a Balance URL already from the CLI, so its editor has the Balance URL
 // and field a custom provider's has, under Advanced, to name a query or

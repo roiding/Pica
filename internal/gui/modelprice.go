@@ -120,7 +120,7 @@ func modelPriceRoutes(mux *http.ServeMux) {
 		default:
 			if in.Price != nil {
 				// a price typed in the sheet has no tiers or peak hours
-				in.Price.Tiers, in.Price.Peak = nil, ""
+				in.Price.Tiers, in.Price.Peak, in.Price.PeakSchedule = nil, "", nil
 			}
 			if err := provider.SetModelPrice(provider.AnyPriceKey(model), in.Price); err != nil {
 				http.Error(rw, err.Error(), http.StatusBadRequest)

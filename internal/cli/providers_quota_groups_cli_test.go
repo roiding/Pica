@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider set writes every field of a quota group, show lists them,
+// pica provider set writes every field of a quota group, show lists them,
 // and an empty quota.<name>= removes one (#8507)
 func TestProviderSetQuotaGroups(t *testing.T) {
 	groupsHome(t)
@@ -132,8 +132,8 @@ func TestProviderSetQuotaGroupsRefusesBadValues(t *testing.T) {
 	}
 }
 
-// `magpie provider show` still shows a provider whose custom id is show;
-// the new explicit form is `magpie provider show <id>`.
+// `pica provider show` still shows a provider whose custom id is show;
+// the new explicit form is `pica provider show <id>`.
 func TestProviderShowCustomIDKeepsOldEntry(t *testing.T) {
 	groupsHome(t)
 	if err := provider.Save(provider.Provider{

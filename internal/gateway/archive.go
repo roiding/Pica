@@ -1,11 +1,9 @@
 package gateway
 
-// The request archive: with it on (settings' RequestArchive), each call the
-// gateway serves is kept — the headers and bodies both ways, every secret
-// taken out first — in the user's own S3 bucket or Azure Blob container, the one sync keeps its
-// backup in, at <prefix>/magpie/archive/<date>/<id>.json, or, while sync
-// has no bucket and RequestArchiveLocal is on, in the same file on this
-// computer (archive_local.go): the call's date,
+// The request archive: with it on (settings' RequestArchiveLocal), each
+// call the gateway serves is kept — the headers and bodies both ways, every
+// secret taken out first — in the file on this computer
+// (archive_local.go): the call's date,
 // in UTC, and an id of its own, sent back on the response as
 // X-Magpie-Archive-Id. The call, and its rows in the usage log, carry
 // "<date>/<id>", for the Gateway and Usage pages to read it back by.
@@ -13,12 +11,8 @@ package gateway
 // The bodies are kept whole, not as Recent calls has them (the first 256
 // KB), up to archiveLimit each (#447): the response is written to a
 // temporary file as it goes to the agent, and the request to one once it
-// is answered, so a call waiting for its upload holds no body in memory.
+// is answered, so a call waiting to be saved holds no body in memory.
 //
-// The upload goes after the request, one at a time and never holding one
-// up: a queue of a few calls, and a call that finds it full is dropped,
-// with a line in the log, as is one the bucket refuses.
-
 import (
 	"bytes"
 	"context"
@@ -36,28 +30,13 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Putter is a bucket the archive is written to.
-type Putter interface {
-	Put(ctx context.Context, name string, data []byte) error
-}
-
-// ArchiveBucket is the bucket the archive goes to, and false when there is
-// none (sync is off, or to a WebDAV folder): set by main to the S3 sync's.
-// With none, the archive is this computer's (archiveDest).
-var ArchiveBucket func() (Putter, bool)
-
 // ArchiveHeader carries a call's archive id on its response.
 const ArchiveHeader = "X-Magpie-Archive-Id"
-
-// archiveQueue is how many calls wait for their upload at most: their
-// bodies wait in files, so only their headers are held, however fast calls
-// come.
-const archiveQueue = 16
 
 // archiveLimit is how much of each body the archive keeps, in bytes:
 // settings' RequestArchiveMaxMB, 32 MiB unless set, at most a GiB. A body
 // is read whole into memory once, for its secrets to be taken out, while
-// its call is uploaded, one call at a time.
+// its call is saved, one call at a time.
 func archiveLimit() int64 {
 	mb := settings.Shared().RequestArchiveMaxMB
 	if mb <= 0 {
@@ -67,52 +46,28 @@ func archiveLimit() int64 {
 }
 
 // wire is what an archived call keeps besides what Call has: the request's
-// method, path, headers and whole body, the response's, and where it goes.
+// method, path, headers and whole body, and the response's.
 type wire struct {
 	name         string // <date>/<id>
 	method, path string
 	query        string // its secrets taken out on the way (a key= Gemini's way)
-	req          http.Header
-	body         []byte // the request's, until it is written to reqFull
-	reqFull      *spool
-	res          *captureResponseWriter
-	to           Putter
-}
-
-// archiveDest is where a call is archived, and false when it isn't: the S3
-// bucket sync is to while RequestArchive is on, or, with no bucket, this
-// computer's folder while RequestArchiveLocal is on (archive_local.go). A
-// bucket that goes away never sends calls to the disk in its place: that
-// takes the local switch, turned on at this computer.
-func archiveDest() (Putter, bool) {
-	s := settings.Shared()
-	if !s.RequestArchive && !s.RequestArchiveLocal {
-		return nil, false // off, as it is unless turned on: sync's file isn't read
-	}
-	if ArchiveBucket != nil {
-		if b, ok := ArchiveBucket(); ok && b != nil {
-			return b, s.RequestArchive
-		}
-	}
-	if s.RequestArchiveLocal {
-		return LocalArchive(), true
-	}
-	return nil, false
+	req  http.Header
+	body []byte // the request's, until it is written to reqFull
+	res  *captureResponseWriter
 }
 
 // archiving is r's wire when the archive is on, nil otherwise: nothing is
 // kept, and nothing sent. body is the request's, as Recent calls has it
 // before the first 256 KB is cut from it.
 func archiving(r *http.Request, res *captureResponseWriter, start time.Time, body []byte) *wire {
-	to, ok := archiveDest()
-	if !ok {
+	if !settings.Shared().RequestArchiveLocal {
 		return nil
 	}
 	name, id := archiveID(start)
 	res.Header().Set(ArchiveHeader, id)
 	res.full = &spool{limit: archiveLimit()}
 	return &wire{name: name, method: r.Method, path: r.URL.Path,
-		query: r.URL.RawQuery, req: r.Header.Clone(), body: body, res: res, to: to}
+		query: r.URL.RawQuery, req: r.Header.Clone(), body: body, res: res}
 }
 
 // archiveID is a new call's name in the archive, "<date>/<id>", and its
@@ -131,13 +86,12 @@ func archiveID(start time.Time) (name, id string) {
 // status, head and answer what came back. It is the name c is kept at,
 // "" with the archive off.
 func archiveOwn(c Call, sent *http.Request, body []byte, status int, head http.Header, answer []byte) string {
-	to, ok := archiveDest()
-	if !ok || sent == nil {
+	if !settings.Shared().RequestArchiveLocal || sent == nil {
 		return ""
 	}
 	name, _ := archiveID(c.Time)
 	c.Archive, c.Status, c.wire = name, status, nil
-	w := &wire{name: name, method: sent.Method, path: sent.URL.Path, query: sent.URL.RawQuery, req: sent.Header.Clone(), to: to}
+	w := &wire{name: name, method: sent.Method, path: sent.URL.Path, query: sent.URL.RawQuery, req: sent.Header.Clone()}
 	req, res := &spool{limit: archiveLimit()}, &spool{limit: archiveLimit()}
 	req.add(body)
 	res.add(answer)
@@ -228,7 +182,7 @@ var (
 	archiveErrAt   time.Time
 )
 
-// archive queues c's upload; c.wire is set.
+// archive queues c's local save; c.wire is set.
 func archive(c Call) {
 	w := c.wire
 	// the response's file is the job's now, and the request's body goes
@@ -244,7 +198,7 @@ func archive(c Call) {
 	queueArchive(archiveJob{c: c, w: w, resHead: w.res.Header().Clone(), req: req, res: res})
 }
 
-// queueArchive puts j in the upload queue, or drops it when the queue is
+// queueArchive puts j in the save queue, or drops it when the queue is
 // full.
 func queueArchive(j archiveJob) {
 	w := j.w
@@ -265,7 +219,7 @@ func queueArchive(j archiveJob) {
 		archivePending.Done()
 		req.discard()
 		res.discard()
-		log.Printf("request archive: %s dropped: %d uploads already waiting", w.name, archiveQueue)
+		log.Printf("request archive: %s dropped: %d saves already waiting", w.name, archiveQueue)
 	}
 }
 
@@ -295,24 +249,20 @@ func upload(j archiveJob) {
 	if h := j.c.headers.masked(); h != nil {
 		a.Upstream, a.UpstreamMore = h.Upstream, h.More
 	}
-	// as it reads in the bucket: a query's & and a body's <tags> as they are
+	// as it is read back: a query's & and a body's <tags> as they are
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	err := enc.Encode(a)
 	if err == nil {
-		// a minute, and a second more for each 256 KB a slow link takes
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute+time.Duration(buf.Len()>>18)*time.Second)
-		err = j.w.to.Put(ctx, "archive/"+j.w.name+".json", buf.Bytes())
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		err = LocalArchive().Put(ctx, "archive/"+j.w.name+".json", buf.Bytes())
 		cancel()
 	}
 	if err != nil {
 		archiveFailed(j.w.name, err)
 		return
-	}
-	if k, ok := j.w.to.(archiveKeeper); ok {
-		bucketAdded(k, "archive/"+j.w.name+".json", int64(buf.Len())) // kept under its size (archive_bucket.go)
 	}
 	archiveMu.Lock()
 	archiveErr = ""
@@ -323,10 +273,10 @@ func archiveFailed(name string, err error) {
 	archiveMu.Lock()
 	defer archiveMu.Unlock()
 	archiveErr, archiveErrAt = err.Error(), time.Now()
-	log.Printf("request archive: %s not uploaded: %v", name, err)
+	log.Printf("request archive: %s not saved: %v", name, err)
 }
 
-// ArchiveError is the last upload's failure, and when; "" once one after
+// ArchiveError is the last save's failure, and when; "" once one after
 // it went.
 func ArchiveError() (string, time.Time) {
 	archiveMu.Lock()

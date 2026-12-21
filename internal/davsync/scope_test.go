@@ -22,7 +22,8 @@ func scopeServer(t *testing.T) (*fakeDAV, Config) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	return fake, Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	useNutstoreServer(t, srv)
+	return fake, Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 }
 
 func syncOK(t *testing.T) View {

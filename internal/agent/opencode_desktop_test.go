@@ -68,15 +68,6 @@ func openCodeDesktopMac(t *testing.T) (home, apps string) {
 	return home, apps
 }
 
-func openCodeInstallOffered(a *Agent) bool {
-	for _, x := range installsOf([]*Agent{a}, "darwin", "") {
-		if x.ID == "opencode" {
-			return true
-		}
-	}
-	return false
-}
-
 // Norethcy on X: with OpenCode (Rune), the Rust desktop app, on a Mac and
 // no opencode CLI, OpenCode's row said "CLI not found" with no switch, no
 // model could be set and the Library's skills skipped it. The app runs its
@@ -98,8 +89,8 @@ func TestOpenCodeRuneHoldsTheConfig(t *testing.T) {
 	}
 
 	installApp(t, apps, "OpenCode (Rune).app", runeAppPlist)
-	if !a.Detected() || a.CLIMissing() || openCodeInstallOffered(a) {
-		t.Fatalf("Rune: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), openCodeInstallOffered(a))
+	if !a.Detected() || a.CLIMissing() {
+		t.Fatalf("Rune: detected %v, missing %v", a.Detected(), a.CLIMissing())
 	}
 	if c, ok := a.CLI(); !ok || c.App != "0.0.0-dev-1873" || c.Version != "" {
 		t.Fatalf("Rune's version: %+v %v", c, ok)
@@ -148,8 +139,8 @@ func TestOpenCodeDesktopBeforeItsConfig(t *testing.T) {
 			plist = runeAppPlist
 		}
 		installApp(t, apps, name, plist)
-		if !a.Detected() || a.CLIMissing() || openCodeInstallOffered(a) {
-			t.Fatalf("%s: detected %v, missing %v, offered %v", name, a.Detected(), a.CLIMissing(), openCodeInstallOffered(a))
+		if !a.Detected() || a.CLIMissing() {
+			t.Fatalf("%s: detected %v, missing %v", name, a.Detected(), a.CLIMissing())
 		}
 		os.RemoveAll(filepath.Join(apps, name))
 	}

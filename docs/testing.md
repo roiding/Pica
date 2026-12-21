@@ -19,14 +19,13 @@ use; this runner never enables or triggers them.
 
 ## Pica test contract
 
-`UPSTREAM.md` and the behavior reachable in Pica's release build are the
-acceptance criteria, not Magpie's historical feature set. An unchecked `[ ]`
-entry does not make its proposal implemented: this excludes tests for the
-proposed behavior alone, not separately reachable behavior. A checked `[x]`
-removal excludes tests for the removed
-behavior; a checked item can justify a compatibility test only when it
-explicitly says that compatibility is retained. A symbol or test helper left
-in the tree without a reachable product path is not itself a product contract.
+`UPSTREAM.md` records functionality intentionally removed from Pica's
+Magpie base; it is not a complete feature specification. Current behavior
+and compatibility contracts live in the owning subsystem references and in
+the release-build paths they describe. A removed feature has no product test
+contract unless another active path explicitly retains its compatibility. A
+symbol or test helper left in the tree without a reachable product path is
+not itself a product contract.
 
 Keep an inherited test when it covers behavior reachable in Pica's release
 build, or an explicitly retained compatibility/coexistence contract. Update
@@ -176,14 +175,21 @@ PICA_CPUS=4 PICA_MEMORY=18g PICA_RACE=1 \
 ## OCI isolation contract
 
 These limits apply to `run.sh` on OCI. Instabox already isolates the test
-machine and uses `run-host.sh` directly.
+machine and uses `run-host.sh` directly on the remote box, not on the local
+Mac.
 
 The OCI launcher builds the image from the reviewed `build/test/Dockerfile` at
 the requested commit. Docker build steps run before the test container starts,
 so the final container's CPU, memory, PID, user, and network settings do not
 constrain image build steps. A malicious Dockerfile can run arbitrary commands
 as root in its build containers, use the builder's network and caches, and
-consume host resources. Only trusted, reviewed commits belong on the OCI host.
+consume host resources. Before `docker build`, the launcher clears Docker's
+standard proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY`, `ALL_PROXY`,
+`NO_PROXY`, and their lowercase forms), so host proxy credentials are not
+passed into build steps as predefined build arguments. Docker build steps are
+not Docker-isolated; they still run on the OCI host as a trusted build phase
+before the resource-limited test container starts. Only trusted, reviewed
+commits belong on the OCI host.
 
 - No `--privileged`, no host devices, no host sockets (including Docker), no
   host network or published ports, no host `HOME`, and no credentials or
@@ -212,13 +218,19 @@ consume host resources. Only trusted, reviewed commits belong on the OCI host.
   baseline, shard, batching, concurrency, timeout and reporter. OCI also records
   its resource limits and image ID. The direct runner derives an unset UI
   baseline from the tested commit's first parent, or records `none` for a root
-  commit. These are replay settings, not secrets.
+  commit. Both also record `scope=full` for the mode's complete default target
+  set, `scope=targets` when Go or UI paths are given, or `scope=shard` for a
+  sharded UI run without explicit paths, plus `target_count` and shell-quoted
+  `target_1`, `target_2`, ... entries for explicit positional paths. The scope
+  records target selection only; `browser`, `ui_shard` and `go_test_run`
+  remain separate replay fields. These are replay settings, not secrets.
 - The runners do not enforce network egress isolation: OCI uses a default
   bridge network with outbound access and no allowlist. Instabox is an external
   sandbox, not one whose CPU, memory, PID or network policy these scripts
   enforce; `run-host.sh` applies its cache, HOME, temp and cleanup checks, while
   Instabox Free's 4 vCPU / 8 GiB and network policy remain external constraints.
-- A host lock keeps one full suite running at a time for each shared
+- Both launchers require `flock` before starting and fail if it is unavailable;
+  the host lock keeps one full suite running at a time for each shared
   `PICA_STATE_DIR`.
 - The runner is invoked manually; it does not use or trigger a workflow or
   Makefile target. It never changes Actions settings, commits, pushes, or
@@ -234,9 +246,11 @@ browser and plugin runtimes. Playwright `1.62.1` is locked by
 `build/test/package.json` and `build/test/package-lock.json`, with Chromium
 and WebKit baked into the image.
 
-Go checks use `-tags nogui`, so the desktop GUI (GTK/Wails) is not linked or
-tested in this container. The browser regressions are headless Playwright
-tests served from the repository's own assets and fixtures.
+Go checks use `-tags nogui`, so the desktop GUI (GTK/Wails) and non-Linux
+native behavior are not built or tested here; this is an explicit acceptance
+boundary of the current runner, not covered by its Go modes. The browser
+regressions are headless Playwright tests served from the repository's own
+assets and fixtures.
 
 ## Retrieving remote results
 

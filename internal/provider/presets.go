@@ -32,20 +32,14 @@ type PresetDef struct {
 	Decide    string   `json:"decide,omitempty"` // a decision API: the provider only routes (see decide.go)
 	Catalog   string   `json:"catalog,omitempty"`
 	Website   string   `json:"website,omitempty"`
-	SiteHost  string   `json:"siteHost,omitempty"` // a partner's: the host its usemagpie.ai/go Website sends the browser to, which the editor's link reads
 	KeysURL   string   `json:"keysUrl,omitempty"`
 	NoKey     bool     `json:"noKey,omitempty"`     // local servers: a key is optional
 	KeyHint   string   `json:"keyHint,omitempty"`   // the key field's placeholder, when it says more than NoKey's
-	Sponsored bool     `json:"sponsored,omitempty"` // shown first, with a tag
 	Note      string   `json:"note,omitempty"`      // one line under the name
 	Short     string   `json:"short,omitempty"`     // the add sheet's name for it, when Name is long
 	Regions   []Region `json:"regions,omitempty"`   // base-URL choices (a relay's regional endpoints, a vendor's plans)
 	// RegionLabel names what the Regions choose between, "Region" if unset.
 	RegionLabel string `json:"regionLabel,omitempty"`
-	// SplitAccounts is set on a partner whose regions are China's and
-	// Global's, whose accounts don't work at each other's endpoints (Kimi
-	// Code): its region picker says to pick by the account.
-	SplitAccounts bool `json:"splitAccounts,omitempty"`
 	// KeyPlans: each key may be on a Region of its own (KeyAccount.Plan),
 	// a vendor whose plans and pay as you go are sold on keys of their own
 	// that only their own endpoints take (Volcengine's Coding and Agent
@@ -97,8 +91,7 @@ type PresetDef struct {
 	// Searches is the vendor's word that it answers a web search tool
 	// offered on its Anthropic and Responses APIs by itself
 	// (web_search_20250305, web_search), as Provider.Searches is the
-	// user's: a partner that runs them (CoreCode). A provider added from
-	// it searches so with nothing set (PresetSearches). Codex's web.run
+	// user's. Codex's web.run
 	// is not covered: it asks alpha/search, which only the user's
 	// Provider.Searches sends a relay.
 	Searches bool `json:"searches,omitempty"`
@@ -127,8 +120,7 @@ type Region struct {
 	KeysURL string `json:"keysUrl,omitempty"`
 	// Website, when the region's docs are another page than the preset's,
 	// is where the editor's link goes.
-	Website  string `json:"website,omitempty"`
-	SiteHost string `json:"siteHost,omitempty"` // as PresetDef's
+	Website string `json:"website,omitempty"`
 	// Catalog, for a region whose models another models.dev entry names
 	// than the preset's (Tencent Cloud's pay as you go, beside its plan's
 	// none), is that entry's id.
@@ -1038,20 +1030,9 @@ func mantleRegions(ids ...string) []Region {
 	return out
 }
 
-// Presets lists every preset, sponsored ones first within their kind.
+// Presets lists every preset.
 func Presets() []PresetDef {
-	out := make([]PresetDef, 0, len(presets))
-	for _, p := range presets {
-		if p.Sponsored {
-			out = append(out, p)
-		}
-	}
-	for _, p := range presets {
-		if !p.Sponsored {
-			out = append(out, p)
-		}
-	}
-	return out
+	return slices.Clone(presets)
 }
 
 // presetAliases are ids presets carried before, each the preset since and
@@ -1131,12 +1112,9 @@ func (p *Provider) moveEndpoints() {
 }
 
 // Preset finds a preset by id, or by an id it carried before
-// (presetAliases), or a partner listed now or before (partners.go).
+// (presetAliases).
 func Preset(id string) *PresetDef {
-	if pr := builtinPreset(id); pr != nil {
-		return pr
-	}
-	return partnerPreset(id)
+	return builtinPreset(id)
 }
 
 // PresetSearches is whether p, a key+URL provider, searches the web by

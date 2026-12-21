@@ -95,7 +95,7 @@ func SetTelemetryAll(off bool) error {
 	}
 	var errs []error
 	if off {
-		for _, a := range Detected() {
+		for _, a := range DetectedIn(Supported()) {
 			if a.Telemetry == nil {
 				continue
 			}
@@ -107,7 +107,7 @@ func SetTelemetryAll(off bool) error {
 	}
 	// every agent, found here or not: one taken away since keeps no key of
 	// magpie's behind
-	for _, a := range All() {
+	for _, a := range Supported() {
 		if err := giveBackTelemetry(a.Telemetry); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", a.Name, err))
 		}
@@ -161,7 +161,7 @@ func KeepTelemetryAllOff(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		if TelemetryAllOff() {
-			for _, a := range Detected() {
+			for _, a := range DetectedIn(Supported()) {
 				_ = KeepTelemetryOff(a)
 			}
 		} else if telemetryAllMarked() {
@@ -183,7 +183,7 @@ func giveBackTelemetryAll() {
 	if s, err := settings.SharedChecked(); err != nil || s.AgentTelemetryOff {
 		return
 	}
-	for _, a := range All() {
+	for _, a := range Supported() {
 		_ = giveBackTelemetry(a.Telemetry)
 	}
 }

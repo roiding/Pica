@@ -1,8 +1,6 @@
 package agent
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,22 +9,15 @@ import (
 	"time"
 )
 
-// An agent installed inside a WSL distro has its version read and is
-// updated in the distro (@mewcoder on X: "可以支持wsl里的agent版本检测和更新吗"),
-// the way the host's is: by the npm that owns it, run through wsl.exe in the
-// distro. A distro that isn't running is never asked.
-func TestWSLAgentCLIVersionAndUpdate(t *testing.T) {
-	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"version":"0.2.0"}`))
-	}))
-	oldRun := wslRunUpdate
-	useRegistry(t, reg.URL)
+// An agent installed inside a WSL distro has its version read in the distro
+// (@mewcoder on X: "可以支持wsl里的agent版本检测和更新吗"), the way the
+// host's is. A distro that isn't running is never asked, and Pica updates
+// nothing there either.
+func TestWSLAgentCLIVersion(t *testing.T) {
 	t.Cleanup(func() {
-		reg.Close()
-		wslRunUpdate = oldRun
-		versions, latests, wslProbes = memo{}, memo{}, memo{}
+		versions, wslProbes = memo{}, memo{}
 	})
-	versions, latests, wslProbes = memo{}, memo{}, memo{}
+	versions, wslProbes = memo{}, memo{}
 
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "home", "me", ".codex"), 0o755)
@@ -56,14 +47,7 @@ func TestWSLAgentCLIVersionAndUpdate(t *testing.T) {
 		}
 		return probe(d, args...)
 	}
-	var ran []string
-	wslRunUpdate = func(_ time.Duration, u *updater) ([]byte, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		ran = append([]string{u.wsl, u.path}, u.cmd...)
-		version = "0.2.0"
-		return nil, nil
-	}
+	t.Cleanup(func() { wslRun = probe })
 
 	ds := wslDistros()
 	var d distro
@@ -74,26 +58,11 @@ func TestWSLAgentCLIVersionAndUpdate(t *testing.T) {
 	}
 	a := wslAgent(wslKindOf("codex"), d)
 	c, ok := a.CLI()
-	if !ok || c.Version != "0.1.0" || c.Via != "npm" || c.Latest != "0.2.0" || !c.Update || c.Path != bin {
+	if !ok || c.Version != "0.1.0" || c.Path != bin {
 		t.Fatalf("CLI = %+v, %v", c, ok)
-	}
-	if !strings.Contains(c.Command, "npm install -g --prefix "+prefix) {
-		t.Fatalf("command %q", c.Command)
 	}
 	if got, _ := CLIs(5 * time.Second); got[a.ID].Version != "0.1.0" {
 		t.Fatalf("CLIs has no %s: %+v", a.ID, got)
-	}
-
-	c, err := a.UpdateCLI()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Version != "0.2.0" || c.Update {
-		t.Fatalf("after the update: %+v", c)
-	}
-	want := []string{"Ubuntu", prefix + "/bin", prefix + "/bin/npm", "install", "-g", "--prefix", prefix, "@openai/codex@latest"}
-	if strings.Join(ran, " ") != strings.Join(want, " ") {
-		t.Fatalf("ran %q, want %q", ran, want)
 	}
 
 	// a distro that isn't running is never asked
@@ -101,9 +70,6 @@ func TestWSLAgentCLIVersionAndUpdate(t *testing.T) {
 	before := asked["Stopped"]
 	if _, ok := stopped.CLI(); ok {
 		t.Fatal("a stopped distro's CLI was read")
-	}
-	if _, err := stopped.UpdateCLI(); err == nil {
-		t.Fatal("a stopped distro was updated")
 	}
 	if asked["Stopped"] != before {
 		t.Fatalf("a stopped distro was asked %d times", asked["Stopped"]-before)

@@ -1,30 +1,28 @@
-# Integrating your app or agent with magpie
+# Integrating your app or agent with Pica
 
 For developers of an AI app, agent or client who want it to work well with
-magpie. There are three levels, from no work on magpie's side to a row of
-your own on the Agents page. The web version is
-<https://usemagpie.ai/docs/integrate>.
+Pica. There are three levels, from no work on Pica's side to a row of
+your own on the Agents page. This is the product-specific integration guide;
+plugin compatibility follows `docs/reference.md` and `UPSTREAM.md`.
 
-| You want                                              | Route                          | Change to magpie |
+| You want                                              | Route                          | Change to Pica |
 | ----------------------------------------------------- | ------------------------------ | ---------------- |
-| Your app's requests served by magpie, counted under its own name in Usage | [Talk to the gateway](#1-talk-to-the-gateway) | none |
+| Your app's requests served by Pica, counted under its own name in Usage | [Talk to the gateway](#1-talk-to-the-gateway) | none |
 | A row on the Agents page: detected, its model picked there, put back on disconnect | [An agent adapter](#2-a-row-on-the-agents-page) | a pull request |
-| A new model source (a subscription, a vendor), or rewriting requests | [A plugin](#3-plugins) | none |
+| A new model source (a vendor or relay), or rewriting requests | [A plugin](#3-plugins) | none |
 
 ## 1. Talk to the gateway
 
-magpie runs a local LLM gateway. Every model the user has in magpie
-(subscriptions, API keys, local models, routing groups) is served there
+Pica runs a local LLM gateway. Every model the user has in Pica
+(API keys, third-party provider plugins, local models, routing groups) is served there
 under one id each, so your app needs one provider entry, not one per
 vendor.
 
-**Find it.** The gateway listens on `127.0.0.1:3425`, or on the port in
-`port` of magpie's `settings.json` (`~/.config/magpie/settings.json`, the
-same path under the user's folder on Windows; `$XDG_CONFIG_HOME/magpie`
-when that is set). `GET /api/hello` answers
-`{"name":"magpie","version":"…"}` when it is magpie. Read that file, never
-write it. magpie must be running (the app or `magpie serve`). An app that
-finds nothing there should offer its own providers as usual.
+**Find it.** The gateway listens on `127.0.0.1:4425`, or on the local port
+configured in Pica. `GET /api/hello` answers with Pica's name and version.
+Read the settings file, never write it. Pica must be running (the app or
+`pica serve`). An app that finds nothing there should offer its own providers
+as usual.
 
 **Endpoints.** Requests go straight through when the vendor speaks your
 API, and are translated otherwise, streaming, tool calls, images and
@@ -42,27 +40,28 @@ So the base URL is `http://127.0.0.1:<port>/v1` for an OpenAI client and
 `http://127.0.0.1:<port>` for an Anthropic or Gemini one.
 
 **The key names your app.** On this machine the gateway takes any key.
-Send `magpie-<your-app-id>` (`Authorization: Bearer magpie-acme`, or
-`x-api-key`) and every call is counted as `acme` in Usage, the Requests
-log and the routing rules that match on agents. Without it, magpie counts
-the call by the first word of your `User-Agent` (`Acme/1.4 (darwin)` is
-`Acme`); an SDK's own User-Agent (`OpenAI/JS …`, `ai-sdk/…`) would count it
-as that SDK. With an SDK's User-Agent or none, a gateway key the user made
-names the call by its own name (a key named `Home Assistant` counts as
-`Home-Assistant`); an Electron app is counted by the name its User-Agent
-gives before Chrome's, and a web page by its site. From another computer
+Without a User-Agent that names your app, Pica counts the call by the first
+word of the `User-Agent` (`Acme/1.4 (darwin)` is `Acme`); an SDK's own
+User-Agent (`OpenAI/JS …`, `ai-sdk/…`) would count it as that SDK. With an
+SDK's User-Agent or none, a gateway key the user made names the call by its
+own name (a key named `Home Assistant` counts as `Home-Assistant`); an
+Electron app is counted by the name its User-Agent gives before Chrome's,
+and a web page by its site. From another computer
 (Settings → Network and sharing → Share on local network) the key must be
 one of the user's gateway keys, and the User-Agent, or else the key's name,
-names your app.
+names your app. `magpie-<agent>` is the compatibility identifier used by
+clients Pica wires with the shared provider name, and `X-Magpie-Session`
+remains the compatibility session header; neither should be presented as a
+new Pica-specific integration prefix.
 
 **Models.** `GET /v1/models` lists what the user has turned on: `id`
 (`provider/model`, or a routing group's name, which you send as it is),
 `display_name`, `owned_by` (the provider), `reasoning` and
 `supported_reasoning_levels` (`[{"effort":"low"},…]`, and the same as
 plain names in `reasoning_levels`), `context_window`
-and `max_output_tokens` when known, `modalities` when magpie knows whether
+and `max_output_tokens` when known, `modalities` when Pica knows whether
 it takes images. List them from there rather than shipping a list: the
-user adds and removes providers in magpie. Reasoning is asked in your
+user adds and removes providers in Pica. Reasoning is asked in your
 API's own field (`reasoning_effort`, `reasoning.effort`, Anthropic's
 `thinking` or `output_config.effort`). `?format=text` gives the ids one a
 line. The list holds chat models only. Ask for image, video, embedding,
@@ -76,8 +75,9 @@ rerank, text-to-speech and speech-to-text models with
 can't ask and tells an image or embedding model from a chat one by its
 id, is listed every kind but speech and transcription. So is a gateway
 key set to (Gateway keys › the key's menu › Advanced › Models listed, or
-`magpie gateway-key kinds <id> all`), for an app that can't ask either,
-and only the models the key may use. `GET /v1/models/{id}` finds a model
+`pica gateway-key kinds <id> all`), for an app that can't ask either,
+and only the models the key may use. Native image and video generation APIs
+remain available; they are not Pica's own MCP tools. `GET /v1/models/{id}` finds a model
 of any kind by its id.
 
 **A vendor's own fields.** `/v1/images/generations` and `/v1/videos`
@@ -103,7 +103,7 @@ paths still work for a key picked for images and video.
 and `GET /v1/magpie/route?session=<id>` says which model a routing group
 picked for the turn and the fallbacks it tried, before the first token
 (long-poll with `after=<seq>&wait=<s>`). `GET /v1/magpie/quotas` lists the
-user's subscription allowances, each with the `pin` of its account. A
+user's provider-plugin allowances, each with the `pin` of its account. A
 model's allowance is that of the one account serving it: the accounts of
 `GET /v1/magpie/accounts?models=1` that are `on`, whose `provider` is the
 model's `owned_by` and whose `models` hold the rest of its id, each
@@ -120,7 +120,7 @@ totals and agent split, including calls read from the agents' own session
 files, while returning one row. They answer only this machine, or another
 with a gateway key; a key held to a budget, models or accounts sees its own
 calls and routes alone, and is refused the quotas unless its owner lets it
-see those of what it may use (`magpie gateway-key quotas <id> on`, #2216;
+see those of what it may use (`pica gateway-key quotas <id> on`, #2216;
 its own limit, and what holds it, is `GET /v1/magpie/limit`).
 To keep a ledger of your own, read the requests as changes with `GET
 /v1/magpie/usage/requests?cursor=start` (stable `id`s, the vendors' ids
@@ -132,31 +132,32 @@ history can be backfilled). They show on the Usage page as reported, and
 never count against a key's limit. [Connecting anything else](reference.md#connecting-anything-else)
 has the details.
 
-**Keep the user's providers.** Add magpie as one more provider (named
-Magpie) beside the ones the user set up in your app, rather than replacing
-them, so turning magpie off is picking another provider.
+**Keep the user's providers.** Add Pica as one more provider (named
+Pica) beside the ones the user set up in your app, rather than replacing
+them, so turning Pica off is picking another provider.
 
 ## 2. A row on the Agents page
 
-The agents magpie lists (Claude Code, Codex, OpenCode, dsh, Alma, Cindy…)
-are adapters in [`internal/agent`](../internal/agent), one file each,
+The built-in clients Pica lists are Codex, Claude Code, OpenCode, Gemini CLI,
+Pi and DSH (DeepSeek Harness). Enabling an agent plugin can add more clients.
+They are adapters in [`internal/agent`](../internal/agent), one file each,
 listed in [`agents.go`](../internal/agent/agents.go). A row gets your
 app's name and icon, shows when your app is installed, lets the user pick
-its model (and reasoning) from magpie's catalog, follows the catalog as
+its model (and reasoning) from Pica's catalog, follows the catalog as
 providers change, and on disconnect puts back what your app had before.
-There is no runtime registration: a row is added by a pull request to
-this repository, and ships in the next release.
+There is no runtime registration: a row is added to this repository, and
+ships in the next release.
 
 An adapter is an [`Agent`](../internal/agent/agent.go) value. What your
 app offers decides its shape:
 
-- **magpie edits your config file** (most adapters; [`fx.go`](../internal/agent/fx.go),
+- **Pica edits your config file** (most adapters; [`fx.go`](../internal/agent/fx.go),
   [`empryo.go`](../internal/agent/empryo.go)). `Dir`, `Path` and `Bin` find
   the app; each `Field` (`model`, `effort`, …) has `Get`, `Set` and
-  `Options`. Connecting adds a `magpie` provider at the gateway, keyed
-  `magpie-<id>`, and sets your model to one of magpie's; `Set("")` (the
-  agent's default) or `Unwire` takes magpie's entries out and restores
-  what was there. Only the keys magpie sets are touched; the user's other
+  `Options`. Connecting adds a provider at the gateway, keyed
+  `magpie-<id>`, and sets your model to one of Pica's; `Set("")` (the
+  agent's default) or `Unwire` takes Pica's entries out and restores
+  what was there. Only the keys Pica sets are touched; the user's other
   settings, providers and comments stay. `Notice` says when your app must
   be restarted to see a change; `Sync` rewrites a model list your app keeps
   in a file rather than asking `/v1/models`.
@@ -165,13 +166,12 @@ app offers decides its shape:
   `Import` returns the link (`yourapp://provider/import?…` carrying the
   gateway's URL, the key `magpie-<id>` and the endpoints), the row's button
   opens it, and the user says yes once, in your app. `Added` reads,
-  read-only, whether your app has magpie already. Leave `Added` nil if your
+  read-only, whether your app has Pica already. Leave `Added` nil if your
   app has no public status reader (as [Lody](../internal/agent/lody.go) does);
   the row then asks the user to confirm in your app without claiming an
-  import status. magpie writes nothing of yours. This suits an app that keeps
+  import status. Pica writes nothing of yours. This suits an app that keeps
   its providers in a database or encrypted.
-- **Your app has a local API while it runs** (Alma, at `localhost:23001`;
-  Shelley, on its Unix socket): magpie adds itself as a provider and sets the
+- **Your app has a local API while it runs**: Pica adds itself as a provider and sets the
   default model through it.
 
 A pull request needs: the adapter and its registration, `UA` (what your
@@ -184,13 +184,13 @@ each system.
 
 ## 3. Plugins
 
-A plugin is an npm package magpie runs; the user installs it from
-Settings → Plugins or with `magpie plugin add <package>`. There are two
-kinds ([plugin guide](https://usemagpie.ai/docs/plugins)):
+A plugin is an npm package Pica runs; the user installs it from
+Settings → Plugins or with `pica plugin add <package>`. There are two
+kinds:
 
 - **Provider plugins**, OpenCode's `auth` hook or a pi package: a new
-  source of models, such as a subscription magpie doesn't sign in to
-  itself. They sign in, list models and make requests.
+  source of models, such as a vendor or relay Pica doesn't support directly.
+  They sign in, list models and make requests.
 - **Gateway middleware**: rewrites requests and replies as they pass
   (`onRequest`, `onAccount`, `onProvider`, `onEvent`, `onResponse`).
 
@@ -200,16 +200,13 @@ config, so it is not how an app registers itself.
 ## What isn't there
 
 - No API or link lets another app register itself as an agent, or install
-  a plugin, without the user: plugins are installed in magpie by the user,
-  and agent rows come from adapters in magpie's source.
-- `magpie://import` links add a *provider* (a source of models, with its
+  a plugin, without the user: plugins are installed in Pica by the user,
+  and agent rows come from adapters in Pica's source.
+- `pica://import` links add a *provider* (a source of models, with its
   key), not an agent or an app; see [Import links](reference.md#import-links).
-- `magpie://plugin?name=<npm package or github:owner/repo>` (and its web
-  share link `https://usemagpie.ai/p/…`) and a plugin page's
-  `magpie.openPlugin(name)` open the plugin's sheet in Plugins, where the
-  user reads it and presses Install; neither installs it. See
+- Plugin links open the plugin's sheet in Plugins, where the user reads it
+  and presses Install; they do not install it. See
   [Plugin links](reference.md#plugin-links).
 
 Questions, or an adapter you'd like to discuss first: open an issue at
-<https://github.com/yetone/magpie/issues> or ask on
-[Discord](https://discord.gg/vGSnD3ZKQF).
+<https://github.com/roiding/Pica/issues>.

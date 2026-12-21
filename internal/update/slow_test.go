@@ -12,7 +12,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/yetone/magpie/internal/settings"
 )
 
 type pacedBody struct {
@@ -39,13 +38,9 @@ func TestDownloadSlowSite(t *testing.T) {
 		{"timeout", time.Second, 0, 1, 0},
 		{"cancel", time.Second, 0, 1, 0},
 		{"mirror", time.Second, 206, 0, 0},
-		{"site only", time.Second, 206, 0, 0},
 		{"wrong offset", time.Second, 206, 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.name == "site only" {
-				sourceFor(t, settings.UpdateSourceSite)
-			}
 			path := filepath.Join(t.TempDir(), "pica.zip")
 			body := bytes.Repeat([]byte("release"), 1<<20)
 			size := len(body)

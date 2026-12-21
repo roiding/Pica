@@ -3,33 +3,28 @@ package cli
 import (
 	"strings"
 	"testing"
-
-	"github.com/yetone/magpie/internal/davsync"
 )
 
-// magpie github set commit-as= names who the sync's commits are by
-// (#4579), as git writes an identity, or puts back the default.
-func TestCommitAsArg(t *testing.T) {
-	for _, tc := range []struct {
-		in, name, email string
-		ok              bool
-	}{
-		{"magpie-sync[bot] <123456+magpie-sync[bot]@users.noreply.github.com>", "magpie-sync[bot]", "123456+magpie-sync[bot]@users.noreply.github.com", true},
-		{"  Ada Lovelace<ada@example.com> ", "Ada Lovelace", "ada@example.com", true},
-		{"default", "", "", true},
-		{"Default", "", "", true},
-		{"Ada", "", "", false},
-		{"<ada@example.com>", "", "", false},
-		{"Ada <>", "", "", false},
-		{"Ada <ada@example.com", "", "", false},
-		{"Ada <ada@example.com> x", "", "", false},
+// Pica's CLI exposes Nutstore WebDAV only; the removed GitHub sync
+// command and its commit-as identity settings are not advertised.
+func TestWebDAVUsageDescribesCurrentCLI(t *testing.T) {
+	if webdavKind.cmd != "webdav" || webdavKind.name != "Nutstore" {
+		t.Fatalf("webdav kind %+v", webdavKind)
+	}
+	for _, want := range []string{
+		"pica webdav on",
+		"pica webdav set",
+		"pica webdav now",
+		"pica webdav preview",
+		"pica webdav off",
 	} {
-		name, email, ok := commitAs(tc.in)
-		if ok != tc.ok || ok && (name != tc.name || email != tc.email) {
-			t.Errorf("commit-as=%q: %q %q %v", tc.in, name, email, ok)
+		if !strings.Contains(webdavUsage, want) {
+			t.Errorf("pica webdav help does not mention %q", want)
 		}
 	}
-	if !strings.Contains(githubUsage, "commit-as") || !strings.Contains(githubUsage, davsync.DefaultCommitName) {
-		t.Fatal("magpie github help doesn't say commit-as and its default")
+	for _, gone := range []string{"pica github", "commit-as"} {
+		if strings.Contains(webdavUsage, gone) {
+			t.Errorf("pica webdav help still advertises removed %q", gone)
+		}
 	}
 }

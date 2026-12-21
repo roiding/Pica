@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// @Eternalfate__ on X: magpie library skill rm <name> --no-backup deletes
+// @Eternalfate__ on X: pica library skill rm <name> --no-backup deletes
 // the library's own folder with no copy in the backups; without the flag a
 // copy is kept as ever; --all --no-backup --yes the same for every skill.
 func TestLibrarySkillRmNoBackup(t *testing.T) {

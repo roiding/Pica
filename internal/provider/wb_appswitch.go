@@ -211,6 +211,9 @@ func wbCurrentUID(w *wbSite) string {
 // app is signed in to marked: WorkBuddy's and WorkBuddy AI's, nil for any
 // other agent. Reading it keeps a copy of a sign-in the app has now.
 func AppSignIns(agent string) []AppSignIn {
+	if !serveAccountID(agent) {
+		return nil
+	}
 	w := wbAppSite(agent)
 	if w == nil {
 		return nil
@@ -276,6 +279,9 @@ func appSignIn(w *wbSite, who string) (AppSignIn, error) {
 // keeps, by its id or name. The app's sign-in now is kept first, as it is
 // at this moment.
 func SwitchAppSignIn(agent, who string) error {
+	if !serveAccountID(agent) {
+		return errAccountDiscoveryOff
+	}
 	w := wbAppSite(agent)
 	if w == nil {
 		return fmt.Errorf("magpie doesn't switch %s's sign-in", agent)
@@ -321,6 +327,9 @@ func SwitchAppSignIn(agent, who string) error {
 // ForgetAppSignIn drops magpie's copy of one of the agent's app's sign-ins.
 // The one the app is signed in to stays with the app.
 func ForgetAppSignIn(agent, who string) error {
+	if !serveAccountID(agent) {
+		return errAccountDiscoveryOff
+	}
 	w := wbAppSite(agent)
 	if w == nil {
 		return fmt.Errorf("magpie doesn't switch %s's sign-in", agent)

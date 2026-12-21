@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/sessions"
 )
 
 // viaLists is what the gateway sent each session's calls to, and when each
@@ -63,6 +64,17 @@ func (x ViaIndex) Of(key string) []Via {
 		return slices.Clone(vs)
 	}
 	return slices.Clone(x.window()[key])
+}
+
+// OfSession is what the gateway sent a listed session's calls to, under
+// the first of the keys it goes by (sessions.GatewayKeys) that has any.
+func (x ViaIndex) OfSession(s sessions.Session) []Via {
+	for _, k := range sessions.GatewayKeys(s) {
+		if v := x.Of(k); v != nil {
+			return v
+		}
+	}
+	return nil
 }
 
 // Len is how many sessions have a list.

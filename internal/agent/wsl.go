@@ -995,9 +995,9 @@ func (k wslKind) memo(key string) string {
 	return k.id + "." + key
 }
 
-// wslFound reports whether any agent magpie knows is in d.
+// wslFound reports whether any agent Pica offers is in d.
 func wslFound(d distro) bool {
-	for _, k := range wslKinds {
+	for _, k := range wslSupportedKinds() {
 		if k.found(d) {
 			return true
 		}
@@ -1005,9 +1005,9 @@ func wslFound(d distro) bool {
 	return false
 }
 
-// wslKept is whether magpie keeps a distro it probed: one of wslKinds is
-// there, or the Copilot CLI's folder, whose sign-in it reads (#723), or
-// the Antigravity app's data, whose sessions it reads.
+// wslKept is whether magpie keeps a distro it probed: one of the agents
+// Pica offers is there, or the Copilot CLI's folder, whose sign-in it
+// reads (#723), or the Antigravity app's data, whose sessions it reads.
 func wslKept(d distro) bool {
 	return wslFound(d) || d.Has["dir:"+wslCopilotDir] ||
 		slices.ContainsFunc(wslAntigravityDirs, func(dir string) bool { return d.Has["dir:"+dir] })
@@ -1375,16 +1375,105 @@ func wslAgents() []*Agent {
 	return wslAgentsOf(wslDistros())
 }
 
+// wslSupportedKinds are the WSL clients Pica offers: the same six as this
+// machine's, found by the same probe, then the agents enabled plugins
+// add whose descriptor says they run in WSL too. The other kinds stay for
+// the adapters' own tests.
+func wslSupportedKinds() []wslKind {
+	var out []wslKind
+	for _, k := range wslKinds {
+		if SupportedIDs[k.id] {
+			out = append(out, k)
+		}
+	}
+	return append(out, wslPlugKinds()...)
+}
+
+// wslPlugKinds are the WSL kinds a plugin's agent declares. Only the
+// descriptor's folder and command are probed: a plugin's config path and
+// stash key are read at its own place, never one of the built-in's, when
+// wslAgent builds the row. Disabling or removing the plugin drops the
+// kind, and an id one of the six built-in clients already has is left to
+// that client.
+func wslPlugKinds() []wslKind {
+	list, _ := agentplug.List()
+	taken := map[string]bool{}
+	for _, k := range wslKinds {
+		if SupportedIDs[k.id] {
+			taken[k.id] = true
+		}
+	}
+	var out []wslKind
+	for _, p := range list {
+		d := p.Desc
+		if !d.WSL || d.ID == "" || taken[d.ID] {
+			continue
+		}
+		taken[d.ID] = true
+		dir, bin := "", ""
+		if d.Dir != "" && wslHomeRel(d.Dir) {
+			dir = strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(d.Dir), "$HOME", "~"), "~/")
+			if dir == "~" {
+				dir = ""
+			}
+		}
+		if d.Bin != "" {
+			bin = d.Bin
+		}
+		out = append(out, wslKind{id: d.ID, name: d.Name, dir: dir, bin: bin,
+			in: func(at place) *Agent {
+				a := plugged(at, p)
+				// the plugin's own fields stay its own: a WSL twin has
+				// no command or aliases of its Windows row, as the
+				// built-in twins do
+				a.Bin, a.UA, a.Aliases = "", nil, nil
+				return a
+			}})
+	}
+	return out
+}
+
+// wslHomeRel is whether p is a path under the distro's $HOME: the
+// plugin's own folder is probed there, not where this Windows user happens
+// to have HOME. A path that isn't under $HOME is left to the plugin's
+// config file alone, since a WSL probe can't ask Windows' variables.
+func wslHomeRel(p string) bool {
+	p = strings.TrimSpace(p)
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		return true
+	}
+	if strings.Contains(p, "$HOME") {
+		p = strings.ReplaceAll(p, "$HOME", "~")
+		if strings.HasPrefix(p, "~/") {
+			return true
+		}
+	}
+	return false
+}
+
+// wslSupportedAgentsOf are the clients in ds Pica offers, without the
+// profile rows of agents Pica no longer offers.
+func wslSupportedAgentsOf(ds []distro) []*Agent {
+	return wslAgentsOfKinds(ds, wslSupportedKinds())
+}
+
 func wslAgentsOf(ds []distro) []*Agent {
+	return wslAgentsOfKinds(ds, wslKinds)
+}
+
+func wslAgentsOfKinds(ds []distro, kinds []wslKind) []*Agent {
 	var out []*Agent
 	for _, d := range ds {
 		// only the agents it has: magpie writes nothing for one that isn't
 		// there, and doesn't make it, which reads its files: a stopped
 		// distro's files opened start it again (#3896)
-		for _, k := range wslKinds {
+		for _, k := range kinds {
 			if k.found(d) {
 				out = append(out, wslAgent(k.served(), d))
 			}
+		}
+		if !slices.ContainsFunc(kinds, func(k wslKind) bool { return k.id == "omp" }) {
+			continue
 		}
 		// the named omp profiles the probe remembered: the row is made
 		// because the probe found it, not because a default omp row is
@@ -1452,9 +1541,8 @@ const wslCopilotDir = ".copilot"
 // antigravity, Antigravity 2.x's dist/wsl.js), which keeps the
 // conversations in the distro's ~/.gemini/antigravity, not Windows'
 // (@guyng35955 on X: no usage for Antigravity connected to WSL Ubuntu).
-// Not an agent magpie sets up, but sessions it reads
-// (sessions.wslAgents), so a distro that has only them is kept as one
-// agents are found in.
+// Not an agent Pica sets up; kept for its sign-in data so a distro that has
+// only them is kept as one agents are found in.
 var wslAntigravityDirs = []string{".gemini/antigravity", ".gemini/antigravity-insiders"}
 
 // copilotWSLDirs are the Copilot CLI's folders, as magpie opens them (where
@@ -2163,7 +2251,26 @@ const wslProbeVersion = 2
 // A command on Windows' drives isn't the distro's (parseProbe), so one
 // there is looked past (wslwin): WSL puts Windows' PATH on the distro's,
 // and a Pi npm installed on Windows hid the distro's own from wslbin.
-var wslProbeScript = sync.OnceValue(func() string {
+var wslProbeScriptText string
+var wslProbeScriptMu sync.Mutex
+var wslProbePlugStamp string
+
+// wslProbeScript is the script run in a distro. An enabled agent plugin
+// added after the first look rebuilds it when the plugin list's stamp
+// changes, so the next probe asks after the plugin's folder and command.
+func wslProbeScript() string {
+	wslProbeScriptMu.Lock()
+	defer wslProbeScriptMu.Unlock()
+	stamp := agentplug.ListStamp()
+	if stamp != wslProbePlugStamp {
+		wslProbeScriptText = buildWSLProbeScript()
+		wslProbePlugStamp = stamp
+	}
+	return wslProbeScriptText
+}
+
+func buildWSLProbeScript() string {
+	kinds := wslSupportedKinds()
 	s := `nv="${NVM_DIR:-$HOME/.nvm}"; nd=; [ -s "$nv/nvm.sh" ] && command -v bash >/dev/null 2>&1 && nd=$(NVM_DIR="$nv" timeout 10 bash -c '. "$NVM_DIR/nvm.sh" --no-use >/dev/null 2>&1; nvm_version default 2>/dev/null' </dev/null 2>/dev/null); ` +
 		// Windows' drives, as /proc/mounts has them (C:\ written C:\134)
 		`wm=$(awk '$1 ~ /^[A-Za-z]:/ {print $2}' /proc/mounts 2>/dev/null); ` +
@@ -2179,7 +2286,7 @@ var wslProbeScript = sync.OnceValue(func() string {
 		`for d in "$HOME/.local/share/mise/shims" "$HOME/.asdf/shims" "$HOME/.npm/bin" ${np:+"$np/bin"} "$HOME/.cargo/bin" "$HOME/.deno/bin" /home/linuxbrew/.linuxbrew/bin "$HOME/.linuxbrew/bin"; do [ -x "$d/$1" ] && { echo "$d/$1"; return 0; }; done; return 1; }; ` +
 		`wslcmd() { p=$(command -v "$1" 2>/dev/null) && case "$p" in /*) wslwin "$p" || { echo "$p"; return 0; };; esac; inpath "$1" "$PATH" || wslbin "$1"; }; `
 	s += `echo "home:$HOME"; `
-	for _, k := range wslKinds {
+	for _, k := range kinds {
 		if k.dir != "" {
 			s += `[ -d "$HOME/` + k.dir + `" ] && echo dir:` + k.dir + `; `
 		}
@@ -2219,14 +2326,14 @@ var wslProbeScript = sync.OnceValue(func() string {
 	return s + `ip route show default 2>/dev/null | head -n1 | sed 's/^/route:/'; ` +
 		`grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | sed 's/^/ns:/'; ` +
 		`command -v wslinfo >/dev/null 2>&1 && echo "net:$(wslinfo --networking-mode 2>/dev/null)"; true`
-})
+}
 
 // wslLinkPaths are the paths under a distro's $HOME the probe asks where
 // they lead (distro.Links): each agent's folder and its skills, and the
 // folders and files the agents keep beside theirs.
 func wslLinkPaths() []string {
 	out := []string{".config", ".local", ".local/share", ".agents", ".agents/skills", ".gemini", ".gemini/config", ".gemini/skills", ".kimi", ".reasonix", ".claude.json", ".slock", ".kimi-code/sessions", wslCopilotDir, almaWSLDataDir}
-	for _, k := range wslKinds {
+	for _, k := range wslSupportedKinds() {
 		if k.dir != "" {
 			out = append(out, k.dir, k.dir+"/skills")
 		}

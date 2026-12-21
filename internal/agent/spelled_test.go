@@ -12,9 +12,7 @@ import (
 // leaving the row connected on the model it went back to (#835, OpenHanako's
 // own deepseek/deepseek-v4-pro).
 func TestOwnProviderNamedAsMagpies(t *testing.T) {
-	ids := []string{"agy", "opencode", "openchamber", "mimocode", "deveco", "pi", "aside", "omo", "prime-agent", "mu", "feynman", "goose", "zed", "vscode",
-		"crush", "dsh", "ds-bot", "commandcode", "fx", "omp", "hermes", "morph", "kimi", "empryo", "oi", "nanobot", "miniq", "paimon", "craft-agents", "minimax-code", "droid",
-		"qoder", "qoder-cn", "grok", "kigi", "atomcode", "cline", "snow", "qwenpaw", "open-code-review"}
+	ids := []string{"opencode", "pi", "dsh"}
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			if id == "aside" {

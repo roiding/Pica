@@ -110,8 +110,9 @@ func TestSyncNutstoreRefusesConditionalRead(t *testing.T) {
 			fake := newNutstoreCondDAV(c.headETag)
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
+			useNutstoreServer(t, srv)
 			ctx := context.Background()
-			cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 			a, b := newComputer(t), newComputer(t)
 			a.use(t)
 			provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})

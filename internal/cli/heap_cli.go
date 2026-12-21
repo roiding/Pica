@@ -21,10 +21,10 @@ import (
 	"github.com/yetone/magpie/internal/ramuse"
 )
 
-const heapUsage = `usage: magpie heap [<file>]
+const heapUsage = `usage: pica heap [<file>]
   a Go heap profile of the magpie serving the gateway on this computer (the app, the
-  menu bar, magpie serve or magpie web), for a report of magpie using too much memory.
-  It is written to <file>, else to magpie-heap-<date>-<time>.pb.gz in this folder, and
+  menu bar, pica serve or pica web), for a report of magpie using too much memory.
+  It is written to <file>, else to pica-heap-<date>-<time>.pb.gz in this folder, and
   never over a file that is there. magpie then prints the file and the process's memory
   as Go counts it (its heap, what it took from the system, its goroutines): send both.
   The profile holds where memory was allocated (function names, source lines, sizes) and
@@ -35,23 +35,23 @@ const heapUsage = `usage: magpie heap [<file>]
 // heap of gigabytes takes a while.
 const heapWait = 2 * time.Minute
 
-// heapCmd: magpie heap [<file>]
+// heapCmd: pica heap [<file>]
 func heapCmd(args []string) error {
 	file := ""
 	for _, a := range args {
 		switch {
 		case strings.HasPrefix(a, "-") && a != "-":
-			return fmt.Errorf("unknown flag %s: nothing was written (magpie heap [<file>])", a)
+			return fmt.Errorf("unknown flag %s: nothing was written (pica heap [<file>])", a)
 		case a == "-" || strings.TrimSpace(a) == "":
-			return fmt.Errorf("%q is not a file name: nothing was written (magpie heap [<file>])", a)
+			return fmt.Errorf("%q is not a file name: nothing was written (pica heap [<file>])", a)
 		case file != "":
-			return errors.New("magpie heap takes one file: nothing was written (magpie heap [<file>])")
+			return errors.New("pica heap takes one file: nothing was written (pica heap [<file>])")
 		default:
 			file = a
 		}
 	}
 	if file == "" {
-		file = "magpie-heap-" + time.Now().Format("20060102-150405") + ".pb.gz"
+		file = "pica-heap-" + time.Now().Format("20060102-150405") + ".pb.gz"
 	}
 	prof, stats, err := fetchHeap(gateway.ClientURL())
 	if err != nil {
@@ -97,7 +97,7 @@ func fetchHeap(base string) ([]byte, gateway.HeapStats, error) {
 		return nil, st, fmt.Errorf("the profile from %s was cut off: %w", base, err)
 	}
 	if res.StatusCode == http.StatusNotFound {
-		return nil, st, fmt.Errorf("the magpie at %s is older than this one and has no heap profile: update it, then run magpie heap again", base)
+		return nil, st, fmt.Errorf("the magpie at %s is older than this one and has no heap profile: update it, then run pica heap again", base)
 	}
 	if res.StatusCode != http.StatusOK {
 		var e struct {
@@ -150,7 +150,7 @@ func heapSummary(st gateway.HeapStats) string {
 	return b.String()
 }
 
-// ramPartName is how magpie heap names a part of ramuse.Use.
+// ramPartName is how pica heap names a part of ramuse.Use.
 func ramPartName(p ramuse.Part) string {
 	name := p.Name
 	switch p.Kind {

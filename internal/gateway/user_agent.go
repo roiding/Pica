@@ -30,7 +30,7 @@ func userAgentFor(p provider.Provider, ua string) string {
 // magpiesOwn is a User-Agent magpie's own requests carry: another magpie's
 // (magpie/…), the classifier's, vision's and search's (magpie-router/1,
 // magpie-vision/1, magpie-search/1), and the image tool's, which names the
-// agent it draws for before its own (claude-code/2.1.0 magpie-image/1)
+// agent it draws for before its own (claude-code/2.1.0 image-api/1)
 // from what the agent told it, not from a User-Agent the agent sent.
 func magpiesOwn(ua string) bool {
 	return strings.HasPrefix(ua, "magpie/") || strings.HasPrefix(ua, "magpie-") || strings.HasSuffix(ua, " "+DrawAgent)

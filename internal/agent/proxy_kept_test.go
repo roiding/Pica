@@ -72,20 +72,14 @@ func reverseProxyIsStillMagpie(t *testing.T, proxy string) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
-	os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
-	// Craft Agents, once it has run and saved its config
-	craftFixture(t, home)
-	t.Setenv("ASTRBOT_ROOT", "")
-	writeFile(t, filepath.Join(home, ".astrbot", "data", "cmd_config.json"), astrbotConfig)
-	// QwenPaw, once it has written its agents' settings
-	qwenpawFixture(t, home)
 	setPort(t, 3591)
 	var agents []*Agent
-	for _, a := range All() {
-		// Alma and Shelley are told through their running apps, and Cursor's local
-		// gateway is started by launchctl: neither is in the sandbox
-		if a.Check == nil || a.Launch != nil || a.WSL != "" || a.Native != nil || a.ID == "alma" || a.ID == "shelley" || a.ID == "cursorlocal" {
+	for _, id := range supportedSix {
+		a, err := Find(id)
+		if err != nil {
+			t.Fatalf("Find(%q): %v", id, err)
+		}
+		if a.Check == nil || a.Launch != nil || a.WSL != "" || a.Native != nil {
 			continue
 		}
 		var key, want string
@@ -111,7 +105,7 @@ func reverseProxyIsStillMagpie(t *testing.T, proxy string) {
 		agents = append(agents, a)
 	}
 	moved := filesWith(home, "127.0.0.1:3591")
-	if len(moved) < 20 {
+	if len(moved) < 3 {
 		t.Fatalf("only %d files have the gateway's address: %v", len(moved), moved)
 	}
 	for _, p := range moved {

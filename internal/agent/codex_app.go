@@ -55,7 +55,7 @@ func ReopenCodexApp(ctx context.Context, bundle string) error {
 	if runtime.GOOS != "darwin" {
 		return errors.New("only the macOS Codex app is restarted by magpie")
 	}
-	a, err := Find("codex")
+	a, err := FindIn(Supported(), "codex")
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func codexAppReopen(ctx context.Context) error {
 	if c.main.aumid == "" {
 		c.main.aumid = codexWinAUMID
 	}
-	a, err := Find("codex")
+	a, err := FindIn(Supported(), "codex")
 	if err != nil {
 		a = &Agent{ID: "codex", Name: "Codex"}
 	}

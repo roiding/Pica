@@ -80,20 +80,20 @@ func TestAgyRun(t *testing.T) {
 		}
 	}
 
-	// off magpie: as it is
+	// off pica: as it is
 	os.WriteFile(settings, []byte(`{"model": "mine"}`), 0o644)
 	if _, err := runOut(t, "agy", "run", "-p", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(args, []string{"-p", "hi"}) || !slices.Equal(envOf("GEMINI_API_KEY"), []string{"users-own"}) {
-		t.Fatalf("off magpie: %v %v", args, envOf("GEMINI_API_KEY"))
+		t.Fatalf("off pica: %v %v", args, envOf("GEMINI_API_KEY"))
 	}
 	if out, err := runOut(t, "agy", "env"); err != nil || out != "" {
-		t.Fatalf("agy env off magpie: %q %v", out, err)
+		t.Fatalf("agy env off pica: %q %v", out, err)
 	}
 
 	// what --help and a stray value say
-	if out, _ := runOut(t, "agy", "--help"); !strings.Contains(out, "magpie agy run [args…]") {
+	if out, _ := runOut(t, "agy", "--help"); !strings.Contains(out, "pica agy run [args…]") {
 		t.Fatalf("agy --help:\n%s", out)
 	}
 	if _, err := runOut(t, "agy", "env", "x"); err == nil {
@@ -107,7 +107,7 @@ func TestAgyRun(t *testing.T) {
 
 // `magpie dim run`, what the function dima runs: the dima on PATH with
 // the variables Dim documents for an OpenAI-compatible endpoint while
-// magpie's dim.json names a magpie model, every argument dima's (a
+// magpie's dim.json names a pica model, every argument dima's (a
 // subcommand first, so no --model is put before it); as it is otherwise.
 func TestDimRun(t *testing.T) {
 	home := helpHome(t)
@@ -164,12 +164,12 @@ func TestDimRun(t *testing.T) {
 		t.Fatalf("dim env: %q %v", out, err)
 	}
 
-	// off magpie: dima as it is, with the user's own environment
+	// off pica: dima as it is, with the user's own environment
 	os.Remove(file)
 	if _, err := runOut(t, "dim", "run", "exec", "-p", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(args, []string{"exec", "-p", "hi"}) || !slices.Equal(envOf("DIM_API_KEY"), []string{"users-own"}) || len(envOf("DIM_API_FORMAT")) != 0 {
-		t.Fatalf("off magpie: %v %v", args, envOf("DIM_API_KEY"))
+		t.Fatalf("off pica: %v %v", args, envOf("DIM_API_KEY"))
 	}
 }

@@ -20,7 +20,6 @@ import (
 func TestMixedGroupDrawsOnItsImageMemberOnly(t *testing.T) {
 	s, _ := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.running.Wait)
 	var mu sync.Mutex
 	asked := map[string][]string{}
 	vendor := func(id string) *httptest.Server {

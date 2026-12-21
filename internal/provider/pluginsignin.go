@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // StartPluginSignIn begins signing in to a plugin's provider (OpenCode's
@@ -29,9 +28,6 @@ func StartPluginSignIn(id string, method int, inputs map[string]string) (SignInS
 // StartPluginSignInWith is StartPluginSignIn through the proxy o picks,
 // else the one the provider's requests go through (#1663).
 func StartPluginSignInWith(id string, method int, inputs map[string]string, o SignInOptions) (SignInState, error) {
-	if settings.AccountDiscoveryOff() {
-		return SignInState{}, errAccountDiscoveryOff
-	}
 	s := &signInFlow{done: make(chan struct{})}
 	if err := s.pickProxy(PluginID(id), o); err != nil {
 		return SignInState{}, err
@@ -82,7 +78,7 @@ var pluginRunsCLI = map[string]bool{"grok": true}
 // through and this machine lacks: a moved built-in's, one in
 // pluginRunsCLI, or one the plugin says it installs itself (auth.cli,
 // plugin.CLI). The last is how agy-cli has agy installed in a container,
-// as Claude's sign-in downloads Claude Code there (niuniu_8964 on X).
+// while Claude's sign-in only uses the user's installed Claude Code.
 func pluginCLI(id string) (agentCLI, bool) {
 	if PluginServes(PluginID(id)) {
 		return missingCLI(PluginID(id))
@@ -249,14 +245,6 @@ func (s *signInFlow) pluginDone(saved plugin.Saved, err error) {
 // method does, beside the accounts signed in already; it gives the
 // provider's magpie id.
 func PluginAPIKey(ctx context.Context, id string, method int, inputs map[string]string, key string) (string, error) {
-	// with subscription accounts off, a key is refused as a browser
-	// sign-in is (StartPluginSignInWith), but for a public plugin's: one
-	// saved would be signed in and listed nowhere
-	if settings.AccountDiscoveryOff() {
-		if pp, ok := PluginOf(PluginID(id)); !ok || !publicPlugin(pp) {
-			return "", errAccountDiscoveryOff
-		}
-	}
 	if strings.TrimSpace(key) == "" {
 		pp, ok := PluginOf(PluginID(id))
 		if !ok || method < 0 || method >= len(pp.Methods) || pp.Methods[method].Type != "api" || !pp.Methods[method].NoKey() {
@@ -284,9 +272,6 @@ func PluginImportable(id string) bool {
 // each with its vendor as a sign-in does, and keeps the ones it takes,
 // through the proxy the subscription's requests go through (#1663).
 func ImportPluginFiles(ctx context.Context, id string, texts []string) ([]ImportedAccount, error) {
-	if settings.AccountDiscoveryOff() {
-		return nil, errAccountDiscoveryOff
-	}
 	pp, ok := PluginOf(id)
 	if !ok || !pp.Importable {
 		return nil, errors.New("this subscription takes no accounts from a file")

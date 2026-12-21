@@ -7,26 +7,26 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie model spec: a model's context window, reply limit, vision and
+// pica model spec: a model's context window, reply limit, vision and
 // reasoning levels at once, over what the vendor's list and models.dev say
 // (Dani Ariyanto on Discord: a custom provider's models had none known).
 
 const specUsage = `usage:
-  magpie model spec <provider/model>             its context window, max output, vision and reasoning levels,
+  pica model spec <provider/model>             its context window, max output, vision and reasoning levels,
                                                  and whether each is yours or the vendor's list's / models.dev's
-  magpie model spec <provider/model> [--context <n>] [--output <n>] [--vision on|off] [--reasoning <levels>]
+  pica model spec <provider/model> [--context <n>] [--output <n>] [--vision on|off] [--reasoning <levels>]
                                                  say any of them: --context 200000 or 1m, --output 128k,
                                                  --reasoning low-high (a range), low,medium,high (a list) or off
                                                  (send it no reasoning field); auto as any value takes yours off
                                                  that one and uses the remaining settings and catalog
-  magpie model spec <provider/model> --reasoning-override <levels|auto>
+  pica model spec <provider/model> --reasoning-override <levels|auto>
                                                  replace the model's supported levels with a verified list
                                                  such as none,low,high,max, or clear it with auto
-  magpie model spec '<provider>/*' --context <n> --output <n>
+  pica model spec '<provider>/*' --context <n> --output <n>
                                                  a window and max output for every model of that provider that
                                                  has none of its own; vision and reasoning are set per model
-  magpie model spec <provider/model> --reset     take every value you set off this model
-  magpie model specs                             the models you gave a spec
+  pica model spec <provider/model> --reset     take every value you set off this model
+  pica model specs                             the models you gave a spec
 
   What you set wins over the vendor's list and models.dev everywhere magpie reads them: the app's
   badges, the gateway's model list and routing, max_tokens, image handling, and the model lists
@@ -34,7 +34,7 @@ const specUsage = `usage:
   Reasoning levels narrowed from the model's own only narrow what agents are offered; the vendor is
   still asked at any level it has. Levels given a model with none known are what it is asked at.
 
-  e.g. magpie model spec kenari/glm-5:free --context 128k --output 16k --vision off --reasoning low-high`
+  e.g. pica model spec kenari/glm-5:free --context 128k --output 16k --vision off --reasoning low-high`
 
 func modelSpec(args []string) error {
 	if len(args) == 0 {
@@ -54,7 +54,7 @@ func modelSpec(args []string) error {
 			return err
 		}
 		if len(gone) == 0 {
-			return fmt.Errorf("%s has no spec of yours to reset — magpie model spec %s says what it has now", ref, typedRef(ref))
+			return fmt.Errorf("%s has no spec of yours to reset — pica model spec %s says what it has now", ref, typedRef(ref))
 		}
 		fmt.Println(green.Render("✓"), ref, muted.Render("has no "+strings.Join(gone, ", ")+" of yours · it goes by the vendor's list and models.dev"))
 		return nil
@@ -196,7 +196,7 @@ func showSpec(ref string) error {
 func modelSpecs() error {
 	rows := provider.ModelSpecs()
 	if len(rows) == 0 {
-		fmt.Println(muted.Render("no model has a spec of yours yet · magpie model spec <provider/model> --context <n> …"))
+		fmt.Println(muted.Render("no model has a spec of yours yet · pica model spec <provider/model> --context <n> …"))
 		return nil
 	}
 	w := 0

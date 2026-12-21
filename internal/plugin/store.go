@@ -55,6 +55,14 @@ type Entry struct {
 	// repository (github:owner/repo, git+https://…) or a path to a file
 	// or folder.
 	Spec string `json:"spec"`
+	// Package and Repository are what a path plugin's package.json says it
+	// is, kept so another computer can install the npm package (preferred)
+	// or the repository instead of carrying this computer's folder.
+	Package    string `json:"package,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	// Version is the version installed when the backup was made: a spec of
+	// the default branch or latest tag would otherwise restore another.
+	Version string `json:"version,omitempty"`
 	// Off is set on a plugin the user turned off.
 	Off bool `json:"off,omitempty"`
 	// Options are handed to the plugin as its second argument, as
@@ -67,6 +75,105 @@ type Entry struct {
 	// Preserved across updates/re-adds; empty for plugins installed before
 	// this field was recorded (see InstalledAt).
 	AddedAt time.Time `json:"addedAt,omitzero"`
+}
+
+// Described fills the install source Entry keeps for a path plugin: its
+// package.json's name and repository. Every entry gets the version actually
+// installed, so a spec at @latest or a branch restores what was backed up.
+func Described(e Entry) Entry {
+	e.Version = Version(e.Spec)
+	if !IsPath(e.Spec) {
+		e.Package, e.Repository = "", ""
+		return e
+	}
+	target := Target(e.Spec)
+	dir := target
+	if fi, err := statAt(target, dir); err == nil && !fi.IsDir() {
+		dir = filepath.Dir(dir)
+	}
+	var pkg struct {
+		Name       string `json:"name"`
+		Version    string `json:"version"`
+		Repository any    `json:"repository"`
+	}
+	b, err := readAt(target, filepath.Join(dir, "package.json"))
+	if err != nil || json.Unmarshal(b, &pkg) != nil {
+		return e
+	}
+	e.Package, e.Version = pkg.Name, pkg.Version
+	switch r := pkg.Repository.(type) {
+	case string:
+		e.Repository = r
+	case map[string]any:
+		if u, ok := r["url"].(string); ok {
+			e.Repository = u
+		}
+	}
+	return e
+}
+
+// InstallSources is where an entry kept with no package or repository is
+// installed from, in the order to try: the npm package it names at the
+// exact version installed, then the Git repository it was made from. A
+// package without an exact version is not guessed at: @latest may be
+// another release than the one backed up, and a path plugin's package.json
+// usually has no repository when it came from npm. An entry already named
+// by an npm package or Git spec has that spec alone.
+func InstallSources(e Entry) []string {
+	if !IsPath(e.Spec) {
+		if source, err := pluginNameVersion(e); err == nil {
+			return []string{source}
+		}
+		return []string{e.Spec}
+	}
+	var out []string
+	if source, err := pluginNameVersion(Entry{Spec: e.Package, Version: e.Version}); err == nil {
+		out = append(out, source)
+	}
+	repo := repositorySource(e.Repository)
+	if IsGit(repo) && !slices.Contains(out, repo) {
+		out = append(out, repo)
+	}
+	return out
+}
+
+// pluginNameVersion is the npm package and exact version an entry names,
+// as one source that can be installed. A spec that already pins a version
+// keeps that version when the backup has none: the version it was backed
+// up with is the one to install, not a tag bun resolves again. A spec that
+// pins a version of its own is otherwise left alone, so a user's pin is
+// not replaced by the version installed at the time of the backup.
+func pluginNameVersion(e Entry) (string, error) {
+	if IsPath(e.Spec) || IsGit(e.Spec) {
+		return "", errors.New("not an npm package")
+	}
+	name := Name(e.Spec)
+	version := e.Version
+	at := strings.LastIndex(e.Spec, "@")
+	if at > 0 && e.Spec[:at] == name {
+		if version == "" {
+			version = e.Spec[at+1:]
+		} else if version != e.Spec[at+1:] {
+			return "", errors.New("the backup names a version other than the spec")
+		}
+	}
+	if !pkgName.MatchString(name) || version == "" || !exactVersion.MatchString(version) {
+		return "", errors.New("no exact npm package and version")
+	}
+	return name + "@" + version, nil
+}
+
+// repositorySource is a package.json repository as a spec bun installs from:
+// a GitHub address as its shorthand, and a git+https:// or git+ssh://
+// address kept as it is, since stripping git+ leaves a scheme IsGit
+// doesn't know.
+func repositorySource(repository string) string {
+	repo := strings.TrimSpace(repository)
+	bare := strings.TrimPrefix(repo, "git+")
+	if strings.HasPrefix(bare, "https://github.com/") {
+		return "github:" + strings.TrimPrefix(bare, "https://github.com/")
+	}
+	return repo
 }
 
 // List is plugins.json.
@@ -83,6 +190,213 @@ type List struct {
 	// party's package never takes one from a community plugin (auths in
 	// host.js).
 	Prefer map[string]string `json:"prefer,omitempty"`
+}
+
+// State is the whole plugins.json a backup or a sync carries: every entry
+// with the source a path plugin's package.json names, the config the
+// plugins are handed, and the provider bindings the user picked. A nil
+// list is a magpie before any plugin was kept, never a file that failed to
+// read.
+type State struct {
+	Plugins []Entry           `json:"plugins"`
+	Config  map[string]any    `json:"config,omitempty"`
+	Prefer  map[string]string `json:"prefer,omitempty"`
+}
+
+// WithState is State with each entry's install source, and - without keys -
+// the option and config values whose names look like a key left out, as
+// provider headers and the Library's are.
+func WithState(s State, keys bool) State {
+	out := State{Plugins: make([]Entry, 0, len(s.Plugins)), Config: cloneMap(s.Config), Prefer: maps.Clone(s.Prefer)}
+	for _, e := range s.Plugins {
+		e = Described(e)
+		if !keys {
+			e.Options = withoutSecretValues(e.Options)
+		}
+		out.Plugins = append(out.Plugins, e)
+	}
+	if !keys {
+		out.Config = withoutSecretValues(out.Config)
+	}
+	return out
+}
+
+// withoutSecretValues is v without the values whose names look like a
+// key, at any depth: nil when nothing is left.
+func withoutSecretValues(v any) map[string]any {
+	var strip func(any) any
+	strip = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			out := map[string]any{}
+			for k, v := range x {
+				if !SecretName(k) {
+					out[k] = strip(v)
+				}
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, v := range x {
+				out[i] = strip(v)
+			}
+			return out
+		}
+		return v
+	}
+	out, _ := strip(v).(map[string]any)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// SecretName says whether a key or environment variable's name looks like
+// it holds a secret, as provider.SecretHeader does without making plugin
+// depend on provider.
+func SecretName(name string) bool {
+	return pluginSecret.MatchString(name)
+}
+
+var pluginSecret = lazyre.New(`(?i)auth|key|token|secret|cookie|session|password`)
+
+// sameInstall is whether a carried entry and one installed here are the
+// same plugin, though one was a path and the other its npm package, or a
+// Git spec's ref or address changed. The carried key is a spec, unless an
+// entry from the backup is passed, whose package and repository then stand
+// for the package.json this computer can't read.
+func sameInstall(carried, here Entry, fromBackup bool) bool {
+	keys := func(e Entry, recorded bool) []string {
+		var out []string
+		add := func(v string) {
+			v = strings.TrimSpace(v)
+			if v != "" && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+		if !IsPath(e.Spec) {
+			add(WithoutUser(e.Spec))
+		}
+		if IsPath(e.Spec) {
+			if recorded {
+				add(e.Package)
+			} else if n := PackageName(e.Spec); n != "" && n != e.Spec {
+				add(n)
+			}
+		} else if !IsGit(e.Spec) {
+			add(Name(e.Spec))
+		}
+		git := func(spec string) {
+			gh, remote, _ := gitSource(WithoutUser(spec))
+			if gh != "" {
+				add("github:" + strings.ToLower(gh))
+			}
+			if remote != "" {
+				add("git:" + remote)
+			}
+		}
+		if !IsPath(e.Spec) {
+			git(e.Spec)
+		}
+		if recorded {
+			if e.Package != "" && pkgName.MatchString(e.Package) {
+				add(e.Package)
+			}
+			git(repositorySource(e.Repository))
+		}
+		return out
+	}
+	ak, bk := keys(carried, fromBackup), keys(here, false)
+	return slices.ContainsFunc(ak, func(k string) bool { return slices.Contains(bk, k) })
+}
+
+// Match is whether carried, from a backup or a sync, names the plugin
+// installed here: the same spec or package, a path's recorded npm package,
+// or a Git repository whose ref or equivalent address changed.
+func Match(carried, here Entry) bool { return sameInstall(carried, here, true) }
+
+// PutState writes the backed-up config and provider bindings once the
+// entries are in. The backup's state is whole: a config or binding it does
+// not have is cleared, not left from before. A binding to a plugin that
+// wasn't installed here is dropped rather than kept pointing away from this
+// computer, and one the backup names by a path is pointed at the installed
+// npm or Git spec that took its place.
+func PutState(s State) error {
+	listFileMu.Lock()
+	listMu.Lock()
+	defer listMu.Unlock()
+	defer listFileMu.Unlock()
+	l, err := LoadNow()
+	if err != nil {
+		return err
+	}
+	known := make([]Entry, 0, len(s.Plugins))
+	for _, e := range s.Plugins {
+		if _, err := pluginNameVersion(e); e.Spec != "" && (err == nil || slices.ContainsFunc(l.Plugins, func(h Entry) bool { return sameInstall(e, h, true) })) {
+			known = append(known, e)
+		}
+	}
+	// A path that was installed from a folder is in the state and can be
+	// switched off or given options here, even when its source can't be
+	// named for another computer.
+	knownBySpec := func(spec string) bool {
+		return slices.ContainsFunc(known, func(e Entry) bool { return e.Spec == spec })
+	}
+	for _, e := range s.Plugins {
+		if !IsPath(e.Spec) || knownBySpec(e.Spec) {
+			continue
+		}
+		if slices.ContainsFunc(l.Plugins, func(h Entry) bool { return h.Spec == e.Spec }) {
+			known = append(known, e)
+		}
+	}
+	l.Config = cloneMap(s.Config)
+	l.Prefer = map[string]string{}
+	for id, spec := range s.Prefer {
+		carried := Entry{Spec: spec}
+		if i := slices.IndexFunc(known, func(e Entry) bool { return e.Spec == spec }); i >= 0 {
+			carried = known[i]
+		} else if i := slices.IndexFunc(known, func(e Entry) bool { return Name(e.Spec) == Name(spec) }); i >= 0 {
+			carried = known[i]
+		}
+		fromBackup := carried.Package != "" || carried.Repository != ""
+		// A path binding whose path is here stays that path: another install
+		// of the same package (the npm copy beside a checkout) is not it.
+		var matches []Entry
+		for _, e := range l.Plugins {
+			if sameInstall(carried, e, fromBackup) {
+				matches = append(matches, e)
+			}
+		}
+		if len(matches) == 0 {
+			continue
+		}
+		chosen := matches[0]
+		if IsPath(carried.Spec) {
+			for _, e := range matches {
+				if e.Spec == carried.Spec {
+					chosen = e
+					break
+				}
+			}
+		}
+		l.Prefer[id] = chosen.Spec
+	}
+	if len(l.Prefer) == 0 {
+		l.Prefer = nil
+	}
+	for _, e := range s.Plugins {
+		if e.Spec == "" || slices.ContainsFunc(known, func(k Entry) bool { return k.Spec == e.Spec }) ||
+			slices.ContainsFunc(l.Plugins, func(h Entry) bool { return h.Spec == e.Spec }) {
+			continue
+		}
+		l.Plugins = append(l.Plugins, e)
+	}
+	if err := save(l); err != nil {
+		return err
+	}
+	Restart()
+	return nil
 }
 
 var listMu sync.Mutex

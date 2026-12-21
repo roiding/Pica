@@ -19,7 +19,7 @@ var (
 	quotaActionRun = provider.RunPluginAction
 )
 
-// quotaActionCmd: magpie quota action <provider>[/<account>] [<action>]
+// quotaActionCmd: pica quota action <provider>[/<account>] [<action>]
 // [--yes] — a button a plugin's usage card names, pressed from a
 // terminal: alone it lists the card's actions, and with one's id the
 // plugin runs it (asking first when the plugin said to).
@@ -35,13 +35,13 @@ func quotaActionCmd(args []string) error {
 			return nil
 		default:
 			if strings.HasPrefix(a, "-") {
-				return fmt.Errorf("magpie quota action doesn't know %s", a)
+				return fmt.Errorf("pica quota action doesn't know %s", a)
 			}
 			names = append(names, a)
 		}
 	}
 	if len(names) == 0 || len(names) > 2 {
-		return fmt.Errorf("usage: magpie quota action <provider>[/<account>] [<action>] [--yes]")
+		return fmt.Errorf("usage: pica quota action <provider>[/<account>] [<action>] [--yes]")
 	}
 	id, user, _ := strings.Cut(names[0], "/")
 	if p, err := provider.Find(id); err == nil {
@@ -75,7 +75,7 @@ func quotaActionCmd(args []string) error {
 		for _, a := range q.Actions {
 			fmt.Printf("  %-20s %s\n", a.ID, a.Label)
 		}
-		fmt.Println(faint.Render("  magpie quota action " + id + "/" + q.User + " <action> runs one"))
+		fmt.Println(faint.Render("  pica quota action " + id + "/" + q.User + " <action> runs one"))
 		return nil
 	}
 	var act *plugin.UsageAction
@@ -85,7 +85,7 @@ func quotaActionCmd(args []string) error {
 		}
 	}
 	if act == nil {
-		return fmt.Errorf("%s has no action %s · magpie quota action %s lists them", who, names[1], names[0])
+		return fmt.Errorf("%s has no action %s · pica quota action %s lists them", who, names[1], names[0])
 	}
 	return pressCardAction(q, who, act, yes)
 }
@@ -115,7 +115,7 @@ func pressCardAction(q provider.SubscriptionQuota, who string, act *plugin.Usage
 	return nil
 }
 
-// actionsCell names a plugin card's actions, for magpie quota.
+// actionsCell names a plugin card's actions, for pica quota.
 func actionsCell(as []plugin.UsageAction) string {
 	var ls []string
 	for _, a := range as {

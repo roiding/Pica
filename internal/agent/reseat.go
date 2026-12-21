@@ -52,7 +52,7 @@ type pick struct {
 // picks reads every detected agent's fields that are on a model magpie serves.
 func picks() []pick {
 	var out []pick
-	for _, a := range Detected() {
+	for _, a := range DetectedIn(Supported()) {
 		// a provider named magpie the user wrote by hand is theirs, its
 		// picks too: Reseat moved dsh, on such a route of Howard's (Discord),
 		// to its own default, which took the user's route out of its file

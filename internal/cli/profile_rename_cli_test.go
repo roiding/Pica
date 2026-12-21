@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/profile"
 )
 
-// magpie rename moves a profile's name; a flag or a missing or extra word
+// pica rename moves a profile's name; a flag or a missing or extra word
 // is no name to write, and leaves the profiles as they were (#2721).
 func TestRenameCommand(t *testing.T) {
 	helpHome(t)
@@ -33,6 +33,6 @@ func TestRenameCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := names(); !slices.Equal(got, []string{"desk"}) {
-		t.Fatalf("after magpie rename work desk: %v", got)
+		t.Fatalf("after pica rename work desk: %v", got)
 	}
 }

@@ -26,7 +26,7 @@ func TestGoroutinesHelpAndBadArgsWriteNothing(t *testing.T) {
 	before := tree(t, root)
 	for _, args := range [][]string{{"goroutines", "--help"}, {"goroutines", "-h"}, {"goroutines", "help"}, {"goroutines", "out.txt", "--help"}} {
 		out, err := runOut(t, args...)
-		if err != nil || !strings.Contains(out, "usage: magpie goroutines [<file>]") {
+		if err != nil || !strings.Contains(out, "usage: pica goroutines [<file>]") {
 			t.Errorf("magpie %s: %v %q", strings.Join(args, " "), err, out)
 		}
 	}
@@ -99,7 +99,7 @@ func TestGoroutinesWithAnOlderOrNoGateway(t *testing.T) {
 	defer old.Close()
 	t.Setenv("PICA_ADDR", strings.TrimPrefix(old.URL, "http://"))
 	if _, err := runOut(t, "goroutines", "x.txt"); err == nil || !strings.Contains(err.Error(), "older than this one") {
-		t.Fatalf("an older magpie: %v", err)
+		t.Fatalf("an older pica: %v", err)
 	}
 
 	// a port kept by the test that hangs up on every call: one freed
@@ -120,7 +120,7 @@ func TestGoroutinesWithAnOlderOrNoGateway(t *testing.T) {
 	}()
 	t.Setenv("PICA_ADDR", ln.Addr().String())
 	if _, err := runOut(t, "goroutines", "x.txt"); err == nil || !strings.Contains(err.Error(), "is magpie running") {
-		t.Fatalf("no magpie: %v", err)
+		t.Fatalf("no pica: %v", err)
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 		t.Fatalf("written: %v", ents)

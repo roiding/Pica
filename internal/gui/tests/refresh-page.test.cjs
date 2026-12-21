@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // #844 (evilgaoshu): the header's refresh reads again what the page shown
 // draws. On Agents it looks for the agents on this computer again (one just
-// installed shows, and leaves Install another agent); on Usage it reads the
+// installed shows, and its CLI's version); on Usage it reads the
 // usage and the allowances now; on Providers it refreshes the model lists.
 // It never looks for a newer magpie (that is Settings › About's Check, and
 // magpie's own timer), its tooltip says what it reads on the page shown, and
@@ -34,11 +34,6 @@ const words = {
 
 const models = [{ value: "model-a", label: "model-a" }];
 const agent = (id, name) => ({ id, name, path: "/test/" + id, fields: [{ key: "model", label: "model", value: "model-a", options: models }] });
-const INSTALLS = [
-  { id: "claude", name: "Claude Code", icon: "claudecode-color", commands: [{ via: "npm", command: "npm install -g @anthropic-ai/claude-code" }] },
-  { id: "opencode", name: "OpenCode", icon: "opencode", commands: [{ via: "npm", command: "npm install -g opencode-ai" }] },
-];
-
 function server(lang, ctl) {
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -51,10 +46,8 @@ function server(lang, ctl) {
     if (url.pathname === "/api/agents/rescan") {
       // Claude Code was installed meanwhile
       ctl.agents = [...ctl.agents, agent("claude", "Claude Code")];
-      ctl.installs = ctl.installs.filter((x) => x.id !== "claude");
       return json(state());
     }
-    if (url.pathname === "/api/agents/install") return json({ agents: ctl.installs, packageManager: "npm" });
     if (url.pathname === "/api/agents/cli") return json({ agents: {}, pending: false });
     if (url.pathname === "/api/update") return json({ state: "latest", current: "0.1.400" });
     if (url.pathname === "/api/usage/quotas") return json(ctl.quotas || []);
@@ -85,7 +78,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of ["en", "zh"]) {
       await t.test(lang + ": the window", async () => {
-        const ctl = { calls: [], agents: [agent("codex", "Codex")], installs: structuredClone(INSTALLS) };
+        const ctl = { calls: [], agents: [agent("codex", "Codex")] };
         const page = await (await browser.newContext({ viewport: { width: 1000, height: 600 } })).newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
@@ -105,8 +98,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(count(ctl, /^POST \/api\/agents\/rescan$/), 1);
         assert.equal(count(ctl, /\/api\/sync$/), 0, "the model lists aren't refreshed on Agents");
         assert.equal(count(ctl, /\/api\/update\/check/), 0, "no update check");
-        // the one just installed has left the install list
-        assert.equal(await page.locator("#agentsInstall").evaluate((b) => /Claude Code/.test(b.textContent)), false);
+        // and it is drawn as one of the agents, not offered as an install
+        assert.equal(await page.locator('#agentsInstall').count(), 0, "an install list");
 
         // Usage: reads the allowances afresh
         await page.locator(`#nav [data-view="usage"]`).click();
@@ -129,7 +122,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       });
 
       await t.test(lang + ": the panel", async () => {
-        const ctl = { calls: [], agents: [agent("codex", "Codex")], installs: structuredClone(INSTALLS) };
+        const ctl = { calls: [], agents: [agent("codex", "Codex")] };
         const page = await (await browser.newContext({ viewport: { width: 380, height: 600 } })).newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);

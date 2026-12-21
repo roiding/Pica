@@ -176,7 +176,7 @@ func noTrack(s *Server) *Server {
 // for a server they don't reach: a remote one, magpie's own, one run in
 // a container, or one that has them all already.
 func withOptOuts(s *Server) *Server {
-	if s == nil || s.Remote() || s.Command == "" || ownServer(s) || isSelf(s) || inContainer(s) {
+	if s == nil || s.Remote() || s.Command == "" || ownServer(s) || inContainer(s) {
 		return s
 	}
 	env := map[string]string{"DO_NOT_TRACK": "1"}

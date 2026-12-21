@@ -15,30 +15,9 @@ import (
 // the request log (usage.SourceMCP), apart from the model requests (ferock
 // on Discord): which tool, when, the provider and model it used, how long
 // it took and whether it worked. serveMCP writes one for every tools/call
-// the gateway's servers answer (image, vision, web search, plugin tools,
-// the hub), and the Magpie Image server an agent runs reports its own
-// (MCPCalledMethod), as its calls never pass here. A call's arguments are
-// never kept: the row has the tool's name and, when it failed, what it
-// said, clipped as a vendor's error is (keepMsg).
-
-// MCPCalledMethod is the JSON-RPC method the Magpie Image server an agent
-// runs tells the gateway's image MCP server of a tool call it answered:
-// MCPCalled, as params. It is answered with an empty result.
-const MCPCalledMethod = "magpie/toolCalled"
-
-// MCPCalled is one tool call the Magpie Image server answered.
-type MCPCalled struct {
-	Tool string `json:"tool"`
-	// Millis is how long the call took, to its answer
-	Millis int64 `json:"ms"`
-	// Model is what the gateway's answer named the model by: provider/model
-	Model string `json:"model,omitempty"`
-	// Error is what a failed call said
-	Error string `json:"error,omitempty"`
-}
-
-// imageServerName is what the request log names both image servers by.
-const imageServerName = "magpie-image"
+// the gateway's servers answer (settings, plugin tools, the hub). A call's
+// arguments are never kept: the row has the tool's name and, when it
+// failed, what it said, clipped as a vendor's error is (keepMsg).
 
 // mcpUseKey holds a tool call's *mcpUse in its request's context.
 type mcpUseKey struct{}
@@ -191,25 +170,4 @@ func mcpFailure(result any, rpcErr map[string]any) string {
 		}
 	}
 	return "failed"
-}
-
-// imageMCPCalled writes the row of a call the Magpie Image server an
-// agent runs answered (MCPCalledMethod).
-func imageMCPCalled(r *http.Request, raw json.RawMessage) (any, map[string]any) {
-	var c MCPCalled
-	if err := json.Unmarshal(raw, &c); err != nil {
-		return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
-	}
-	switch c.Tool {
-	case GenerateImageTool, GenerateVideoTool, GenerationResultTool:
-	default:
-		return nil, map[string]any{"code": -32602, "message": "no tool " + c.Tool + " is Magpie Image's"}
-	}
-	took := time.Duration(max(c.Millis, 0)) * time.Millisecond
-	prov, model, _ := strings.Cut(c.Model, "/")
-	if model == "" {
-		prov = ""
-	}
-	logMCPCall(r, "", imageServerName, "stdio", c.Tool, prov, model, time.Now().Add(-took), took, c.Error)
-	return map[string]any{}, nil
 }

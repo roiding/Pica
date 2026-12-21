@@ -22,7 +22,7 @@ import (
 // status the page is sent says so, as it says a sync that failed.
 func TestDavsyncBusy(t *testing.T) {
 	sandboxHome(t)
-	if err := davsync.Configure(davsync.Config{URL: "http://127.0.0.1:1/dav/", Passphrase: "correct horse"}); err != nil {
+	if err := davsync.Configure(davsync.Config{URL: "https://dav.jianguoyun.com/dav/", Passphrase: "correct horse"}); err != nil {
 		t.Fatal(err)
 	}
 	// the other magpie: the lock davsync takes on sync.lock, held

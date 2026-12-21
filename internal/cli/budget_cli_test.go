@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider budget sets a provider's day's, week's or month's budget
+// pica provider budget sets a provider's day's, week's or month's budget
 // (#1410), each its own, and off takes one off; with no period it lists
 // them with what was spent and what is left. A period or an amount it
 // doesn't know, --help as a value, and a subscription are refused, and

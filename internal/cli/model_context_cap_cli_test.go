@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie model context-cap 200k holds every model's window to 200K, off
+// pica model context-cap 200k holds every model's window to 200K, off
 // takes it away, and a value that is not a length is refused with the cap
 // as it was (WJaunita45604 on X).
 func TestModelContextCapCmd(t *testing.T) {

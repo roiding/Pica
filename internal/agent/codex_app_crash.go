@@ -195,7 +195,7 @@ func codexAppRelaunch(ctx context.Context) error {
 		if !ok {
 			return nil
 		}
-		a, err := Find("codex")
+		a, err := FindIn(Supported(), "codex")
 		if err != nil {
 			a = &Agent{ID: "codex", Name: "Codex"}
 		}

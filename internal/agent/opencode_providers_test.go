@@ -22,14 +22,14 @@ import (
 // image model and one without levels.
 func TestOpenCodeNativeIsOpenCode2s(t *testing.T) {
 	block := map[string]any{"npm": "@ai-sdk/openai-compatible", "name": "magpie",
-		"options": map[string]any{"baseURL": "http://127.0.0.1:3425/v1", "apiKey": "mk-test"},
+		"options": map[string]any{"baseURL": gatewayV1(), "apiKey": "mk-test"},
 		"models": orderedJSON{
 			{"think/deep", map[string]any{"name": "Deep", "modalities": map[string]any{"input": []string{"text", "image"}, "output": []string{"text"}},
 				"limit": map[string]any{"context": 1000000, "output": 64000}, "reasoning": true, "variants": openCodeVariants([]string{"none", "high", "max"}, true)}},
 			{"think/plain", map[string]any{"name": "Plain", "variants": openCodeVariants(nil, false)}},
 			{"gpt/fast", map[string]any{"name": "Fast", "variants": openCodeVariants(nil, true)}},
 		}}
-	const want = `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible","settings":{"apiKey":"mk-test","baseURL":"http://127.0.0.1:3425/v1"},"models":{` +
+	const want = `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible","settings":{"apiKey":"mk-test","baseURL":"` + gatewayV1() + `"},"models":{` +
 		`"gpt/fast":{"name":"Fast","variants":[{"id":"fast","settings":{"extraBody":{"service_tier":"priority"}},"body":{"service_tier":"priority"}}]},` +
 		`"think/deep":{"name":"Deep","capabilities":{"tools":true,"input":["text","image"],"output":["text"]},"variants":[` +
 		`{"id":"none","settings":{"reasoningEffort":"none"}},{"id":"high","settings":{"reasoningEffort":"high"}},{"id":"max","settings":{"reasoningEffort":"max"}},` +

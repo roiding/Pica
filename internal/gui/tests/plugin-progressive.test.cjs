@@ -71,6 +71,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const view = page.locator("#view-plugins");
         await view.waitFor({ state: "visible" });
 
+        assert.equal((await view.locator(".lib-tabs .opt[aria-pressed=true]").innerText()).trim(), w.installed);
+
         // Installed, while npm (and the whole market) hasn't answered
         await view.page().locator(":is(.lib-tabs .opt, .nav-s):visible", { hasText: w.installed }).click();
         const row = view.locator(".pm-row").first();

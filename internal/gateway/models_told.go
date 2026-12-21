@@ -69,7 +69,7 @@ func magpieLists(r *http.Request) bool {
 // embedding, rerank and decision models) and one model by its id (model).
 // The others are already in a client's own shape and name nothing
 // magpie's: Gemini's /v1beta/models, Ollama's /api/tags and /api/show,
-// Muse's, Antigravity's and OpenCode's lists, the chat page's, and
+// Muse's, Antigravity's and OpenCode's lists, and
 // Codex's catalog.
 func toldModels(r *http.Request, rows ...map[string]any) {
 	if !listTrimmed(r) {

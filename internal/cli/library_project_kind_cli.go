@@ -100,7 +100,7 @@ func (k projectKind) defaults(v *library.View, p *library.ProjectView) []string 
 	return all
 }
 
-// projectKindCmd is magpie library project server|subagent …
+// projectKindCmd is pica library project server|subagent …
 func projectKindCmd(k projectKind, rest []string, usage func() error) error {
 	if len(rest) == 0 {
 		return usage()
@@ -239,7 +239,7 @@ func (k projectKind) list(typed string, asJSON bool) error {
 	sort.Strings(names)
 	fmt.Println(bold.Render(p.Name) + " " + muted.Render(p.Dir) + " " + muted.Render(k.plural))
 	if len(names) == 0 {
-		fmt.Println(" ", muted.Render("no "+k.plural+" yet · magpie library project "+k.word+" add "+quoteArg(p.Dir)+" <"+k.word+"…>"))
+		fmt.Println(" ", muted.Render("no "+k.plural+" yet · pica library project "+k.word+" add "+quoteArg(p.Dir)+" <"+k.word+"…>"))
 	}
 	for _, n := range names {
 		fmt.Printf("  %s → %s\n", bold.Render(n), strings.Join(have[n], ", "))

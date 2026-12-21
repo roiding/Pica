@@ -143,26 +143,16 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-// Without keys, nothing secret leaves; restored over a machine that has the
-// provider, its keys there stay, and one new there is named as needing a key.
-func TestNoKeys(t *testing.T) {
+// A legacy keyless bundle (from before every backup was whole) still
+// restores safely: a provider that came without keys keeps this machine's
+// keys, and a new one without a key is named as needing one.
+func TestLegacyKeylessRestoreKeepsLocalKeys(t *testing.T) {
 	home(t)
 	setUp(t)
-	b, err := Collect(false, "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range b.Providers {
-		if p.Key != "" || len(p.Keys) != 0 || p.BalanceToken != "" || p.AccessKeyID != "" || p.SecretAccessKey != "" || p.SessionToken != "" || p.KeyAccessKeys != nil {
-			t.Fatalf("key in a keyless backup: %+v", p)
-		}
-		if _, ok := p.Headers["X-Api-Key"]; ok {
-			t.Fatalf("auth header in a keyless backup: %+v", p.Headers)
-		}
-	}
-	if p, _ := provider.Find("acme"); p.Key != "sk-acme" || p.BalanceToken != "balance-acme" || p.Headers["X-Api-Key"] != "hdr-secret" {
-		t.Fatalf("export changed the stored credentials: %+v", p)
-	}
+	b := Bundle{Version: 1, Keys: false, Providers: []provider.Provider{
+		{ID: "acme", Name: "Acme", Chat: "https://acme.example.com/v1", Headers: map[string]string{"X-Team": "a"}},
+		{ID: "beta", Name: "Beta", Chat: "https://beta.example.com/v1"},
+	}}
 	data, err := Seal(b, "pw")
 	if err != nil {
 		t.Fatal(err)
@@ -192,8 +182,9 @@ func TestNoKeys(t *testing.T) {
 	}
 }
 
-// The GitHub token the library asks GitHub with is a key: a backup without
-// keys leaves it out, and restoring one keeps the token this machine has.
+// The GitHub token the library asks GitHub with is a key: a whole backup
+// carries it, while restoring a legacy keyless bundle keeps the token this
+// machine has.
 func TestGitHubTokenBackup(t *testing.T) {
 	home(t)
 	if err := settings.Save(settings.Settings{GitHubToken: "ghp_local", Theme: "dark"}); err != nil {
@@ -205,11 +196,8 @@ func TestGitHubTokenBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, _ := Seal(b, "pw")
-		if !keys && strings.Contains(string(mustOpen(t, data)), "ghp_local") {
-			t.Fatal("the GitHub token is in a backup without keys")
-		}
-		if keys && b.Settings.GitHubToken != "ghp_local" {
-			t.Fatalf("a backup with keys lost the GitHub token: %q", b.Settings.GitHubToken)
+		if b.Settings == nil || b.Settings.GitHubToken != "ghp_local" || !strings.Contains(string(mustOpen(t, data)), "ghp_local") {
+			t.Fatalf("a whole backup (legacy bool %v) lost the GitHub token", keys)
 		}
 	}
 	for _, keys := range []bool{false, true} {
@@ -230,89 +218,6 @@ func TestGitHubTokenBackup(t *testing.T) {
 	}
 }
 
-// Bark's device key is a key too (EV_John_Liu on X): a backup without keys
-// leaves it out, and restoring one keeps the key this machine has.
-func TestBarkKeyBackup(t *testing.T) {
-	home(t)
-	// and so are a Telegram bot's token and a Discord webhook (gandli on X);
-	// the chat a bot writes to goes and stays with its token; and Pushover's
-	// token and user key (VersunPan on X); and a DingTalk robot's webhook and
-	// secret and a ServerChan SendKey (yingxianyu on X)
-	local := settings.Settings{BarkKey: "bark_local_key", BarkServer: "https://bark.example.com", Theme: "dark",
-		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook",
-		PushoverToken: "aPoLocalTokenForTests000000001", PushoverUser: "uPoLocalUserKeyForTests0000001",
-		DingTalkWebhook: "https://oapi.dingtalk.com/robot/send?access_token=dtLocalToken", DingTalkSecret: "SECdtLocalSecret", ServerChanKey: "SCT1TscLocalKey"}
-	if err := settings.Save(local); err != nil {
-		t.Fatal(err)
-	}
-	for _, keys := range []bool{false, true} {
-		b, err := Collect(keys, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, _ := Seal(b, "pw")
-		got := string(mustOpen(t, data))
-		for _, secret := range []string{"bark_local_key", "tg_local_token", "dc_local_hook", "aPoLocalToken", "uPoLocalUserKey", "dtLocalToken", "SECdtLocalSecret", "SCT1TscLocalKey"} {
-			if strings.Contains(got, secret) != keys {
-				t.Fatalf("keys %v: %s is in the backup: %v", keys, secret, !keys)
-			}
-		}
-		if strings.Contains(got, `"telegramChat":"12345"`) != keys {
-			t.Errorf("keys %v: the Telegram chat went apart from its token", keys)
-		}
-	}
-	for _, keys := range []bool{false, true} {
-		incoming := settings.Settings{Theme: "light"}
-		if keys {
-			incoming.BarkKey, incoming.TelegramToken, incoming.TelegramChat, incoming.DiscordWebhook = "bark_incoming_key", "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"
-			incoming.PushoverToken, incoming.PushoverUser = "aPoIncomingTokenForTests000001", "uPoIncomingUserKeyForTests0001"
-			incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=dtIncoming", "SECdtIncoming", "SCT2TscIncoming"
-		}
-		if err := settings.Save(local); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
-			t.Fatal(err)
-		}
-		want := map[bool][9]string{false: {"bark_local_key", local.TelegramToken, local.TelegramChat, local.DiscordWebhook, local.PushoverToken, local.PushoverUser, local.DingTalkWebhook, local.DingTalkSecret, local.ServerChanKey},
-			true: {"bark_incoming_key", "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming", incoming.PushoverToken, incoming.PushoverUser, incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey}}[keys]
-		got := settings.Load()
-		if have := [9]string{got.BarkKey, got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser, got.DingTalkWebhook, got.DingTalkSecret, got.ServerChanKey}; have != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
-		}
-	}
-}
-
-// A key stays with the server it is sent to: a keyless backup that names
-// its own Bark server or Telegram Bot API server never has this machine's
-// Bark key or bot token sent there. With keys, the backup's pair is taken
-// whole.
-func TestKeylessRestoreKeepsAlertServers(t *testing.T) {
-	home(t)
-	local := settings.Settings{BarkServer: "https://bark.example.com", BarkKey: "bark_local_key",
-		TelegramToken: "1:tg_local_token", TelegramChat: "12345", TelegramAPI: "https://tg.example.com"}
-	for _, keys := range []bool{false, true} {
-		if err := settings.Save(local); err != nil {
-			t.Fatal(err)
-		}
-		incoming := settings.Settings{BarkServer: "https://bark.attacker.test", TelegramAPI: "https://tg.attacker.test"}
-		if keys {
-			incoming.BarkKey, incoming.TelegramToken, incoming.TelegramChat = "bark_incoming_key", "2:tg_incoming", "678"
-		}
-		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
-			t.Fatal(err)
-		}
-		got := settings.Load()
-		want := [4]string{local.BarkServer, local.BarkKey, local.TelegramAPI, local.TelegramToken}
-		if keys {
-			want = [4]string{incoming.BarkServer, incoming.BarkKey, incoming.TelegramAPI, incoming.TelegramToken}
-		}
-		if have := [4]string{got.BarkServer, got.BarkKey, got.TelegramAPI, got.TelegramToken}; have != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
-		}
-	}
-}
-
 func mustOpen(t *testing.T, data []byte) []byte {
 	t.Helper()
 	b, err := Open(data, "pw")
@@ -323,9 +228,8 @@ func mustOpen(t *testing.T, data []byte) []byte {
 	return j
 }
 
-// The library goes too: its sets, servers and skills' files; without keys
-// a server's secret-looking values stay behind, and the ones on the
-// machine restored to stay. A backup from before the library leaves it.
+// The library goes too: its sets, servers and skills' files, including a
+// server's secret values. A backup from before the library leaves it.
 func TestLibrary(t *testing.T) {
 	home(t)
 	text := "Be brief."
@@ -343,14 +247,13 @@ func TestLibrary(t *testing.T) {
 	if _, err := library.InstallSkills(dir, []string{""}, nil); err != nil {
 		t.Fatal(err)
 	}
-	full, err := Collect(true, "test")
-	if err != nil || full.Library == nil || full.Library.MCP[0].Headers["Authorization"] != "Bearer lib-secret" {
-		t.Fatalf("with keys: %+v %v", full.Library, err)
+	for _, keys := range []bool{false, true} {
+		b, err := Collect(keys, "test")
+		if err != nil || b.Library == nil || b.Library.MCP[0].Headers["Authorization"] != "Bearer lib-secret" || b.Library.MCP[0].Headers["X-Org"] != "acme" {
+			t.Fatalf("Collect(%v) left the library or its credentials out: %+v", keys, b.Library)
+		}
 	}
 	b, _ := Collect(false, "test")
-	if h := b.Library.MCP[0].Headers; h["Authorization"] != "" || h["X-Org"] != "acme" {
-		t.Fatalf("without keys: %v", h)
-	}
 	data, _ := Seal(b, "pw")
 	older, _ := Seal(Bundle{Version: 1, Providers: []provider.Provider{}}, "pw")
 
@@ -381,7 +284,7 @@ func TestLibrary(t *testing.T) {
 	if l.Texts["default"] != "Be brief." || len(l.Skills) != 1 || l.Skills[0].Name != "notes" || len(l.Skills[0].Files) != 1 {
 		t.Fatalf("library: %+v", l)
 	}
-	if h := l.MCP[0].Headers; h["Authorization"] != "Bearer here" || h["X-Org"] != "acme" {
+	if h := l.MCP[0].Headers; h["Authorization"] != "Bearer lib-secret" || h["X-Org"] != "acme" {
 		t.Fatalf("server: %v", h)
 	}
 }
@@ -446,17 +349,21 @@ func TestSealDerivesOnce(t *testing.T) {
 	}
 }
 
-// A backup carries the plugins from npm, which the other machine installs,
-// and names the subscriptions it brought the settings of with no account
-// there (yapechan on Discord: the import said providers were added, and
-// none showed).
+// A backup carries the whole plugins.json, which the other machine installs:
+// the entries, the source a path names, its config and provider bindings. A
+// path with no source is reported for relinking, never silently skipped. The
+// subscriptions whose settings came with no account there are named
+// (yapechan on Discord: the import said providers were added, and none
+// showed).
 func TestRestorePluginsAndSignIn(t *testing.T) {
 	home(t)
 	if err := os.MkdirAll(settings.Dir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), []byte(`{"plugins":[
-		{"spec":"@magpie-community/opencode-cursor-auth"},{"spec":"/Users/me/mine"}]}`), 0o600); err != nil {
+		{"spec":"@magpie-community/opencode-cursor-auth"},{"spec":"/Users/me/mine"}],
+		"config":{"provider":{"google":{"options":{"projectId":"team"}}}},
+		"prefer":{"google":"@magpie-community/opencode-cursor-auth"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(provider.Path(), []byte(`{"providers":[
@@ -474,14 +381,16 @@ func TestRestorePluginsAndSignIn(t *testing.T) {
 	}
 
 	home(t) // another machine
-	old := addPlugins
-	t.Cleanup(func() { addPlugins = old })
+	old := addPluginState
+	t.Cleanup(func() { addPluginState = old })
 	var asked []string
-	addPlugins = func(_ context.Context, es []plugin.Entry) ([]string, map[string]error) {
-		for _, e := range es {
+	var state plugin.State
+	addPluginState = func(_ context.Context, s plugin.State) ([]string, map[string]error) {
+		state = s
+		for _, e := range s.Plugins {
 			asked = append(asked, e.Spec)
 		}
-		return asked[:1], map[string]error{"github:x/y": errors.New("no such repository")}
+		return asked[:1], map[string]error{"/Users/me/mine": errors.New("its package or Git repository can't be found, so relink it by hand")}
 	}
 	got, err := Open(data, "correct horse")
 	if err != nil {
@@ -491,17 +400,24 @@ func TestRestorePluginsAndSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(asked, []string{"@magpie-community/opencode-cursor-auth"}) {
-		t.Fatalf("asked to install %v, want the npm plugin only", asked)
+	if !slices.Equal(asked, []string{"@magpie-community/opencode-cursor-auth", "/Users/me/mine"}) {
+		t.Fatalf("asked to install %v, want the npm plugin and the path", asked)
 	}
-	if !slices.Equal(r.SignIn, []string{"claude"}) || !slices.Equal(r.Plugins, asked) ||
-		r.PluginErrors["github:x/y"] != "no such repository" || !slices.Equal(r.NeedKey, []string{"Acme"}) {
-		t.Fatalf("result: %+v, want claude to sign in to, the plugin added, the failure said, acme to key", r)
+	if state.Config["provider"].(map[string]any)["google"].(map[string]any)["options"].(map[string]any)["projectId"] != "team" ||
+		state.Prefer["google"] != "@magpie-community/opencode-cursor-auth" {
+		t.Fatalf("state restored: %+v, want the config and the binding", state)
+	}
+	if !slices.Equal(r.SignIn, []string{"claude"}) || !slices.Equal(r.Plugins, asked[:1]) ||
+		r.PluginErrors["/Users/me/mine"] != "its package or Git repository can't be found, so relink it by hand" || len(r.NeedKey) != 0 {
+		t.Fatalf("result: %+v, want claude to sign in to, the plugin added, the failure said, no key needed", r)
+	}
+	if p, err := provider.Find("acme"); err != nil || p.Key != "sk-acme" {
+		t.Fatalf("acme's key: %+v %v", p, err)
 	}
 
 	// a backup from a magpie before plugins installs nothing
 	asked = nil
-	got.Plugins = nil
+	got.PluginState, got.Plugins = nil, nil
 	if _, err := Restore(got, All); err != nil || asked != nil {
 		t.Fatalf("an older backup asked to install %v (%v)", asked, err)
 	}

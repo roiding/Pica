@@ -16,7 +16,7 @@ import (
 
 const mtlsUsage = `usage: magpie mtls [on|off|issue <device> [--out <folder>]|list|revoke <device or serial>]
   other computers reach this magpie only with a client certificate it issued (mTLS;
-  hhdaxia on X, #5596). On, the gateway and magpie web's page are served over https://
+  hhdaxia on X, #5596). On, the gateway and pica web's page are served over https://
   to them with magpie's own CA (or the --tls-cert one), and a request without a good
   certificate is refused, a gateway key or not. This computer, and a WSL distro's agent
   with its key, are answered as before.
@@ -94,7 +94,7 @@ func mtlsCmd(args []string) error {
 		fmt.Printf("revoked %d certificate(s) for %q\n", n, args[1])
 		return nil
 	}
-	return fmt.Errorf("magpie mtls: unknown %q\n%s", args[0], mtlsUsage)
+	return fmt.Errorf("pica mtls: unknown %q\n%s", args[0], mtlsUsage)
 }
 
 func mtlsList(st mtls.Store) error {

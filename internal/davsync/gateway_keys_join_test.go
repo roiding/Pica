@@ -22,7 +22,8 @@ func TestGatewayKeysJoinKeepsUnseenKeys(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, cond: true, putETag: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "gateway join fixture passphrase", Keys: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "gateway join fixture passphrase", Keys: true}
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) {
 		t.Helper()
@@ -145,7 +146,8 @@ func TestGatewayKeysJoinWithoutStoreKeepsKeys(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, cond: true, putETag: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "gateway join fixture passphrase", Keys: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "gateway join fixture passphrase", Keys: true}
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer) {
 		t.Helper()

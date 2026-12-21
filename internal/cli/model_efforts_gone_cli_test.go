@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// #8803's sibling: `magpie model efforts retired/sample --reset`, where
+// #8803's sibling: `pica model efforts retired/sample --reset`, where
 // retired is a provider that has gone and the display name of another,
 // takes the gone provider's levels off, not the live provider's.
 func TestModelEffortsResetOfAGoneProviderKeepsTheLiveOnes(t *testing.T) {

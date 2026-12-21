@@ -98,7 +98,6 @@ func secretEnv(key, label, where string) Input {
 // featured are the servers magpie offers first. Every one was checked: its
 // package is published, its endpoint answers.
 var featured = []MarketServer{
-	selfServer(),
 	settingsServer(),
 	evermeServer(),
 	nowledgeServer(),
@@ -175,21 +174,6 @@ var featured = []MarketServer{
 // carried to another computer, which reads it as its own (self_here.go).
 const magpieCommand = "magpie"
 
-// selfServerName is the name magpie's own image generation server is written
-// under, in every agent's config.
-const selfServerName = "magpie-image"
-
-// selfServer is magpie's own image generation server: generate_image makes
-// an image with the model Settings → Models → Images → Image generation names, saved
-// in the project. It costs what the model does, so it is given only to the
-// agents picked for it.
-func selfServer() MarketServer {
-	m := localServer(selfServerName, "Magpie Image", "Magpie", "https://usemagpie.ai/favicon.png", "https://usemagpie.ai",
-		"Generate and edit images with the image model set in Magpie (Settings › Models › Images), and make short videos with a video model set up in Magpie (Grok Imagine, Seedance), saved in the project.", magpieCommand, []string{"mcp", "image"})
-	m.OptIn = true
-	return m
-}
-
 // settingsServerName is the name Magpie Settings' server is written
 // under, the name the gateway's own settings server goes by (ownMCP).
 const settingsServerName = "magpie-settings"
@@ -243,7 +227,7 @@ func nowledgeServer() MarketServer {
 // so it can be magpie's gateway (zysicyj on X).
 func hindsightServer() MarketServer {
 	return remoteServer("hindsight", "Hindsight", "Vectorize", gh("vectorize-io"), "http://localhost:8888/mcp",
-		"Hindsight's memory banks, as a second memory beside Magpie Memory. Hindsight must be running (port 8888). Its own LLM can be Magpie's gateway: point HINDSIGHT_API_LLM_BASE_URL at it.", false,
+		"Hindsight's memory banks. Hindsight must be running (port 8888). Its own LLM can use this gateway: point HINDSIGHT_API_LLM_BASE_URL at it.", false,
 		Input{Key: "X-Bank-Id", Where: "header", Label: "Bank ID", Description: "Empty uses Hindsight's default bank", Placeholder: "default"},
 		Input{Key: "Authorization", Where: "header", Label: "API key", Description: "Only when Hindsight asks for one (HINDSIGHT_API_TENANT_API_KEY)", Secret: true, format: "Bearer {}"})
 }

@@ -22,15 +22,9 @@ import (
 	"github.com/yetone/magpie/internal/wslrun"
 )
 
-// isSelf is whether s is magpie's own image server: `mcp image` run by a
-// magpie binary, not another program that happens to use those arguments.
-func isSelf(s *Server) bool {
-	return ownServer(s) && len(s.Args) >= 2 && s.Args[1] == "image"
-}
-
 // usesWSLPaths is whether the Windows bridge needs the agent's distro.
 func usesWSLPaths(s *Server) bool {
-	return isSelf(s) || ownServer(s) && len(s.Args) >= 2 && s.Args[1] == "vision"
+	return ownServer(s) && len(s.Args) >= 2 && s.Args[1] == "vision"
 }
 
 // isBuiltinWSL is whether s is one of magpie's own `magpie mcp <name>`
@@ -39,7 +33,7 @@ func usesWSLPaths(s *Server) bool {
 // binary's path in the distro (#7696). Servers that read Linux paths are
 // told the distro (--wsl).
 func isBuiltinWSL(s *Server) bool {
-	return isSelf(s) || ownServer(s) && len(s.Args) >= 2
+	return ownServer(s) && len(s.Args) >= 2
 }
 
 // side is s as the file's agent is given it: magpie's own server, for an

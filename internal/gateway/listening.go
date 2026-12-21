@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -113,6 +114,19 @@ func loopbackURL(addr string) string {
 		addr = net.JoinHostPort("127.0.0.1", p)
 	}
 	return "http://" + addr
+}
+
+// requestBase is the address r asked the gateway at, for URLs written
+// into a script this computer runs.
+func requestBase(r *http.Request) string {
+	if u := publicURL(); u != "" {
+		return u
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }
 
 // ClientURL is where a command run on this computer reaches the running

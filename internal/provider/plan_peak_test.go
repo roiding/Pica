@@ -9,9 +9,9 @@ import (
 // Friday, whatever zone the computer is in (docs.z.ai/devpack/overview):
 // told at the plan's own endpoints, Z.ai's and Zhipu's, and by a key said
 // to be for the plan; never at their pay-as-you-go API, a relay, a
-// lookalike host or another vendor's plan. Command Code's plan is in its
-// DeepSeek V4 models' peak hours (01:00 to 04:00 and 06:00 to 10:00 UTC
-// on weekdays), its other models never.
+// lookalike host or another vendor's plan. A plugin's plan follows the
+// peak metadata its provider plugin publishes for each model, and a model
+// with no metadata has none.
 func TestPlanPeakUntil(t *testing.T) {
 	preset := func(id string) Provider {
 		p, err := FromPreset(id)

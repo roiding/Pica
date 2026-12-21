@@ -11,10 +11,10 @@ import (
 )
 
 // An agent whose settings are left but whose CLI is gone (#843: dsh
-// uninstalled, ~/.dsh kept) is still listed, and Install another agent
-// offers it again, marked; one found where users' tools go though not on
-// PATH (#839) isn't missing. Codex's folder with neither its CLI nor
-// anything else that reads it is a leftover too (#2177).
+// uninstalled, ~/.dsh kept) is still listed, marked, with none of its
+// settings offered; one found where users' tools go though not on PATH
+// (#839) isn't missing. Codex's folder with neither its CLI nor anything
+// else that reads it is a leftover too (#2177).
 func TestCLIMissing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -43,21 +43,6 @@ func TestCLIMissing(t *testing.T) {
 	if never.CLIMissing() || wsl.CLIMissing() {
 		t.Fatalf("missing: crush not here %v, wsl %v", never.CLIMissing(), wsl.CLIMissing())
 	}
-	got := installsOf([]*Agent{dsh, codex, never, wsl}, "darwin", "")
-	ids := map[string]Install{}
-	for _, x := range got {
-		ids[x.ID] = x
-	}
-	if x, ok := ids["dsh"]; !ok || !x.Missing || len(x.Commands) != 1 || x.Commands[0].Command != "npm install -g @deepseek-ai/dsh" {
-		t.Fatalf("dsh offered as %+v (all: %+v)", x, got)
-	}
-	if x, ok := ids["crush"]; !ok || x.Missing {
-		t.Fatalf("crush, not here at all, offered as %+v", x)
-	}
-	if x, ok := ids["codex"]; !ok || !x.Missing {
-		t.Fatalf("codex, its folder left, offered as %+v", x)
-	}
-
 	// installed in ~/.local/bin, which magpie's PATH hasn't: found
 	local := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(local, 0o755); err != nil {
@@ -70,9 +55,6 @@ func TestCLIMissing(t *testing.T) {
 	testenv.Program(t, filepath.Join(local, name), "#!/bin/sh\n")
 	if dsh.CLIMissing() {
 		t.Fatal("dsh in ~/.local/bin taken for missing")
-	}
-	for _, x := range installsOf([]*Agent{dsh}, "darwin", "") {
-		t.Fatalf("installed dsh offered: %+v", x)
 	}
 }
 
@@ -141,10 +123,6 @@ func TestCLIMissingHermes(t *testing.T) {
 	if !h.Detected() || !h.CLIMissing() {
 		t.Fatalf("hermes by its config.yaml alone: detected %v, missing %v", h.Detected(), h.CLIMissing())
 	}
-	// no install command magpie knows: not offered, though gone
-	for _, x := range installsOf([]*Agent{h}, runtime.GOOS, "") {
-		t.Fatalf("hermes offered: %+v", x)
-	}
 	mkdirT(t, filepath.Join(dir, "hermes-agent"))
 	if h.CLIMissing() {
 		t.Fatal("hermes with its checkout taken for missing")
@@ -209,10 +187,10 @@ func TestCLIMissingSharedFolders(t *testing.T) {
 		{"claude", ".claude", func(t *testing.T, home, _ string) {
 			mkdirT(t, jetBrainsDirFor(home))
 		}, false},
-		// the Claude Code magpie downloaded, no other (Wing8Aqua on X)
+		// a legacy Pica download is no longer a Claude Code Pica runs
 		{"claude", ".claude", func(t *testing.T, _, _ string) {
 			writeT(t, filepath.Join(claudecode.Root(), "2.1.400", exe("claude")), "")
-		}, false},
+		}, true},
 		// a version folder without its binary is no download
 		{"claude", ".claude", func(t *testing.T, _, _ string) {
 			mkdirT(t, filepath.Join(claudecode.Root(), "2.1.400"))
@@ -322,11 +300,6 @@ func TestCLIMissingSharedFoldersWindows(t *testing.T) {
 		}
 		if a.CLIMissing() {
 			t.Errorf("%s: its folder alone taken for gone on Windows", c.id)
-		}
-		for _, x := range installsOf([]*Agent{a}, "windows", "") {
-			if x.Missing {
-				t.Errorf("%s offered again as gone: %+v", c.id, x)
-			}
 		}
 	}
 

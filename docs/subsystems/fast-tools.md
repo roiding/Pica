@@ -106,8 +106,12 @@ the mark is above 0 and plugin.json is there.
 
 ## Verification
 
-- `go test ./internal/fasttools ./internal/agent -run 'Fast|Agy|Plugin|Session|Batch|Slices|Edits|Checks|Serve|Root|Hook'`
-  (through `mote-run`). Each guard was broken by hand and goes red:
+Run Go checks through the exact-SHA remote `go-test`/`go` runner and GUI files
+through the remote `ui` runner; do not run the coverage commands below on the
+local Mac. See [`../testing.md`](../testing.md).
+
+- `go test ./internal/fasttools ./internal/agent -run 'Fast|Agy|Plugin|Session|Batch|Slices|Edits|Checks|Serve|Root|Hook'`.
+  Each guard was broken by hand and goes red:
   all-or-nothing edits, the git allow-list, Keep's checks, `ErrNotOurs`, the
   plugin-folder `root` refusal, and `ownGroup`
   (`TestRunChecksTimeoutEndsTheGroup` checks that the child is gone).

@@ -366,7 +366,6 @@ const (
 	movedStandIn     = "stand-in"     // a model magpie doesn't serve: the one the agent's config names
 	movedCodexTurn   = "codex-turn"   // Codex's memory or auto-review call: its last turn's model
 	movedCodexFollow = "codex-follow" // Codex's memory call on a bare default of its own magpie serves, nothing set for it: the conversation's model
-	movedPrivacy     = "privacy"      // a request masking would change: Settings › Privacy's model for it
 )
 
 // standIn is StandIn's model for one magpie shows no entry for: not a
@@ -738,8 +737,6 @@ type Server struct {
 	refusedThinking map[string]bool
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
-	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore   imageMCPStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -1153,56 +1150,19 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// once another magpie on this config folder lets go of it (serving.go:
 	// a Kubernetes rolling update's old pod, draining)
 	releaseServing := holdServing(ctx, servingLockPath(), func() {
-		// the magpie serving the gateway, and only it, keeps the saved accounts
-		// signed in, so two never refresh one sign-in at once
-		bg.Go("provider.KeepLoginsAlive", func() { provider.KeepLoginsAlive(ctx) })
 		// and tells the request hooks of an account to sign in again
 		bg.Go("keepHooksToldOfSignIns", func() { keepHooksToldOfSignIns(ctx) })
-		// and signs Codex and Claude Code in to their next account when the
-		// one they are on is spent
-		bg.Go("provider.KeepOnAnAccountWithRoom", func() { provider.KeepOnAnAccountWithRoom(ctx) })
-		// and has the Codex app read its provider again as magpie becomes it
-		// for a used-up ChatGPT account, and after (its Send greys otherwise)
-		bg.Go("provider.KeepCodexAppOnItsProvider", func() { provider.KeepCodexAppOnItsProvider(ctx, s.CodexBusy) })
-		// and, when settings say to, starts its accounts' next windows as the last reset
-		bg.Go("provider.KeepCodexWindowsWarm", func() { provider.KeepCodexWindowsWarm(ctx) })
-		bg.Go("provider.KeepClaudeWindowsWarm", func() { provider.KeepClaudeWindowsWarm(ctx, warmClaude) })
-		// and signs agy in to its next account when the one it is on runs
-		// low, when the user turned that on (#1908)
-		bg.Go("provider.KeepAgyOnAnAccountWithRoom", func() { provider.KeepAgyOnAnAccountWithRoom(ctx) })
 		// and keeps Antigravity's fast-tools plugin starting a magpie that
 		// is there, once it is on
 		bg.Go("keepFastTools", keepFastTools)
-		// and spends a Codex reset about to run out unused, for the accounts
-		// that let it
-		bg.Go("provider.KeepResetsFromRunningOut", func() { provider.KeepResetsFromRunningOut(ctx) })
-		// and checks the WorkBuddy accounts in for the day's credits
-		bg.Go("provider.KeepWorkBuddyCheckedIn", func() { provider.KeepWorkBuddyCheckedIn(ctx) })
-		// and the Trae CN accounts (#694), and the MiniMax Code ones (#811)
-		bg.Go("provider.KeepTraeCheckedIn", func() { provider.KeepTraeCheckedIn(ctx) })
-		bg.Go("provider.KeepMiniMaxCheckedIn", func() { provider.KeepMiniMaxCheckedIn(ctx) })
-		// and the Qoder ones' daily credits
-		bg.Go("provider.KeepQoderCheckedIn", func() { provider.KeepQoderCheckedIn(ctx) })
 		// and the accounts of the plugins that check in themselves
 		bg.Go("provider.KeepPluginsCheckedIn", func() { provider.KeepPluginsCheckedIn(ctx) })
-		// and the relays' accounts whose daily check-in the user turned on
-		bg.Go("provider.KeepRelaysCheckedIn", func() { provider.KeepRelaysCheckedIn(ctx) })
 		// and counts the calls those plugins' accounts made outside magpie
 		// (Cursor's editor and cursor-agent) on the Usage page
 		bg.Go("usage.KeepOutsideCallsRead", func() { usage.KeepOutsideCallsRead(ctx) })
-		// and moves the built-in subscriptions being retired onto their plugins
-		bg.Go("provider.KeepRetiringMoved", func() { provider.KeepRetiringMoved(ctx) })
-		// and looks up which region the Claude accounts' way out to the
-		// internet is in, through each of their proxies (internal/egress)
-		bg.Go("egress.Keep", func() { egress.Keep(ctx, provider.ClaudeProxies) })
-		// and fetches the partner list every hour, asked for or not
-		bg.Go("provider.KeepPartnersFresh", func() { provider.KeepPartnersFresh(ctx) })
 		bg.Go("provider.KeepPluginsListed", func() { provider.KeepPluginsListed(ctx) }) // models a plugin's vendor drops or adds, while magpie runs
-		bg.Go("provider.KeepNewListed", func() { provider.KeepNewListed(ctx) })         // accounts signed in after the gateway started
 		// and renews the plugins' sign-ins as they come due, used or not (#5080)
 		bg.Go("provider.KeepPluginsSignedIn", func() { provider.KeepPluginsSignedIn(ctx) })
-		// and those a signed-in account's vendor adds (a ChatGPT plan's new GPT)
-		bg.Go("provider.KeepAccountsListed", func() { provider.KeepAccountsListed(ctx) })
 		// and fetches the lists of the providers the user asked to keep fresh (#2135)
 		bg.Go("provider.KeepListsFresh", func() { provider.KeepListsFresh(ctx) })
 		// and follows a Remote magpie's list as it changes there (KaCli)
@@ -1329,8 +1289,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 // routes are the client APIs, each by its pattern: readOnlyGuard reads
-// which one a request is for, and TestReadOnlyKeyEveryRoute that each is
-// judged for a read-only key.
+// which one a request is for, and each is judged for a read-only key.
 func (s *Server) routes() *routeMux {
 	mux := &routeMux{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /{$}", s.info)
@@ -1407,16 +1366,6 @@ func (s *Server) routes() *routeMux {
 	// another magpie looking for it at a new address (remote_prove.go)
 	mux.HandleFunc("POST "+provider.RemoteProvePath, s.prove)
 	mux.HandleFunc("GET "+KeyPagePath, s.keyPage)
-	// DeepSeek's chat page (deepseek-ai/chat-demo), served with any of
-	// magpie's models, its search and link reading magpie's (chatpage.go)
-	mux.HandleFunc("GET "+ChatPagePath, s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/{path...}", s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/models", s.chatPageModels)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/messages", s.chatMessages)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/files", s.chatFileUpload)
-	mux.HandleFunc("DELETE "+ChatPagePath+"/anthropic/v1/files/{id}", s.chatFileDelete)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/asr", s.chatASR)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/tts", s.chatTTS)
 	mux.HandleFunc("GET "+CAPath, s.caFile)
 	mux.HandleFunc("GET "+keyPageData, s.keyInfo)
 	// the join page, where another computer that knows the join password
@@ -1494,8 +1443,6 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
 	mux.HandleFunc(SettingsMCPPath, s.settingsMCP)
-	mux.HandleFunc(ImageMCPPath, s.imageMCP)
-	mux.HandleFunc(ImageMCPFiles+"{name}", s.imageMCPFile)
 	mux.HandleFunc(ToolsMCPPath, s.toolsMCP)
 	mux.HandleFunc(ToolsMCPOne+"{plugin}", s.toolsMCPOne)
 	mux.HandleFunc(HubMCPPath+"{agent}", s.hubMCP)
@@ -1535,7 +1482,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SettingsMCPPath, ImageMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SettingsMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -2969,15 +2916,9 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 				writeError(w, provider.Anthropic, maskStatus(err), err.Error())
 				return
 			}
-			// counted where generation goes: the model set for a request
-			// masking would change, as written (maskRouteFor)
-			if to := maskRouteFor(agentTurn(r), hits); to != "" {
-				p, model, ok = provider.Resolve(to)
-			} else {
-				w, body = rw, b
-				r = withMaskedAs(r, ownMaskedAs(r.Context()))
-				defer done()
-			}
+			w, body = rw, b
+			r = withMaskedAs(r, ownMaskedAs(r.Context()))
+			defer done()
 		}
 	}
 	if level := desktopSubagentEffort(r, agentOf(r), body, pick); level != "" && ok && !provider.Reasonless(p.ID, model) {
@@ -3854,25 +3795,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				writeError(w, from, call.Status, err.Error())
 				return
 			}
-			if to := maskRouteFor(r, hits); to != "" {
-				// masking would change it, and the user set a model of
-				// their own for that (Settings › Privacy, jessyoungyu on
-				// X): it goes there as written, the masked copy and its
-				// writer let go unused, and on from there only where
-				// unmasked requests may go; its failure is the answer
-				log.Printf("gateway: %d value(s) masking would change, sent as written to %s (Settings › Privacy)", hits.n, to)
-				p, model, _ = provider.Resolve(to)
-				g, ms, isGroup = provider.FindGroup(to)
-				g = keyRouted(access.Caller(r.Context()), g.Live())
-				sentWhole = true
-				move(to, movedPrivacy)
-			} else {
-				capture.ResponseWriter, body, unmask, maskedHits = rw, b, done, hits
-				r = withMaskedAs(r, ownMaskedAs(r.Context()))
-				if hits.n > 0 {
-					// masked: never the agent's words as they came
-					r = dropAsSent(r)
-				}
+			capture.ResponseWriter, body, unmask, maskedHits = rw, b, done, hits
+			r = withMaskedAs(r, ownMaskedAs(r.Context()))
+			if hits.n > 0 {
+				// masked: never the agent's words as they came
+				r = dropAsSent(r)
 			}
 		}
 	}
@@ -4734,6 +4661,28 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// the plan as it stands for the tries: whether the one that answers
 	// stood in for a member listed ahead of its own (standsInFor)
 	plannedCs, plannedOrder := slices.Clone(cands), pl.order
+	routeTarget := gwmw.Target{Agent: agent, Protocol: string(from)}
+	caller := access.Caller(r.Context())
+	if isGroup && g != nil {
+		routeTarget.Group = provider.GroupPrefix + g.ID
+	}
+	if caller.KeyID != "" {
+		routeTarget.Key = caller.KeyID
+	}
+	r = r.WithContext(context.WithValue(r.Context(), routeTargetKey{}, routeTarget))
+	// how many times a plugin asked this same candidate to be retried
+	// after onAttempt repaired its body. Shared across the request, so a
+	// failover to another candidate and back still spends the same limit.
+	pluginRetries := map[string]int{}
+	// a repair made for one candidate is used by that candidate's next
+	// attempt only. It is cleared when the repair is used or the gateway
+	// moves to another candidate.
+	var repairedBody []byte
+	var repairedFor string
+	// scopedOnLeft is the body the pre-routing onRequest hooks left.
+	// Every candidate starts its own scoped onRequest from this baseline,
+	// so a rewrite for one provider never reaches the next on failover.
+	scopedOnLeft := body
 	// the row of the try before, when it failed and handed the request
 	// on, written once the next try begins
 	var failedRow func()
@@ -4809,6 +4758,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			convoLeave = nil
 		}
 		c := cands[i]
+		if repairedFor != "" && repairedFor != c.restID() {
+			repairedBody, repairedFor = nil, ""
+		}
 		if q, ok := provider.Readdressed(c.p); ok {
 			// a Remote magpie saved at another address since the
 			// request read it is asked there, a retry of it too
@@ -4913,7 +4865,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			skipped = append(skipped, c.label()+": overloaded, resting")
 			continue
 		}
-		if by := accountSkipped(r.Context(), c.p, c.model); by != "" {
+		if by := accountSkipped(r.Context(), c.p, c.model, c.extra); by != "" {
 			// a middleware's onAccount passed the account over for this
 			// request: the next is asked, as past one that can't be used,
 			// before anything of this try is done (no reset spent, no rest,
@@ -5206,6 +5158,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			(!isGroup || groupBudget-time.Since(walkBegan) >= time.Duration(firstToken)*time.Second)
 		hw := newHoldWriter(w, kept.sent || !pass && (!last || lastCut || len(briefLeft) > 0 || len(strictLeft) > 0 || again < max(lastRetries, rateRetries) || other != nil || autoPicks(c) && repicked < 2 ||
 			patience > 0 && rounds < replanRounds && (waitFrom.IsZero() || time.Since(waitFrom) < patience) || wantWhole))
+		bindCandidate(r.Context(), candidateTarget(r.Context(), c.p, c.model, c.extra))
 		// a compaction's summary is held to its end, for a cut or an
 		// error halfway to go to the next candidate (#2274)
 		hw.wantWhole = wantWhole && !pass
@@ -5299,7 +5252,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// when its body was written
 		var asking, asked, wrote atomic.Int64
 		var nt netTrace // where the try's time went (TryNet)
-		attemptBody := body
+		attemptBody := scopedOnLeft
+		if shaped, turned := candidateOn(r.Context(), c.p, c.model, attemptBody, c.extra); turned != nil {
+			call.Status, call.Error = turned.Status, turned.Message
+			failTo(w, kept, from, turned.Status, turned.Message)
+			call.Millis = time.Since(start).Milliseconds()
+			logged()
+			break
+		} else {
+			attemptBody = shaped
+		}
+		if repairedFor == c.restID() && len(repairedBody) > 0 {
+			attemptBody = repairedBody
+			repairedBody, repairedFor = nil, ""
+		}
 		if from == provider.Responses {
 			// what another sealed, which this one refused earlier in the
 			// conversation, isn't sent to be refused again; its own is
@@ -5823,7 +5789,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					defer release()
 					defer hw.watch()()
 					defer notePhase(ctx, "upstream")()
-					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
+				call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
 				}()
 			}
 			stop()
@@ -5870,6 +5836,34 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			break
 		}
 		hw.settle()
+		if (hw.failed() || hw.refused) && hw.mayAskAgain() && r.Context().Err() == nil {
+			var response, errBody []byte
+			if hw.status < 400 {
+				response = hw.held.Bytes()
+			} else {
+				errBody = hw.errBody()
+			}
+			mwAttempt := gwmw.Attempt{Status: hw.code(), Body: response, Error: errBody}
+			target := routeTargetOf(r.Context())
+			target.Provider, target.Model = c.p.ID, c.model
+			target.Extra = c.extra
+			repaired, retry, fixed := repairedOnAttempt(r.Context(), c.p, c.model, target, attemptBody, mwAttempt)
+			if retry && len(fixed) > 0 &&
+				pluginRetries[c.restID()] < lastRetries && time.Since(walkBegan) < groupBudget {
+				pluginRetries[c.restID()]++
+				skipped = append(skipped, c.label()+": repaired by middleware")
+				select {
+				case <-time.After(retryPause):
+				case <-r.Context().Done():
+				}
+				repairedBody, repairedFor = fixed, c.restID()
+				i--
+				continue
+			}
+			if len(repaired) > 0 {
+				attemptBody = repaired
+			}
+		}
 		if hw.code() > 0 && hw.code() < 400 && !hw.refused {
 			heardReasoning(r, agent, call.Kind, from, c, call.To, call.Usage)
 		}

@@ -53,11 +53,11 @@ func TestClaudeConfigDirTakesThePick(t *testing.T) {
 	if m := StandIn("claude", "claude-sonnet-4-5"); m == "" {
 		t.Fatal("the gateway has no stand-in for Claude Code: read from somewhere else")
 	}
-	if err := TuneApply(home, "claude", TuneCache, "", "1h"); err != nil {
+	if err := ClaudeCacheSet(home, ClaudeCacheKnob, "1h"); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "promptCacheTtl") {
-		t.Fatalf("tune didn't write $CLAUDE_CONFIG_DIR/settings.json:\n%s", b)
+		t.Fatalf("the cache pick didn't write $CLAUDE_CONFIG_DIR/settings.json:\n%s", b)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
 		t.Fatalf("~/.claude written with CLAUDE_CONFIG_DIR set: %v", err)

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// An X user: a group from the gallery sent three of its rules to
+// An X user: a group copied from another magpie sent three of its rules to
 // opencode-go/deepseek-v4.1-flash, which their magpie hadn't, while it
 // had DeepSeek V4. Importing left the member and its rules out. Now the
 // GUI's preview and import send such a member to the nearest model of

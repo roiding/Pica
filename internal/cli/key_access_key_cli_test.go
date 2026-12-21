@@ -6,7 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider key-access-key gives a Volcengine key its own account's
+// pica provider key-access-key gives a Volcengine key its own account's
 // AccessKey ID and Secret (HeavenZhi on X), keeps the saved Secret with
 // -, and takes them off with off; a flag, a key the provider hasn't or a
 // new ID without its Secret is refused without writing anything.

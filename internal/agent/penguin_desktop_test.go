@@ -54,23 +54,14 @@ func TestPenguinDesktopAppDetected(t *testing.T) {
 	a := penguin(home)
 	// a name no machine has: proc.FindTool also looks where users' tools go
 	a.Bin = "magpie-test-gone-penguin"
-	offered := func() bool {
-		for _, x := range installsOf([]*Agent{a}, "darwin", "") {
-			if x.ID == "penguin" {
-				return true
-			}
-		}
-		return false
-	}
-
 	// nothing here
 	if a.Detected() {
 		t.Fatal("detected with nothing installed")
 	}
 	// the app in /Applications, never opened: no ~/.penguin yet
 	installApp(t, apps, "PenguinHarness.app", penguinAppPlist)
-	if !a.Detected() || a.CLIMissing() || offered() {
-		t.Fatalf("app only: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), offered())
+	if !a.Detected() || a.CLIMissing() {
+		t.Fatalf("app only: detected %v, missing %v", a.Detected(), a.CLIMissing())
 	}
 	if c, ok := a.CLI(); !ok || c.App != "0.2.17" || c.Version != "" {
 		t.Fatalf("the desktop app's version: %+v %v", c, ok)
@@ -79,16 +70,16 @@ func TestPenguinDesktopAppDetected(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".penguin", "data", "default_project"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if !a.Detected() || a.CLIMissing() || offered() {
-		t.Fatalf("app opened: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), offered())
+	if !a.Detected() || a.CLIMissing() {
+		t.Fatalf("app opened: detected %v, missing %v", a.Detected(), a.CLIMissing())
 	}
 
 	// another app of that name is not Penguin's: ~/.penguin without its
 	// CLI is said again (#843)
 	os.RemoveAll(filepath.Join(apps, "PenguinHarness.app"))
 	installApp(t, userApps, "PenguinHarness.app", strings.Replace(penguinAppPlist, "com.prismshadow.penguinharness", "com.example.other", 1))
-	if !a.CLIMissing() || !offered() {
-		t.Fatalf("another bundle id: missing %v, offered %v", a.CLIMissing(), offered())
+	if !a.CLIMissing() {
+		t.Fatalf("another bundle id: missing %v", a.CLIMissing())
 	}
 	os.RemoveAll(filepath.Join(userApps, "PenguinHarness.app"))
 	// in ~/Applications
@@ -106,8 +97,8 @@ func TestPenguinDesktopAppDetected(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("MZ"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if a.CLIMissing() || offered() {
-		t.Fatalf("with the Windows app: missing %v, offered %v", a.CLIMissing(), offered())
+	if a.CLIMissing() {
+		t.Fatalf("with the Windows app: missing %v", a.CLIMissing())
 	}
 
 	// Penguin in a WSL distro is not the Windows app's

@@ -2,14 +2,13 @@ package agent
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/proc"
 )
 
-func TestManagedClaudeVersionFallback(t *testing.T) {
+func TestClaudeVersionIgnoresLegacyCache(t *testing.T) {
 	home, cache, bin := t.TempDir(), t.TempDir(), t.TempDir()
 	for name, value := range map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CACHE_HOME": cache, "LOCALAPPDATA": cache, "APPDATA": cache, "PATH": bin} {
 		t.Setenv(name, value)
@@ -18,12 +17,8 @@ func TestManagedClaudeVersionFallback(t *testing.T) {
 	t.Cleanup(proc.Forget)
 	oldRun := runVersion
 	runVersion = func(path string) string {
-		switch {
-		case strings.Contains(path, "2.1.330"):
-			return "2.1.330 (Claude Code)"
-		case strings.Contains(path, "2.1.99"):
-			return "2.1.99 (Claude Code)"
-		case filepath.Dir(path) == bin:
+		switch filepath.Dir(path) {
+		case bin:
 			return "2.1.319 (Claude Code)"
 		}
 		t.Errorf("unexpected version probe %q", path)
@@ -33,14 +28,9 @@ func TestManagedClaudeVersionFallback(t *testing.T) {
 	for _, version := range []string{"2.1.99", "2.1.330"} {
 		file(t, filepath.Join(claudecode.Root(), version, exe("claude")), "MZ")
 	}
-	want := filepath.Join(claudecode.Root(), "2.1.330", exe("claude"))
 	a := &Agent{ID: "claude", Name: "Claude Code", Bin: "claude"}
-	got, ok := a.CLI()
-	if !ok || got.Version != "2.1.330" || got.Path != want || got.Update || got.Command != "" {
-		t.Fatalf("managed Claude version missing or offers an ordinary updater: %+v, %v", got, ok)
-	}
-	if got := a.InstalledVersion(); got != "2.1.330" {
-		t.Errorf("managed installed version %q", got)
+	if got, ok := a.CLI(); ok || got.Path != "" || got.Version != "" {
+		t.Fatalf("legacy cached download was treated as installed: %+v, %v", got, ok)
 	}
 	normal := file(t, filepath.Join(bin, exe("claude")), "MZ")
 	proc.Forget()
@@ -49,7 +39,7 @@ func TestManagedClaudeVersionFallback(t *testing.T) {
 	}
 }
 
-func TestAgyVersionHasNoInstaller(t *testing.T) {
+func TestAgyVersionFromItsBin(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	proc.Forget()
@@ -64,13 +54,10 @@ func TestAgyVersionHasNoInstaller(t *testing.T) {
 	}
 	t.Cleanup(func() { runVersion = oldRun; versions = memo{} })
 	a := &Agent{ID: "agy", Name: "Antigravity CLI", Bin: "agy"}
-	if got, ok := a.CLI(); !ok || got.Version != "1.5.15" || got.Path != want || got.Update || got.Command != "" {
-		t.Errorf("agy version missing or updater offered: %+v, %v", got, ok)
+	if got, ok := a.CLI(); !ok || got.Version != "1.5.15" || got.Path != want {
+		t.Errorf("agy version missing: %+v, %v", got, ok)
 	}
 	if got := a.InstalledVersion(); got != "1.5.15" {
 		t.Errorf("agy installed version %q", got)
-	}
-	if got := installCommands("agy", "windows", ""); len(got) != 0 {
-		t.Errorf("agy has an installer: %+v", got)
 	}
 }

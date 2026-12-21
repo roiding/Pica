@@ -16,9 +16,8 @@ import (
 // server wants another route than the vendors). SyncProxy is used while
 // the global proxy is direct and while it is another proxy, a saved proxy
 // is taken by reference, unset follows the global proxy as sync always
-// did, and direct goes through neither. Every server's client is
-// syncClient (WebDAV wraps its transport for digest logins, GitHub copies
-// it), so the choice is made there.
+// did, and direct goes through neither. WebDAV's client is syncClient
+// (wrapped for digest logins), so the choice is made there.
 func TestSyncTakesItsOwnProxy(t *testing.T) {
 	h := t.TempDir()
 	t.Setenv("HOME", h)

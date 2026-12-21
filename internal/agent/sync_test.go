@@ -381,9 +381,11 @@ func TestOpenCodeModelsCarryContextAndSyncRestores(t *testing.T) {
 func TestOpenCodeKeepsItsOwnGatewayProviders(t *testing.T) {
 	home := syncHome(t)
 	cfg := filepath.Join(home, ".config", "opencode", "opencode.json")
+	gw := gateway.URL()
+	gwLocalhost := strings.Replace(gw, "://127.0.0.1:", "://localhost:", 1)
 	writeFile(t, cfg, `{
   "provider": {
-    "magpie-relay": {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://localhost:3425/v1/"}, "models": {"relay/glm-4.6": {}}},
+    "magpie-relay": {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "`+gwLocalhost+`/v1/"}, "models": {"relay/glm-4.6": {}}},
     "elsewhere": {"options": {"baseURL": "https://example.com/v1"}, "models": {"relay/glm-4.6": {}}}
   },
   "model": "magpie-relay/relay/glm-4.6"
@@ -399,7 +401,7 @@ func TestOpenCodeKeepsItsOwnGatewayProviders(t *testing.T) {
 		t.Fatal("magpie's provider added beside the file's own")
 	}
 	// a model none of them lists still gets magpie's provider
-	os.WriteFile(cfg, []byte(`{"provider": {"magpie-relay": {"options": {"baseURL": "http://127.0.0.1:3425/v1"}, "models": {}}}}`), 0o644)
+	os.WriteFile(cfg, []byte(`{"provider": {"magpie-relay": {"options": {"baseURL": "`+gw+`/v1"}, "models": {}}}}`), 0o644)
 	if err := oc.Fields[0].Set("magpie/relay/glm-4.6"); err != nil {
 		t.Fatal(err)
 	}
@@ -418,9 +420,11 @@ func TestOpenCodeKeepsItsOwnGatewayProviders(t *testing.T) {
 func TestOpenCodeKeepsItsOwnGatewayProvidersUnderProviders(t *testing.T) {
 	home := syncHome(t)
 	cfg := filepath.Join(home, ".config", "opencode", "opencode.json")
+	gw := gateway.URL()
+	gwLocalhost := strings.Replace(gw, "://127.0.0.1:", "://localhost:", 1)
 	writeFile(t, cfg, `{
   "providers": {
-    "magpie-relay": {"package": "aisdk:@ai-sdk/openai-compatible", "settings": {"baseURL": "http://localhost:3425/v1/"}, "models": {"relay/glm-4.6": {}}},
+    "magpie-relay": {"package": "aisdk:@ai-sdk/openai-compatible", "settings": {"baseURL": "`+gwLocalhost+`/v1/"}, "models": {"relay/glm-4.6": {}}},
     "elsewhere": {"settings": {"baseURL": "https://example.com/v1"}, "models": {"relay/glm-4.6": {}}}
   },
   "model": "magpie-relay/relay/glm-4.6"
@@ -436,14 +440,14 @@ func TestOpenCodeKeepsItsOwnGatewayProvidersUnderProviders(t *testing.T) {
 		t.Fatal("magpie's provider added beside the file's own")
 	}
 	// one named as magpie's relay, at the gateway: its model is magpie's
-	writeFile(t, cfg, `{"providers": {"relay": {"settings": {"baseURL": "http://127.0.0.1:3425/v1"}, "models": {"glm-4.6": {}}}}, "model": "relay/glm-4.6"}`)
+	writeFile(t, cfg, `{"providers": {"relay": {"settings": {"baseURL": "`+gw+`/v1"}, "models": {"glm-4.6": {}}}}, "model": "relay/glm-4.6"}`)
 	if got := oc.Models(); len(got) != 1 || got[0] != "relay/glm-4.6" {
 		t.Fatalf("models = %v", got)
 	}
 	// the same name under both is the one under providers, as OpenCode 2
 	// reads it
 	writeFile(t, cfg, `{
-  "provider": {"relay": {"options": {"baseURL": "http://127.0.0.1:3425/v1"}, "models": {"glm-4.6": {}}}},
+  "provider": {"relay": {"options": {"baseURL": "`+gw+`/v1"}, "models": {"glm-4.6": {}}}},
   "providers": {"relay": {"settings": {"baseURL": "https://example.com/v1"}, "models": {"glm-4.6": {}}}},
   "model": "relay/glm-4.6"
 }`)
@@ -452,7 +456,7 @@ func TestOpenCodeKeepsItsOwnGatewayProvidersUnderProviders(t *testing.T) {
 	}
 	// and a pick doesn't go to it
 	writeFile(t, cfg, `{
-  "provider": {"mine": {"options": {"baseURL": "http://localhost:3425/v1/"}, "models": {"relay/glm-4.6": {}}}},
+  "provider": {"mine": {"options": {"baseURL": "`+gwLocalhost+`/v1/"}, "models": {"relay/glm-4.6": {}}}},
   "providers": {"mine": {"settings": {"baseURL": "https://example.com/v1"}, "models": {"relay/glm-4.6": {}}}}
 }`)
 	if err := oc.Fields[0].Set("magpie/relay/glm-4.6"); err != nil {

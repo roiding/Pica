@@ -215,8 +215,8 @@ func newModel() model {
 	return m
 }
 
-// detectedAgents is agent.Detected; a test's own.
-var detectedAgents = agent.Detected
+// detectedAgents is the product's client list; a test's own.
+var detectedAgents = func() []*agent.Agent { return agent.DetectedIn(agent.Supported()) }
 
 // Gateway is `magpie tui --gateway`'s: gateway mode, unless Settings say
 // otherwise (gatewaymode.Decide).
@@ -585,7 +585,7 @@ func (m *model) openProfiles() {
 		return
 	}
 	var items []agent.Option
-	detected := agent.Detected()
+	detected := agent.DetectedIn(agent.Supported())
 	for _, n := range profile.Names(ps) {
 		note := profile.LongSummary(ps[n])
 		if profile.InUse(ps[n], detected, nil) {
@@ -959,7 +959,7 @@ func (m model) View() string {
 }
 
 func (m model) header(crumbs ...string) string {
-	s := pad + sTitle.Render("◉ magpie")
+	s := pad + sTitle.Render("◉ pica")
 	if len(crumbs) == 0 {
 		// the pages, this one marked
 		s += "  "
@@ -988,7 +988,7 @@ func (m model) viewList() string {
 	b.WriteString(m.header())
 	b.WriteString("\n\n")
 	if len(m.agents) == 0 {
-		b.WriteString(pad + "  " + sMuted.Render(tr("no agents on this computer · agents on other computers connect through Remote magpie or magpie agent config")))
+		b.WriteString(pad + "  " + sMuted.Render(tr("no agents on this computer · agents on other computers connect through Remote magpie or pica agent config")))
 		return b.String()
 	}
 	// the rows around the one picked, as many as fit — a machine with more

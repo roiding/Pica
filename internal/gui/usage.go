@@ -122,10 +122,10 @@ func usageUnread(rw http.ResponseWriter, err error) bool {
 }
 
 func usageRoutes(mux *http.ServeMux, w Windows) {
-	mux.HandleFunc("GET /api/usage", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/usage", func(rw http.ResponseWriter, r *http.Request) {
 		// the days and hours of the reader's zone, which the page names
 		writeJSON(rw, usageState(periodOf(r.URL.Query().Get("period")), usageapi.ZoneOf(r)))
-	}))
+	})
 	// the providers a deleted one's calls can be merged into: those there
 	// are now and shown, by name
 	mux.HandleFunc("GET /api/usage/deleted/into", func(rw http.ResponseWriter, r *http.Request) {
@@ -200,7 +200,7 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		writeJSON(rw, map[string]bool{"ok": true})
 	})
 	// the ledger: the period's calls, newest first, a page at a time
-	mux.HandleFunc("GET /api/usage/requests", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/usage/requests", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		offset, _ := strconv.Atoi(q.Get("offset"))
 		limit, _ := strconv.Atoi(q.Get("limit"))
@@ -209,13 +209,13 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 			return
 		}
 		writeJSON(rw, l)
-	}))
+	})
 	// the MCP tool calls magpie saw over a period (24h, 7d, 30d), by server
 	// and tool: the Library's MCP page counts each server's from it, and
 	// its activity view draws it
-	mux.HandleFunc("GET /api/usage/mcp", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/usage/mcp", func(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, usage.MCPActivityOf(r.URL.Query().Get("period"), time.Now()))
-	}))
+	})
 	// the gateway's bytes up and down so far and its requests in flight,
 	// which the Requests read a moment apart for how fast its traffic flows
 	// now; {} when another magpie serves the gateway
@@ -225,13 +225,13 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 	// the heatmap (#1369): the last 53 weeks a day each, of the requests the
 	// page's filters keep, read from the same index as the page, coalesced
 	// and kept briefly while the log is actively written (#10229)
-	mux.HandleFunc("GET /api/usage/heatmap", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/usage/heatmap", func(rw http.ResponseWriter, r *http.Request) {
 		h, err := usageapi.HeatmapContext(r.Context(), ledgerFilter(r))
 		if usageUnread(rw, err) {
 			return
 		}
 		writeJSON(rw, h)
-	}))
+	})
 	// the same CSV to a browser (magpie web), which saves it itself
 	mux.HandleFunc("GET /api/usage/requests.csv", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -348,48 +348,6 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		provider.RefreshUsage(ctx, id, r.URL.Query().Get("user"))
 		writeJSON(rw, withTrayKinds(provider.WithModelScope(provider.WithAccountsOff(provider.WithModelsOff(provider.WithHeldWindows(provider.WithWindowPeriods(provider.WithWindowStarts(usage.WithWindowHolds(provider.InProviderOrder(provider.WithCheckins(provider.Quotas(ctx))), usage.Clock()), usage.Clock())), usage.Clock()))))))
 	})
-	// WorkBuddy's daily check-in pressed now, from the Usage card, for
-	// each account not in yet today, as `magpie accounts checkin` does; the
-	// card is read again after
-	mux.HandleFunc("POST /api/usage/workbuddy-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		rs := provider.CheckInWorkBuddy(ctx)
-		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
-		}
-		writeJSON(rw, rs)
-	})
-	// and Trae CN's, for each Trae CN account (#694)
-	mux.HandleFunc("POST /api/usage/trae-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		rs := provider.CheckInTrae(ctx)
-		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
-		}
-		writeJSON(rw, rs)
-	})
-	// and MiniMax Code's, for each MiniMax Code (China) account (#811)
-	mux.HandleFunc("POST /api/usage/minimax-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		rs := provider.CheckInMiniMax(ctx)
-		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
-		}
-		writeJSON(rw, rs)
-	})
-	// and Qoder's daily credits, for each Qoder and Qoder CN account
-	mux.HandleFunc("POST /api/usage/qoder-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		rs := provider.CheckInQoder(ctx)
-		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
-		}
-		writeJSON(rw, rs)
-	})
 	// and a plugin's own, for each account of the provider it names
 	mux.HandleFunc("POST /api/usage/plugin-checkin", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ Provider string }
@@ -400,21 +358,6 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 		defer cancel()
 		rs := provider.CheckInPlugins(ctx, in.Provider)
-		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
-		}
-		writeJSON(rw, rs)
-	})
-	// and a relay's own, for each account of the provider it names
-	mux.HandleFunc("POST /api/usage/relay-checkin", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Provider string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Provider == "" {
-			fail(rw, errors.New("no provider"))
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-		defer cancel()
-		rs := provider.CheckInRelays(ctx, in.Provider)
 		if rs == nil {
 			rs = []provider.WorkBuddyCheckin{}
 		}

@@ -109,7 +109,7 @@ func TestCommandsRefuseHalfAPair(t *testing.T) {
 }
 
 // The service installed again from a shell that names no certificate
-// (magpie daemon web on, a new PATH) keeps the one it was installed with;
+// (pica daemon web on, a new PATH) keeps the one it was installed with;
 // --no-tls takes it away.
 func TestDaemonReinstallKeepsTLS(t *testing.T) {
 	var file string

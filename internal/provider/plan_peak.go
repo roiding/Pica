@@ -27,11 +27,9 @@ import (
 //     https://docs.z.ai/devpack/notice/usage-revision,
 //     https://docs.bigmodel.cn/cn/coding-plan/overview,
 //     https://docs.bigmodel.cn/cn/coding-plan/notice/usage-revision
-//   - Command Code's plan, its DeepSeek V4 models (peakBills): its usage
-//     credits are an amount of money, and in DeepSeek's peak hours (01:00
-//     to 04:00 and 06:00 to 10:00 UTC, Monday to Friday) the same credits
-//     buy about half as many requests.
-//     https://commandcode.ai/docs/resources/pricing-limits
+//   - A plugin's plan, when its provider plugin publishes peak-hour metadata
+//     for a model (plugin.Model.Peak, WithPeak): the plan follows that
+//     explicit schedule, as its vendor defines it.
 //
 // Not rules: MiniMax's off-peak offer (23:00 to 09:00 UTC+8, a call
 // counted at 0.5x) holds only in its own MiniMax Code app
@@ -84,20 +82,23 @@ func glmCodingPlan(p Provider) bool {
 // allowance at a higher rate than at other hours. Zero when t is in none,
 // or p is on no plan with such hours.
 func (p Provider) PlanPeakUntil(model string, t time.Time) time.Time {
+	if t.IsZero() {
+		return time.Time{}
+	}
+	if p.IsPlugin() {
+		if s := p.pluginPeak(model); s != nil {
+			return s.End(t)
+		}
+		return time.Time{}
+	}
 	var in func(time.Time) bool
 	switch {
 	case glmCodingPlan(p):
 		in = glmPeakAt
-	case cmp.Or(p.Preset, p.ID) == CommandCodePlanID:
-		k := p.PeakOf(model)
-		if k == "" {
-			return time.Time{}
-		}
-		in = k.At
 	default:
 		return time.Time{}
 	}
-	if t.IsZero() || !in(t) {
+	if !in(t) {
 		return time.Time{}
 	}
 	// every rule's hours start and end on the hour, in UTC and in UTC+8

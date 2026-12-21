@@ -2,9 +2,9 @@ package gateway
 
 // A resolution tier (1K, 2K, 4K) is how large an image is asked to be
 // drawn, apart from its shape (skingstyle48487 on X: a 4K asked through the
-// image MCP came back at 2K). Settings › Images › Resolution sets the one
-// the image MCP asks when the agent names none (settings.ImageResolution),
-// and an agent can name one in generate_image's resolution, or in size
+// images API came back at 2K). Settings › Images › Resolution sets the one
+// the images API asks when the caller names none (settings.ImageResolution),
+// and a caller can name one as resolution, or in size
 // ("4K"). The images API takes it as resolution, OpenRouter's name for it,
 // and each vendor is asked for it in its own field:
 //
@@ -82,9 +82,9 @@ func (d *drawing) settleTier(resolution string) error {
 	return nil
 }
 
-// ImageTier is the resolution the image MCP asks the images API for: the
-// one the agent named (arg: 1K, 2K, 4K, or auto for none), else, unless
-// the agent gave a size of its own (WIDTHxHEIGHT, or a tier as size),
+// ImageTier is the resolution the images API uses: the one the caller
+// named (arg: 1K, 2K, 4K, or auto for none), else, unless
+// the caller gave a size of its own (WIDTHxHEIGHT, or a tier as size),
 // Settings › Images › Resolution's. "" asks for none.
 func ImageTier(arg, size string) (string, error) {
 	arg = strings.TrimSpace(arg)
@@ -411,7 +411,7 @@ func PixelsSaid(sizes []string, tier string) string {
 	return line + ".\n"
 }
 
-// AskedTier is the tier an image MCP asks a drawing at, for PixelsSaid:
+// AskedTier is the tier a drawing is asked at, for PixelsSaid:
 // the one sent as resolution, else one given as size ("4K").
 func AskedTier(tier, size string) string {
 	if tier != "" {

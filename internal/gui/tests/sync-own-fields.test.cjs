@@ -1,6 +1,6 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // An agent's field set back on a computer after a sync changed it stays that
-// computer's (hayden4608 on Discord: two computers on one GitHub sync, each
+// computer's (hayden4608 on Discord: two computers on one WebDAV sync, each
 // wanting its own Codex model). Settings → Sync names the fields kept here,
 // in the page's language, and Follow the others gives them back to sync:
 // it asks the server once, and the row goes with the fields. A sync with no
@@ -54,7 +54,7 @@ const words = {
   de: { title: "Nur auf diesem Computer", follow: "Den anderen folgen", field: "Codex: Modell" },
 };
 
-const base = () => ({ on: true, kind: "github", url: "github://alice/private/team", passwordSet: true, passphraseSet: true,
+const base = () => ({ on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", passwordSet: true, passphraseSet: true,
   keys: true, agents: true, library: true, auto: 3, last: new Date().toISOString() });
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {

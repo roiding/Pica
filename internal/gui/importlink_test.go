@@ -132,65 +132,29 @@ func TestPluginLinkView(t *testing.T) {
 	}
 }
 
-// A magpie://rule or magpie://instructions link opens the Library on its
-// market with the item; one whose id can't be read opens the import
-// dialog, which says so; and links come no faster than plugin links do.
-func TestLibLinkView(t *testing.T) {
+// A pica://group, pica://rule or pica://instructions link opened a shared
+// group or item once. Sharing itself is gone: each opens the import dialog
+// saying what takes its place now, and imports no provider.
+func TestOldShareLinksSayWhatReplacedThem(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	pluginLinks.Lock()
-	pluginLinks.at = time.Time{}
-	pluginLinks.Unlock()
-	t.Cleanup(func() { pluginLinks.Lock(); pluginLinks.at = time.Time{}; pluginLinks.Unlock() })
-
-	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
-	view, ok := libView("magpie://rule?id=abcdefgh2345", now)
-	if !ok || view != "library&libshared=rules:abcdefgh2345" {
-		t.Fatalf("libView = %q, %v", view, ok)
-	}
-	if v, ok := libView("pica://instructions?id=abcdefgh2345", now.Add(pluginLinkGap)); !ok || v != "library&libshared=instructions:abcdefgh2345" {
-		t.Fatalf("a pica:// link: %q, %v", v, ok)
-	}
-	if v, ok := libView("magpie://instructions?id=abcdefgh2345", now.Add(3*pluginLinkGap/2)); !ok || v != "" {
-		t.Fatalf("a link soon after the last opened %q, %v; want nothing", v, ok)
-	}
-	if v, ok := libView("MAGPIE://Instructions?id=abcdefgh2345", now.Add(2*pluginLinkGap)); !ok || v != "library&libshared=instructions:abcdefgh2345" {
-		t.Fatalf("a link after the gap: %q, %v", v, ok)
-	}
-	later := now.Add(time.Hour)
-	for _, link := range []string{
-		"magpie://rule?id=ABC",                   // not an id
-		"magpie://rule?id=abcdefgh2345&x=1#frag", // ok: extra parts are ignored
-		"pica://rule?id=abcdefgh2345&x=1#frag",   // the new scheme, same link
-		"magpie://group?id=abcdefgh2345",         // the routing group's
-		"magpie://import?preset=deepseek",
-		"https://usemagpie.ai/r/abcdefgh2345", // a page, not a link the app is handed
-	} {
-		v, ok := libView(link, later)
-		want := strings.HasSuffix(link, "rule?id=abcdefgh2345&x=1#frag")
-		if ok != want || (want && v != "library&libshared=rules:abcdefgh2345") {
-			t.Fatalf("libView(%q) = %q, %v", link, v, ok)
-		}
-		later = later.Add(time.Hour)
-	}
-	// the dialog for one that can't be read, and the limiter left alone
-	pluginLinks.Lock()
-	at := pluginLinks.at
-	pluginLinks.Unlock()
 	mux := http.NewServeMux()
 	importRoutes(mux)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/import/"+stashImport("magpie://rule?id=nope"), nil))
-	var in importJSON
-	_ = json.Unmarshal(rec.Body.Bytes(), &in)
-	if !strings.Contains(in.Error, "names nothing shared") || in.Provider.ID != "" {
-		t.Fatalf("a bad rule link's dialog: %+v", in)
-	}
-	pluginLinks.Lock()
-	defer pluginLinks.Unlock()
-	if !pluginLinks.at.Equal(at) {
-		t.Fatalf("the dialog moved the link limiter from %v to %v", at, pluginLinks.at)
+	for _, tc := range []struct{ link, want string }{
+		{"pica://group?id=abcdefghijkl", "copy the group as text"},
+		{"MAGPIE://group?id=abcdefghijkl", "copy the group as text"},
+		{"pica://rule?id=abcdefgh2345", "kept in this magpie's Library"},
+		{"pica://instructions?id=abcdefgh2345", "kept in this magpie's Library"},
+	} {
+		link := tc.link
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/import/"+stashImport(link), nil))
+		var in importJSON
+		_ = json.Unmarshal(rec.Body.Bytes(), &in)
+		if !strings.Contains(in.Error, "isn't opened any more") || !strings.Contains(in.Error, tc.want) || in.Provider.ID != "" {
+			t.Errorf("%s's dialog: %+v", link, in)
+		}
 	}
 }

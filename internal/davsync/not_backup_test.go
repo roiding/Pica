@@ -49,7 +49,8 @@ func syncedServer(t *testing.T) (*served, *httptest.Server, Config, []byte) {
 	s := &served{fake: fake}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 	a := newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
@@ -334,35 +335,5 @@ func TestUploadKeepsABackup(t *testing.T) {
 	}
 	if s.fake.puts != puts || !bytes.Equal(onServer(s.fake, backupFile), good) {
 		t.Fatal("a backup was written over")
-	}
-}
-
-// S3: an object stored compressed without saying so reads as the backup.
-func TestS3ReadCompressedObject(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
-	const key = "team x+y/magpie/magpie.magpie-backup"
-	a := newComputer(t)
-	a.use(t)
-	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if err := Now(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	f.mu.Lock()
-	f.store(key, gz(f.objects[key]))
-	f.mu.Unlock()
-	b := newComputer(t)
-	b.use(t)
-	if err := Configure(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if err := Now(context.Background()); err != nil {
-		t.Fatalf("a gzipped object didn't read: %v", err)
-	}
-	if got := ids(); len(got) != 1 || got[0] != "deepseek=k1" {
-		t.Fatalf("b didn't take a's setup: %v", got)
 	}
 }

@@ -130,9 +130,6 @@ func (p Provider) warmPlugin(ctx context.Context) {
 // routing groups, when it is id-plugin — but for a built-in moved
 // onto the plugin, whose id the plugin has now.
 func PluginID(id string) string {
-	if PluginServes(id) {
-		return id
-	}
 	if slices.Contains(accountIDs, id) || Preset(id) != nil || id == "magpie" || id == autoID || id == strings.TrimSuffix(GroupPrefix, "/") || customIDs()[id] {
 		return id + "-plugin"
 	}
@@ -516,7 +513,7 @@ func pluginCatalog(pp plugin.Provider) []catalog.Model {
 		// levels an agent offered its own whole ladder. CodeArts'
 		// kimi-k3.1-pro, which Moonshot gives low, high and max, showed
 		// the agent's own low to max (MisesStudio on X)
-		if len(c.Efforts) == 0 && (m.Reasoning || catalog.Thinks(m.ID) || PluginServes(pp.ID) || pp.ID == "cline") {
+		if len(c.Efforts) == 0 && (m.Reasoning || catalog.Thinks(m.ID) || pp.ID == "cline") {
 			c.Efforts, c.EffortsBorrowed = borrowedEfforts(m.ID), true
 		}
 		// OpenCode's price of a model it has none for is 0, as the
@@ -603,7 +600,11 @@ func pluginPrice(m plugin.Model) (catalog.Price, bool) {
 	if m.Cost == nil || (m.Cost.Input <= 0 && m.Cost.Output <= 0) {
 		return catalog.Price{}, false
 	}
-	return catalog.Price{Input: m.Cost.Input, Output: m.Cost.Output, CacheRead: m.Cost.Cache.Read, CacheWrite: m.Cost.Cache.Write}, true
+	pr := catalog.Price{Input: m.Cost.Input, Output: m.Cost.Output, CacheRead: m.Cost.Cache.Read, CacheWrite: m.Cost.Cache.Write}
+	if m.Peak != nil {
+		pr.PeakSchedule = m.Peak.Normalized()
+	}
+	return pr, true
 }
 
 // pluginAccountCatalog is what the account at key serves: its own list
@@ -720,6 +721,9 @@ func pluginProviderServing(pp plugin.Provider, l pluginLogin, keys []string) Pro
 		name = pp.ID
 	}
 	a := &Account{Agent: "plugin", User: user, Plan: l.Plan, Stream: true, plugin: &pp, pluginKey: acct.Key}
+	if acct.RouteFields != nil {
+		a.RouteFields = acct.RouteFields
+	}
 	if pp.ID == "grok" {
 		// Codex's namespaced tools go to Grok flat, as the built-in sends
 		// them (#404): the plugin's own rewrite would leave them out; and
@@ -765,16 +769,8 @@ func pluginProviderServing(pp plugin.Provider, l pluginLogin, keys []string) Pro
 	a.sign = func(ctx context.Context, req *http.Request, body []byte) error { return nil }
 	a.transport = func(req *http.Request) (*http.Response, error) { return pluginFetch(pp, acct.Key, req) }
 	p := Provider{ID: id, Name: name, Icon: PluginIcon(pp), Website: pp.Website, Account: a}
-	if c, ok := movedCards[pp.ID]; ok && PluginServes(pp.ID) {
-		p.Name, p.Icon, p.Website = c.name, c.icon, c.site // as the built-in was
-		m, _ := MigrationOf(pp.ID)
-		a.moved, a.wasHost = true, m.Host
-		if a.wasHost == "" { // moved before the move kept it
-			a.wasHost = builtinHost(pp.ID)
-		}
-		if n, ok := movedNames[pp.ID]; ok {
-			p.Name = n
-		}
+	if c, ok := movedCards[pp.ID]; ok {
+		p.Name, p.Icon, p.Website = c.name, c.icon, c.site
 	}
 	for _, m := range pp.Models {
 		for _, proto := range pluginProtocols(pp.ID, m) {

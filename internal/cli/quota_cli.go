@@ -16,18 +16,18 @@ import (
 	"github.com/yetone/magpie/internal/termsafe"
 )
 
-const quotaUsage = `usage: magpie quota [<provider>…] [--json]
-       magpie quota reset [<codex account>|<provider>[/<account>]] [--card <n>] [--yes]
-       magpie quota auto-reset [<codex account>] [week|expiring] [on|off]
-       magpie quota auto-reset lead [<minutes or hours, like 30m or 3h>|default]
-       magpie quota auto-reset days [<least>-<most>, like 0-7|default]
-       magpie quota auto-reset wait [<hours, like 24h>|off]
-       magpie quota credits [<codex account>] [on|first|last|off]
-       magpie quota alert [<percent>|off] [--balance <amount>|off]
-       magpie quota wait <provider|account> [--timeout <duration>] [--quiet]
-       magpie quota history [<provider|account>…] [--days <n>] [--json]
-       magpie quota refresh <provider> [<account>] [--json]
-       magpie quota action <provider>[/<account>] [<action>] [--yes]
+const quotaUsage = `usage: pica quota [<provider>…] [--json]
+       pica quota reset [<codex account>|<provider>[/<account>]] [--card <n>] [--yes]
+       pica quota auto-reset [<codex account>] [week|expiring] [on|off]
+       pica quota auto-reset lead [<minutes or hours, like 30m or 3h>|default]
+       pica quota auto-reset days [<least>-<most>, like 0-7|default]
+       pica quota auto-reset wait [<hours, like 24h>|off]
+       pica quota credits [<codex account>] [on|first|last|off]
+       pica quota alert [<percent>|off] [--balance <amount>|off]
+       pica quota wait <provider|account> [--timeout <duration>] [--quiet]
+       pica quota history [<provider|account>…] [--days <n>] [--json]
+       pica quota refresh <provider> [<account>] [--json]
+       pica quota action <provider>[/<account>] [<action>] [--yes]
   what is left of every subscription, plan and key magpie has: each window's use and
   when it starts again, and each key's balance, asked of the vendors now (or less than
   a minute ago). --json is for scripts and agents, each entry with lastServedAt, when it
@@ -90,7 +90,7 @@ const quotaUsage = `usage: magpie quota [<provider>…] [--json]
   <provider>/<account>, waits for that one alone: it reads the vendors itself, gateway
   running or not, again shortly after the soonest reset (every 1 to 10 minutes), and
   says on stderr what it waits for. For a script to go on with work it stopped:
-  until codex exec …; do magpie quota wait codex || break; done. Exit 0 once there
+  until codex exec …; do pica quota wait codex || break; done. Exit 0 once there
   is allowance, 1 when --timeout (30m, 6h) passes first, 2 for a name it doesn't
   know, 130 on Ctrl+C.
   quota history is what magpie has read of each subscription's and plan's windows
@@ -103,16 +103,16 @@ const quotaUsage = `usage: magpie quota [<provider>…] [--json]
   quota refresh reads one card again, as its refresh button on the Usage page does:
   the provider's, or of the one account named (<provider>/<account> works too), and
   shows only it, --json with each card's readAt and error. A saved Claude account is
-  read by running Claude Code's /usage in its own folder, which plain magpie quota
+  read by running Claude Code's /usage in its own folder, which plain pica quota
   never does. A card read less than 30 seconds ago isn't asked again: what was read
   then is shown.
-  quota action lists the buttons a plugin's card names (▸ in magpie quota), and with
+  quota action lists the buttons a plugin's card names (▸ in pica quota), and with
   one's id has the plugin run it for that account, as pressing it on the Usage page
   does: asking first when the plugin said to (--yes doesn't), then saying what came
   of it and the page to open, if the plugin gave one. Only you run one; magpie never
   does by itself.`
 
-// quotaCmd: magpie quota [<provider>…] [--json]
+// quotaCmd: pica quota [<provider>…] [--json]
 func quotaCmd(args []string) error {
 	// what a reading here finds (a refresh, a reset spent) is told to the
 	// magpie serving the gateway, where the account's rests are, before
@@ -156,7 +156,7 @@ func quotaCmd(args []string) error {
 			only = append(only, strings.ToLower(a))
 		}
 	}
-	// magpie quota is the user asking: read even when allowances are read
+	// pica quota is the user asking: read even when allowances are read
 	// only when asked (#1518)
 	ctx, cancel := context.WithTimeout(provider.Asked(context.Background()), 15*time.Second)
 	defer cancel()
@@ -187,7 +187,7 @@ func quotaCmd(args []string) error {
 	return nil
 }
 
-// printQuotas is magpie quota's table: a line for each card.
+// printQuotas is pica quota's table: a line for each card.
 func printQuotas(qs []provider.Quota) {
 	width := 0
 	for _, q := range qs {
@@ -249,7 +249,7 @@ func resetsCell(r *provider.ResetCredits, agent, user string) string {
 	return cell
 }
 
-// quotaResetCmd: magpie quota reset [<codex account>|<provider>[/<account>]]
+// quotaResetCmd: pica quota reset [<codex account>|<provider>[/<account>]]
 // [--card <n>] [--yes] — spends one of the account's rate-limit resets,
 // once the user has said so: the one that runs out first, or the nth to
 // run out. A plugin's card with a reset of its own (its action "reset",
@@ -276,7 +276,7 @@ func quotaResetCmd(args []string) error {
 			return nil
 		default:
 			if strings.HasPrefix(a, "-") {
-				return fmt.Errorf("magpie quota reset doesn't know %s", a)
+				return fmt.Errorf("pica quota reset doesn't know %s", a)
 			}
 			if user != "" {
 				return fmt.Errorf("one account at a time: %s or %s", user, a)
@@ -427,7 +427,7 @@ func ordinal(n int) string {
 	return strconv.Itoa(n) + suffix
 }
 
-// quotaAutoResetCmd: magpie quota auto-reset [<codex account>] [week|expiring]
+// quotaAutoResetCmd: pica quota auto-reset [<codex account>] [week|expiring]
 // [on|off] — whether the account spends a reset by itself once its week is
 // used up, before one expires, or both (#2078).
 func quotaAutoResetCmd(args []string) error {
@@ -458,7 +458,7 @@ func quotaAutoResetCmd(args []string) error {
 		}
 	}
 	if when != "" && !set {
-		return fmt.Errorf("say on or off: magpie quota auto-reset <account> %s on", when)
+		return fmt.Errorf("say on or off: pica quota auto-reset <account> %s on", when)
 	}
 	if !set && user == "" {
 		// the accounts there are: one removed isn't listed, its switch
@@ -468,7 +468,7 @@ func quotaAutoResetCmd(args []string) error {
 			return !slices.ContainsFunc(there, func(l provider.Login) bool { return strings.EqualFold(l.User, u) })
 		})
 		if len(on) == 0 {
-			fmt.Println(muted.Render("no ChatGPT account uses a reset by itself ·"), "magpie quota auto-reset <account> on")
+			fmt.Println(muted.Render("no ChatGPT account uses a reset by itself ·"), "pica quota auto-reset <account> on")
 			return nil
 		}
 		for _, u := range on {
@@ -507,13 +507,13 @@ func quotaAutoResetCmd(args []string) error {
 	return nil
 }
 
-// quotaResetLeadCmd: magpie quota auto-reset lead [<duration>|default] —
+// quotaResetLeadCmd: pica quota auto-reset lead [<duration>|default] —
 // how long before a reset about to expire unused it is spent, for every
 // account with expiring on (the owner, 10-30).
 func quotaResetLeadCmd(args []string) error {
 	switch {
 	case len(args) > 1:
-		return fmt.Errorf("one lead at a time, like: magpie quota auto-reset lead 2h")
+		return fmt.Errorf("one lead at a time, like: pica quota auto-reset lead 2h")
 	case len(args) == 0:
 		s := settings.Load()
 		say := "used " + leadWords(s.ResetLead()) + " before it expires"
@@ -554,13 +554,13 @@ func quotaResetLeadCmd(args []string) error {
 	return nil
 }
 
-// quotaResetWaitCmd: magpie quota auto-reset wait [<hours>|off] — how
+// quotaResetWaitCmd: pica quota auto-reset wait [<hours>|off] — how
 // near its renewal a used-up week is waited for instead of spending a
 // reset, for every account (Steve055s on X).
 func quotaResetWaitCmd(args []string) error {
 	switch {
 	case len(args) > 1:
-		return fmt.Errorf("one wait at a time, like: magpie quota auto-reset wait 24h")
+		return fmt.Errorf("one wait at a time, like: pica quota auto-reset wait 24h")
 	case len(args) == 0:
 		fmt.Println(resetWaitWords())
 		return nil
@@ -601,14 +601,14 @@ func resetWaitWords() string {
 	return "a reset is used by itself for a used-up week however soon it renews (the default)"
 }
 
-// quotaResetDaysCmd: magpie quota auto-reset days [<least>-<most>|default]
+// quotaResetDaysCmd: pica quota auto-reset days [<least>-<most>|default]
 // — the days a reset may have left before it expires to be spent by
 // itself, for every account (shangyuan0818 on X); either side empty is no
 // bound.
 func quotaResetDaysCmd(args []string) error {
 	switch {
 	case len(args) > 1:
-		return fmt.Errorf("one range at a time, like: magpie quota auto-reset days 0-7")
+		return fmt.Errorf("one range at a time, like: pica quota auto-reset days 0-7")
 	case len(args) == 0:
 		fmt.Println("a reset is used by itself", resetDaysWords())
 		return nil
@@ -716,7 +716,7 @@ func resetUsedWhy(why string) string {
 	return "used by hand"
 }
 
-// quotaCreditsCmd: magpie quota credits [<codex account>] [on|first|last|off]
+// quotaCreditsCmd: pica quota credits [<codex account>] [on|first|last|off]
 // — whether the account spends its credits once its allowance is used
 // up, with first before moving to another account, and with last only
 // after everything else.
@@ -740,7 +740,7 @@ func quotaCreditsCmd(args []string) error {
 		s := settings.Load()
 		off, first, last := s.CodexNoCredits, s.CodexCreditsFirst, s.CodexCreditsLast
 		if len(off) == 0 && len(first) == 0 && len(last) == 0 {
-			fmt.Println(muted.Render("every ChatGPT account spends its credits once its allowance is used up ·"), "magpie quota credits <account> first|last|off")
+			fmt.Println(muted.Render("every ChatGPT account spends its credits once its allowance is used up ·"), "pica quota credits <account> first|last|off")
 			return nil
 		}
 		for _, u := range off {
@@ -802,7 +802,7 @@ func codexAccountNamed(user string) (string, error) {
 		}
 		return live, nil
 	}
-	// or by the name the user gave it (magpie accounts alias)
+	// or by the name the user gave it (pica accounts alias)
 	ls := provider.Logins("codex")
 	users := make([]string, len(ls))
 	for i, l := range ls {
@@ -819,7 +819,7 @@ func codexAccountNamed(user string) (string, error) {
 	return user, nil
 }
 
-// quotaAlertCmd: magpie quota alert [<percent>|off] [--balance <amount>|off]
+// quotaAlertCmd: pica quota alert [<percent>|off] [--balance <amount>|off]
 // — the usage alerts Settings sets (#368), the notifications the app shows.
 func quotaAlertCmd(args []string) error {
 	s := settings.Load()
@@ -947,7 +947,7 @@ func withUntold(qs []provider.Quota, only []string) ([]provider.Quota, error) {
 	return qs, nil
 }
 
-// untold is the card of p, named to `magpie quota`, that no reading gave.
+// untold is the card of p, named to `pica quota`, that no reading gave.
 // A subscription's account (p.Account) has nothing read of it yet, which
 // is never a key with no balance endpoint: agy-cli's card, gone while its
 // read was still under way, was called "kind: balance" (#9061).
@@ -955,7 +955,7 @@ func untold(p provider.Provider) provider.Quota {
 	if p.Account != nil {
 		why := provider.UsageUnread(p.Account.UsageAgent())
 		if why == "" {
-			why = "no reading of it yet · magpie quota refresh " + p.ID + " reads it"
+			why = "no reading of it yet · pica quota refresh " + p.ID + " reads it"
 		}
 		return provider.Quota{Provider: p.ID, Name: p.Name, Kind: "subscription", Windows: []provider.QuotaSpan{}, Error: why}
 	}
@@ -963,7 +963,7 @@ func untold(p provider.Provider) provider.Quota {
 		Error: "not configured · no balance endpoint known for it; set Balance URL and Balance field in its editor"}
 }
 
-// quotaHistoryCmd: magpie quota history [<provider|account>…] [--days <n>] [--json]
+// quotaHistoryCmd: pica quota history [<provider|account>…] [--days <n>] [--json]
 func quotaHistoryCmd(args []string) error {
 	asJSON, days, daysSeen := false, "", false
 	var only []string

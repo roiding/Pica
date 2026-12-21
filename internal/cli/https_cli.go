@@ -13,7 +13,7 @@ import (
 )
 
 const httpsUsage = `usage: magpie https [on|off|trust|untrust|import <cert.pem> [<key.pem>…]|remove|ca [--out <folder>]]
-  magpie's gateway, and magpie web's page, answer at https:// too: apps on this
+  magpie's gateway, and pica web's page, answer at https:// too: apps on this
   computer at https://localhost:<port>, other computers at this computer's address
   (zhangly1 and eachg0 on X). This computer, and a WSL distro's agent, may still
   call plain http://.
@@ -140,7 +140,7 @@ func httpsCmd(args []string) error {
 		fmt.Println("  SHA-256 " + fp)
 		return nil
 	}
-	return fmt.Errorf("magpie https: unknown %q\n%s", args[0], httpsUsage)
+	return fmt.Errorf("pica https: unknown %q\n%s", args[0], httpsUsage)
 }
 
 func httpsStatus() error {
@@ -167,7 +167,7 @@ func httpsStatus() error {
 		}
 		fmt.Println("  CA           " + gateway.MTLSStore().CAFile())
 		fmt.Println("  SHA-256      " + fp)
-		fmt.Println("  trust it on each computer that calls magpie: magpie https --help")
+		fmt.Println("  trust it on each computer that calls pica: magpie https --help")
 	}
 	return nil
 }

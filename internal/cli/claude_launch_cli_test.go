@@ -14,10 +14,10 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// claude-magpie (baranwang on X): `magpie claude run` starts the user's
+// claude-magpie (baranwang on X): `pica claude run` starts the user's
 // claude with --settings and magpie's launch file, every argument
 // claude's, --help too; the user's ~/.claude/settings.json is left as it
-// was, a magpie model a session's /model saved there is taken back to the
+// was, a pica model a session's /model saved there is taken back to the
 // launch file, and claude's exit code is magpie's.
 func TestClaudeRun(t *testing.T) {
 	home := helpHome(t)
@@ -96,8 +96,8 @@ func TestClaudeRun(t *testing.T) {
 	}
 
 	out, err := runOut(t, "claude", "--help")
-	if err != nil || !strings.Contains(out, "magpie claude run [args…]") || !strings.Contains(out, "fields:") {
-		t.Fatalf("magpie claude --help: %v\n%s", err, out)
+	if err != nil || !strings.Contains(out, "pica claude run [args…]") || !strings.Contains(out, "fields:") {
+		t.Fatalf("pica claude --help: %v\n%s", err, out)
 	}
 
 	claudeFind = func() string { return "" }

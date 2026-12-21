@@ -46,7 +46,7 @@ func Decide(flag bool, container, agentsHere func() bool) (bool, string) {
 // AgentsHere says whether an agent is found on this computer, stopping at
 // the first: each agent's check can read app bundles and ask Spotlight.
 // WSL's agents are those last listed, so a hung wsl.exe holds nothing.
-func AgentsHere() bool { return slices.ContainsFunc(agent.AllKnown(), (*agent.Agent).Detected) }
+func AgentsHere() bool { return slices.ContainsFunc(agent.SupportedKnown(), (*agent.Agent).Detected) }
 
 // ContainerApp says, asked once (a process doesn't move into or out of a
 // container), whether magpie is the app its container runs: in a

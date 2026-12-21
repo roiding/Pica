@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// magpie library mcp router on|off (#2679): on, the agent is given magpie's
+// pica library mcp router on|off (#2679): on, the agent is given magpie's
 // one MCP server in place of the library's; off, each server's own again.
 // Any other word is refused, and writes nothing. "hub", its name before,
 // still works.

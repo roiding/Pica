@@ -6,7 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider key-balance-token gives a key its own account's access
+// pica provider key-balance-token gives a key its own account's access
 // token and user id for its balance (Kylin_Cloud on X), changes the id
 // alone with -, and takes them off with off; a flag, a user id that isn't
 // one or a key the provider hasn't is refused without writing anything.

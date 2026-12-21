@@ -72,24 +72,16 @@ func TestDshDesktopAppIsNoMissingCLI(t *testing.T) {
 	a := dsh(home)
 	// a name no machine has: proc.FindTool also looks where users' tools go
 	a.Bin = "magpie-test-gone-dsh"
-	offered := func() bool {
-		for _, x := range installsOf([]*Agent{a}, "darwin", "") {
-			if x.ID == "dsh" {
-				return true
-			}
-		}
-		return false
-	}
 
 	// no app: ~/.dsh left without its CLI is still said (#843)
-	if !a.Detected() || !a.CLIMissing() || !offered() {
-		t.Fatalf("no app, no CLI: detected %v, missing %v, offered %v", a.Detected(), a.CLIMissing(), offered())
+	if !a.Detected() || !a.CLIMissing() {
+		t.Fatalf("no app, no CLI: detected %v, missing %v", a.Detected(), a.CLIMissing())
 	}
 
 	// the macOS app in ~/Applications
 	installApp(t, userApps, "DeepSeek Harness.app", dshAppPlist)
-	if a.CLIMissing() || offered() {
-		t.Fatalf("with the desktop app: missing %v, offered %v", a.CLIMissing(), offered())
+	if a.CLIMissing() {
+		t.Fatalf("with the desktop app: missing %v", a.CLIMissing())
 	}
 	if c, ok := a.CLI(); !ok || c.App != "0.2.0-rc.2" || c.Version != "" {
 		t.Fatalf("the desktop app's version: %+v %v", c, ok)
@@ -110,8 +102,8 @@ func TestDshDesktopAppIsNoMissingCLI(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("MZ"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if a.CLIMissing() || offered() {
-		t.Fatalf("with the Windows app: missing %v, offered %v", a.CLIMissing(), offered())
+	if a.CLIMissing() {
+		t.Fatalf("with the Windows app: missing %v", a.CLIMissing())
 	}
 
 	// dsh in a WSL distro is not the Windows app's

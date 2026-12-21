@@ -61,7 +61,7 @@ func claudeNoRoom(status int, body []byte) bool {
 
 func (e *claudeFull) Error() string {
 	return fmt.Sprintf("%d "+claudeNoRoomSaid+" (%s); none ended within %s. "+
-		"Set how many may run with `magpie claude-code runs N` (claudeRunsMost in settings.json)",
+		"Set how many may run with `pica claude-code runs N` (claudeRunsMost in settings.json)",
 		e.live, e.why, e.waited)
 }
 
@@ -76,7 +76,7 @@ func claudeRunsMost() (int, string) {
 }
 
 // ClaudeMemRuns is how many Claude Code processes this machine's memory
-// holds, and why; 0 when not bounded by it (`magpie claude-code runs`).
+// holds, and why; 0 when not bounded by it (`pica claude-code runs`).
 func ClaudeMemRuns() (int, string) { return claudeMemRuns() }
 
 // The memory a Claude Code process is given, and what is kept for magpie

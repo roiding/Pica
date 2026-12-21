@@ -66,7 +66,7 @@ func secret(key, label, value string) bool {
 // follows: Claude Code's four tiers are all there, one that follows the main
 // model saying so (#480: opus and fable, following it, were missing, and
 // read as not set). What applying the profile writes is unchanged.
-func Details(p Profile) []Group { return DetailsIn(p, agent.All()) }
+func Details(p Profile) []Group { return DetailsIn(p, agent.Supported()) }
 
 // DetailsIn is Details over all, the agents a page already built for its
 // request: the state route lists every profile, and building the agents

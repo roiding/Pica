@@ -24,9 +24,9 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-const cpuUsage = `usage: magpie cpu [<file>] [--seconds N]
+const cpuUsage = `usage: pica cpu [<file>] [--seconds N]
   records a Go CPU profile of the magpie serving the gateway on this computer (the app,
-  the menu bar, magpie serve or magpie web) for 30 seconds, or N from 5 to 120, for a
+  the menu bar, pica serve or pica web) for 30 seconds, or N from 5 to 120, for a
   report of magpie using too much CPU. While it records, use magpie as you do when it is
   busy: run Codex or whichever agent it was. The profile is written to <file>, else to
   magpie-cpu-<date>-<time>.pb.gz in this folder, and never over a file that is there.

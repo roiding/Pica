@@ -149,7 +149,7 @@ func store(ps map[string]Profile) error {
 // Fields captures the current value of every detected agent's fields,
 // including empty values that restore the agent's own defaults.
 func Fields() map[string]string {
-	return fieldsOf(agent.Detected())
+	return fieldsOf(agent.DetectedIn(agent.Supported()))
 }
 
 // FieldsKnown is Fields, or an error when an agent's look hasn't answered
@@ -181,7 +181,7 @@ func fieldsOf(as []*agent.Agent) map[string]string {
 // picked for included: applied, it shows that agent every model again.
 func ModelLists() map[string]provider.ModelList {
 	out := map[string]provider.ModelList{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		id := strings.ToLower(a.ListsFor())
 		out[id] = provider.ModelListOf(id)
 	}
@@ -301,7 +301,7 @@ func Apply(p Profile) (Applied, error) {
 // It returns the number of changes made and the first error encountered.
 func ApplyFields(p map[string]string) (int, error) {
 	agents := map[string]*agent.Agent{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		agents[a.ID] = a
 	}
 	keys := make([]string, 0, len(p))

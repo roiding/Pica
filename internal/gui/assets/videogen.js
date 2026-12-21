@@ -1,5 +1,5 @@
 // Settings › Models › Images' Video generation: the model a video request
-// that names none is made with, generate_video's — the one magpie picks or
+// that names none is made with, the videos API's — the one magpie picks or
 // one named. A custom provider's model makes videos once marked so in its
 // Model settings (#1399), which the row says while no model makes any,
 // with a way to the Providers page.

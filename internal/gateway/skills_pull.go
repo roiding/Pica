@@ -81,7 +81,7 @@ func (s *Server) skillsPull(w http.ResponseWriter, r *http.Request) {
 	if !skillsPullAllowed(w, r) {
 		return
 	}
-	base := strings.TrimRight(imageMCPBase(r), "/")
+	base := strings.TrimRight(requestBase(r), "/")
 	if !skillsBaseOK.MatchString(base) {
 		writeError(w, provider.Chat, http.StatusBadRequest, "this magpie's address can't go in a script: "+base)
 		return

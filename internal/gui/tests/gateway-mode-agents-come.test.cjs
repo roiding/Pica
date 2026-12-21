@@ -6,8 +6,8 @@
 // mode had turned. Every state read says it now (gatewayMode, and why), so
 // the page back in front (a focus) leaves gateway mode once an agent is
 // found, staying on the page it is on, and goes back to it once the last
-// is gone, the Agents page staying to say how to install one (WaiooT on
-// X). A state read that doesn't say (the app's window, a page another
+// is gone, the Agents page staying to name the six clients and plugin
+// agents (WaiooT on X). A state read that doesn't say (the app's window, a page another
 // magpie serves) changes nothing. English and Chinese, at 1100px and 420px;
 // no backend, the API is faked here. MAGPIE_ASSETS selects older assets to
 // see it fail.

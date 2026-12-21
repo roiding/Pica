@@ -119,7 +119,7 @@ func (l *detectRun) result() bool {
 func DetectedKnown() ([]*Agent, error) {
 	var out []*Agent
 	var unknown []string
-	for _, a := range All() {
+	for _, a := range DetectedIn(Supported()) {
 		ok, known := a.DetectedAnswer()
 		if !known {
 			unknown = append(unknown, a.Name)

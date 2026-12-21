@@ -86,16 +86,13 @@ func moveHostDirs(t *testing.T) string {
 // fx's command, which the JSON viewer's shares, is asked its version
 // (TestWSLFxByItsVersion).
 func TestWSLProbeFindsMoreAgents(t *testing.T) {
+	// these are the adapters kept for migration records; Pica's probe
+	// asks only for the six clients and enabled WSL plugin agents
+	// (TestWSLSupportedKindsAreTheSix).
 	for _, c := range wslMore {
 		k := wslKindOf(c.id)
-		if k.dir != "" && !strings.Contains(wslProbeScript(), `[ -d "$HOME/`+k.dir+`" ] && echo dir:`+k.dir+`; `) {
-			t.Errorf("%s: probe lacks its folder %s", c.id, k.dir)
-		}
 		if k.dir != "" && !strings.HasPrefix(c.file, k.dir+"/") {
 			t.Errorf("%s: its file %s isn't under %s", c.id, c.file, k.dir)
-		}
-		if k.bin != "" && !strings.Contains(wslProbeScript(), `wslcmd `+k.bin+`) && echo "bin:`+k.bin+` $p"`) {
-			t.Errorf("%s: probe lacks its command %s", c.id, k.bin)
 		}
 		if p, _, _ := wslFinds(k); k.dir != "" || k.version {
 			if d := parseProbe("U", "home:/home/me\n"+p); d == nil || !k.found(*d) {
@@ -106,11 +103,6 @@ func TestWSLProbeFindsMoreAgents(t *testing.T) {
 			if d := parseProbe("U", "home:/home/me\nbin:"+k.bin+" /usr/bin/"+k.bin+"\n"); d == nil || !k.found(*d) {
 				t.Errorf("%s: not found by its command", c.id)
 			}
-		}
-	}
-	for _, bin := range []string{"grok", "goose"} {
-		if strings.Contains(wslProbeScript(), `wslcmd `+bin+`)`) {
-			t.Errorf("probe takes any %s command for the agent", bin)
 		}
 	}
 	// Kimi Code's old kimi-cli, in ~/.kimi, is found by its command

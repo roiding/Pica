@@ -53,7 +53,7 @@ func agentFastForm(a *agent.Agent, rest []string) bool {
 func agentFast(a *agent.Agent, args []string) error {
 	form := fmt.Sprintf("magpie %s fast <provider/model> [on|off|ultra]", a.ID)
 	if len(a.Fields) == 0 {
-		return fmt.Errorf("%s has no model list in magpie to send fast", a.Name)
+		return fmt.Errorf("%s has no model list in Pica to send fast", a.Name)
 	}
 	id := a.ListsFor()
 	if len(args) == 0 {

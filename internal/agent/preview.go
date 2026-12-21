@@ -103,7 +103,7 @@ func DryRun(id string) error {
 			}
 		}
 	}
-	a, err := Find(id)
+	a, err := FindIn(Supported(), id)
 	if err != nil {
 		return err
 	}

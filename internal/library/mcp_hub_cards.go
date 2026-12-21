@@ -192,7 +192,7 @@ func writeCards(m map[string]hubCard) {
 // for, else what it says of itself; its title; and its tools but those
 // turned off, as it last listed them.
 func hubServerOf(s *Server) gateway.HubServer {
-	out := gateway.HubServer{Name: s.Name, About: serverAbout(s), Bridge: s.Bridge != "", HereOnly: hereOnly(s), Program: s.Plugin != "" || !s.Remote(), Own: ownRoute(s), Off: s.DisabledTools, Wait: s.callWait()}
+	out := gateway.HubServer{Name: s.Name, About: serverAbout(s), Bridge: s.Bridge != "", HereOnly: hereOnly(s), Program: s.Plugin != "" || !s.Remote(), Wait: s.callWait()}
 	c := cardOf(s)
 	if c == nil {
 		return out

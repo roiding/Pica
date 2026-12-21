@@ -628,12 +628,9 @@ func CodexPIDs(ctx context.Context) ([]int, error) {
 
 // StopIdleCodexDaemon stops Codex's app-server daemon for the Codex home
 // magpie signs Codex in through, when it runs with no codex session on it,
-// and says whether it did. An update of Codex by npm on Windows asks it
-// first (agent.UpdateCLI): the daemon, which has no idle exit and which
-// magpie restarts (KeepCodexDaemonCurrent), holds the package's codex.exe,
-// which npm can't remove while it runs (EPERM), and the update stopped
-// partway. The next codex started starts it again. One with sessions on it
-// is left: they hold codex.exe too.
+// and says whether it did. The daemon, which has no idle exit and which
+// magpie restarts (KeepCodexDaemonCurrent), starts again at the next
+// codex. One with sessions on it is left: they hold codex.exe too.
 func StopIdleCodexDaemon(ctx context.Context) (bool, error) {
 	home := codexHome()
 	ps, err := listProcesses(ctx)

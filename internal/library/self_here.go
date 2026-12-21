@@ -1,7 +1,7 @@
 package library
 
 // magpie's own MCP servers on whichever computer reads the library (#1439).
-// InstallServer gives magpie-image this magpie's binary by full path, and
+// InstallServer gives a local MCP server this magpie's binary by full path, and
 // that path is right only here: a library carried to another computer (a
 // WebDAV or S3 sync, a backup put back) came with C:\Users\…\Downloads\
 // magpie-windows-amd64.exe on a Mac, or a Mac's app on Windows, and a

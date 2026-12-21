@@ -11,7 +11,7 @@ import (
 func TestModelIDMovesJobReferences(t *testing.T) {
 	localIDHome(t)
 	fields := []string{
-		"Translate", "ImageGen", "VideoGen", "SpeechToText", "TextToSpeech", "RedactRouteTo",
+		"Translate", "ImageGen", "VideoGen", "SpeechToText", "TextToSpeech",
 		"CodexTitles", "CodexDescriptions", "CodexPredictions", "CodexSuggestions", "CodexAutoReview", "CodexImages",
 		"CodexSubagentModel", "CodexCompactModel", "AgySubagentModel", "DesktopSubagentModel", "DshCompactModel", "GroupDraft",
 	}

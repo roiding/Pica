@@ -185,7 +185,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await first.locator(".val button").click();
         const form = p.locator("#syncList .sync-form");
         await form.waitFor({ state: "visible" });
-        await form.locator(":scope > div").nth(1).locator("input").fill("https://dav.example.com/dav/");
+        await form.locator(":scope > div").nth(1).locator("input").fill("me");
         const box = (label) => form.locator(":scope > label:visible", { hasText: new RegExp("^" + label + "$") }).locator("xpath=following-sibling::div[1]").locator("input");
         await box(lang === "zh" ? "口令" : "Passphrase").fill("correct horse");
         await toEnd();

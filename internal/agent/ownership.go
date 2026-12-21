@@ -2414,6 +2414,35 @@ func restoreOwnedValue(current any, currentOK bool, wired any, wiredOK bool, bef
 	currentMap, currentIsMap := current.(map[string]any)
 	wiredMap, wiredIsMap := wired.(map[string]any)
 	beforeMap, beforeIsMap := before.(map[string]any)
+	if currentOK && wiredOK && currentIsMap && wiredIsMap && !beforeOK {
+		out := map[string]any{}
+		changed := false
+		keys := map[string]bool{}
+		for key := range currentMap {
+			keys[key] = true
+		}
+		for key := range wiredMap {
+			keys[key] = true
+		}
+		for key := range keys {
+			cur, curOK := currentMap[key]
+			wire, wireOK := wiredMap[key]
+			value, ok, sub := restoreOwnedValue(cur, curOK, wire, wireOK, nil, false)
+			if sub {
+				changed = true
+			}
+			if ok {
+				out[key] = value
+			}
+		}
+		if !changed {
+			return current, currentOK, false
+		}
+		if len(out) == 0 {
+			return nil, false, true
+		}
+		return out, true, changed
+	}
 	if currentOK && wiredOK && beforeOK && currentIsMap && wiredIsMap && beforeIsMap {
 		out := map[string]any{}
 		changed := false

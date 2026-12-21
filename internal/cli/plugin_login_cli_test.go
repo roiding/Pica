@@ -18,7 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/testenv"
 )
 
-// magpie accounts add, signing in to a plugin's provider removed from
+// pica accounts add, signing in to a plugin's provider removed from
 // magpie, brings it back, as the window's sign-in and a built-in's do.
 func TestAccountsAddBringsBackARemovedPlugin(t *testing.T) {
 	ctx := fakeCoHome(t)
@@ -41,7 +41,7 @@ func TestAccountsAddBringsBackARemovedPlugin(t *testing.T) {
 	}
 }
 
-// magpie plugin login, signing in again to an account whose sign-in the
+// pica plugin login, signing in again to an account whose sign-in the
 // vendor turned away, takes its lapsed mark off, as the window's sign-in
 // does, rather than the account saying "sign in again" until a request or
 // a usage read goes through.
@@ -100,7 +100,7 @@ func TestPluginLoginReadsUsageAfresh(t *testing.T) {
 	}
 }
 
-// magpie plugin login --account signs in to that account again, and
+// pica plugin login --account signs in to that account again, and
 // --no-open prints the link without opening a browser: a browser signed
 // in to another account took each sign-in's code at once, and four
 // sign-ins meant for four accounts all landed on one (#8763). One that
@@ -190,7 +190,7 @@ func noBrowser(t *testing.T) {
 	t.Cleanup(func() { openInBrowser = old })
 }
 
-// magpie plugin login installs the CLI a plugin signs in through before
+// pica plugin login installs the CLI a plugin signs in through before
 // the sign-in, as the window's does, and a failed install stops it there
 // rather than the plugin saying "install Grok Build first: curl … | bash",
 // which magpie's Docker image has no curl to run (#2223, evier12345).
@@ -244,7 +244,7 @@ func TestPluginLoginInstallsItsCLIFirst(t *testing.T) {
 // A sign-in to a provider the user switched off keeps it off, and says so
 // with the command that turns it on (Atlas: WorkBuddy AI signed in, then
 // "○ switched off" with nothing saying why or how). One that is on says
-// nothing of it. magpie providers says the same command beside the row.
+// nothing of it. pica providers says the same command beside the row.
 func TestPluginLoginSaysItIsSwitchedOff(t *testing.T) {
 	fakeCoHome(t)
 	noBrowser(t)
@@ -264,27 +264,27 @@ func TestPluginLoginSaysItIsSwitchedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := login()
-	if !strings.Contains(out, "switched off") || !strings.Contains(out, "magpie provider on fakeco") {
+	if !strings.Contains(out, "switched off") || !strings.Contains(out, "pica provider on fakeco") {
 		t.Fatalf("signed in to a switched-off provider, and nothing said how to turn it on:\n%s", out)
 	}
 	if p, err := provider.Find("fakeco"); err != nil || !p.Off {
 		t.Fatalf("the sign-in turned the user's switch over: %+v %v", p, err)
 	}
-	// magpie accounts add, the same sign-in, says it too
+	// pica accounts add, the same sign-in, says it too
 	piped(t, "1", "sk-two-key-2222")
-	if out, err := said(t, func() error { return accountsCmd([]string{"accounts", "add", "fakeco"}) }); err != nil || !strings.Contains(out, "magpie provider on fakeco") {
+	if out, err := said(t, func() error { return accountsCmd([]string{"accounts", "add", "fakeco"}) }); err != nil || !strings.Contains(out, "pica provider on fakeco") {
 		t.Fatalf("accounts add: %v\n%s", err, out)
 	}
 	out, err := printed(t, providers)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row := lineWith(out, "fakeco"); !strings.Contains(row, "switched off") || !strings.Contains(row, "magpie provider on fakeco") {
-		t.Errorf("magpie providers, off: %q", row)
+	if row := lineWith(out, "fakeco"); !strings.Contains(row, "switched off") || !strings.Contains(row, "pica provider on fakeco") {
+		t.Errorf("pica providers, off: %q", row)
 	}
 }
 
-// magpie plugin login --account signs in to that account again when its
+// pica plugin login --account signs in to that account again when its
 // vendor named it another way since (WorkBuddy's nickname, where it was
 // named by its phone): the sign-in is that account's, under the name it
 // had, and the row it was added as twice before goes (Yanzhongixuy on X).

@@ -16,9 +16,7 @@ import (
 // would hand the server to anyone who saw it.
 func TestSetupTextOpensWithItsPassphrase(t *testing.T) {
 	for _, c := range []Config{
-		{URL: "https://dav.jianguoyun.com/dav/", User: "me@example.com", Password: "dav-app-password-9z", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true},
-		{URL: "s3://bucket/team", User: "AKIAEXAMPLE", Password: "s3-secret-Qx7", Passphrase: "correct horse", Endpoint: "https://acc.r2.cloudflarestorage.com", Region: "auto", PathStyle: true, Library: new(bool), SignIns: true},
-		{URL: "github://me/backup/magpie", Password: "github_pat_11ABCDEF", Passphrase: "correct horse", Branch: "sync", Library: new(bool)},
+		{URL: nutstoreURL, User: "me@example.com", Password: "dav-app-password-9z", Passphrase: "correct horse", Keys: true, SignIns: true, Agents: true, Usage: true},
 	} {
 		newComputer(t).use(t)
 		writeSetup(t, c)
@@ -33,7 +31,7 @@ func TestSetupTextOpensWithItsPassphrase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range []string{c.Password, c.Passphrase, c.User, "jianguoyun", "bucket", "github"} {
+		for _, secret := range []string{c.Password, c.Passphrase, c.User, "jianguoyun"} {
 			if secret != "" && (strings.Contains(text, secret) || strings.Contains(string(raw), secret)) {
 				t.Fatalf("%q is readable in the text", secret)
 			}
@@ -49,8 +47,7 @@ func TestSetupTextOpensWithItsPassphrase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := Setup{URL: c.URL, User: c.User, Password: c.Password, Endpoint: c.Endpoint, Region: c.Region, PathStyle: c.PathStyle,
-			Branch: c.Branch, Keys: c.Keys, Agents: c.Agents, Library: c.library(), Usage: c.Usage, SignIns: c.SignIns}
+		want := Setup{URL: c.URL, User: c.User, Password: c.Password, Keys: true, Agents: c.Agents, Library: c.library(), Usage: c.Usage, SignIns: true}
 		if s != want {
 			t.Fatalf("opened %+v, want %+v", s, want)
 		}
@@ -89,7 +86,7 @@ func writeSetup(t *testing.T, c Config) {
 func TestSetupTextCarriesWhatStaysHere(t *testing.T) {
 	newComputer(t).use(t)
 	no := false
-	writeSetup(t, Config{URL: "https://dav.example.com/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Providers: &no, Settings: &no})
+	writeSetup(t, Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Providers: &no, Settings: &no})
 	text, err := SetupText()
 	if err != nil {
 		t.Fatal(err)

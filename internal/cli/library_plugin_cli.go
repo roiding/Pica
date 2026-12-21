@@ -12,21 +12,21 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-const libraryPluginUsage = `magpie library plugin [list] [--json]   the plugins in the library, and the agents each is given to
-  magpie library plugin import <source> [plugin…] [agents=a,b…|none]   put a source's plugins in the library, as
+const libraryPluginUsage = `pica library plugin [list] [--json]   the plugins in the library, and the agents each is given to
+  pica library plugin import <source> [plugin…] [agents=a,b…|none]   put a source's plugins in the library, as
                                      Library › Claude plugins does: <source> is a folder here (a plugin's, a Pi package's or a marketplace's),
                                      owner/repo, or a git address. A marketplace's plugins are named after it; with no
                                      agents= the plugin goes to every agent the Library shows, as the page does, and
                                      agents=none keeps it in the library for projects alone
-                                     (magpie library project plugin on <dir> <plugin> gives it to one)
-  magpie library plugin update <plugin>   fetch it again from its source (a folder's edits, a repository's new commits),
+                                     (pica library project plugin on <dir> <plugin> gives it to one)
+  pica library plugin update <plugin>   fetch it again from its source (a folder's edits, a repository's new commits),
                                      as the page's Update does: its agents and on/off stay
-  magpie library plugin on|off <plugin>   give its parts to its agents again, or take them from every agent (kept in the library)
-  magpie library plugin agents <plugin> a,b…|none   the agents it is given to
-  magpie library plugin rm <plugin>       take it and every part of it out of the library and every agent
+  pica library plugin on|off <plugin>   give its parts to its agents again, or take them from every agent (kept in the library)
+  pica library plugin agents <plugin> a,b…|none   the agents it is given to
+  pica library plugin rm <plugin>       take it and every part of it out of the library and every agent
 `
 
-// libraryPluginCmd is magpie library plugin … (#7429): the Library's Claude
+// libraryPluginCmd is pica library plugin … (#7429): the Library's Claude
 // plugins card from a terminal. import goes through library.InstallPlugins,
 // the call the page's Install makes ("plugins/install").
 func libraryPluginCmd(rest []string) error {
@@ -112,7 +112,7 @@ func libraryPluginCmd(rest []string) error {
 	for _, p := range res.Problems {
 		fmt.Println(amber.Render("!"), p.Agent, muted.Render(p.What+":"), p.Error)
 	}
-	fmt.Println(muted.Render("  magpie library project plugin on <dir> " + res.Installed[0] + "  gives it to a project"))
+	fmt.Println(muted.Render("  pica library project plugin on <dir> " + res.Installed[0] + "  gives it to a project"))
 	return nil
 }
 
@@ -134,7 +134,7 @@ func libraryPluginChange(cmd string, args []string) error {
 		return err
 	}
 	if !slices.ContainsFunc(v.Plugins, func(b library.PluginView) bool { return b.Name == name }) {
-		return fmt.Errorf("no plugin called %s in the library (magpie library plugin list)", name)
+		return fmt.Errorf("no plugin called %s in the library (pica library plugin list)", name)
 	}
 	var res *library.Result
 	var done string
@@ -265,7 +265,7 @@ func listLibraryPlugins(asJSON bool) error {
 	}
 	fmt.Println(bold.Render("Plugins"))
 	if len(items) == 0 {
-		fmt.Println(" ", muted.Render("none yet · magpie library plugin import <folder | owner/repo | git address>"))
+		fmt.Println(" ", muted.Render("none yet · pica library plugin import <folder | owner/repo | git address>"))
 	}
 	for _, it := range items {
 		who := muted.Render("no agent")

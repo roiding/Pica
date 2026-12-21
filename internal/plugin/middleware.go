@@ -33,8 +33,9 @@ func Middleware(target string) (file string, only bool) {
 		Main    string          `json:"main"`
 		Exports json.RawMessage `json:"exports"`
 		Magpie  struct {
-			Middleware string `json:"middleware"`
-			Gateway    string `json:"gateway"`
+			Middleware string          `json:"middleware"`
+			Gateway    string          `json:"gateway"`
+			Extensions map[string]bool `json:"extensions"`
 		} `json:"magpie"`
 	}
 	if json.Unmarshal(b, &pkg) != nil {
@@ -49,6 +50,26 @@ func Middleware(target string) (file string, only bool) {
 	}
 	file = filepath.Join(target, filepath.FromSlash(name))
 	return file, pkg.Main == "" && len(pkg.Exports) == 0
+}
+
+// MiddlewareExtension reports whether a plugin's package.json declares
+// one of magpie's optional gateway extensions. A plugin with no
+// declaration is an old plugin: it keeps the original hooks and data.
+func MiddlewareExtension(target, name string) bool {
+	st, err := statAt(target, target)
+	if err != nil || st.IsDir() {
+		return false
+	}
+	b, err := readAt(target, filepath.Join(target, "package.json"))
+	if err != nil {
+		return false
+	}
+	var pkg struct {
+		Magpie struct {
+			Extensions map[string]bool `json:"extensions"`
+		} `json:"magpie"`
+	}
+	return json.Unmarshal(b, &pkg) == nil && pkg.Magpie.Extensions[name]
 }
 
 // ListStamp changes when plugins.json does.

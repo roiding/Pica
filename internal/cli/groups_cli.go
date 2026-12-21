@@ -19,11 +19,11 @@ import (
 
 const groupUsage = `usage:
   magpie groups                           list routing groups: yours, then those magpie found
-  magpie group <id>                       show one group and its models (also: magpie group show <id>)
-  magpie group add <name> models=<m1>[,m2…] [routing=…] [stays=…]
+  pica group <id>                       show one group and its models (also: pica group show <id>)
+  pica group add <name> models=<m1>[,m2…] [routing=…] [stays=…]
                                           make a group; agents pick it as group/<id>, the id made from the name;
                                           a name in use replaces that group
-  magpie group set <id> k=v…              change one: name, note (your own word on it, shown under its name:
+  pica group set <id> k=v…              change one: name, note (your own word on it, shown under its name:
                                           note='for the work key'; empty clears it),
                                           models (the whole list, in order, patterns too),
                                           models+=<m>[,m2…] (append), models-=<m>[,m2…] (drop), routing, stays,
@@ -35,7 +35,7 @@ const groupUsage = `usage:
                                           levels (the reasoning levels agents are offered:
                                           levels=none,low,medium,high,xhigh,max; empty is those every model has —
                                           a model without the one asked is sent its nearest),
-                                          family (a tag: magpie visible shows agents families, not each group),
+                                          family (a tag: pica visible shows agents families, not each group),
                                           id (what agents pick it as: id=gpt-6-astra drops auto-; the groups
                                           it is in follow; agents magpie set on it move to the new id;
                                           hand-written or model-list selections may need setting again,
@@ -63,49 +63,44 @@ const groupUsage = `usage:
                                           1 to 1000; a model not named keeps its own, 1 by default; empty for all 1),
                                           listed=no (its models leave the lists agents see, offered through the
                                           group alone; listed=yes lists them too again)
-  magpie group pick <id> <model>          route the group manually, every request to that one of its models
+  pica group pick <id> <model>          route the group manually, every request to that one of its models
                                           (as clicking it on the group's card in the Routing view does)
-  magpie group copy <id> [name]           duplicate a group with its models, routing and rules, listed after it
-                                          (name: "<its name> copy" when left out; also: magpie group duplicate)
-  magpie group template [kind] [name]     a group for a common need, made of your own models in one go; without
+  pica group copy <id> [name]           duplicate a group with its models, routing and rules, listed after it
+                                          (name: "<its name> copy" when left out; also: pica group duplicate)
+  pica group template [kind] [name]     a group for a common need, made of your own models in one go; without
                                           a kind, lists them and the models each would take: smart (hard turns
                                           to the strongest model, easy ones to a cheap one, a classifier telling
                                           them apart), thrifty (a cheap model first, the strongest for high
                                           reasoning or when the cheap ones fail), steady (the strongest model of
                                           each of up to three providers, each behind the other). A name or id in
                                           use is numbered, never replaced
-  magpie group share <id> [--title <t>] [--about <text>] [--by <name>] [--unlisted]
-                                          share a group at a usemagpie.ai/g/… link: listed on usemagpie.ai/groups,
-                                          or --unlisted, opened only by its link. Its models, routing and rules
-                                          go; no key, account or folder, and a provider you added yourself is
-                                          named custom. Again, it updates the link; --stop takes it down;
-                                          --text prints it as text to paste instead, sending nothing. A group
-                                          removed leaves its link up: share <link> --stop takes it down
-  magpie group import <link|text|-> [--over <id>]
-                                          add a group shared at a usemagpie.ai/g/… link (or as text): each model
-                                          you don't have goes to the same model from a provider you have, or is
-                                          left out; --over <id> replaces that group (the author's newer version)
-  magpie group rm <id>…                   remove groups (one magpie found is hidden instead)
-  magpie group restore <id>               bring back a group magpie found that you removed, or give one you
+  pica group share <id> --text     print a group as text to paste into another pica: its models,
+                                          routing and rules, no key, account or folder
+  pica group import <text|-> [--over <id>]
+                                          add a group copied as text: each model you don't have goes to the
+                                          same model from a provider you have, or is left out; --over <id>
+                                          replaces that group
+  pica group rm <id>…                   remove groups (one magpie found is hidden instead)
+  pica group restore <id>               bring back a group magpie found that you removed, or give one you
                                           changed back to magpie (your version stays in its history)
-  magpie group auto [on|off]              whether magpie finds groups on its own (on by default); off, none is
+  pica group auto [on|off]              whether magpie finds groups on its own (on by default); off, none is
                                           listed or served — yours, and found ones you changed, stay — and an
                                           agent set to one is moved to its model from one provider; on brings
                                           them back
-  magpie group auto skip <provider>…      keep providers out of the groups magpie finds (groups you made or
+  pica group auto skip <provider>…      keep providers out of the groups magpie finds (groups you made or
                                           changed keep them); skip none lets every one back in
-  magpie group auto one [on|off]          a model one provider alone serves is a found group too (off by
+  pica group auto one [on|off]          a model one provider alone serves is a found group too (off by
                                           default), so auto/<model> is there before a second provider lists it
                                           and stays when one goes; groups you made or changed stay as they are
-  magpie group rule add|rm|mv <id> …      rules: which model a turn goes to first, by its length, an image,
-                                          the reasoning asked for or the agent (magpie group rule help)
+  pica group rule add|rm|mv <id> …      rules: which model a turn goes to first, by its length, an image,
+                                          the reasoning asked for or the agent (pica group rule help)
 
   magpie finds a group for each model two or more providers serve (auto-<model>, never stored;
-  magpie group auto off stops it);
+  pica group auto off stops it);
   removing one stores {"id":…,"hidden":true} in providers.json, which is what keeps it removed:
   take that record out of the file and the group is back
 
-  models   provider/model ids as magpie models lists them; a bare model id works when one provider serves it;
+  models   provider/model ids as pica models lists them; a bare model id works when one provider serves it;
            group/<id> puts another group in it, routed by its own routing and rules in its place —
            never one the group is in already (that would put it in itself), at most 8 groups deep
            provider/model:<effort> fixes the member's reasoning — none, minimal, low, medium, high, xhigh
@@ -115,12 +110,12 @@ const groupUsage = `usage:
            provider/model:low+high gives it several levels for the agent to choose from, each sent at the
            level the model has nearest, and the group offers agents those for it
            provider/model[:effort][:fast]#<account> sends it on that one account or key of its provider alone,
-           by its id or the name magpie accounts shows: the same model on two accounts is two members, and
+           by its id or the name pica accounts shows: the same model on two accounts is two members, and
            with routing order they are tried top first (codex/gpt-6-astra#work codex/gpt-6-astra#home)
            provider/model[:effort]:fast sends the member in its vendor's fast mode: priority processing on a
            ChatGPT account (Codex's Fast) or an OpenAI key, Cursor's -fast model, Claude's fast mode on an
            Anthropic key for Opus 4.8 and 5; a model without one is refused (codex/gpt-6.1-sol:high:fast)
-           a pattern puts in every model it matches, as magpie models lists them now and later: a glob, where
+           a pattern puts in every model it matches, as pica models lists them now and later: a glob, where
            * is any run of characters, / too, over the provider/model id in any case (openrouter/*:free,
            *-free, opencode-zen/*), or re:<regexp> matching the whole id, in any case too (re:openrouter/.*:(free|beta));
            (?-i) in the regexp makes case matter (re:(?-i)openrouter/.*:FREE).
@@ -128,8 +123,8 @@ const groupUsage = `usage:
            (free:workbuddy/*): the vendor's free flag as last read, not a promise of no charge.
            Quote it for the shell. The group keeps the pattern, not its models: one the vendor adds joins,
            one it drops leaves. The models you name come first, in your order, then those the patterns
-           match, in the order magpie models lists them; one both named and matched keeps its named place.
-           A pattern never matches a group. models-=<pattern> drops the pattern; magpie group <id> shows
+           match, in the order pica models lists them; one both named and matched keeps its named place.
+           A pattern never matches a group. models-=<pattern> drops the pattern; pica group <id> shows
            how many models each matches now, and says when one matches nothing
   routing  smart   (default) of the subscriptions with quota to spare, the one renewing soonest first
            order   the first model until it can't answer, then the next
@@ -155,7 +150,7 @@ const groupUsage = `usage:
                    account that answered is still asked and its error goes to the agent
   effort   agent   (default) each request reasons as much as the agent asked, but at a member's own :<effort>
            auto    as a turn begins, the group's classifier — Jev, from a TypeSafe provider
-                   (magpie provider add typesafe key=…), or any model, as Jev Router on OpenRouter,
+                   (pica provider add typesafe key=…), or any model, as Jev Router on OpenRouter,
                    asked in words — rates how hard it is, and the turn's requests
                    reason at low, medium, high or xhigh in place of the agent's level; only those
                    the agent asked to reason, never one it turned off (none). A route's effort
@@ -163,23 +158,23 @@ const groupUsage = `usage:
                    group, effort=auto of its own, is asked only when this one gave no pick:
                    the outermost pick stands
 
-  e.g. magpie group add "Opus anywhere" models=claude/claude-opus-5-5,copilot/claude-opus-5.5 routing=order
-       magpie group set opus-anywhere stays=session models+=openrouter/anthropic/claude-opus-5.5
-       magpie group set auto-gpt-6-astra id=gpt-6-astra
-       magpie group add Everything models=group/opus-anywhere,deepseek/deepseek-v4-flash routing=order
-       magpie group set opus-anywhere effort=auto classifier=typesafe/jev-latest
-       magpie group add Fast models=codex/gpt-5.6-luna:low,deepseek/deepseek-v4-flash,glm/glm-5.3-flash:high
-       magpie group set fast models+=gcloud/gemini-3.8-flash:medium
-       magpie group add my-free-pool models='openrouter/*:free,opencode-zen/*-free' routing=order
-       magpie group set opus-anywhere routing=weight weight=claude/claude-opus-5-5=3
-       magpie group set deepseek-anywhere routing=fast   # the provider that answered it fastest lately first
-       magpie group set deepseek-anywhere routing=cheap  # the provider it costs least on now first (DeepSeek's off-peak hours)
-       magpie group set free-pool routing=drain          # one account until it is used up, then the next, never back
-       magpie group set checkins routing=expiring        # free quota first, the soonest to expire first; paid only when none is left
-       magpie group set checkins routing=free-cheap      # free quota first, the soonest to expire first; then the cheapest paid
-       magpie group set mixed routing=fit                # the smallest context window that holds the request first; the big ones kept for long requests
-       magpie group pick opus-anywhere copilot/claude-opus-5.5
-       magpie claude group/opus-anywhere`
+  e.g. pica group add "Opus anywhere" models=claude/claude-opus-5-5,copilot/claude-opus-5.5 routing=order
+       pica group set opus-anywhere stays=session models+=openrouter/anthropic/claude-opus-5.5
+       pica group set auto-gpt-6-astra id=gpt-6-astra
+       pica group add Everything models=group/opus-anywhere,deepseek/deepseek-v4-flash routing=order
+       pica group set opus-anywhere effort=auto classifier=typesafe/jev-latest
+       pica group add Fast models=codex/gpt-5.6-luna:low,deepseek/deepseek-v4-flash,glm/glm-5.3-flash:high
+       pica group set fast models+=gcloud/gemini-3.8-flash:medium
+       pica group add my-free-pool models='openrouter/*:free,opencode-zen/*-free' routing=order
+       pica group set opus-anywhere routing=weight weight=claude/claude-opus-5-5=3
+       pica group set deepseek-anywhere routing=fast   # the provider that answered it fastest lately first
+       pica group set deepseek-anywhere routing=cheap  # the provider it costs least on now first (DeepSeek's off-peak hours)
+       pica group set free-pool routing=drain          # one account until it is used up, then the next, never back
+       pica group set checkins routing=expiring        # free quota first, the soonest to expire first; paid only when none is left
+       pica group set checkins routing=free-cheap      # free quota first, the soonest to expire first; then the cheapest paid
+       pica group set mixed routing=fit                # the smallest context window that holds the request first; the big ones kept for long requests
+       pica group pick opus-anywhere copilot/claude-opus-5.5
+       pica claude group/opus-anywhere`
 
 // routingNames: each routing's value in the file, what the CLI calls it,
 // and the other spellings it takes.
@@ -384,7 +379,7 @@ func memberResolver(keep []string) func(string) (string, error) {
 		if near := closeMatches(id, ids, 6); len(near) > 0 {
 			msg += "; did you mean " + strings.Join(near, ", ") + "?"
 		}
-		return "", fmt.Errorf("%s (magpie models lists them)", msg)
+		return "", fmt.Errorf("%s (pica models lists them)", msg)
 	}
 	return resolve
 }
@@ -491,7 +486,7 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 	for _, kv := range pairs {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
-			return fmt.Errorf("expected key=value, got %q (magpie group help)", kv)
+			return fmt.Errorf("expected key=value, got %q (pica group help)", kv)
 		}
 		var err error
 		switch strings.ToLower(strings.TrimSpace(k)) {
@@ -726,7 +721,7 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 			g.Pick, err = pickMember(g.Members, v)
 			g.Routing = provider.Manual
 		default:
-			return fmt.Errorf("unknown field %q (fields: name, note, models, models+, models-, routing, pick, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; magpie group help)", k)
+			return fmt.Errorf("unknown field %q (fields: name, note, models, models+, models-, routing, pick, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; pica group help)", k)
 		}
 		if err != nil {
 			return err
@@ -777,7 +772,7 @@ func findGroup(ref string) (provider.Group, error) {
 		}
 	}
 	if len(ids) == 0 {
-		return provider.Group{}, fmt.Errorf("no group %q; there are none yet (magpie group add <name> models=…)", ref)
+		return provider.Group{}, fmt.Errorf("no group %q; there are none yet (pica group add <name> models=…)", ref)
 	}
 	return provider.Group{}, fmt.Errorf("no group %q (groups: %s)", ref, strings.Join(ids, ", "))
 }
@@ -800,7 +795,7 @@ func newGroupID(name string) string {
 	return id
 }
 
-// groupCmd: `magpie group <verb> …`
+// groupCmd: `pica group <verb> …`
 func groupCmd(args []string) error {
 	if len(args) < 2 {
 		return fmt.Errorf("%s", groupUsage)
@@ -812,7 +807,7 @@ func groupCmd(args []string) error {
 		return nil
 	case "add", "new":
 		if len(rest) == 0 || strings.Contains(rest[0], "=") {
-			return fmt.Errorf("magpie group add <name> models=<m1>[,m2…] [routing=…] [stays=…]\n\n%s", groupUsage)
+			return fmt.Errorf("pica group add <name> models=<m1>[,m2…] [routing=…] [stays=…]\n\n%s", groupUsage)
 		}
 		if err := notFlag(rest[0], "a name"); err != nil {
 			return err
@@ -831,7 +826,7 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	case "set", "edit":
 		if len(rest) < 2 {
-			return fmt.Errorf("magpie group set <id> k=v…\n\n%s", groupUsage)
+			return fmt.Errorf("pica group set <id> k=v…\n\n%s", groupUsage)
 		}
 		g, err := setGroup(rest[0], rest[1:])
 		if err != nil {
@@ -845,7 +840,7 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	case "rm", "remove", "delete":
 		if len(rest) < 1 {
-			return fmt.Errorf("magpie group rm <id>…")
+			return fmt.Errorf("pica group rm <id>…")
 		}
 		gs, err := removeGroups(rest)
 		if err != nil {
@@ -853,7 +848,7 @@ func groupCmd(args []string) error {
 		}
 		for _, g := range gs {
 			if g.Auto {
-				fmt.Println(green.Render("✓"), "removed", bold.Render(g.Name), muted.Render("· magpie found it, so it's hidden: magpie group restore "+g.ID+" brings it back"))
+				fmt.Println(green.Render("✓"), "removed", bold.Render(g.Name), muted.Render("· magpie found it, so it's hidden: pica group restore "+g.ID+" brings it back"))
 			} else {
 				fmt.Println(green.Render("✓"), "removed", bold.Render(g.Name))
 			}
@@ -861,7 +856,7 @@ func groupCmd(args []string) error {
 		return nil
 	case "pick", "use":
 		if len(rest) != 2 {
-			return fmt.Errorf("magpie group pick <id> <model>")
+			return fmt.Errorf("pica group pick <id> <model>")
 		}
 		g, err := setGroup(rest[0], []string{"pick=" + rest[1]})
 		if err != nil {
@@ -871,7 +866,7 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	case "copy", "duplicate", "dup", "clone":
 		if len(rest) < 1 {
-			return fmt.Errorf("magpie group copy <id> [name]")
+			return fmt.Errorf("pica group copy <id> [name]")
 		}
 		for _, w := range rest[1:] {
 			if err := notFlag(w, "a name"); err != nil {
@@ -883,7 +878,7 @@ func groupCmd(args []string) error {
 			return err
 		}
 		if src.Hidden {
-			return fmt.Errorf("%s was removed: magpie group restore %s brings it back first", src.ID, src.ID)
+			return fmt.Errorf("%s was removed: pica group restore %s brings it back first", src.ID, src.ID)
 		}
 		g, err := provider.CopyGroup(src.ID, strings.Join(rest[1:], " "))
 		if err != nil {
@@ -893,7 +888,7 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	case "template", "templates", "tpl":
 		return templateCmd(rest)
-	case "share", "publish":
+	case "share":
 		return groupShareCmd(rest)
 	case "import":
 		return groupImportCmd(rest)
@@ -901,7 +896,7 @@ func groupCmd(args []string) error {
 		return ruleCmd(rest)
 	case "show":
 		if len(rest) != 1 {
-			return fmt.Errorf("magpie group show <id>")
+			return fmt.Errorf("pica group show <id>")
 		}
 		g, err := findGroup(rest[0])
 		if err != nil {
@@ -912,7 +907,7 @@ func groupCmd(args []string) error {
 		return autoGroupsCmd(rest)
 	case "restore", "unhide":
 		if len(rest) != 1 {
-			return fmt.Errorf("magpie group restore <id>")
+			return fmt.Errorf("pica group restore <id>")
 		}
 		g, err := restoreGroup(rest[0])
 		if err != nil {
@@ -926,7 +921,7 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	}
 	if len(rest) > 0 {
-		return fmt.Errorf("magpie group has no %q\n\n%s", verb, groupUsage)
+		return fmt.Errorf("pica group has no %q\n\n%s", verb, groupUsage)
 	}
 	g, err := findGroup(verb)
 	if err != nil {
@@ -942,7 +937,7 @@ func addGroup(name string, pairs []string) (provider.Group, error) {
 	}
 	if g.ID = strings.ToLower(strings.TrimSpace(g.ID)); g.ID != "" {
 		if old, err := findGroup(g.ID); err == nil && old.ID == g.ID {
-			return g, fmt.Errorf("there is a group %s already: magpie group set %s k=v… changes it", g.ID, g.ID)
+			return g, fmt.Errorf("there is a group %s already: pica group set %s k=v… changes it", g.ID, g.ID)
 		}
 	} else {
 		// a group is known by its name: adding one under a name taken
@@ -959,7 +954,7 @@ func addGroup(name string, pairs []string) (provider.Group, error) {
 		g.Name = g.ID
 	}
 	if len(g.Members) == 0 && len(g.Match) == 0 {
-		return g, fmt.Errorf("a group needs a model in it: models=<provider/model>[,…] (magpie models lists them), or a pattern: models='openrouter/*:free'")
+		return g, fmt.Errorf("a group needs a model in it: models=<provider/model>[,…] (pica models lists them), or a pattern: models='openrouter/*:free'")
 	}
 	if err := provider.SaveGroup(g); err != nil {
 		return g, err
@@ -973,14 +968,14 @@ func setGroup(ref string, pairs []string) (provider.Group, error) {
 		return g, err
 	}
 	if g.Hidden {
-		return g, fmt.Errorf("%s was removed: magpie group restore %s brings it back first", g.ID, g.ID)
+		return g, fmt.Errorf("%s was removed: pica group restore %s brings it back first", g.ID, g.ID)
 	}
 	from := g.ID
 	if err := applyGroupPairs(&g, pairs, memberResolver(g.Members), true); err != nil {
 		return g, err
 	}
 	if len(g.Members) == 0 && len(g.Match) == 0 {
-		return g, fmt.Errorf("a group needs a model in it; magpie group rm %s removes it", from)
+		return g, fmt.Errorf("a group needs a model in it; pica group rm %s removes it", from)
 	}
 	pruneRules(&g)
 	to := strings.ToLower(strings.TrimSpace(g.ID))
@@ -1029,7 +1024,7 @@ func removeGroups(refs []string) ([]provider.Group, error) {
 			return nil, err
 		}
 		if g.Hidden {
-			return nil, fmt.Errorf("%s is removed already; magpie group restore %s brings it back", g.ID, g.ID)
+			return nil, fmt.Errorf("%s is removed already; pica group restore %s brings it back", g.ID, g.ID)
 		}
 		gs, ids = append(gs, g), append(ids, g.ID)
 	}
@@ -1040,12 +1035,12 @@ func removeGroup(ref string) (provider.Group, error) {
 	g, err := findGroup(ref)
 	if err != nil {
 		if id, ok := removedOnly(ref); ok {
-			return g, fmt.Errorf("%s is removed already (and no two providers serve its model now); magpie group restore %s brings it back", id, id)
+			return g, fmt.Errorf("%s is removed already (and no two providers serve its model now); pica group restore %s brings it back", id, id)
 		}
 		return g, err
 	}
 	if g.Hidden {
-		return g, fmt.Errorf("%s is removed already; magpie group restore %s brings it back", g.ID, g.ID)
+		return g, fmt.Errorf("%s is removed already; pica group restore %s brings it back", g.ID, g.ID)
 	}
 	return g, provider.DeleteGroup(g.ID)
 }
@@ -1079,7 +1074,7 @@ func restoreGroup(ref string) (provider.Group, error) {
 // groupUses: the agents set to each group, by its id.
 func groupUses() map[string][]string {
 	out := map[string][]string{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		if len(a.Fields) == 0 {
 			continue
 		}
@@ -1188,15 +1183,15 @@ func servedEntry(names map[string]provider.Entry, model string) (provider.Entry,
 func autoGroupsCmd(args []string) error {
 	if len(args) == 0 {
 		if provider.AutoGroupsOn() {
-			fmt.Println("found groups are", green.Render("on"), muted.Render("· a model two or more providers serve is a group of them (auto-<model>); magpie group auto off turns them off"))
+			fmt.Println("found groups are", green.Render("on"), muted.Render("· a model two or more providers serve is a group of them (auto-<model>); pica group auto off turns them off"))
 		} else {
-			fmt.Println("found groups are", amber.Render("off"), muted.Render("· only the groups you made or changed; magpie group auto on brings the others back"))
+			fmt.Println("found groups are", amber.Render("off"), muted.Render("· only the groups you made or changed; pica group auto on brings the others back"))
 		}
 		if skip := provider.AutoGroupSkip(); len(skip) > 0 {
-			fmt.Println("left out:", strings.Join(skip, ", "), muted.Render("· magpie group auto skip none lets them back in"))
+			fmt.Println("left out:", strings.Join(skip, ", "), muted.Render("· pica group auto skip none lets them back in"))
 		}
 		if provider.AutoGroupsOfOneOn() {
-			fmt.Println("groups of one provider are", green.Render("on"), muted.Render("· magpie group auto one off"))
+			fmt.Println("groups of one provider are", green.Render("on"), muted.Render("· pica group auto one off"))
 		}
 		return nil
 	}
@@ -1210,10 +1205,10 @@ func autoGroupsCmd(args []string) error {
 	case "one":
 		return autoGroupsOfOneCmd(args[1:])
 	default:
-		return fmt.Errorf("magpie group auto [on|off|skip <provider>…|skip none|one on|off]")
+		return fmt.Errorf("pica group auto [on|off|skip <provider>…|skip none|one on|off]")
 	}
 	if len(args) > 1 {
-		return fmt.Errorf("magpie group auto [on|off]")
+		return fmt.Errorf("pica group auto [on|off]")
 	}
 	moved, err := agent.Reseat(func() error { return provider.SetAutoGroups(on) })
 	if err != nil {
@@ -1236,7 +1231,7 @@ func autoGroupSkipCmd(args []string) error {
 	if len(args) == 0 {
 		skip := provider.AutoGroupSkip()
 		if len(skip) == 0 {
-			fmt.Println("no provider is left out of found groups", muted.Render("· magpie group auto skip <provider>… leaves them out"))
+			fmt.Println("no provider is left out of found groups", muted.Render("· pica group auto skip <provider>… leaves them out"))
 		} else {
 			fmt.Println("left out of found groups:", strings.Join(skip, ", "))
 		}
@@ -1251,7 +1246,7 @@ func autoGroupSkipCmd(args []string) error {
 		for _, a := range args {
 			id := strings.ToLower(strings.TrimSpace(a))
 			if !have[id] {
-				return fmt.Errorf("no provider %q (magpie providers lists their ids)", a)
+				return fmt.Errorf("no provider %q (pica providers lists their ids)", a)
 			}
 			ids = append(ids, id)
 		}
@@ -1276,9 +1271,9 @@ func autoGroupSkipCmd(args []string) error {
 func autoGroupsOfOneCmd(args []string) error {
 	if len(args) == 0 {
 		if provider.AutoGroupsOfOneOn() {
-			fmt.Println("groups of one provider are", green.Render("on"), muted.Render("· a model one provider serves is a found group too (auto-<model>); magpie group auto one off"))
+			fmt.Println("groups of one provider are", green.Render("on"), muted.Render("· a model one provider serves is a found group too (auto-<model>); pica group auto one off"))
 		} else {
-			fmt.Println("groups of one provider are", amber.Render("off"), muted.Render("· a found group is a model two or more providers serve; magpie group auto one on"))
+			fmt.Println("groups of one provider are", amber.Render("off"), muted.Render("· a found group is a model two or more providers serve; pica group auto one on"))
 		}
 		return nil
 	}
@@ -1288,10 +1283,10 @@ func autoGroupsOfOneCmd(args []string) error {
 		on = true
 	case "off", "false", "no", "0":
 	default:
-		return fmt.Errorf("magpie group auto one [on|off]")
+		return fmt.Errorf("pica group auto one [on|off]")
 	}
 	if len(args) > 1 {
-		return fmt.Errorf("magpie group auto one [on|off]")
+		return fmt.Errorf("pica group auto one [on|off]")
 	}
 	moved, err := agent.Reseat(func() error { return provider.SetAutoGroupsOfOne(on) })
 	if err != nil {
@@ -1301,7 +1296,7 @@ func autoGroupsOfOneCmd(args []string) error {
 	if on {
 		fmt.Println(green.Render("✓"), "groups of one provider are on", muted.Render("· a model one provider serves is a found group too"))
 		if !provider.AutoGroupsOn() {
-			fmt.Println(" ", muted.Render("found groups are off, so none is listed yet · magpie group auto on"))
+			fmt.Println(" ", muted.Render("found groups are off, so none is listed yet · pica group auto on"))
 		}
 	} else {
 		fmt.Println(green.Render("✓"), "groups of one provider are off", muted.Render("· a request for one goes to its model"))
@@ -1320,10 +1315,10 @@ func groups() error {
 		}
 	}
 	if len(shown) == 0 {
-		fmt.Println(muted.Render("no routing groups yet ·"), "magpie group add <name> models=<m1>,<m2>", muted.Render("· magpie group help"))
+		fmt.Println(muted.Render("no routing groups yet ·"), "pica group add <name> models=<m1>,<m2>", muted.Render("· pica group help"))
 	}
 	if !provider.AutoGroupsOn() {
-		defer fmt.Println(" ", muted.Render("found groups are off · magpie group auto on brings them back"))
+		defer fmt.Println(" ", muted.Render("found groups are off · pica group auto on brings them back"))
 	}
 	names, uses := catalogByID(), groupUses()
 	for _, e := range provider.Served() {
@@ -1412,7 +1407,7 @@ func groups() error {
 	}
 	if len(ids) > 0 {
 		fmt.Println()
-		fmt.Println(" ", muted.Render("removed: "+strings.Join(ids, ", ")+" · magpie group restore <id> brings one back"))
+		fmt.Println(" ", muted.Render("removed: "+strings.Join(ids, ", ")+" · pica group restore <id> brings one back"))
 		fmt.Println(" ", muted.Render("  (each is a {\"hidden\": true} record in providers.json that keeps it removed; deleting the record brings it back)"))
 	}
 	return nil
@@ -1425,14 +1420,14 @@ func showGroup(g provider.Group) error {
 		head += faint.Render("  found by magpie — changing it makes it yours")
 	}
 	if g.Hidden {
-		head += amber.Render("  removed") + muted.Render(" · magpie group restore "+g.ID)
+		head += amber.Render("  removed") + muted.Render(" · pica group restore "+g.ID)
 	}
 	fmt.Println(" ", head)
 	if g.Note != "" {
 		kv("note", g.Note)
 	}
 	if g.Routing == provider.Manual {
-		kv("routing", "manual"+muted.Render("  every request to "+g.Picked()+"; magpie group pick "+g.ID+" <model> picks another"))
+		kv("routing", "manual"+muted.Render("  every request to "+g.Picked()+"; pica group pick "+g.ID+" <model> picks another"))
 	} else {
 		kv("routing", routingName(g.Routing))
 	}
@@ -1531,7 +1526,7 @@ func showGroup(g provider.Group) error {
 }
 
 // whyNotServed is why a group's member isn't served: most often a model its
-// provider's list has but doesn't expose, which `magpie provider models
+// provider's list has but doesn't expose, which `pica provider models
 // <id> +<model>` puts right (MOMO on Discord: opencode-go/deepseek-flash).
 func whyNotServed(member string) string {
 	pid, model, ok := strings.Cut(member, "/")
@@ -1547,12 +1542,12 @@ func whyNotServed(member string) string {
 	}
 	if slices.ContainsFunc(p.Available(), func(m catalog.Model) bool { return m.ID == model }) &&
 		!slices.ContainsFunc(p.Exposed(), func(m catalog.Model) bool { return m.ID == model }) {
-		return "not served: not exposed · magpie provider models " + p.ID + " +" + model
+		return "not served: not exposed · pica provider models " + p.ID + " +" + model
 	}
 	return "not served"
 }
 
-// templateCmd: magpie group template [kind] [name] (provider.Templates):
+// templateCmd: pica group template [kind] [name] (provider.Templates):
 // each template and the models it would take, or one of them added.
 func templateCmd(rest []string) error {
 	if len(rest) == 0 {
@@ -1567,7 +1562,7 @@ func templateCmd(rest []string) error {
 				fmt.Println("  " + muted.Render("classifier "+strings.Join(tp.Group.Classifiers(), ", ")))
 			}
 		}
-		fmt.Println(muted.Render("magpie group template <kind> [name] adds one"))
+		fmt.Println(muted.Render("pica group template <kind> [name] adds one"))
 		return nil
 	}
 	kind := strings.ToLower(rest[0])

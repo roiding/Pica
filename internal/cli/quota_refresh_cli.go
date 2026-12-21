@@ -13,13 +13,13 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// quotaRefreshGap is how soon magpie quota refresh asks a card's vendor
+// quotaRefreshGap is how soon pica quota refresh asks a card's vendor
 // again, as the gateway's refresh for another magpie keeps to
 // (remoteRefreshGap): a script or a status line run in a loop shows what
 // was read rather than starting Claude Code, or asking the vendor, each time.
 const quotaRefreshGap = 30 * time.Second
 
-// quotaRefreshCmd: magpie quota refresh <provider> [<account>] [--json] —
+// quotaRefreshCmd: pica quota refresh <provider> [<account>] [--json] —
 // the card's refresh button on the Usage page, from a terminal (#2104).
 func quotaRefreshCmd(args []string) error {
 	asJSON := false
@@ -49,7 +49,7 @@ func quotaRefreshCmd(args []string) error {
 	case 2:
 		id, user = names[0], names[1]
 	default:
-		return fmt.Errorf("usage: magpie quota refresh <provider> [<account>] [--json]")
+		return fmt.Errorf("usage: pica quota refresh <provider> [<account>] [--json]")
 	}
 	if p, err := provider.Find(id); err == nil && !provider.IsRemoteCard(id) {
 		id = p.ID
@@ -78,9 +78,9 @@ func quotaRefreshCmd(args []string) error {
 	}
 	if len(qs) == 0 {
 		if user != "" {
-			return fmt.Errorf("no card of %s · %s · magpie quota %s lists its accounts", id, user, id)
+			return fmt.Errorf("no card of %s · %s · pica quota %s lists its accounts", id, user, id)
 		}
-		return fmt.Errorf("no subscription, plan or key balance of %s · magpie quota lists them", id)
+		return fmt.Errorf("no subscription, plan or key balance of %s · pica quota lists them", id)
 	}
 	if asJSON {
 		b, _ := json.MarshalIndent(qs, "", "  ")
@@ -91,7 +91,7 @@ func quotaRefreshCmd(args []string) error {
 	return nil
 }
 
-// refreshedCard is whether q is the card magpie quota refresh asked for:
+// refreshedCard is whether q is the card pica quota refresh asked for:
 // the provider's (a remote magpie's every card when it is the remote), of
 // the account named by its login or its alias.
 func refreshedCard(q provider.Quota, id, user string) bool {

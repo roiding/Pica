@@ -87,7 +87,7 @@ func groupDraftRoute(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		for _, a := range agent.All() {
+		for _, a := range agent.Supported() {
 			ask.Agents = append(ask.Agents, [2]string{a.ID, a.Name})
 		}
 		if job := ask.Job; job != "" {

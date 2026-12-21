@@ -3,9 +3,11 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/yetone/magpie/internal/plugin"
@@ -80,12 +82,12 @@ func TestBackupBalanceToken(t *testing.T) {
 	}
 }
 
-// A backup or a sync carries the plugins added from npm or git, and the
-// computer it comes to installs the ones it hasn't: the providers they
-// serve come with them (yapechan on Discord: after a WebDAV sync, no
-// providers showed until each was added again by hand). A plugin from a
-// folder stays on its own computer, one already here is left as the user
-// has it, and a key in an option goes only with the keys.
+// A backup or a sync carries the whole plugins.json: the plugins from npm,
+// Git or a folder, the source a folder's package.json names, the config the
+// plugins are handed and the provider bindings the user picked. The computer
+// it comes to installs what it hasn't, from the package or repository a path
+// names, and leaves nothing silently out. A key in an option goes only with
+// the keys.
 func TestPluginsCarried(t *testing.T) {
 	isolate(t)
 	h := t.TempDir()
@@ -104,30 +106,46 @@ func TestPluginsCarried(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	local := filepath.Join(h, "my-plugin")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(local, "package.json"), []byte(`{"name":"@me/my-plugin","version":"2.3.4","repository":"https://github.com/me/my-plugin"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	write(`{"plugins":[
 		{"spec":"@magpie-community/opencode-cursor-auth@0.3.0"},
-		{"spec":"/Users/me/my-plugin"},
+		{"spec":` + strconv.Quote(local) + `, "options":{"token":"local-token"}},
 		{"spec":"@magpie-community/middleware-model-map","off":true,"autoUpdate":"off",
-		 "options":{"map":{"a":"b"},"apiKey":"sk-option","nested":{"authToken":"t","keep":1}}}]}`)
+		 "options":{"map":{"a":"b"},"apiKey":"sk-option","nested":{"authToken":"t","keep":1}}}],
+		"config":{"provider":{"google":{"options":{"projectId":"p","apiKey":"config-key"}}}},
+		"prefer":{"google":"` + local + `"}}`)
 
 	keyless, err := Carried(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keyless) != 2 || keyless[0].Spec != "@magpie-community/opencode-cursor-auth@0.3.0" {
-		t.Fatalf("carried: %+v, want the npm plugins only", keyless)
+	if len(keyless.Plugins) != 3 || keyless.Plugins[0].Spec != "@magpie-community/opencode-cursor-auth@0.3.0" {
+		t.Fatalf("carried: %+v, want every plugin", keyless)
 	}
-	opts := keyless[1].Options
-	if !keyless[1].Off || opts["apiKey"] != nil || opts["nested"].(map[string]any)["authToken"] != nil ||
+	path := keyless.Plugins[1]
+	if path.Package != "@me/my-plugin" || path.Repository != "https://github.com/me/my-plugin" || path.Version != "2.3.4" || path.Options["token"] != nil {
+		t.Fatalf("carried path: %+v, want its package, repository and version but no key", path)
+	}
+	opts := keyless.Plugins[2].Options
+	if !keyless.Plugins[2].Off || opts["apiKey"] != nil || opts["nested"].(map[string]any)["authToken"] != nil ||
 		opts["map"] == nil || opts["nested"].(map[string]any)["keep"] == nil {
-		t.Fatalf("carried without keys: %+v, want it off, its options with no key in them", keyless[1])
+		t.Fatalf("carried without keys: %+v, want it off, its options with no key in them", keyless.Plugins[2])
+	}
+	if keyless.Config["provider"].(map[string]any)["google"].(map[string]any)["options"].(map[string]any)["apiKey"] != nil {
+		t.Fatalf("carried config: %+v, want its key out", keyless.Config)
 	}
 	withKeys, err := Carried(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if withKeys[1].Options["apiKey"] != "sk-option" {
-		t.Fatalf("carried with keys: %+v, want the option's key too", withKeys[1])
+	if withKeys.Plugins[1].Options["token"] != "local-token" || withKeys.Plugins[2].Options["apiKey"] != "sk-option" {
+		t.Fatalf("carried with keys: %+v, want the option's key too", withKeys)
 	}
 
 	// the other computer: the model-map middleware is here already, as the
@@ -148,15 +166,16 @@ func TestPluginsCarried(t *testing.T) {
 	handed := 0
 	handOver = func(context.Context, bool) map[string]error { handed++; return nil }
 	added, failed := AddPlugins(context.Background(), withKeys)
-	if len(failed) > 0 || !slices.Equal(added, []string{"@magpie-community/opencode-cursor-auth@0.3.0"}) ||
+	// A path is relinked from its npm package and version, not its folder.
+	if len(failed) > 0 || !slices.Equal(added, []string{"@magpie-community/opencode-cursor-auth@0.3.0", "@me/my-plugin@2.3.4"}) ||
 		!slices.Equal(asked, added) {
-		t.Fatalf("added %v (asked %v, failed %v), want only the cursor plugin", added, asked, failed)
+		t.Fatalf("added %v (asked %v, failed %v), want the cursor plugin and the path's npm package", added, asked, failed)
 	}
 	if handed != 1 {
 		t.Fatalf("handed over %d times, want once: the plugin serves a built-in", handed)
 	}
 	got := plugin.Load().Plugins
-	if len(got) != 2 || got[0].Options["map"].(map[string]any)["x"] != "y" {
+	if len(got) != 3 || got[0].Options["map"].(map[string]any)["x"] != "y" {
 		t.Fatalf("plugins here: %+v, want the middleware as the user set it", got)
 	}
 
@@ -164,7 +183,7 @@ func TestPluginsCarried(t *testing.T) {
 	// updates as the user set them there
 	write(`{"plugins":[]}`)
 	asked = nil
-	if _, failed := AddPlugins(context.Background(), keyless[1:]); len(failed) > 0 {
+	if _, failed := AddPlugins(context.Background(), keyless.Plugins[2:]); len(failed) > 0 {
 		t.Fatal(failed)
 	}
 	if got := plugin.Load().Plugins; len(got) != 1 || !got[0].Off || got[0].Options["map"] == nil || got[0].AutoUpdate != plugin.AutoUpdateOff {
@@ -173,9 +192,95 @@ func TestPluginsCarried(t *testing.T) {
 
 	// nothing to add: nothing installed, nothing handed over
 	asked, handed = nil, 0
-	AddPlugins(context.Background(), keyless[1:])
+	AddPlugins(context.Background(), keyless.Plugins[2:])
 	if len(asked) != 0 || handed != 0 {
 		t.Fatalf("asked %v, handed over %d times, for plugins already here", asked, handed)
+	}
+}
+
+// A path plugin whose npm version can't be installed is put back from its
+// Git repository, and a path that was mapped onto an npm install keeps its
+// provider binding on that install.
+func TestAddPluginStateFallsBackToGit(t *testing.T) {
+	isolate(t)
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	t.Setenv("USERPROFILE", h)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
+	t.Setenv("PATH", h)
+	list := filepath.Join(filepath.Dir(plugin.Dir()), "plugins.json")
+	write := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(list), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(list, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"plugins":[]}`)
+	oldAdd, oldHand := addPluginExact, handOver
+	t.Cleanup(func() { addPluginExact, handOver = oldAdd, oldHand })
+	var asked []string
+	addPluginExact = func(_ context.Context, spec string) (plugin.Entry, error) {
+		asked = append(asked, spec)
+		if spec == "@me/plugin@2.3.4" {
+			return plugin.Entry{}, errors.New("npm has no such version")
+		}
+		l := plugin.Load()
+		l.Plugins = append(l.Plugins, plugin.Entry{Spec: spec})
+		b, _ := json.Marshal(l)
+		write(string(b))
+		return plugin.Entry{Spec: spec}, nil
+	}
+	handOver = func(context.Context, bool) map[string]error { return nil }
+	state := plugin.State{
+		Plugins: []plugin.Entry{{Spec: "/Users/me/plugin", Package: "@me/plugin", Version: "2.3.4",
+			Repository: "https://github.com/me/plugin"}},
+		Prefer: map[string]string{"google": "/Users/me/plugin"},
+	}
+	added, failed := AddPluginState(context.Background(), state)
+	if len(failed) > 0 || !slices.Equal(added, []string{"github:me/plugin"}) ||
+		!slices.Equal(asked, []string{"@me/plugin@2.3.4", "github:me/plugin"}) {
+		t.Fatalf("added %v (asked %v, failed %v), want npm tried before the Git repository", added, asked, failed)
+	}
+	if got := plugin.Load(); len(got.Plugins) != 1 || got.Plugins[0].Spec != "github:me/plugin" ||
+		got.Prefer["google"] != "github:me/plugin" {
+		t.Fatalf("plugins and bindings here: %+v, want the Git install and its binding", got)
+	}
+}
+
+// A state with no config or binding clears the ones here: a restore puts
+// the backup's whole plugins.json in, never a mixture.
+func TestAddPluginStateMapsPreferAndClearsConfig(t *testing.T) {
+	isolate(t)
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	t.Setenv("USERPROFILE", h)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
+	t.Setenv("PATH", h)
+	list := filepath.Join(filepath.Dir(plugin.Dir()), "plugins.json")
+	if err := os.MkdirAll(filepath.Dir(list), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(list, []byte(`{"plugins":[{"spec":"@me/plugin@2.3.4"}],
+		"config":{"old":true},"prefer":{"old":"@me/plugin@2.3.4"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldHand := handOver
+	t.Cleanup(func() { handOver = oldHand })
+	handOver = func(context.Context, bool) map[string]error { return nil }
+	added, failed := AddPluginState(context.Background(), plugin.State{
+		Plugins: []plugin.Entry{{Spec: "@me/plugin@2.3.4", Off: true}},
+	})
+	if len(failed) > 0 || len(added) != 0 {
+		t.Fatalf("added %v, failed %v, want the plugin already here", added, failed)
+	}
+	got := plugin.Load()
+	if !got.Plugins[0].Off || got.Config != nil || got.Prefer != nil {
+		t.Fatalf("plugins here: %+v, want it off and the old config and binding gone", got)
 	}
 }
 

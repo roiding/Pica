@@ -1,28 +1,23 @@
 package cli
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"runtime"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/libc"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// claudeCodeOut runs `magpie claude-code args…` and gives what it printed.
+// claudeCodeOut runs `pica claude-code args…` and gives what it printed.
 func claudeCodeOut(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -46,69 +41,7 @@ func claudeCodeOut(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// `magpie claude-code install --yes` on a machine with no Claude Code (a
-// container, Jorben on Discord) downloads the release's build, says from
-// where and to where, and the subscription then runs it.
-func TestClaudeCodeInstallDownloadsTheRelease(t *testing.T) {
-	platform, err := claudecode.Platform(runtime.GOOS, runtime.GOARCH, false)
-	if err != nil {
-		t.Skip(err)
-	}
-	if libc.Musl() {
-		t.Skip("a musl Linux asks for the -musl build")
-	}
-	const body = "#!/bin/sh\necho '2.1.296 (Claude Code)'\n"
-	sum := sha256.Sum256([]byte(body))
-	exe := map[bool]string{true: "claude.exe", false: "claude"}[runtime.GOOS == "windows"]
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/latest":
-			fmt.Fprint(w, "2.1.296")
-		case "/2.1.296/manifest.json":
-			fmt.Fprintf(w, `{"version":"2.1.296","manifestSignatureEnforcement":"flag","platforms":{%q:{"binary":%q,"checksum":%q,"size":%d}}}`,
-				platform, exe, hex.EncodeToString(sum[:]), len(body))
-		case "/2.1.296/" + platform + "/" + exe:
-			fmt.Fprint(w, body)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-	oldBase, oldOwn := claudecode.Base, claudeCode.own
-	claudecode.Base, claudeCode.own = srv.URL, func() string { return "" }
-	t.Cleanup(func() { claudecode.Base, claudeCode.own = oldBase, oldOwn; _ = claudecode.Remove() })
-
-	out, err := claudeCodeOut(t)
-	if err != nil || !strings.Contains(out, "magpie claude-code install") {
-		t.Fatalf("status before: %q, %v", out, err)
-	}
-	out, err = claudeCodeOut(t, "install", "--yes")
-	if err != nil {
-		t.Fatalf("install: %v\n%s", err, out)
-	}
-	for _, want := range []string{"2.1.296", srv.URL + "/2.1.296/" + platform + "/" + exe, claudecode.Root(), "SHA-256", "downloaded and checked"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("install didn't say %q:\n%s", want, out)
-		}
-	}
-	if p, v := claudecode.Downloaded(); v != "2.1.296" || p == "" {
-		t.Fatalf("Downloaded() = %q, %q", p, v)
-	}
-	if out, _ := claudeCodeOut(t, "install", "--yes"); !strings.Contains(out, "downloaded already") {
-		t.Errorf("a second install: %q", out)
-	}
-	if out, _ := claudeCodeOut(t); !strings.Contains(out, "downloaded by magpie") {
-		t.Errorf("status after: %q", out)
-	}
-	if _, err := claudeCodeOut(t, "remove"); err != nil {
-		t.Fatal(err)
-	}
-	if p, _ := claudecode.Downloaded(); p != "" {
-		t.Errorf("remove left %s", p)
-	}
-}
-
-// `magpie claude-code runs N` is the user's own bound on Claude Code
+// `pica claude-code runs N` is the user's own bound on Claude Code
 // processes (#2956), which the gateway's 503 names; auto gives it back to
 // the machine's memory, and a value that isn't a count is refused and
 // writes nothing.
@@ -153,7 +86,28 @@ func TestClaudeCodeRunsSetsTheUsersOwn(t *testing.T) {
 	}
 }
 
-// noGateway has `magpie claude-code runs` find no magpie running, never
+// Pica never downloads, updates or removes Claude Code: the old management
+// subcommands are unknown and leave no settings or cache state behind.
+func TestClaudeCodeDoesNotManageDownloadedCLI(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	for _, args := range [][]string{{"install"}, {"remove"}, {"auto"}, {"auto", "off"}} {
+		out, err := claudeCodeOut(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "unknown") || !strings.Contains(err.Error(), claudeCodeUsage) {
+			t.Fatalf("%v: err %v, out %q", args, err, out)
+		}
+		if out != "" {
+			t.Fatalf("%v wrote %q", args, out)
+		}
+	}
+	if _, err := os.Stat(settings.Path()); !os.IsNotExist(err) {
+		t.Fatalf("management subcommands created settings.json: %v", err)
+	}
+}
+
+// noGateway has `pica claude-code runs` find no magpie running, never
 // the one on this computer.
 func noGateway(t *testing.T) {
 	t.Helper()
@@ -165,7 +119,7 @@ func noGateway(t *testing.T) {
 	t.Cleanup(func() { claudeCode.gateway = old })
 }
 
-// `magpie claude-code runs` lists the Claude Code processes the running
+// `pica claude-code runs` lists the Claude Code processes the running
 // magpie has for Claude subscriptions, each with its pid, model, what it
 // waits for, until when and its account, and says what they are: a task
 // manager names them by Claude Code's version and "magpie", with nothing
@@ -212,7 +166,7 @@ func TestClaudeCodeRunsListsTheProcesses(t *testing.T) {
 	}
 }
 
-// `magpie claude-code screen` prints what each hidden Claude Code shows
+// `pica claude-code screen` prints what each hidden Claude Code shows
 // now, as the gateway read it, its layout kept, to see where a run is
 // stuck (FremontDango on Discord, #8075); with a pid, that run's alone.
 // A -p run says why it has none; a magpie too old to read screens, and a
@@ -266,7 +220,7 @@ func TestClaudeCodeScreenPrintsEachRunsScreen(t *testing.T) {
 	runs.Runs[0].Screen = nil
 	mu.Unlock()
 	if _, err := claudeCodeOut(t, "screen", "4512"); err == nil || !strings.Contains(err.Error(), "doesn't show Claude Code's screen") {
-		t.Fatalf("an older magpie: %v", err)
+		t.Fatalf("an older pica: %v", err)
 	}
 	mu.Lock()
 	runs.Runs = nil

@@ -37,13 +37,13 @@ var Keys = []string{
 	// usage and alerts
 	"currency", "totalCurrency", "trayCurrency", "chineseUnits", "inUncached", "cardHide", "dayStart", "timeZone", "usageAlert", "balanceAlert", "resetReminder", "turnDoneAlert", "maskAlert",
 	// network
-	"proxy", "pluginProxy", "updateProxy", "syncProxy", "updateSource",
+	"proxy", "pluginProxy", "updateProxy", "syncProxy",
 	// privacy
 	"redact", "redactPersonal", "redactKinds", "redactWords", "redactWordsAnyCase", "redactWordsWhole", "redactShape", "redactImagesOff", "redactImagesStrict",
-	"hideRequestText", "showRequestText", "noStats", "noUsageStats",
+	"hideRequestText", "showRequestText", "requestDebug",
 	// warm-ups and check-ins
 	"codexWarmup", "claudeWarmup", "codexWarmAt", "claudeWarmAt", "codexWarmAts", "claudeWarmAts",
-	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin", "checkinAt",
+	"checkinAt",
 	// models: replies, images
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap", "keepHeldAfter",
 	"imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "translateOK", "groupDraft",
@@ -72,7 +72,6 @@ var Choices = map[string][]string{
 	"dayStart":        {"0", "1", "2", "3", "4", "5", "6"},
 	"updateChannel":   {settings.UpdateStable, settings.UpdateDaily},
 	"whatsNew":        {settings.WhatsNewOff, settings.WhatsNewBefore, settings.WhatsNewAfter},
-	"updateSource":    {settings.UpdateSourceSite, settings.UpdateSourceGitHub},
 	"updateEvery":     ints(settings.UpdateEveries),
 	"replyModel":      settings.ReplyModels,
 	"imageResolution": {"1K", "2K", "4K"},
@@ -245,6 +244,11 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	if _, sent := fields["showRequestText"]; !sent {
 		in.ShowRequestText = cur.ShowRequestText
 	}
+	// on-demand request debugging is switched by its own route, so a page
+	// save that omits it keeps the user's current choice
+	if _, sent := fields["requestDebug"]; !sent {
+		in.RequestDebug = cur.RequestDebug
+	}
 	// nor whether a key goes as a made-up one of its form
 	if _, sent := fields["redactShape"]; !sent {
 		in.RedactShape = cur.RedactShape
@@ -408,7 +412,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.UltraPicks = cur.UltraPicks               // and sent Ultrafast (#1954)
 	in.AgentEfforts = cur.AgentEfforts           // picked in an agent's row (#1003)
 	in.PluginCheckins = cur.PluginCheckins       // set on its own (plugin-checkin)
-	in.RelayCheckins = cur.RelayCheckins         // set on its own (relay-checkin)
 	in.CheckinAtOf = cur.CheckinAtOf             // set on its own (checkin-at)
 	in.PluginOptions = cur.PluginOptions         // set on its own (plugin-option)
 	in.CheckinOff = cur.CheckinOff               // set on its own (checkin-account)
@@ -418,14 +421,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.Wallpaper, in.WallpaperShow = cur.Wallpaper, cur.WallpaperShow // set on their own (appearance/wallpaper)
 	in.LAN, in.LANKey = cur.LAN, cur.LANKey
 	in.LANKeyID = cur.LANKeyID
-	// Bark has its own route (bark); the page never sees its key
-	in.BarkServer, in.BarkKey, in.BarkDaily = cur.BarkServer, cur.BarkKey, cur.BarkDaily
-	// and Telegram, Discord, Pushover, DingTalk and ServerChan theirs
-	// (alert-channels)
-	in.TelegramToken, in.TelegramChat, in.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.DiscordWebhook
-	in.TelegramAPI = cur.TelegramAPI
-	in.PushoverToken, in.PushoverUser = cur.PushoverToken, cur.PushoverUser
-	in.DingTalkWebhook, in.DingTalkSecret, in.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
 	// and the update webhook its own (update-hook)
 	in.UpdateHook, in.UpdateHookToken = cur.UpdateHook, cur.UpdateHookToken
 
@@ -449,11 +444,8 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.SyncProxyCustom = cur.SyncProxyCustom     // and sync's
 	in.ProxyNames = cur.ProxyNames
 	in.Proxies = cur.Proxies                           // set on its own (proxies), the password never sent to the page
-	in.RequestArchive = cur.RequestArchive             // the Gateway page's, set on its own
-	in.RequestArchiveMaxMB = cur.RequestArchiveMaxMB   // in settings.json only
-	in.RequestArchiveMB = cur.RequestArchiveMB         // in settings.json only
-	in.ClaudeRunsMost = cur.ClaudeRunsMost             // magpie claude-code runs, or settings.json (#2956)
-	in.ClaudeCodeNoDownload = cur.ClaudeCodeNoDownload // set on its own (claude-code-download)
+	in.RequestArchiveMaxMB = cur.RequestArchiveMaxMB // in settings.json only
+	in.ClaudeRunsMost = cur.ClaudeRunsMost             // pica claude-code runs, or settings.json (#2956)
 	in.RedactRules = cur.RedactRules                   // the masking rules, set on their own
 	in.RedactModel = cur.RedactModel                   // set on its own (privacy-model)
 	in.RedactModelName = cur.RedactModelName           // set on its own (privacy-model)
@@ -466,8 +458,8 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.RedactAllow = cur.RedactAllow                   // set on its own (redact-allow)
 	in.DisabledModels = cur.DisabledModels             // set on their own (disabled-models, #1867)
 	in.AgentTelemetryOff = cur.AgentTelemetryOff       // set on its own (agent-telemetry), which writes the agents' files
-	// the request archive on this computer: the archive's switch while no
-	// S3 bucket or Azure Blob container, and its size in settings.json only
+	// the request archive on this computer: the archive's switch and its
+	// size in settings.json only
 	in.RequestArchiveLocal, in.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB
 	// used or left is the Usage page's toggle as much as Settings', set on its own
 	in.QuotaLeft = cur.QuotaLeft
@@ -547,8 +539,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.DshCompactModel = cur.DshCompactModel
 	// and the model Codex compacts on, set in its row
 	in.CodexCompactModel = cur.CodexCompactModel
-	// and the model for requests masking would change (redact-route)
-	in.RedactRouteTo = cur.RedactRouteTo
 	in.DesktopSubagentEffort = cur.DesktopSubagentEffort
 	in.ChinaMirror = cur.ChinaMirror // the Plugins page's, set on its own
 	in.NPMRegistry = cur.NPMRegistry // and its npm registry
@@ -585,7 +575,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.UpdateMirror = cur.UpdateMirror
 	// gateway mode, set on its own (gateway-mode)
 	in.GatewayMode = cur.GatewayMode
-	in.NoAccountDiscovery = cur.NoAccountDiscovery // set on its own (account-discovery, or the CLI)
+	in.NoAccountDiscovery = cur.NoAccountDiscovery // legacy backup/sync field; no runtime switch
 	if c := in.Contrast; c != "" && c != settings.ContrastMore && c != settings.ContrastNormal {
 		return in, fmt.Errorf("contrast is %q, %q or \"\" (as the system), not %q", settings.ContrastMore, settings.ContrastNormal, c)
 	}

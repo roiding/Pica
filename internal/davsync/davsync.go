@@ -1,5 +1,5 @@
 // Package davsync keeps magpie's setup the same on every computer through
-// a WebDAV folder, an S3-compatible bucket or a GitHub repository. What goes there is a backup (see internal/backup),
+// the official 坚果云 WebDAV service. What goes there is a whole backup (see internal/backup),
 // sealed with a passphrase before it leaves the computer, so the server
 // only ever holds a file it can't read.
 //
@@ -49,8 +49,9 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// addPlugins is backup.AddPlugins: a var so a test installs nothing.
-var addPlugins = backup.AddPlugins
+// addPluginState is backup.AddPluginState, the whole plugins.json a sync
+// carries and a var so a test installs nothing.
+var addPluginState = backup.AddPluginState
 
 // removePlugin is provider.RemovePlugin, as the Plugins page removes one:
 // a var so a test removes nothing.
@@ -81,42 +82,30 @@ func (c Config) parts() []string {
 }
 
 // Config is the sync's setup, kept in sync.json beside magpie's other
-// files, readable by the user alone, as provider keys are. An s3://bucket/prefix
-// address is an S3-compatible bucket, User its access key ID and Password
-// the secret, kept as a WebDAV password is. For github://owner/repo/prefix,
-// Password is the repository's Contents token, independent of GitHubToken
-// in settings (the library's).
+// files, readable by the user alone, as provider keys are. Old S3, Azure,
+// Drive and GitHub fields are kept only so an old sync.json still parses
+// and an inactive server can be shown; none can be enabled now.
 type Config struct {
 	URL        string `json:"url"`
 	User       string `json:"user,omitempty"`
 	Password   string `json:"password,omitempty"`
 	Passphrase string `json:"passphrase"`
-	// S3 alone: the server (none is AWS), its region (none is us-east-1,
-	// auto for R2), and the bucket in the path rather than the host name
+	// S3 alone in an old setup: the server (none is AWS), its region
+	// (none is us-east-1, auto for R2), and the bucket in the path.
 	Endpoint  string `json:"endpoint,omitempty"`
 	Region    string `json:"region,omitempty"`
 	PathStyle bool   `json:"pathStyle,omitempty"`
-	// Container is a container's address as the Azure portal gives it,
-	// a SAS token after it or not, which Configure and PreviewWith read
-	// into URL, Endpoint and Password (ParseAzureContainer): never saved.
-	// Azure Blob's Endpoint is its Blob service when it isn't the
-	// account's own at blob.core.windows.net, and Password its SAS token
-	// or account key.
+	// Container is an old Azure Blob container's address, kept only so
+	// an inactive server can be shown.
 	Container string `json:"container,omitempty"`
-	// GoogleSignIn is the Google sign-in (StartGDriveSignIn) the Settings
-	// form names for Google Drive, which Configure and PreviewWith read
-	// into URL's account and Password, its refresh token: never saved, so
-	// the token never passes through the page.
+	// GoogleSignIn is kept for an old form; Drive cannot be enabled now.
 	GoogleSignIn string `json:"googleSignIn,omitempty"`
-	// GitHub alone: an empty branch uses the repository's default branch.
+	// Branch is an old GitHub setup's branch, kept for display only.
 	Branch string `json:"branch,omitempty"`
-	// GitHub alone: who the sync's commits are by, its author and
-	// committer (#4579). Both empty, as in a setup made before the
-	// choice, is DefaultCommitName and DefaultCommitEmail, so no sync
-	// counts in the token owner's contribution graph.
+	// GitName and GitEmail are an old GitHub setup's commit identity.
 	GitName  string `json:"gitName,omitempty"`
 	GitEmail string `json:"gitEmail,omitempty"`
-	Keys     bool   `json:"keys"`   // providers carry their API keys
+	Keys     bool   `json:"keys"`   // kept for old setups; every sync carries keys
 	Agents   bool   `json:"agents"` // the agents' models go too
 	// Providers, Settings and Profiles are whether each of those parts
 	// goes; nil, as in a setup made before they could be left out, is yes.
@@ -139,26 +128,21 @@ type Config struct {
 	// Usage is whether this computer shares its usage with the others
 	// syncing to the server, and sees theirs (#542)
 	Usage bool `json:"usage,omitempty"`
-	// SignIns is whether the subscription accounts and the plugins'
-	// sign-ins go too, with their credentials, inside the file sealed with
-	// Passphrase: off unless the user turns it on
-	// (provider.MergeSignIns says how two computers' are merged).
+	// SignIns is kept for old setups; every sync carries the subscription
+	// accounts and plugin sign-ins, sealed with Passphrase.
 	SignIns bool `json:"signIns,omitempty"`
 	// SignInsExcept are the subscriptions (provider ids) whose sign-ins
-	// this computer leaves out of SignIns (Ethereal499 on X: Claude's, as
-	// Claude is wary of where its accounts are used): theirs here never go
-	// up, the server's are never put in here, and theirs here are kept as
-	// they are, none taken away for the server lacking it. The server's
-	// copy goes on as it was for the computers that sync them. None, as
-	// in a setup made before the choice, leaves none out.
+	// this computer leaves out of the sync (Ethereal499 on X: Claude's, as
+	// Claude is wary of where its accounts are used). This exemption is
+	// kept only for a setup that already had one; no new exemption can be
+	// configured. The server's copy goes on as it was for the computers
+	// that sync them. None, as in a setup made before the choice, leaves
+	// none out.
 	SignInsExcept []string `json:"signInsExcept,omitempty"`
-	// SignInsPark keeps the sign-ins SignIns can't copy (a plugin whose
+	// SignInsPark keeps the sign-ins that can't be copied (a plugin whose
 	// refresh token rotates, Stay) in the file too, for this computer
-	// alone (provider.ParkedSignIns; migken, plugins#2476): none is put in
-	// on another computer by itself, and a set taken there on purpose
-	// (TakeParked) is let go here at the next sync. Off unless the user
-	// turns it on, and only with SignIns. The choice is this computer's:
-	// the setup text doesn't carry it.
+	// alone (provider.ParkedSignIns; migken, plugins#2476). Kept for old
+	// setups; no new parked copy is written.
 	SignInsPark bool `json:"signInsPark,omitempty"`
 	// AgentFiles is whether the agents' own settings go too: Claude Code's
 	// settings.json, Codex's config.toml and Pi's settings.json, key by
@@ -178,8 +162,9 @@ type Config struct {
 	// setup made before the choice, the settings go with their providers.
 	// The choice is this computer's: the setup text doesn't carry it.
 	ProviderSettingsHere bool `json:"providerSettingsHere,omitempty"`
-	// Other is the most recently left server, retained for older clients.
-	// Servers holds every inactive kind. Nothing syncs to them.
+	// Other is the most recently left server, retained so the user can
+	// recover its settings by hand. Servers holds every inactive kind.
+	// Nothing syncs to them.
 	Other *Server `json:"other,omitempty"`
 	// Servers keeps every inactive kind, including Other for older clients.
 	Servers map[string]Server `json:"servers,omitempty"`
@@ -196,6 +181,8 @@ type Config struct {
 	// both ways. Set by SetFollowServer alone; Configure keeps it.
 	FollowServer bool `json:"followServer,omitempty"`
 }
+
+const nutstoreURL = "https://dav.jianguoyun.com/dav/"
 
 // Manual is AutoEvery's never: sync runs only when asked.
 const Manual = -1
@@ -276,17 +263,29 @@ func (c Config) libOff() []string {
 // yes is a part's choice, nil (a setup from before it could be made) yes.
 func yes(b *bool) bool { return b == nil || *b }
 
-// S3 is whether c keeps the file in an S3 bucket rather than a WebDAV folder.
+// S3 is whether the old setup keeps the file in an S3 bucket rather than a
+// WebDAV folder.
 func (c Config) S3() bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.URL)), "s3://")
 }
 
-// GitHub is whether c keeps the file in a GitHub repository.
+// GitHub is whether the old setup keeps the file in a GitHub repository.
 func (c Config) GitHub() bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.URL)), "github://")
 }
 
-// Kind is the server's kind, as the user reads it.
+// Azure is whether the old setup keeps the file in an Azure Blob container.
+func (c Config) Azure() bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.URL)), "azure://")
+}
+
+// GDrive is whether the old setup keeps the file in Google Drive.
+func (c Config) GDrive() bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.URL)), "gdrive://")
+}
+
+// Kind is the server's kind, as the user reads it. Removed kinds are
+// reported so an old setup can be said to need reconfiguration.
 func (c Config) Kind() string {
 	if c.GitHub() {
 		return "GitHub"
@@ -300,7 +299,30 @@ func (c Config) Kind() string {
 	if c.GDrive() {
 		return "Drive"
 	}
+	if c.URL != "" && !c.Nutstore() {
+		return "WebDAV"
+	}
 	return "WebDAV"
+}
+
+// Nutstore is whether c names the only WebDAV service sync uses now.
+func (c Config) Nutstore() bool {
+	u, err := url.Parse(strings.TrimSpace(c.URL))
+	return err == nil && strings.EqualFold(u.Scheme, "https") &&
+		strings.EqualFold(u.Host, "dav.jianguoyun.com") &&
+		u.User == nil && u.RawQuery == "" && u.Fragment == "" &&
+		strings.TrimRight(u.Path, "/") == "/dav"
+}
+
+// Legacy is whether the saved setup names a sync channel that was removed.
+func (c Config) Legacy() bool {
+	return c.S3() || c.GitHub() || c.Azure() || c.GDrive() || (c.URL != "" && !c.Nutstore())
+}
+
+// reconfigure is the message for an old or otherwise unsupported server.
+func reconfigure(c Config) error {
+	kind := c.Kind()
+	return fmt.Errorf("%s sync is no longer supported: the old address and credentials are kept, but nothing syncs to them. Reconfigure 坚果云 WebDAV with %s", kind, nutstoreURL)
 }
 
 // Notice says what a sync replaced when a part had changed on both sides,
@@ -418,6 +440,12 @@ type state struct {
 	// yet. Both are said on the Settings page, never a silent success.
 	LibraryLeft     []string          `json:"libraryLeft,omitempty"`
 	LibraryProblems []library.Problem `json:"libraryProblems,omitempty"`
+	// PluginProblems is why a plugin a sync brought couldn't be installed
+	// or set here, by spec. One whose source can't be confirmed is kept
+	// here with its config for the user to relink by hand, and is said on
+	// the Settings page. A finished sync clears it; the next failed bring
+	// writes it afresh.
+	PluginProblems map[string]string `json:"pluginProblems,omitempty"`
 	// Proxies says the saved proxies the server's file carries were put in
 	// here. A magpie before #8634 brought the providers in without them,
 	// so a provider choosing "@id" was left naming a proxy this computer
@@ -527,6 +555,7 @@ func Load() (Config, bool) {
 	if err != nil || json.Unmarshal(b, &c) != nil || c.URL == "" {
 		return Config{}, false
 	}
+	c.Keys, c.SignIns = true, true
 	return c, true
 }
 
@@ -534,70 +563,26 @@ func Load() (Config, bool) {
 // empty keeps the one set before — the password only for the same server
 // and user: it is never sent to another, and is asked for again there.
 func Configure(c Config) error {
-	c.Other = nil // kept here, never given
-	c.Servers = nil
-	c, err := c.fromContainer()
-	if err != nil {
-		return err
+	old, hasOld := Load()
+	if !c.Nutstore() {
+		return reconfigure(c)
 	}
-	signIn := c.GoogleSignIn // taken once the setup is saved
-	if c, err = c.fromGoogleSignIn(false); err != nil {
-		return err
-	}
-	c.URL, c.User = strings.TrimSpace(c.URL), strings.TrimSpace(c.User)
-	c.Endpoint, c.Region = strings.TrimSpace(c.Endpoint), strings.TrimSpace(c.Region)
-	c.Branch = strings.TrimSpace(c.Branch)
-	c.GitName, c.GitEmail = strings.TrimSpace(c.GitName), strings.TrimSpace(c.GitEmail)
-	if c.GitName == DefaultCommitName && c.GitEmail == DefaultCommitEmail {
-		c.GitName, c.GitEmail = "", "" // the default as typed stays the default
-	}
-	if !c.S3() { // WebDAV's own: nothing of an S3 setup left behind
-		if !c.Azure() {
-			c.Endpoint = ""
-		}
-		c.Region, c.PathStyle = "", false
-	}
-	if c.Azure() { // a SAS token or key, no user; a SAS URL is its token
-		c.User, c.Password = "", azureToken(c.Password)
-	}
-	if c.GDrive() { // the account is the address's; the sign-in's token
-		email, prefix := gdriveParts(c.URL)
-		c.URL = GDriveAddress(email, strings.Join(prefix, "/"))
-		c.User, c.Password = "", strings.TrimSpace(c.Password)
-	}
-	if !c.GitHub() {
-		c.Branch, c.GitName, c.GitEmail = "", "", ""
-	} else {
-		c.User = ""
-		c.Password = strings.TrimSpace(c.Password)
-	}
+	c.URL, c.User = nutstoreURL, strings.TrimSpace(c.User)
+	c.Endpoint, c.Region, c.PathStyle, c.Container, c.GoogleSignIn = "", "", false, "", ""
+	c.Branch, c.GitName, c.GitEmail = "", "", ""
+	c.Keys, c.SignIns = true, true
 	if err := Check(c); err != nil {
 		return err
-	}
-	if c.S3() && c.User == "" {
-		return errors.New("S3 sync needs an access key ID, and its secret")
 	}
 	// after a sync in progress, which would save its state for the setup it
 	// began with
 	return locked(func() error {
-		if old, ok := Load(); ok {
+		if hasOld {
 			kept, needed := password(old.saved(c), c)
 			if kept {
 				c.Password = old.saved(c).Password
 			}
 			if needed {
-				if c.GitHub() {
-					return errors.New("type a GitHub token for this repository: the saved token is only used with the repository it was given for")
-				}
-				if c.S3() {
-					return fmt.Errorf("type the secret for the access key %s on %s: the one saved is only used with the server and key it was given for", c.User, c.server())
-				}
-				if c.Azure() {
-					return fmt.Errorf("type a SAS token or account key for %s: the one saved is only used with the storage account it was given for", c.server())
-				}
-				if c.GDrive() {
-					return fmt.Errorf("sign in with Google as %s: the sign-in saved is only used with the Google account it was made with", c.server())
-				}
 				who := c.server()
 				if c.User != "" {
 					who = c.User + " on " + who
@@ -607,8 +592,8 @@ func Configure(c Config) error {
 			if c.Passphrase == "" {
 				c.Passphrase = old.Passphrase
 			}
-			// the other kind's server is kept: the one moved from, or the
-			// one kept before
+			// Old server settings are never cleared: keep them for the
+			// user to recover by hand, but never sync to them.
 			c.Other = old.Other
 			c.Servers = maps.Clone(old.Servers)
 			if c.Servers == nil {
@@ -617,42 +602,18 @@ func Configure(c Config) error {
 			if old.Other != nil {
 				c.Servers[strings.ToLower(old.Other.config().Kind())] = *old.Other
 			}
-			c.AutoEvery = old.AutoEvery       // SetAuto's, not the form's
-			c.FollowServer = old.FollowServer // SetFollowServer's, not the form's
-			if old.Kind() != c.Kind() {
+			if old.Legacy() {
 				o := old.where()
 				c.Other = &o
 				c.Servers[strings.ToLower(old.Kind())] = o
 			}
-			delete(c.Servers, strings.ToLower(c.Kind()))
-		}
-		if c.GitHub() && c.Password == "" {
-			return errors.New("GitHub sync needs a token with Contents read and write permission for the repository")
-		}
-		if c.S3() && c.Password == "" {
-			return fmt.Errorf("type the secret for the access key %s", c.User)
-		}
-		if c.Azure() && c.Password == "" {
-			return errors.New("Azure Blob sync needs a SAS token for the container, with Read, Add, Create, Write, Delete and List, or the storage account's key")
-		}
-		if c.GDrive() && c.Password == "" {
-			return errors.New("Google Drive sync needs a sign-in with Google")
+			c.AutoEvery = old.AutoEvery       // SetAuto's, not the form's
+			c.FollowServer = old.FollowServer // SetFollowServer's, not the form's
 		}
 		if c.Passphrase == "" {
 			return errors.New("sync needs a passphrase: the file is sealed with it before it leaves this computer")
 		}
 		if c.Password != "" && c.Passphrase == c.Password {
-			if c.GitHub() {
-				return errors.New("the passphrase is the GitHub token: GitHub receives it, and could open the file with it. Pick a passphrase of its own")
-			}
-			// the server is sent the password (an S3 server holds the
-			// secret): with it, it could open the file
-			if c.S3() {
-				return errors.New("the passphrase is the access key's secret: the S3 server holds it, and could open the file with it. Pick a passphrase of its own")
-			}
-			if c.Azure() {
-				return errors.New("the passphrase is the SAS token or account key: Azure holds it, and could open the file with it. Pick a passphrase of its own")
-			}
 			return errors.New("the passphrase is the server's password: the server is sent the password, and could open the file with it. Pick a passphrase of its own")
 		}
 		b, err := json.MarshalIndent(c, "", "  ")
@@ -663,39 +624,20 @@ func Configure(c Config) error {
 		if err := edit.WriteAtomic(path("sync.json"), b); err != nil {
 			return err
 		}
-		if signIn != "" {
-			signedIn(signIn, true) // sync.json holds its token now, alone
-		}
 		return os.Chmod(path("sync.json"), 0o600)
 	})
 }
 
-// Check is Configure's look at the address (and an S3 endpoint), for a
-// caller to make before asking for the password and passphrase.
+// Check is Configure's look at the address before asking for the
+// password and passphrase.
 func Check(c Config) error {
 	_, err := newRemote(c)
 	return err
 }
 
-// server is the host c's password or secret goes with: the WebDAV
-// address's, the S3 endpoint's (AWS's when none is given), the Azure
-// storage account's Blob service, or the Google account's email.
+// server is the host c's password goes with.
 func (c Config) server() string {
-	if c.GDrive() {
-		email, _ := gdriveParts(c.URL)
-		return email
-	}
 	a := strings.TrimSpace(c.URL)
-	if c.Azure() {
-		account, _, _ := azureParts(c.URL)
-		a = azureEndpoint(c.Endpoint, account)
-	}
-	if c.S3() {
-		if strings.TrimSpace(c.Endpoint) == "" {
-			return "AWS"
-		}
-		a = s3Endpoint(c.Endpoint, "")
-	}
 	if u, err := url.Parse(a); err == nil && u.Host != "" {
 		return u.Host
 	}
@@ -732,25 +674,6 @@ func SavedPassword(c Config) (kept, needed bool) {
 // sameAccount is whether c and o are one user on one server: the password
 // given for one is only ever sent to the other when they are.
 func (c Config) sameAccount(o Config) bool {
-	if c.GitHub() || o.GitHub() {
-		a, ea := newGitHub(c)
-		b, eb := newGitHub(o)
-		return c.GitHub() && o.GitHub() && ea == nil && eb == nil && strings.EqualFold(a.repo, b.repo)
-	}
-	if c.GDrive() || o.GDrive() { // one Google account, whatever the folder
-		ce, _ := gdriveParts(c.URL)
-		oe, _ := gdriveParts(o.URL)
-		return c.GDrive() && o.GDrive() && ce != "" && ce == oe
-	}
-	if c.Azure() || o.Azure() { // one storage account, whatever the container
-		ca, _, _ := azureParts(c.URL)
-		oa, _, _ := azureParts(o.URL)
-		return c.Azure() && o.Azure() && ca == oa && strings.EqualFold(azureEndpoint(c.Endpoint, ca), azureEndpoint(o.Endpoint, oa))
-	}
-	if c.S3() || o.S3() { // one access key at one endpoint, whatever the bucket
-		return c.S3() && o.S3() && strings.TrimSpace(c.User) == strings.TrimSpace(o.User) &&
-			strings.EqualFold(s3Endpoint(c.Endpoint, ""), s3Endpoint(o.Endpoint, ""))
-	}
 	a, err := url.Parse(strings.TrimSpace(c.URL))
 	if err != nil {
 		return false
@@ -798,22 +721,18 @@ type View struct {
 	PassphraseSet bool   `json:"passphraseSet,omitempty"`
 	Keys          bool   `json:"keys"`
 	Agents        bool   `json:"agents"`
-	Kind          string `json:"kind,omitempty"` // "webdav", "s3", "github", "azure" or "drive", when on
+	Kind          string `json:"kind,omitempty"` // "nutstore" when on, or an old kind kept for display
 	Endpoint      string `json:"endpoint,omitempty"`
-	// Container is Azure Blob's container as the portal names it, with
-	// its prefix and no token, and AccountKey whether the saved secret is
-	// the account's key rather than a SAS token (azureView)
+	// Container, Endpoint, Region, PathStyle, Branch, GitName and GitEmail
+	// are old channels' settings, kept for display only.
 	Container  string `json:"container,omitempty"`
 	AccountKey bool   `json:"accountKey,omitempty"`
 	Region     string `json:"region,omitempty"`
 	PathStyle  bool   `json:"pathStyle,omitempty"`
 	Branch     string `json:"branch,omitempty"`
-	// GitName and GitEmail are who GitHub sync commits as, none for
-	// CommitDefault (Config.GitName)
+	// GitName and GitEmail are an old GitHub setup's commit identity.
 	GitName  string `json:"gitName,omitempty"`
 	GitEmail string `json:"gitEmail,omitempty"`
-	// CommitDefault is who GitHub sync commits as when no one is named
-	CommitDefault CommitAs `json:"commitDefault"`
 	Library       bool     `json:"library"`
 	// Skills and MCP: the library's skills and MCP servers go with it
 	// (Config.Skills, MCP)
@@ -825,10 +744,11 @@ type View struct {
 	Usage     bool `json:"usage,omitempty"`
 	SignIns   bool `json:"signIns,omitempty"`
 	// SignInsExcept are the subscriptions whose sign-ins stay out
-	// (Config.SignInsExcept)
+	// (Config.SignInsExcept); kept for an old setup and read-only now
 	SignInsExcept []string `json:"signInsExcept,omitempty"`
 	// SignInsPark is whether this computer keeps its sign-ins that work
-	// on one computer at a time in the file too (Config.SignInsPark)
+	// on one computer at a time in the file too (Config.SignInsPark); kept
+	// for an old setup and read-only now
 	SignInsPark bool `json:"signInsPark,omitempty"`
 	// Parked are the sets of such sign-ins other computers keep there,
 	// which this one can take (TakeParked)
@@ -874,11 +794,9 @@ type View struct {
 	// LibraryLeft and LibraryProblems are the last sync's (state)
 	LibraryLeft     []string `json:"libraryLeft,omitempty"`
 	LibraryProblems []string `json:"libraryProblems,omitempty"`
-	// Drive is whether this build offers Google Drive (GDriveAvailable)
-	Drive bool `json:"drive,omitempty"`
-	// Account is the Google account Google Drive sync is signed in as,
-	// what the page shows where another kind shows its server
-	Account string `json:"account,omitempty"`
+	// PluginProblems is why the last sync couldn't put each plugin in
+	// here, by spec.
+	PluginProblems map[string]string `json:"pluginProblems,omitempty"`
 }
 
 // OtherView is the other kind's server as the Settings page shows it.
@@ -897,18 +815,11 @@ type OtherView struct {
 	GitEmail    string `json:"gitEmail,omitempty"`
 }
 
-// CommitAs is a commit's name and email.
-type CommitAs struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-}
-
 // Status is sync's setup and how the last sync went.
 func Status() View {
 	c, ok := Load()
 	if !ok {
-		return View{Keys: true, Agents: true, Library: true, Skills: true, MCP: true, Providers: true, Settings: true, Profiles: true, CommitDefault: commitDefault,
-			Drive: GDriveAvailable()}
+		return View{Keys: true, Agents: true, Library: true, Skills: true, MCP: true, Providers: true, Settings: true, Profiles: true}
 	}
 	st := loadState()
 	v := View{On: true, URL: c.URL, User: c.User, PasswordSet: c.Password != "", PassphraseSet: c.Passphrase != "",
@@ -916,8 +827,7 @@ func Status() View {
 		Skills: yes(c.Skills), MCP: yes(c.MCP),
 		Providers: c.syncs("providers"), Settings: c.syncs("settings"), Profiles: c.syncs("profiles"),
 		Kind: strings.ToLower(c.Kind()), Endpoint: c.Endpoint, Region: c.Region, PathStyle: c.PathStyle, Branch: c.Branch,
-		GitName: c.GitName, GitEmail: c.GitEmail, CommitDefault: commitDefault,
-		Auto: int(c.auto() / time.Minute), FollowServer: c.FollowServer, Drive: GDriveAvailable(), Account: GDriveAccount(c.URL)}
+		Auto: int(c.auto() / time.Minute), FollowServer: c.FollowServer}
 	if st.Key == stateKey(c) {
 		v.Last = st.Last
 		v.Undo = st.Undo != "" && isFile(st.Undo)
@@ -933,6 +843,9 @@ func Status() View {
 		if c.library() {
 			// one settled since (Update fetched the skill) isn't said
 			v.LibraryLeft, v.LibraryProblems = st.LibraryLeft, said(library.Unsettled(st.LibraryProblems))
+		}
+		if c.syncs("providers") {
+			v.PluginProblems = st.PluginProblems
 		}
 		if !st.Last.IsZero() {
 			if ps, err := provider.Stored(); err == nil {
@@ -951,16 +864,15 @@ func Status() View {
 			}
 		}
 	}
-	v.Usage, v.SignIns, v.SignInsExcept, v.ProviderSettingsHere = c.Usage, c.SignIns, c.SignInsExcept, c.ProviderSettingsHere
+	// SignInsExcept is a legacy field: all sign-ins are now always carried.
+	v.Usage, v.SignIns, v.SignInsExcept, v.ProviderSettingsHere = c.Usage, c.SignIns, nil, c.ProviderSettingsHere
 	v.AgentFiles, v.SignInsPark = c.AgentFiles, c.SignIns && c.SignInsPark
 	if c.Agents {
 		v.Own = ownFields(st)
 	}
-	v.Container, v.AccountKey = c.azureView()
 	if o := c.Other; o != nil {
 		v.Other = &OtherView{Kind: strings.ToLower(o.config().Kind()), URL: o.URL, User: o.User, PasswordSet: o.Password != "",
 			Endpoint: o.Endpoint, Region: o.Region, PathStyle: o.PathStyle, Branch: o.Branch, GitName: o.GitName, GitEmail: o.GitEmail}
-		v.Other.Container, v.Other.AccountKey = o.config().azureView()
 	}
 	for kind, s := range c.Servers {
 		if v.Servers == nil {
@@ -968,24 +880,10 @@ func Status() View {
 		}
 		ov := OtherView{Kind: kind, URL: s.URL, User: s.User, PasswordSet: s.Password != "",
 			Endpoint: s.Endpoint, Region: s.Region, PathStyle: s.PathStyle, Branch: s.Branch, GitName: s.GitName, GitEmail: s.GitEmail}
-		ov.Container, ov.AccountKey = s.config().azureView()
 		v.Servers[kind] = ov
 	}
 	return v
 }
-
-// azureView is an Azure Blob setup's container address, as the Settings
-// form shows it, and whether its secret is the account's key; none for
-// another kind.
-func (c Config) azureView() (container string, accountKey bool) {
-	if !c.Azure() {
-		return "", false
-	}
-	_, key, _ := azureSecret(c.Password)
-	return c.AzureContainerURL(), key != nil
-}
-
-var commitDefault = CommitAs{DefaultCommitName, DefaultCommitEmail}
 
 // Dismiss clears the notice, and with a restore's, its undo.
 func Dismiss() error {
@@ -1017,15 +915,9 @@ func saveState(st state) {
 	edit.WriteAtomic(path("sync-state.json"), b)
 }
 
-// stateKey is the setup the state is for: an S3 endpoint too, when there is one
+// stateKey is the setup the state is for.
 func stateKey(c Config) string {
 	k := c.URL
-	if c.Endpoint != "" {
-		k += "\x00" + c.Endpoint
-	}
-	if c.GitHub() {
-		k += "\x00" + c.Branch
-	}
 	return sum([]byte(k + "\x00" + c.User + "\x00" + c.Passphrase))
 }
 
@@ -1235,6 +1127,13 @@ func run(ctx context.Context, first time.Duration) {
 		}
 		t.Reset(poll)
 		cfg, ok := Load()
+		if ok && cfg.Legacy() {
+			if msg := fmt.Sprint(reconfigure(cfg)); msg != last {
+				log.Printf("sync: %s", msg)
+				last = msg
+			}
+			continue
+		}
 		every := cfg.auto()
 		if !ok || every == 0 {
 			continue
@@ -1267,7 +1166,7 @@ func run(ctx context.Context, first time.Duration) {
 }
 
 func collect(c Config) (backup.Bundle, error) {
-	b, err := backup.Collect(c.Keys, "magpie")
+	b, err := backup.Collect(true, "magpie")
 	if b.Settings == nil {
 		s := settings.Load()
 		b.Settings = &s
@@ -1281,16 +1180,9 @@ func collect(c Config) (backup.Bundle, error) {
 	if !c.library() {
 		b.Library = nil
 	}
-	if err == nil && c.SignIns {
-		if serr := backup.WithSignIns(&b); serr != nil {
-			return b, fmt.Errorf("the sign-ins couldn't be read: %w", serr)
-		}
-		// the subscriptions left out here never go up
-		b.SignIns, _ = b.SignIns.Except(c.SignInsExcept)
+	if err == nil {
 		// and the ones a copy can't carry, kept for this computer alone
-		if perr := withParked(c, &b); perr != nil {
-			return b, fmt.Errorf("the sign-ins couldn't be read: %w", perr)
-		}
+		_ = withParked(c, &b)
 	}
 	if err == nil && c.AgentFiles {
 		backup.WithAgentFiles(&b)
@@ -1320,8 +1212,14 @@ func hashes(b backup.Bundle) map[string]string {
 	if len(b.GroupOrder) > 0 { // as before it, when never arranged
 		providers = append(providers, map[string][]string{"groupOrder": b.GroupOrder})
 	}
-	if b.Plugins != nil && len(*b.Plugins) > 0 { // as before them, without one
-		providers = append(providers, map[string][]plugin.Entry{"plugins": *b.Plugins})
+	plugins := backup.PluginStateOf(b)
+	if len(plugins.Plugins) > 0 || len(plugins.Config) > 0 || len(plugins.Prefer) > 0 {
+		// as before config and prefer travelled, when neither is there
+		if plugins.Config == nil && plugins.Prefer == nil {
+			providers = append(providers, map[string][]plugin.Entry{"plugins": plugins.Plugins})
+		} else {
+			providers = append(providers, map[string]plugin.State{"pluginState": plugins})
+		}
 	}
 	if b.Proxies != nil && len(*b.Proxies) > 0 { // as before them, without one
 		providers = append(providers, map[string][]settings.NamedProxy{"proxies": *b.Proxies})
@@ -1412,8 +1310,9 @@ func unset(b backup.Bundle, p string) bool {
 	case "providers":
 		// the providers' pictures and their order name providers: with
 		// none, nothing of them is left to keep
+		plugins := backup.PluginStateOf(b)
 		return len(b.Providers) == 0 && len(b.Groups) == 0 && (b.Proxies == nil || len(*b.Proxies) == 0) &&
-			(b.Plugins == nil || len(*b.Plugins) == 0)
+			len(plugins.Plugins) == 0 && len(plugins.Config) == 0 && len(plugins.Prefer) == 0
 	case "settings":
 		if b.GatewayKeys != nil && slices.ContainsFunc(*b.GatewayKeys, func(k access.Key) bool { return !k.LAN }) {
 			return false // the LAN key is each computer's own default one
@@ -1523,7 +1422,7 @@ func take(to *backup.Bundle, from backup.Bundle, part string) {
 			}
 		}
 		to.Providers, to.Icons, to.Groups, to.Order, to.GroupOrder = ps, from.Icons, from.Groups, from.Order, from.GroupOrder
-		to.Plugins = from.Plugins
+		backup.SetPluginState(to, backup.PluginStateOf(from))
 		if from.Proxies != nil { // the saved proxies the providers name, their passwords as the keys are
 			px := slices.Clone(*from.Proxies)
 			if !keys && to.Proxies != nil && (to.Keys || (to.ProvidersKeys != nil && *to.ProvidersKeys)) {
@@ -1545,11 +1444,6 @@ func take(to *backup.Bundle, from backup.Bundle, part string) {
 			copy := *s
 			copy.LANKey, copy.LANKeyID = to.Settings.LANKey, to.Settings.LANKeyID
 			copy.GitHubToken = to.Settings.GitHubToken
-			// each with the server it goes to (backup.Restore)
-			copy.BarkServer, copy.BarkKey = to.Settings.BarkServer, to.Settings.BarkKey
-			copy.TelegramToken, copy.TelegramChat, copy.TelegramAPI, copy.DiscordWebhook = to.Settings.TelegramToken, to.Settings.TelegramChat, to.Settings.TelegramAPI, to.Settings.DiscordWebhook
-			copy.PushoverToken, copy.PushoverUser = to.Settings.PushoverToken, to.Settings.PushoverUser
-			copy.DingTalkWebhook, copy.DingTalkSecret, copy.ServerChanKey = to.Settings.DingTalkWebhook, to.Settings.DingTalkSecret, to.Settings.ServerChanKey
 			s = &copy
 		}
 		if s != nil {
@@ -1613,7 +1507,7 @@ func changed(part string, keys bool) time.Time {
 		return library.AgentFilesChanged()
 	}
 	var t time.Time
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		if m := mtime(a.Path); m.After(t) {
 			t = m
 		}
@@ -1626,7 +1520,7 @@ func changed(part string, keys bool) time.Time {
 // (ManTouMT, #9123). bring keeps the order here where another computer's
 // says none, which from a copy of this one's is the order never arranged.
 func bringBack(kept backup.Bundle, part string, own map[string]bool) error {
-	if err := bring(kept, part, own); err != nil || part != "providers" {
+	if err := bring(kept, part, own, nil); err != nil || part != "providers" {
 		return err
 	}
 	return errors.Join(provider.PutBackOrder(kept.Order), provider.PutBackGroupOrder(kept.GroupOrder))
@@ -1634,8 +1528,10 @@ func bringBack(kept backup.Bundle, part string, own map[string]bool) error {
 
 // bring puts the server's part in here: providers and profiles mirrored,
 // so what went elsewhere goes here too. The providers here keep their
-// settings when own has them (withSettings).
-func bring(b backup.Bundle, part string, own map[string]bool) error {
+// settings when own has them (withSettings). A plugin it can't put in is
+// said in st, which the caller saves for the Settings page; a preview
+// writes nothing and gets no problems.
+func bring(b backup.Bundle, part string, own map[string]bool, st *state) error {
 	switch part {
 	case "providers":
 		// the saved proxies first: the providers' "@id" choices name them,
@@ -1669,10 +1565,20 @@ func bring(b backup.Bundle, part string, own map[string]bool) error {
 		}
 		// the plugins the providers come from, added here; never taken
 		// away, and one that can't be added is said, not a failed sync
-		if b.Plugins != nil {
-			if _, failed := addPlugins(*b.Plugins); len(failed) > 0 {
+		if plugins := backup.PluginStateOf(b); len(plugins.Plugins) > 0 || len(plugins.Config) > 0 || len(plugins.Prefer) > 0 {
+			if _, failed := addPluginState(plugins); len(failed) > 0 {
 				for spec, err := range failed {
 					log.Printf("sync: plugin %s: %s", spec, err)
+				}
+				if st != nil {
+					problems := maps.Clone(st.PluginProblems)
+					if problems == nil {
+						problems = map[string]string{}
+					}
+					for spec, err := range failed {
+						problems[spec] = err.Error()
+					}
+					st.PluginProblems = problems
 				}
 			}
 		}
@@ -2021,6 +1927,7 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 		if c.syncs("providers") {
 			st.Plugins = pluginNames(local.Plugins)
 		}
+		st.PluginProblems = nil
 		st.Off = c.left()
 		st.LibraryLeft = nil
 		if c.library() {
@@ -2126,12 +2033,13 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 	// too, and not brought back by the part that carries them
 	// providers not synced: their plugins neither (they ride that part)
 	var goneHere, goneThere []string
+	localPlugins, remotePlugins := backup.PluginStateOf(local), backup.PluginStateOf(remote)
 	if c.syncs("providers") {
-		goneHere, goneThere = pluginPlan(st.Plugins, local.Plugins, remote.Plugins)
+		goneHere, goneThere = pluginPlan(st.Plugins, &localPlugins.Plugins, &remotePlugins.Plugins)
 	}
-	if len(goneHere) > 0 && remote.Plugins != nil {
-		kept := without(*remote.Plugins, goneHere)
-		remote.Plugins = &kept
+	if len(goneHere) > 0 && remotePlugins.Plugins != nil {
+		remotePlugins = pluginStateWithout(remotePlugins, goneHere)
+		backup.SetPluginState(&remote, remotePlugins)
 	}
 	merged := remote
 	// the server's file as the last sync left it, for joining providers
@@ -2303,7 +2211,7 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 			}
 			continue
 		}
-		if err := bring(remote, p, afterW); err != nil {
+		if err := bring(remote, p, afterW, st); err != nil {
 			return fmt.Errorf("bringing in the %s: %w", p, err)
 		}
 	}
@@ -2345,9 +2253,11 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 			stuck = append(stuck, name)
 		}
 	}
-	if gone := slices.Concat(goneHere, goneThere); len(gone) > 0 && merged.Plugins != nil {
-		kept := without(*merged.Plugins, gone)
-		merged.Plugins = &kept
+	if gone := slices.Concat(goneHere, goneThere); len(gone) > 0 {
+		mergedPlugins := backup.PluginStateOf(merged)
+		if mergedPlugins.Plugins != nil {
+			backup.SetPluginState(&merged, pluginStateWithout(mergedPlugins, gone))
+		}
 	}
 	// the server's file is in; what is pushed next counts as changed here
 	// until the push is done
@@ -2374,12 +2284,8 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 	var signInsStay []string
 	if c.SignIns {
 		var plan provider.SignInPlan
-		// the server's of the subscriptions left out here: not put in
-		// here, and going on up as they were, for the others
-		theirs, held := remote.SignIns.Except(c.SignInsExcept)
-		theirs = theirs.LetGo(letGo(st.SignInsKept, local.SignIns))
+		theirs := remote.SignIns.LetGo(letGo(st.SignInsKept, local.SignIns))
 		merged.SignIns, plan, shared = provider.MergeSignIns(local.SignIns, theirs, st.SignIns)
-		merged.SignIns = merged.SignIns.With(held)
 		res, err := provider.ApplySignIns(plan)
 		if err != nil {
 			return fmt.Errorf("bringing in the sign-ins: %w", err)
@@ -2452,11 +2358,13 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 		st.SignInsKept = local.SignIns.Kept()
 	}
 	st.Plugins = nil
-	if merged.Plugins != nil && c.syncs("providers") {
+	st.PluginProblems = nil
+	mergedPlugins := backup.PluginStateOf(merged)
+	if mergedPlugins.Plugins != nil && c.syncs("providers") {
 		// on both sides now; a removal that failed here stays known, so
 		// the next sync tries it again
-		both := slices.DeleteFunc(pluginNames(local.Plugins), func(n string) bool {
-			return !slices.Contains(pluginNames(merged.Plugins), n)
+		both := slices.DeleteFunc(pluginNamesFrom(backup.PluginStateOf(local).Plugins), func(n string) bool {
+			return !slices.Contains(pluginNamesFrom(mergedPlugins.Plugins), n)
 		})
 		st.Plugins = append(both, stuck...)
 	}
@@ -2482,6 +2390,26 @@ func pluginNames(es *[]plugin.Entry) []string {
 		out = append(out, plugin.Name(e.Spec))
 	}
 	return out
+}
+
+func pluginNamesFrom(es []plugin.Entry) []string {
+	return pluginNames(&es)
+}
+
+// pluginStateWithout is s less the plugins named, their provider bindings
+// from Prefer with them: a binding to a removed plugin would point away.
+func pluginStateWithout(s plugin.State, names []string) plugin.State {
+	gone := map[string]bool{}
+	for _, n := range names {
+		gone[n] = true
+	}
+	for id, spec := range s.Prefer {
+		if gone[plugin.Name(spec)] {
+			delete(s.Prefer, id)
+		}
+	}
+	s.Plugins = without(s.Plugins, names)
+	return s
 }
 
 // without is es less the plugins named.

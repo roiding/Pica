@@ -54,8 +54,9 @@ func TestSyncBringsSavedProxies(t *testing.T) {
 			fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 			srv := httptest.NewServer(fake)
 			defer srv.Close()
+			useNutstoreServer(t, srv)
 			ctx := context.Background()
-			cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: keys}
+			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: keys}
 			a, b := newComputer(t), newComputer(t)
 			sync := func(c computer) {
 				t.Helper()
@@ -138,8 +139,9 @@ func putsInOlderSyncs(t *testing.T, cond bool) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, cond: cond}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 	a, b := newComputer(t), newComputer(t)
 	sync := func(c computer) {
 		t.Helper()
@@ -211,8 +213,9 @@ func TestRestoreBringsSavedProxies(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 	a, b := newComputer(t), newComputer(t)
 
 	a.use(t)

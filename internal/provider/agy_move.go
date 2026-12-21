@@ -113,7 +113,7 @@ const (
 
 // AgyTUIID and AgyTUIPackage are the plugin new Antigravity sign-ins go
 // through, the only one magpie suggests for Antigravity (the owner,
-// 12-11: 只建议用 agy-tui): `magpie accounts add antigravity` adds it
+// 12-11: 只建议用 agy-tui): `pica accounts add antigravity` adds it
 // when it isn't here (#7828), and the withdrawn plugin's line points to
 // it.
 const (

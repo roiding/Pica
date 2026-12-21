@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie quota auto-reset days sets the days a reset used by itself may
+// pica quota auto-reset days sets the days a reset used by itself may
 // have left (shangyuan0818 on X), says it alone, puts back the default,
 // and refuses a range it can't read or out of order, writing nothing then.
 func TestQuotaResetDaysCmd(t *testing.T) {

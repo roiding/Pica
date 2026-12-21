@@ -2,7 +2,7 @@ package cli
 
 import "testing"
 
-// magpie web on loopback behind a reverse proxy (#1479) prints the proxy's
+// pica web on loopback behind a reverse proxy (#1479) prints the proxy's
 // link with the key when told the proxy's address, so nobody joins
 // "/?k=…" onto it by hand: MAGPIE_WEB_URL, else MAGPIE_PUBLIC_URL with no
 // port, or https on a port while magpie serves http (#8014); one with a
@@ -39,7 +39,7 @@ func TestWebProxyLink(t *testing.T) {
 	}
 }
 
-// `magpie web` opens the app's page when the app serves it on the port it
+// `pica web` opens the app's page when the app serves it on the port it
 // would take, and starts its own on any other.
 func TestWebSamePort(t *testing.T) {
 	for _, c := range []struct {

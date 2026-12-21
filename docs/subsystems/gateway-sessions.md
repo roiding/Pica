@@ -45,11 +45,10 @@ Each session carries its first and last request time, models, day buckets,
 tokens, cost, and how many models had no price. The projection is rebuilt
 from the ledger when the log or prices change, and dropped when the page has
 been idle; `ForgetGatewaySessions` releases the kept copy. No full gateway
-conversation is stored. Desktop, Pi-Desktop, and Orca can associate a
-metadata-only title with a gateway session ID; that does not create a usage
-row or make the session resumable. Subagent, parent, and root identity are
-request metadata in the request ledger; the session projection itself has no
-role or parent-session aggregate.
+conversation is stored. Pica does not read a client's metadata for a title
+either: a gateway session is titled by its ID. Subagent, parent, and root
+identity are request metadata in the request ledger; the session projection
+itself has no role or parent-session aggregate.
 
 ## Which agents' sessions magpie reads
 
@@ -70,6 +69,37 @@ Pica has no full gateway conversation recording. Requests are logged for
 usage, routing, and debugging; that is separate from recording a
 conversation. There is no transcript, search, export, carry-over, restore, or
 delete flow for a recorded gateway conversation.
+
+## On-demand request debugging
+
+Request debugging is off by default. An agent turns it on through the
+Settings MCP `request_debug` tool (`on`, `off`, `status`, `list`, `get`,
+`export`); the Usage page's Request debug switch and its Copy/Export
+controls are the manual equivalent through `GET`/`POST /api/debug/status`,
+`GET /api/debug/requests` and `POST /api/debug/export`. While on, one
+process-wide `usage.Observer` registered once by
+[`internal/requestdebug/service.go`](../../internal/requestdebug/service.go)
+collects redacted request and reply bodies, attempts and errors for requests
+Pica serves; switching it off keeps that observer and stops asking for
+bodies. The records stay in Pica's cache under `request-debug/` and are
+exported to a local file. Nothing reads a client's native history, and no
+debug data leaves the machine. Pica keeps at most the 200 most recent
+records, pruning older ones after each saved capture. Turning it off
+discards in-memory captures and stops collection; there is no automatic
+timeout, and the agent must explicitly turn it off.
+
+Request debugging is separate from the local request archive:
+`RequestDebug`/`gateway.requestDebug` and `RequestArchiveLocal`/
+`gateway.archive` have distinct switch routes, storage and sizes. A
+directory, serialization or file write failure while saving a capture stays
+in `DebugStatus.Error` (`gateway.requestDebug.error` and
+`GET /api/debug/status`) until a later successful save or a switch change;
+`get`, `list` and `export` return read, parse and write errors to their
+callers rather than treating a failed read as an empty result. The GUI and
+gateway-only (`nogui`) builds share this implementation: the Settings MCP
+tool reaches the same state through the bridge in
+[`internal/requestdebug`](../../internal/requestdebug/requestdebug.go), so
+it never reports success from an empty fallback.
 
 ## Usage over the gateway, and subagents
 

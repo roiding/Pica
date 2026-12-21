@@ -15,13 +15,12 @@ import (
 	"github.com/yetone/magpie/internal/gui"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/proc"
-	"github.com/yetone/magpie/internal/stats"
 )
 
-// webAddr is where `magpie web` listens unless told: beside the gateway.
+// webAddr is where `pica web` listens unless told: beside the gateway.
 const webAddr = "127.0.0.1:4430"
 
-// webCmd: magpie web [--addr host:port] [--lan] [--no-open] [--gateway]
+// webCmd: pica web [--addr host:port] [--lan] [--no-open] [--gateway]
 // [--tls-cert <file> --tls-key <file>] —
 // the app's window in a browser, for a computer that can't show the app;
 // --gateway shows it in gateway mode (gui.WebGateway) unless Settings says
@@ -47,7 +46,7 @@ func webCmd(args []string) error {
 		case a == "--gateway":
 			gui.WebGateway.Store(true)
 		default:
-			return fmt.Errorf("magpie web: unknown %q · magpie web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>], MAGPIE_WEB_KEY to keep one key", a)
+			return fmt.Errorf("pica web: unknown %q · pica web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>], MAGPIE_WEB_KEY to keep one key", a)
 		}
 	}
 	if lan && addr == webAddr {
@@ -59,7 +58,7 @@ func webCmd(args []string) error {
 	if a, k := daemon.Web(); a != "" && gateway.ServedBy().Running {
 		link := webLink(a, k)
 		fmt.Println(green.Render("●"), "the magpie service serves this page:", bold.Render(link))
-		fmt.Println(muted.Render("  magpie daemon web off turns it off"))
+		fmt.Println(muted.Render("  pica daemon web off turns it off"))
 		if open {
 			openInBrowser(link)
 		}
@@ -80,8 +79,8 @@ func webCmd(args []string) error {
 	// version manager put on PATH only in the shell's profile, as the app's
 	// does: a service or autostart has none of it (#3803)
 	proc.UserPath()
-	// a container's `magpie web` (the Docker docs' command) is its PID 1
-	// as `magpie serve` is, and is left the processes its children leave
+	// a container's `pica web` (the Docker docs' command) is its PID 1
+	// as `pica serve` is, and is left the processes its children leave
 	// behind: a plugin's backend whose host ended stayed <defunct>, and
 	// the plugin took it for still running (swang20201 on X)
 	proc.KeepReaping(context.Background())
@@ -101,7 +100,7 @@ func webCmd(args []string) error {
 		// (the app, the service) reads them itself
 		go library.KeepBorrowing(context.Background(), 30*time.Second)
 	} else {
-		// another magpie has the gateway (the service, magpie serve, the
+		// another magpie has the gateway (the service, pica serve, the
 		// app): this page shows its settings and accounts, read from the
 		// same files, and takes the gateway up when that one stops
 		o := gateway.ServedBy()
@@ -111,7 +110,7 @@ func webCmd(args []string) error {
 		}
 		fmt.Println(muted.Render("  the gateway on " + gateway.URL() + " is served by " + who + "; this page shows the same settings and accounts, and serves the gateway once that one stops"))
 		if st, err := daemon.Get(); err == nil && st.Running {
-			fmt.Println(muted.Render("  to have the service serve this page itself: magpie daemon web on"))
+			fmt.Println(muted.Render("  to have the service serve this page itself: pica daemon web on"))
 		}
 	}
 	printWeb(w)
@@ -144,7 +143,7 @@ func answers(addr string) bool {
 
 // printWeb prints where a started page is, and what its link carries.
 func printWeb(w *gui.Web) {
-	fmt.Println(green.Render("●"), "magpie web on", bold.Render(w.Link))
+	fmt.Println(green.Render("●"), "pica web on", bold.Render(w.Link))
 	if w.BoxLink != "" {
 		fmt.Println(muted.Render("  the LazyCat box's administrators, signed in to the box, open"), w.BoxLink, muted.Render("without the key"))
 	}
@@ -216,9 +215,9 @@ func proxyLink(key string) string {
 	return ""
 }
 
-// serveCmd: magpie serve [--web[=host:port]] — the gateway, and with
-// --web magpie web's page from the same process: what the service runs
-// (`magpie daemon install --web`), so the page shows the gateway that
+// serveCmd: pica serve [--web[=host:port]] — the gateway, and with
+// --web pica web's page from the same process: what the service runs
+// (`pica daemon install --web`), so the page shows the gateway that
 // serves the agents, its routing included (HuanCheng on Discord).
 func serveCmd(args []string) error {
 	args, err := tlsFlags(args)
@@ -233,19 +232,18 @@ func serveCmd(args []string) error {
 		case strings.HasPrefix(a, "--web="):
 			web = strings.TrimPrefix(a, "--web=")
 			if _, _, err := net.SplitHostPort(web); err != nil {
-				return fmt.Errorf("magpie serve: --web=%s isn't host:port", web)
+				return fmt.Errorf("pica serve: --web=%s isn't host:port", web)
 			}
 		default:
-			return fmt.Errorf("magpie serve: unknown %q · magpie serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]", a)
+			return fmt.Errorf("pica serve: unknown %q · pica serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]", a)
 		}
 	}
-	proc.UserPath() // as magpie web's (#3803)
+	proc.UserPath() // as pica web's (#3803)
 	proc.KeepReaping(context.Background())
-	softMemoryLimit() // as magpie web's
+	softMemoryLimit() // as pica web's
 	if web == "" {
 		return serve()
 	}
-	go stats.Run(version, "serve")
 	// the models a Remote magpie's agents are on, as the app follows them
 	go agent.KeepFollowingRemote(context.Background(), 30*time.Second)
 	// and a Remote magpie's skills and prompts (frankittee)

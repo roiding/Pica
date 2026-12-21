@@ -90,7 +90,8 @@ func nutstoreServer(t *testing.T, cut bool) (*nutstoreDAV, Config) {
 	}}, cut: cut}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	return f, Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
+	useNutstoreServer(t, srv)
+	return f, Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true, Usage: true}
 }
 
 // #1259: on 坚果云 every usage write came back "the WebDAV server kept 0 of

@@ -94,9 +94,12 @@ func TestBackupLeavesLibraryParts(t *testing.T) {
 // all of it back.
 func TestAutoBackupLeavesLibraryParts(t *testing.T) {
 	autoHome(t)
+	if err := SaveAuto(AutoConfig{Passphrase: autoPass}); err != nil {
+		t.Fatal(err)
+	}
 	os.MkdirAll(filepath.Join(os.Getenv("HOME"), ".claude"), 0o755)
 	partsServer(t, "notes", "/usr/local/bin/notes-mcp")
-	if err := SaveAuto(AutoConfig{NoMCP: true}); err != nil {
+	if err := SaveAuto(AutoConfig{NoMCP: true, Passphrase: autoPass}); err != nil {
 		t.Fatal(err)
 	}
 	if v := AutoStatus(); !v.Skills || v.MCP {
@@ -113,8 +116,8 @@ func TestAutoBackupLeavesLibraryParts(t *testing.T) {
 	if f.Version != 2 {
 		t.Fatalf("the file's version: %d", f.Version)
 	}
-	var in Bundle
-	if err := json.Unmarshal(f.Bundle, &in); err != nil {
+	in, err := Open(f.Sealed, autoPass)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if in.Library == nil || len(in.Library.MCP) != 0 || !in.Library.Leaves(library.PartMCP) {
@@ -133,8 +136,10 @@ func TestAutoBackupLeavesLibraryParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var was Bundle
-	json.Unmarshal(bf.Bundle, &was)
+	was, err := Open(bf.Sealed, autoPass)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if bf.Version != 1 || was.Library == nil || len(was.Library.MCP) != 1 {
 		t.Fatalf("the backup before the restore: version %d, %+v", bf.Version, was.Library)
 	}

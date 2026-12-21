@@ -7,8 +7,10 @@
 //   hidden while the Library isn't ticked. Unticked, Save posts mcp false
 //   and nothing for skills; opened again, Advanced is open and MCP servers
 //   unticked; ticked again, Save posts mcp true.
-// - Export and Import: an Advanced fold under the ticks, folded, gone
-//   while the library isn't ticked; each posts skills and mcp as ticked.
+// - Export and Import: an Advanced fold under the ticks, folded; Import's
+//   is gone while the library isn't ticked, while Export's stays for Move the
+//   sign-ins and hides only Skills and MCP servers; each posts skills and mcp
+//   as ticked.
 // - Back up by itself: a row whose options post skills and mcp, and whose
 //   line says what a restore keeps.
 // In all five languages, at 1100 and 420px, Chromium and WebKit, nothing
@@ -29,7 +31,7 @@ const tr = (lang, k, vars = {}) => {
   return s.replace(/\{(\w+)\}/g, (_, v) => vars[v]);
 };
 
-const base = { on: true, kind: "webdav", url: "https://dav.example.invalid/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, skills: true, mcp: true, memory: true, last: new Date(Date.now() - 60000).toISOString() };
+const base = { on: true, kind: "webdav", url: "https://dav.jianguoyun.com/dav/", user: "me", passwordSet: true, passphraseSet: true, keys: true, agents: true, library: true, skills: true, mcp: true, last: new Date(Date.now() - 60000).toISOString() };
 
 function serve(lang, posts) {
   const settings = {
@@ -142,6 +144,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await mcp.waitFor({ state: "visible" });
         await click(mcp);
         await noneWider(page);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         let saved = await waitPosts("/api/davsync/save", 1);
         assert.equal(saved.mcp, false);
@@ -155,6 +158,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await mcp.isChecked(), false);
         assert.equal(await sk.isChecked(), true);
         await click(mcp);
+        await form.locator("input[type=password]").last().fill("correct horse");
         await click(form.locator("button.primary"));
         saved = await waitPosts("/api/davsync/save", 2);
         assert.equal(saved.mcp, true, "turned back on, not sent");
@@ -168,7 +172,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await parts.evaluate((d) => d.open), false, "Export's Advanced open");
         const exLib = tickIn(form, w("With the library: instructions, MCP servers, skills, hooks, subagents and Claude plugins"));
         await click(exLib);
-        assert.equal(await parts.isVisible(), false, "Export's Advanced with the library unticked");
+        assert.equal(await parts.isVisible(), true, "Export's Advanced hidden with the library unticked");
+        await click(parts.locator("summary"));
+        assert.equal(await parts.evaluate((d) => d.open), true, "Export's Advanced did not open");
+        assert.equal(await tickIn(parts, w("Skills")).isVisible(), false, "Skills shows with the library unticked");
+        assert.equal(await tickIn(parts, w("MCP servers")).isVisible(), false, "MCP servers shows with the library unticked");
+        assert.equal(await parts.locator("label.tick.sync-move-signins").isVisible(), true, "Move the sign-ins hidden with the library unticked");
+        await click(parts.locator("summary"));
         await click(exLib);
         await click(parts.locator("summary"));
         await click(tickIn(parts, w("Skills")));

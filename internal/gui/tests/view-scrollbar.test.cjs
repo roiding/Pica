@@ -77,7 +77,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     });
     assert.equal(foot, 8, "a wide page's bar across its foot is as thin as the one at its side");
     // and so does any box that scrolls inside a page, not only the page:
-    // Agents' install commands had the engine's thick grey bar (the owner)
+    // Agents' CLI versions had the engine's thick grey bar (the owner)
     const inner = await page.evaluate(() => {
       const code = document.createElement("code");
       code.className = "ag-install-cmd";

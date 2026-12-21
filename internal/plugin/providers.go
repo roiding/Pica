@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lastgood"
 	"github.com/yetone/magpie/internal/settings"
@@ -168,6 +169,15 @@ type Model struct {
 	// setting or a key's list naming one is this model's, and a request
 	// for one still reaches the plugin's fetch under that id.
 	Former []string `json:"former,omitempty"`
+	// RouteFields are a provider plugin's own values for extra routing
+	// fields (m.routeFields). They stay opaque JSON and reach a strategy
+	// only when that strategy declares the matching name.
+	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
+	// Peak is the plugin's explicit peak-hour metadata for this model
+	// (m.peak): multiplier, timezone, weekday windows and excluded dates.
+	// Optional and validated by the core; nil for an older plugin or invalid
+	// data.
+	Peak *catalog.PeakSchedule `json:"peak,omitempty"`
 }
 
 // Provider is a provider a plugin signs in to.
@@ -238,7 +248,10 @@ type Provider struct {
 	// with the agent's bytes (the model alone named as the plugin knows
 	// it), its path's query and its headers, none of magpie's changes;
 	// the reply goes back as it came (gateway/plugin_as_sent.go).
-	Passthrough bool    `json:"passthrough,omitempty"`
+	Passthrough bool `json:"passthrough,omitempty"`
+	// RouteFields are extra routing fields on the provider's config hook
+	// entry (cfg.routeFields).
+	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
 	SignedIn    bool    `json:"signedIn"`
 	AuthType    string  `json:"authType"`
 	AccountID   string  `json:"accountId"`
@@ -423,6 +436,10 @@ type Account struct {
 	ListKept  bool     `json:"-"` // the last good list, kept as Provider.ListKept says
 	FellBack  bool     `json:"fellBack,omitempty"`
 	ListError string   `json:"listError,omitempty"`
+	// RouteFields are the plugin's own routing values for this account,
+	// by model id ("" for every model). They are opaque here and reach a
+	// strategy only when it asks for their names.
+	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
 }
 
 var (
@@ -1428,6 +1445,7 @@ type storedAuth struct {
 	Metadata  struct {
 		Email string `json:"email"`
 	} `json:"metadata"`
+	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
 }
 
 // RenewAt is when the sign-in kept under key, an account of p, comes due
@@ -1501,6 +1519,7 @@ func accountsOf(auth map[string]storedAuth, provider string) []Account {
 		}
 		who := firstNonEmpty(a.AccountID, a.Metadata.Email, a.Email)
 		acct := Account{Key: k, Type: a.Type, AccountID: who}
+		acct.RouteFields = a.RouteFields
 		if a.Type == "api" && len(a.Key) >= 12 {
 			acct.Hint = a.Key[len(a.Key)-4:]
 		}

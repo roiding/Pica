@@ -13,7 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// syncedPair is two computers syncing through one fake S3, with a Remote
+// syncedPair is two computers syncing through one fake WebDAV server, with a Remote
 // magpie both are connected to, whose list the test sets.
 type syncedPair struct {
 	a, b computer
@@ -23,7 +23,7 @@ type syncedPair struct {
 
 func newSyncedPair(t *testing.T) *syncedPair {
 	t.Helper()
-	f, srv := newFakeS3(t)
+	_, _, cfg := newFakeWebDAV(t)
 	list := &atomic.Value{}
 	list.Store(`{"data":[{"id":"m-alpha"},{"id":"m-beta"},{"id":"m-gamma"}]}`)
 	office := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +35,7 @@ func newSyncedPair(t *testing.T) *syncedPair {
 		w.Write([]byte(list.Load().(string)))
 	}))
 	t.Cleanup(office.Close)
-	s := &syncedPair{a: newComputer(t), b: newComputer(t), list: list, cfg: f.config(srv)}
+	s := &syncedPair{a: newComputer(t), b: newComputer(t), list: list, cfg: cfg}
 
 	// a has the Remote magpie (on this computer's loopback in the test,
 	// synced as one on the LAN is) and another provider, its picks made

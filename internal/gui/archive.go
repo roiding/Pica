@@ -11,24 +11,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/yetone/magpie/internal/davsync"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// archiveStore is the bucket a call is read back from: sync's S3 one, or
+// archiveStore is where a call is read back from: the local archive, or
 // a test's.
 type archiveStore interface {
 	Open(ctx context.Context, name string) (io.ReadCloser, int64, error)
 }
 
-var archiveBucket = func() (archiveStore, bool) {
-	b, ok := davsync.SyncBucket()
-	return b, ok
-}
-
-// localArchive is the archive on this computer, kept while sync has no S3
-// bucket (gateway/archive_local.go).
+// localArchive is the archive on this computer (gateway/archive_local.go).
 var localArchive = func() archiveStore { return gateway.LocalArchive() }
 
 // archivePreviewBody is the most of a body the page is sent to show; a
@@ -70,9 +63,8 @@ func preview(p gateway.ArchivePart) *previewPart {
 }
 
 // openArchive is the call named by r's ?date= and ?id=, as it is read from
-// this computer's archive, or else the bucket, its size, and "<date>-<id>";
-// the error is the page's to show. A call kept here while sync had no
-// bucket is read here after one is set up, and the other way round.
+// this computer's archive, its size, and "<date>-<id>"; the error is the
+// page's to show.
 func openArchive(r *http.Request) (io.ReadCloser, int64, string, error) {
 	date, id := r.URL.Query().Get("date"), r.URL.Query().Get("id")
 	name, ok := gateway.ArchiveName(date, id)
@@ -85,26 +77,14 @@ func openArchive(r *http.Request) (io.ReadCloser, int64, string, error) {
 		}
 		return body, size, date + "-" + id, nil
 	}
-	b, ok := archiveBucket()
-	if !ok {
-		return nil, 0, "", errors.New("Not in the archive on this computer: it is saved just after the call, the oldest are removed past the archive's size, or the save failed (magpie's log says why)")
-	}
-	body, size, err := b.Open(r.Context(), name)
-	if errors.Is(err, davsync.ErrNoObject) {
-		return nil, 0, "", errors.New("Not in the archive yet: it is uploaded just after the call, or the upload failed (magpie's log says why)")
-	}
-	if err != nil {
-		return nil, 0, "", err
-	}
-	return body, size, date + "-" + id, nil
+	return nil, 0, "", errors.New("Not in the archive on this computer: it is saved just after the call, the oldest are removed past the archive's size, or the save failed (magpie's log says why)")
 }
 
 // archiveRoutes are the request archive: its switch on the Usage page, a
-// call read back from this computer or the bucket by its date and id, for
+// call read back from this computer by its date and id, for
 // the Usage and Routing pages, and its file, downloaded whole
-// (gateway/archive.go). With sync to an S3 bucket or an Azure Blob container the switch is
-// RequestArchive, which sync carries to every computer; with none it is
-// RequestArchiveLocal, this computer's own, and calls are kept on its disk.
+// (gateway/archive.go). The switch is RequestArchiveLocal, this computer's
+// own, and calls are kept on its disk.
 func archiveRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/settings/archive", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ On bool }
@@ -112,13 +92,10 @@ func archiveRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		s := settings.Load()
-		if _, ok := davsync.SyncBucket(); ok {
-			s.RequestArchive = in.On
-		} else {
+		if err := settings.Edit(func(s *settings.Settings) error {
 			s.RequestArchiveLocal = in.On
-		}
-		if err := settings.Save(s); err != nil {
+			return nil
+		}); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -148,12 +125,12 @@ func archiveRoutes(mux *http.ServeMux) {
 		}
 		var a gateway.Archived
 		if err := json.Unmarshal(data, &a); err != nil {
-			fail(rw, fmt.Errorf("%s in the bucket is not a request archive: %v", name, err))
+			fail(rw, fmt.Errorf("%s in the archive is not a request archive: %v", name, err))
 			return
 		}
 		writeJSON(rw, archivePreview{ID: a.ID, Call: &a.Call, Request: preview(a.Request), Response: preview(a.Response), Bytes: int64(len(data))})
 	})
-	// the archive's file, whole and as the bucket has it, to the browser
+	// the archive's file, whole and as the archive has it, to the browser
 	// that asks: magpie web's
 	mux.HandleFunc("GET /api/archive/file", func(rw http.ResponseWriter, r *http.Request) {
 		body, size, name, err := openArchive(r)
@@ -186,6 +163,25 @@ func archiveRoutes(mux *http.ServeMux) {
 	})
 }
 
+// archiveJSON is the local request archive as the Usage page shows it: on
+// or off, the folder on this computer, the size it is kept under, and why
+// the last save failed, if it did.
+type archiveJSON struct {
+	On     bool   `json:"on"`
+	Folder string `json:"folder,omitempty"`
+	Cap    int64  `json:"cap,omitempty"` // bytes
+	Error  string `json:"error,omitempty"`
+}
+
+func archiveState() archiveJSON {
+	s := settings.Load()
+	a := archiveJSON{On: s.RequestArchiveLocal, Folder: tilde(gateway.LocalArchive().Dir), Cap: gateway.LocalArchiveCap()}
+	if a.On {
+		a.Error, _ = gateway.ArchiveError()
+	}
+	return a
+}
+
 // saveDownload writes what r reads to dir/<stem><ext>, or <stem>-2<ext>…
 // when that is there: whole, or not at all.
 func saveDownload(dir, stem, ext string, r io.Reader) (string, error) {
@@ -213,30 +209,4 @@ func saveDownload(dir, stem, ext string, r io.Reader) (string, error) {
 		return "", err
 	}
 	return name, nil
-}
-
-// archiveJSON is the request archive as the Usage page shows it: on or
-// off, the bucket it goes to, or, when sync isn't to S3, the folder on this
-// computer, the size it is kept under in either, and why the last upload
-// or save failed, if it did.
-type archiveJSON struct {
-	On     bool   `json:"on"`
-	Bucket string `json:"bucket,omitempty"`
-	Folder string `json:"folder,omitempty"`
-	Cap    int64  `json:"cap,omitempty"` // bytes
-	Error  string `json:"error,omitempty"`
-}
-
-func archiveState() archiveJSON {
-	s := settings.Load()
-	var a archiveJSON
-	if b, ok := davsync.SyncBucket(); ok {
-		a.On, a.Bucket, a.Cap = s.RequestArchive, b.Where(), gateway.BucketArchiveCap()
-	} else {
-		a.On, a.Folder, a.Cap = s.RequestArchiveLocal, tilde(gateway.LocalArchive().Dir), gateway.LocalArchiveCap()
-	}
-	if a.On {
-		a.Error, _ = gateway.ArchiveError()
-	}
-	return a
 }

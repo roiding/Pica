@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// magpie provider refresh-every and auto-include set a provider's list
+// pica provider refresh-every and auto-include set a provider's list
 // schedule and rules (#2135); auto-include takes the listed models its
 // rules match at once, none clears the rules, and a time or a rule magpie
 // can't read is refused and changes nothing.

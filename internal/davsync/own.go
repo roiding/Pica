@@ -405,7 +405,7 @@ func ownFields(st state) []OwnField {
 		return nil
 	}
 	agents := map[string]*agent.Agent{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		agents[a.ID] = a
 	}
 	keys := slices.Sorted(maps.Keys(st.Own))

@@ -168,8 +168,13 @@ so the final container's CPU, memory, PID, user, and network settings do not
 constrain image build steps. The runtime isolation listed above does not sandbox
 `Dockerfile` build steps: a malicious Dockerfile can run arbitrary commands as
 root in its build containers, use the builder's network and caches, and consume
-host resources. Only run commits whose runner and Dockerfile you trust and
-have reviewed.
+host resources. `run.sh` clears Docker's predefined proxy variables
+(`HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY`, `ALL_PROXY`, `NO_PROXY`, and their
+lowercase forms) before `docker build`, so proxy credentials in the host
+environment are not passed into build steps. Docker build steps are not
+Docker-isolated; they remain a trusted build phase on the OCI host before the
+resource-limited test container starts. Only run commits whose runner and
+Dockerfile you trust and have reviewed.
 
 The launcher removes its stopped container explicitly. It does not combine
 detached mode with `--rm`, because automatic removal can race container-ID,
@@ -182,9 +187,10 @@ an image build, first wait for or stop the surviving `docker build` process.
 Then remove `${run_dir}/.runner`; the launcher does not reclaim these on its
 next run.
 
-The launcher serializes runs on the host with `flock` (when available) so two
-full suites do not share the machine or cache. The default cache volume is
-independent of the Mac and host home; remove it with
+Both launchers require `flock` and fail before starting if it is missing; the
+launcher serializes runs on the host so two full suites do not share the
+machine or cache. The default cache volume is independent of the Mac and host
+home; remove it with
 `docker volume rm pica-test-cache` when idle to start cold. Setting
 `PICA_CACHE_DIR` replaces that volume with a host bind mount, and the two
 settings cannot be combined. A bind-mounted cache must be a dedicated directory:
@@ -239,7 +245,7 @@ Every accepted invocation creates a run directory. Instabox defaults to
 ```text
 ${PICA_LOG_DIR:-<runner-state-dir>/runs}/<timestamp>-<mode>-<sha12>-<pid>/
   output.log      # combined runner output; OCI also includes image build output
-  result.txt      # source SHA, runner SHA, repo URL, cache, resource and mode settings, exit and timestamps; OCI adds the image ID read with its runner SHA
+  result.txt      # source SHA, runner SHA, repo URL, cache, scope/targets, resource and mode settings, exit and timestamps; OCI adds the image ID read with its runner SHA
   exit-code       # exact exit code returned by the launcher
   logs/           # clone.log, step logs, ui-<engine>-<batch>.log
 ```
@@ -256,7 +262,10 @@ including when the shell's EXIT trap records an unexpected failure. Both
 launchers record in `result.txt` the cache, the race and Go timeout and any
 `PICA_GO_TEST_RUN` for Go test modes, and the browser, screenshot baseline,
 shard, batch size,
-concurrency, timeout and reporter for UI mode; `run.sh` also records the
+concurrency, timeout and reporter for UI mode. They also record `scope=full`
+for the default complete target set, `scope=targets` for explicit Go/UI paths,
+or `scope=shard` for an unqualified UI shard, with `target_count` and
+shell-quoted `target_1`, `target_2`, ... entries; `run.sh` also records the
 container's CPU, memory, PID and `/dev/shm` limits.
 Both launchers validate every replay setting they will record before installing
 their EXIT and signal traps: Go duration and race in Go test modes; browser,
@@ -324,8 +333,9 @@ silently skipped for missing common tools and GUI tests render CJK text.
 ## Notes
 
 - The image does not build or run the desktop GUI. Go checks use the `nogui`
-  tags; browser regressions use Playwright's own Chromium and WebKit without
-  X11 or a desktop session.
+  tags, so the GTK/Wails desktop and non-Linux native paths remain outside this
+  runner's acceptance boundary; browser regressions use Playwright's own
+  Chromium and WebKit without X11 or a desktop session.
 - `PICA_UI_BATCH_SIZE` and serial concurrency are intentionally conservative
   for a 4-core/8 GB host. On a larger host, raise them only after checking
   memory use; keep the suite serialized per machine as required by Pica's

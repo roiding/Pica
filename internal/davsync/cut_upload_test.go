@@ -65,7 +65,8 @@ func partsOn(fake *fakeDAV) []string {
 func twoComputers(t *testing.T, hs *httptest.Server) (a, b computer) {
 	t.Helper()
 	bg := context.Background()
-	cfg := Config{URL: hs.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
+	useNutstoreServer(t, hs)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true, Agents: true}
 	a, b = newComputer(t), newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
@@ -308,11 +309,12 @@ func TestNoMoveServerIsWrittenStraight(t *testing.T) {
 	m := &methods{Handler: fake}
 	hs := httptest.NewServer(m)
 	defer hs.Close()
+	useNutstoreServer(t, hs)
 	bg := context.Background()
 	a := newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(Config{URL: hs.URL + "/dav/", User: "me", Password: "pw", Passphrase: "horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Now(bg); err != nil {

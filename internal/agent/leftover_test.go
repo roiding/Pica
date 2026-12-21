@@ -74,13 +74,6 @@ func TestCLIMissingDshLeftOnWindows(t *testing.T) {
 	if !dsh.CLIMissing() {
 		t.Fatal("~\\.dsh with no dsh and no DeepSeek Harness Desktop not taken for a leftover on Windows")
 	}
-	missing := false
-	for _, x := range installsOf([]*Agent{dsh}, "windows", "") {
-		missing = missing || x.ID == "dsh" && x.Missing
-	}
-	if !missing {
-		t.Fatal("dsh, its folder left, not offered again on Windows")
-	}
 	judgeFor(t, "darwin")
 	if !dsh.CLIMissing() {
 		t.Fatal("~/.dsh with no dsh and no app not gone when judged for a Mac")
@@ -131,10 +124,6 @@ func TestCLIMissingAgy(t *testing.T) {
 		agy := agyIn(place{home: home})
 		if !agy.Detected() || !agy.CLIMissing() {
 			t.Fatalf("%s: agy's folder alone: detected %v, missing %v", goos, agy.Detected(), agy.CLIMissing())
-		}
-		// nothing to install it with: not offered, though gone
-		for _, x := range installsOf([]*Agent{agy}, goos, "") {
-			t.Fatalf("%s: agy offered: %+v", goos, x)
 		}
 	}
 	for _, at := range []string{

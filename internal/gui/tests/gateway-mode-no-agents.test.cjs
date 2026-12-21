@@ -3,10 +3,10 @@
 // localhost, had no Agents page: with no agent found there magpie web is in
 // gateway mode by itself, which took Agents out of the sidebar and sent
 // ?view=agents to Providers, so there was no page to take the server's
-// agents over from, nor to find how to install one. Gateway mode for no
-// agents here keeps the Agents tab now: the page opens on Providers as
-// before, Agents says none is found and lists the install commands
-// (/api/agents/install, open with no agents), and ?view=agents opens it.
+// agents over from. Gateway mode for no agents here keeps the Agents tab
+// now: the page opens on Providers as before, Agents says none is found
+// and says what to open there (Pica installs no agent), and ?view=agents
+// opens it.
 // Settings' line no longer says there is no Agents page. Started with
 // --gateway, or in a container, it is a gateway alone and Agents stays out.
 // Every language, at 1100px and 420px, Chromium and WebKit; no backend, the
@@ -34,14 +34,6 @@ function settingsPayload(over) {
   };
 }
 
-const INSTALLS = {
-  packageManager: "npm",
-  agents: [
-    { id: "codex", name: "Codex", icon: "codex", commands: [{ via: "npm", command: "npm install -g @openai/codex" }] },
-    { id: "claude", name: "Claude Code", icon: "claude", commands: [{ via: "script", command: "curl -fsSL https://claude.ai/install.sh | bash" }] },
-  ],
-};
-
 // why: what boot.js, the state and Settings say gateway mode is on for
 function server(lang, why) {
   const cur = settingsPayload({ lang, web: true, gatewayMode: "", gatewayOn: true, gatewayWhy: why });
@@ -55,7 +47,6 @@ function server(lang, why) {
       return json({ agents: [], profiles: [], settings: { lang, theme: "light" }, fx: cur.fx, gatewayMode: true, gatewayWhy: why });
     }
     if (url.pathname === "/api/settings") return json(cur);
-    if (url.pathname === "/api/agents/install") return json(INSTALLS);
     if (url.pathname === "/api/plugins/agents") return json([]);
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
@@ -71,11 +62,11 @@ function server(lang, why) {
 }
 
 const L = {
-  en: { none: "No agents found", install: "Install another agent (2)", what: "Only what a gateway for other computers needs: not this computer's agents' settings or sessions", now: "Now on: no agents on this computer", noPage: "no Agents page" },
-  zh: { none: "没有找到 Agent", install: "安装其他 Agent（2）", what: "只显示给其他电脑当网关所需的内容：不显示本机 Agent 的设置和会话", now: "当前开启：本机没有 Agent", noPage: "不显示 Agent 页面" },
-  "zh-TW": { none: "沒有找到 Agent", install: "安裝其他 Agent（2）", what: "只顯示給其他電腦當閘道所需的內容：不顯示本機 Agent 的設定和會話", now: "目前開啟：本機沒有 Agent", noPage: "不顯示 Agent 頁面" },
-  ja: { none: "エージェントが見つかりません", install: "他のエージェントをインストール（2）", what: "他のコンピューターのゲートウェイに必要なものだけ：このコンピューターのエージェントの設定とセッションは表示しません", now: "現在オン：このコンピューターにエージェントがありません", noPage: "エージェントのページ" },
-  de: { none: "Keine Agenten gefunden", install: "Weiteren Agenten installieren (2)", what: "Nur, was ein Gateway für andere Computer braucht: keine Einstellungen oder Sitzungen der Agenten auf diesem Computer", now: "Jetzt an: keine Agenten auf diesem Computer", noPage: "keine Agenten-Seite" },
+  en: { none: "No agents found", how: "Open Codex, Claude Code, OpenCode, Gemini CLI, Pi or DeepSeek Harness, or add an Agent plugin, and Pica will list it here.", what: "Only what a gateway for other computers needs: not this computer's agents' settings or sessions", now: "Now on: no agents on this computer", noPage: "no Agents page" },
+  zh: { none: "没有找到 Agent", how: "打开 Codex、Claude Code、OpenCode、Gemini CLI、Pi 或 DeepSeek Harness，或在插件中添加 Agent，Pica 会在这里列出。", what: "只显示给其他电脑当网关所需的内容：不显示本机 Agent 的设置和会话", now: "当前开启：本机没有 Agent", noPage: "不显示 Agent 页面" },
+  "zh-TW": { none: "沒有找到 Agent", how: "開啟 Codex、Claude Code、OpenCode、Gemini CLI、Pi 或 DeepSeek Harness，或在外掛中加入 Agent，Pica 會在這裡列出。", what: "只顯示給其他電腦當閘道所需的內容：不顯示本機 Agent 的設定和會話", now: "目前開啟：本機沒有 Agent", noPage: "不顯示 Agent 頁面" },
+  ja: { none: "エージェントが見つかりません", how: "Codex、Claude Code、OpenCode、Gemini CLI、Pi、DeepSeek Harness を開くか、プラグインでエージェントを追加すると、ここに表示されます。", what: "他のコンピューターのゲートウェイに必要なものだけ：このコンピューターのエージェントの設定とセッションは表示しません", now: "現在オン：このコンピューターにエージェントがありません", noPage: "エージェントのページ" },
+  de: { none: "Keine Agenten gefunden", how: "Codex, Claude Code, OpenCode, Gemini CLI, Pi oder DeepSeek Harness öffnen oder ein Agenten-Plugin hinzufügen: Pica listet es dann hier.", what: "Nur, was ein Gateway für andere Computer braucht: keine Einstellungen oder Sitzungen der Agenten auf diesem Computer", now: "Jetzt an: keine Agenten auf diesem Computer", noPage: "keine Agenten-Seite" },
 };
 const LANGS = process.env.LANGS ? process.env.LANGS.split(",") : Object.keys(L);
 
@@ -97,7 +88,7 @@ async function open(browser, lang, why, width, url) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  test(`${engine}: no agents here, Agents says how to install one`, async (t) => {
+  test(`${engine}: no agents here, Agents names the six clients and plugin agents`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of LANGS) for (const width of [1100, 420]) {
@@ -115,11 +106,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#agents .empty-state").waitFor();
       assert.deepEqual(await viewShown(page), ["view-agents"], `${where}: Agents opens`);
       assert.equal((await page.locator("#agents .empty-state b").textContent()).trim(), s.none, where);
-      const head = page.locator("#agentsInstall .ag-install-head");
-      await head.waitFor();
-      assert.equal((await head.textContent()).trim(), s.install, `${where}: the install list`);
-      assert.equal(await head.getAttribute("aria-expanded"), "true", `${where}: open with no agents`);
-      assert.deepEqual(await page.locator("#agentsInstall .ag-install-row code").allTextContents(), INSTALLS.agents.map((a) => a.commands[0].command), `${where}: the commands`);
+      // nothing to install from here: Pica detects the agents a user
+      // installs, and the words say so rather than a command list
+      assert.equal(await page.locator("#agentsInstall").count(), 0, `${where}: an install list`);
+      assert.ok((await page.locator("#agents .empty-state").textContent()).includes(s.how), `${where}: what to open`);
       assert.equal(await sideways(page), false, `${where}: the page scrolls sideways`);
       assert.deepEqual(errors, [], where);
       await context.close();

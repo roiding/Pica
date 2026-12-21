@@ -84,12 +84,6 @@ func isolate(t testing.TB) {
 	t.Cleanup(func() { endReadsOut(t, "after the test") })
 	claudeKeychain = false
 	claudeExecutable = func() string { return "" }
-	// a Claude sign-in with no Claude Code downloads one: never in a test
-	oldDownload := downloadClaudeCode
-	downloadClaudeCode = func(context.Context) error { return errors.New("no Claude Code download in tests") }
-	t.Cleanup(func() { downloadClaudeCode = oldDownload })
-	// and a download a test started (FetchClaudeCode) ends with it
-	t.Cleanup(endClaudeCodeFetch)
 	// the machine's own devin, if it has one, is no test's
 	DevinExecutable = func() string { return "" }
 	// nor the login shell's Gemini key (agy's, import_agy.go)

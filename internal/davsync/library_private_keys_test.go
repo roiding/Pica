@@ -14,8 +14,7 @@ import (
 // The remote never held C's token. A's keyed library upload therefore cannot
 // recover it at merge time: C must preserve its own secret when applying it.
 func TestKeyedLibraryUploadPreservesKeylessLocalSecrets(t *testing.T) {
-	f, srv := newFakeS3(t)
-	cfg := f.config(srv)
+	f, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, c := newComputer(t), newComputer(t)
 	use := func(computer computer) {
@@ -42,7 +41,7 @@ func TestKeyedLibraryUploadPreservesKeylessLocalSecrets(t *testing.T) {
 	remote := func() backup.Bundle {
 		t.Helper()
 		f.mu.Lock()
-		data := slices.Clone(f.objects["team x+y/magpie/magpie.magpie-backup"])
+		data := slices.Clone(f.files[backupFile])
 		f.mu.Unlock()
 		b, err := backup.Open(data, cfg.Passphrase)
 		if err != nil {

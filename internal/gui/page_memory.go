@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -19,7 +18,7 @@ import (
 // window sat at ~340 MB in Activity Monitor between polls. The gateway
 // hands its requests' pages back once it rests (#3472), but the window's
 // reads aren't its requests. So once those reads have rested for
-// pageRest, what they left goes back at once, as the warm-up's does.
+// pageRest, what they left goes back at once.
 
 // pageRest is how long the page reads rest before that. It outlasts the
 // pages' polls (Usage every 10 s, Sessions every 15 s), so the pages go
@@ -134,8 +133,7 @@ func forgetAwayPage() {
 		return
 	}
 	stats := letGoStats()
-	parses := stats && sessions.ForgetParses()
-	if usage.ForgetPages() || stats || parses {
+	if usage.ForgetPages() || stats {
 		usage.ReleaseScratch()
 		debug.FreeOSMemory()
 	}

@@ -354,7 +354,7 @@ func onThisComputer(proxy *url.URL) bool {
 var publicClient = guardedClient()
 
 // PublicClient is publicClient, for a download outside the gateway of a
-// URL magpie didn't choose (generate_image's of a vendor's image).
+// URL magpie didn't choose (a vendor's image URL).
 func PublicClient() *http.Client { return publicClient }
 
 // guardedClient is publicClient that also reaches also's hosts

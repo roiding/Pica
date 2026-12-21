@@ -15,7 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie healthcheck, a container's HEALTHCHECK, passes only while a
+// pica healthcheck, a container's HEALTHCHECK, passes only while a
 // magpie gateway answers at PICA_ADDR.
 func TestHealthcheck(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -141,7 +141,7 @@ func ownSettingsPort(t *testing.T) {
 }
 
 // ljlwlcz on X: a service started with PICA_ADDR=0.0.0.0:10100, and
-// `magpie healthcheck` run in a shell without it looked at 3425 and
+// `pica healthcheck` run in a shell without it looked at 3425 and
 // exited 1. The running magpie's own note says where it listens.
 func TestHealthcheckFindsTheRunningGatewayWithoutMagpieAddr(t *testing.T) {
 	addr := fakeServing(t, 4242)
@@ -178,21 +178,21 @@ func TestHealthcheckRefusesWhatItDoesNotKnow(t *testing.T) {
 	}
 }
 
-// `magpie update` asked the address it knew and said "magpie isn't running"
+// `pica update` asked the address it knew and said "magpie isn't running"
 // while the service served on another one: its restart now goes where the
 // running magpie says it listens.
 func TestUpdateRestartsTheGatewayItFindsWithoutMagpieAddr(t *testing.T) {
 	addr := fakeServing(t, 4242)
 	writeListening(t, addr, 4242)
 	if got := restartRunning(gateway.ClientURL(), "v9.9.10"); !strings.Contains(got, "restarts into v9.9.10") {
-		t.Errorf("update found no running magpie: %q", got)
+		t.Errorf("update found no running pica: %q", got)
 	}
 	if got := restartRunning(gateway.URL(), "v9.9.10"); !strings.Contains(got, "isn't running") {
 		t.Errorf("the address Settings has is not where the fake serves: %q", got)
 	}
 }
 
-// magpie status says the role, pid and address of the magpie that serves
+// pica status says the role, pid and address of the magpie that serves
 // (a watchdog can't tell magpie.exe tray from magpie.exe mcp image by name).
 func TestStatusJSON(t *testing.T) {
 	addr := fakeServing(t, 4242)

@@ -55,6 +55,9 @@ type fakeDAV struct {
 	// the file they went to (a temporary file's PUT is none)
 	move, noMove bool
 	moves        int
+	// log is each request's method, and put the bytes of files written
+	log []string
+	put int
 }
 
 func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +74,7 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
+	f.log = append(f.log, r.Method)
 	switch r.Method {
 	case http.MethodGet:
 		f.gets++
@@ -113,6 +117,7 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		b, _ := io.ReadAll(r.Body)
 		f.n++
+		f.put += len(b)
 		if !strings.HasSuffix(r.URL.Path, ".part") {
 			f.puts++
 		}
@@ -255,8 +260,9 @@ func TestSync(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	now := func(t *testing.T) View {
 		t.Helper()
 		if err := Now(ctx); err != nil {
@@ -458,9 +464,10 @@ func TestSyncNutstore(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}, nutstore: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	newComputer(t).use(t)
 	provider.Save(provider.Provider{ID: "deepseek", Name: "DeepSeek", Chat: "https://api.deepseek.com/v1", Key: "k1"})
-	if err := Configure(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
+	if err := Configure(Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Now(context.Background()); err != nil {
@@ -479,7 +486,8 @@ func TestSyncProviderOrder(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(context.Background()); err != nil {
@@ -534,9 +542,10 @@ func TestSyncLibrary(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
+	useNutstoreServer(t, srv)
 	ctx := context.Background()
 	// a setup from before the library could be left out: it goes
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: true, Agents: true}
 	now := func(t *testing.T) View {
 		t.Helper()
 		if err := Now(ctx); err != nil {
@@ -644,7 +653,8 @@ func TestSyncRace(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav", User: "me", Password: "pw", Passphrase: "p", Keys: true}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "p", Keys: true}
 	a := newComputer(t)
 	a.use(t)
 	provider.Save(provider.Provider{ID: "one", Name: "One", Chat: "https://x/v1", Key: "k"})
@@ -692,44 +702,41 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// The password saved goes with the server and user it was given for: left
-// empty, it is kept for another folder there; for another server or user
-// it is asked for, never sent to them, and a server with no user needs none
-// once the user is taken away. SavedPassword says so before Configure does.
+// The password saved goes with the Nutstore user it was given for: left
+// empty, it is kept for the same user; for another user it is asked for,
+// never sent to them, and clearing the user needs none. SavedPassword says
+// so before Configure does.
 func TestConfigurePassword(t *testing.T) {
 	newComputer(t).use(t)
-	withUser := Config{URL: "https://dav.example.com/dav/", User: "me", Password: "pw", Passphrase: "correct horse"}
-	tokenOnly := Config{URL: "https://dav.example.com/dav/", Password: "token", Passphrase: "correct horse"}
+	withUser := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse"}
+	tokenOnly := Config{URL: nutstoreURL, Password: "token", Passphrase: "correct horse"}
 	for _, tc := range []struct {
-		from      Config
-		url, user string
-		want      string // the password saved after
-		asked     bool
+		from  Config
+		user  string
+		want  string // the password saved after
+		asked bool
 	}{
-		{withUser, "https://dav.example.com/dav/other/", "me", "pw", false},
-		{withUser, "https://DAV.example.com/dav/", " me ", "pw", false},
-		{withUser, "https://other.example.com/dav/", "me", "", true},
-		{withUser, "http://dav.example.com/dav/", "me", "", true}, // not sent where it can be read on the way
-		{withUser, "https://dav.example.com:8443/dav/", "me", "", true},
-		{withUser, "https://dav.example.com/dav/", "you", "", true},
-		{withUser, "https://dav.example.com/dav/", "", "", false}, // a server that asks for no sign-in
-		{tokenOnly, "https://dav.example.com/dav/other/", "", "token", false},
-		{tokenOnly, "https://other.example.com/dav/", "", "", true},
+		{withUser, "me", "pw", false},
+		{withUser, " me ", "pw", false},
+		{withUser, "you", "", true},
+		{withUser, "", "", false}, // a server that asks for no sign-in
+		{tokenOnly, "", "token", false},
+		{tokenOnly, "me", "", true},
 	} {
 		if err := Configure(tc.from); err != nil {
 			t.Fatal(err)
 		}
-		c := Config{URL: tc.url, User: tc.user}
+		c := Config{URL: nutstoreURL, User: tc.user}
 		if kept, needed := SavedPassword(c); kept != (tc.want != "") || needed != tc.asked {
-			t.Errorf("%s as %q: SavedPassword kept %v, needed %v", tc.url, tc.user, kept, needed)
+			t.Errorf("as %q: SavedPassword kept %v, needed %v", tc.user, kept, needed)
 		}
 		err := Configure(c)
 		if tc.asked {
 			if err == nil || !strings.Contains(err.Error(), "type the password") {
-				t.Errorf("%s as %q: %v, want the password asked for", tc.url, tc.user, err)
+				t.Errorf("as %q: %v, want the password asked for", tc.user, err)
 			}
 			if c, _ := Load(); c.URL != tc.from.URL || c.Password != tc.from.Password {
-				t.Errorf("%s as %q: saved anyway: %+v", tc.url, tc.user, c)
+				t.Errorf("as %q: saved anyway: %+v", tc.user, c)
 			}
 			continue
 		}
@@ -737,7 +744,7 @@ func TestConfigurePassword(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c, _ := Load(); c.Password != tc.want || c.Passphrase != "correct horse" {
-			t.Errorf("%s as %q: password %q, passphrase %q", tc.url, tc.user, c.Password, c.Passphrase)
+			t.Errorf("as %q: password %q, passphrase %q", tc.user, c.Password, c.Passphrase)
 		}
 	}
 }
@@ -751,18 +758,19 @@ func TestSyncPluginsAndSignIn(t *testing.T) {
 	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse"}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse"}
 	now := func(t *testing.T) {
 		t.Helper()
 		if err := Now(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	old := addPlugins
-	t.Cleanup(func() { addPlugins = old })
+	old := addPluginState
+	t.Cleanup(func() { addPluginState = old })
 	var asked []string
-	addPlugins = func(es []plugin.Entry) ([]string, map[string]string) {
-		for _, e := range es {
+	addPluginState = func(s plugin.State) ([]string, map[string]string) {
+		for _, e := range s.Plugins {
 			asked = append(asked, e.Spec)
 		}
 		return nil, nil
@@ -791,8 +799,8 @@ func TestSyncPluginsAndSignIn(t *testing.T) {
 	b.use(t)
 	Configure(cfg)
 	now(t)
-	if !slices.Equal(asked, []string{"@magpie-community/opencode-cursor-auth"}) {
-		t.Fatalf("b asked to install %v, want the npm plugin only", asked)
+	if !slices.Equal(asked, []string{"@magpie-community/opencode-cursor-auth", "/Users/me/mine"}) {
+		t.Fatalf("b asked to install %v, want the npm plugin and the path to relink", asked)
 	}
 	if got := Status().SignIn; !slices.Equal(got, []string{"claude"}) {
 		t.Fatalf("b's status names %v to sign in to, want claude", got)

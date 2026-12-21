@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/magpie
+  IMAGE: ghcr.io/${{ github.repository_owner }}/pica
 
 jobs:
   build:
@@ -50,9 +50,9 @@ jobs:
           docker build --load \
             --cache-from type=gha,scope=${{ matrix.platform }} \
             --cache-to type=gha,scope=${{ matrix.platform }},mode=max \
-            -t magpie-smoke .
+            -t pica-smoke .
 
-          docker run -d --name smoke -v smoke-ci:/config -p 13425:4425 magpie-smoke
+          docker run -d --name smoke -v smoke-ci:/config -p 13425:4425 pica-smoke
 
           READY=0
           for _ in $(seq 1 30); do
@@ -61,8 +61,8 @@ jobs:
           done
           test "$READY" = 1
 
-          # a NAS panel's terminal opens bash or sh, with magpie on PATH
-          docker exec smoke /bin/bash -c 'magpie healthcheck && ls /config >/dev/null'
+          # a NAS panel's terminal opens bash or sh, with pica on PATH
+          docker exec smoke /bin/bash -c 'pica healthcheck && ls /config >/dev/null'
           docker exec smoke /bin/sh -c 'echo sh works'
           # what the Library's MCP servers start with, as the nonroot user
           # (Passings_z on X: "npx not found"); python's first run would
@@ -78,7 +78,7 @@ jobs:
           (( CODE >= 400 && CODE < 500 ))
           jq -e '.error.type' /tmp/body.json > /dev/null
 
-          OUT=$(docker run --rm -v smoke-ci:/config magpie-smoke provider add ci-smoke key=sk-ci url=https://example.com)
+          OUT=$(docker run --rm -v smoke-ci:/config pica-smoke provider add ci-smoke key=sk-ci url=https://example.com)
           echo "$OUT"
           echo "$OUT" | grep -q 'added ci-smoke'
 

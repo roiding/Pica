@@ -2,6 +2,7 @@ package agent
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -152,5 +153,47 @@ func TestKimiOwnLeadAloneKeepsItConnected(t *testing.T) {
 	}
 	if a = kimi(home); a.Wired() || strings.Contains(read(), "magpie") || a.Values()["model"] != "kimi-code/k3.1-pro" {
 		t.Fatalf("disconnect:\n%s", read())
+	}
+}
+
+// A lead of the user's own leaves no field on one of magpie's models: the
+// provider table is what says Kimi Code is joined, so its address and key
+// are still checked, and a moved gateway puts them back with Join while
+// the lead stays (yingxianyu on X: the lead and magpie's models stay
+// beside each other in Kimi Code's /model).
+func TestKimiOwnLeadMovesWithTheGateway(t *testing.T) {
+	home, path := kimiSubagentHome(t, kimiK31Config)
+	read := func() string { b, _ := os.ReadFile(path); return string(b) }
+	t.Setenv("PICA_ADDR", "")
+	setPort(t, 3591)
+	a := kimi(home)
+	if _, err := a.ConnectHow(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Pick("model", "kimi-code/k3.1-pro"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := edit.GetTOMLTable(path, "providers.magpie"); p == nil {
+		t.Fatalf("not joined after the pick:\n%s", read())
+	}
+	on := OnGateway()
+	if !containsAgent(on, a.ID) {
+		t.Fatalf("not on the gateway before the move (drift %+v):\n%s", a.Drift(), read())
+	}
+	setPort(t, 3592)
+	if d := kimi(home).Drift(); d == nil || d.Kind != "unwired" {
+		t.Fatalf("the provider's address, with the user's lead, read as %+v:\n%s", d, read())
+	}
+	if moved, err := Rewire(on); err != nil || !slices.Contains(moved, a.Name) {
+		t.Fatalf("moved %v: %v\n%s", moved, err, read())
+	}
+	if p, _ := edit.GetTOMLTable(path, "providers.magpie"); p == nil || !strings.Contains(p["base_url"], "3592") {
+		t.Fatalf("not put back on the new gateway:\n%s", read())
+	}
+	if v := kimi(home).Values()["model"]; v != "kimi-code/k3.1-pro" {
+		t.Fatalf("the move moved the lead to %q:\n%s", v, read())
+	}
+	if d := kimi(home).Drift(); d != nil {
+		t.Fatalf("still off after the move: %+v\n%s", d, read())
 	}
 }

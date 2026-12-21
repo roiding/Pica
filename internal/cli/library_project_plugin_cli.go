@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// projectPluginCmd is magpie library project plugin …: the project card's
+// projectPluginCmd is pica library project plugin …: the project card's
 // Plugins tab from a terminal (jinpwng on X), through the two calls the
 // page's chips make. A library plugin goes to its agents
 // (library.ProjectPlugin, "projects/plugin"); a plugin Claude Code has
@@ -174,7 +174,7 @@ func resolveProjectPlugin(v *library.View, p *library.ProjectView, n string, on 
 	}
 	switch len(ids) {
 	case 0:
-		return "", false, fmt.Errorf("no plugin called %s: neither the library nor Claude Code has it (magpie library project plugin %s lists them)", n, quoteArg(p.Dir))
+		return "", false, fmt.Errorf("no plugin called %s: neither the library nor Claude Code has it (pica library project plugin %s lists them)", n, quoteArg(p.Dir))
 	case 1:
 		return ids[0], true, nil
 	}

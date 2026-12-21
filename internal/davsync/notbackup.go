@@ -44,7 +44,6 @@ type ServerFile struct {
 type notBackup struct {
 	f     ServerFile
 	where string // the file and server, as messages name them
-	cmd   string // the CLI command: "webdav", "s3", "github" or "azure"
 	err   error
 }
 
@@ -52,7 +51,7 @@ func (e *notBackup) Unwrap() error { return e.err }
 
 func (e *notBackup) Error() string {
 	f := e.f
-	upload := fmt.Sprintf("upload this computer's setup over it (Settings › Sync and backup, or magpie %s upload); the server's copy is kept in the sync folder first", e.cmd)
+	upload := "upload this computer's setup over it (Settings › Sync and backup, or magpie webdav upload); the server's copy is kept in the sync folder first"
 	switch f.What {
 	case "empty":
 		return fmt.Sprintf("%s is empty (0 bytes): a write to it didn't finish. To start it again, %s", e.where, upload)
@@ -69,20 +68,11 @@ func (e *notBackup) Error() string {
 				got += fmt.Sprintf(" (<%s>)", f.Title)
 			}
 		}
-		if e.cmd == "github" {
-			return fmt.Sprintf("%s contains %s, not a magpie backup: check the backup file in the repository, or point sync at another folder", e.where, got)
-		}
 		got += " instead of the file"
 		if f.Moved != "" {
 			got += ", after a redirect to " + f.Moved
 		}
-		if e.cmd == "s3" {
-			return fmt.Sprintf("reading %s, the server answered with %s: check the endpoint is the S3 API's, not the storage's website or console", e.where, got)
-		}
-		if e.cmd == "azure" {
-			return fmt.Sprintf("reading %s, the server answered with %s: check the endpoint is the storage account's Blob service (https://<account>.blob.core.windows.net), not a website in front of it", e.where, got)
-		}
-		return fmt.Sprintf("reading %s, the server answered with %s: check the address is the server's WebDAV address (坚果云: https://dav.jianguoyun.com/dav/, Nextcloud: https://…/remote.php/dav/files/<user>/), not its web page, and that no sign-in page or proxy stands in front of it", e.where, got)
+		return fmt.Sprintf("reading %s, the server answered with %s: check the address is 坚果云 WebDAV (%s), not its web page, and that no sign-in page or proxy stands in front of it", e.where, got, nutstoreURL)
 	case "format":
 		return fmt.Sprintf("%s is a %q file, not a magpie backup: another app keeps a file there. Point sync at another folder, or %s", e.where, f.Format, upload)
 	case "json":
@@ -93,47 +83,7 @@ func (e *notBackup) Error() string {
 
 // fileWhere names the backup file and the server in messages.
 func fileWhere(c Config) string {
-	if c.GitHub() {
-		if g, err := newGitHub(c); err == nil {
-			return "the file " + g.at(file) + " in the GitHub repository " + g.repo
-		}
-		return "the file in the GitHub repository"
-	}
-	if c.S3() {
-		if s, err := newS3(c); err == nil {
-			return s.where()
-		}
-		return "the file in the S3 bucket"
-	}
-	if c.Azure() {
-		if a, err := newAzure(c); err == nil {
-			return a.where()
-		}
-		return "the file in the Azure Blob container"
-	}
-	if c.GDrive() {
-		if g, err := newGDrive(c); err == nil {
-			return "the file " + g.where()
-		}
-		return "the file in Google Drive"
-	}
-	return "the file " + folder + "/" + file + " on the WebDAV server"
-}
-
-func cmdOf(c Config) string {
-	if c.GitHub() {
-		return "github"
-	}
-	if c.S3() {
-		return "s3"
-	}
-	if c.Azure() {
-		return "azure"
-	}
-	if c.GDrive() {
-		return "drive"
-	}
-	return "webdav"
+	return "the file " + folder + "/" + file + " on 坚果云 WebDAV"
 }
 
 // described is err, from opening data as a backup, said as what data is
@@ -146,7 +96,7 @@ func described(c Config, data []byte, err error) error {
 	if errors.As(err, &nb) {
 		return err
 	}
-	return &notBackup{f: whatIs(data), where: fileWhere(c), cmd: cmdOf(c), err: err}
+	return &notBackup{f: whatIs(data), where: fileWhere(c), err: err}
 }
 
 var titleRe = lazyre.New(`(?is)<title[^>]*>(.*?)</title>`)

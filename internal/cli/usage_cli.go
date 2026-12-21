@@ -50,7 +50,7 @@ func loadCostCurrency() {
 // --account <name> too, only the calls that account answered (#557), with
 // --provider <id> only the calls of that provider. With
 // --days or --last, a rolling window ending now rather than a preset's
-// calendar boundary (#2075), as magpie sessions and magpie quota history
+// calendar boundary (#2075), as magpie sessions and pica quota history
 // take --days.
 func usageCmd(args []string) error {
 	return usageTo(os.Stdout, args)
@@ -84,7 +84,7 @@ func lastWindow(v string) (time.Duration, error) {
 }
 
 func usageTo(out io.Writer, args []string) error {
-	const how = "usage: magpie usage [--csv [--account <name>] [--provider <id>]] [--days <n>|--last <dur>] [today|7d|30d|all]"
+	const how = "usage: pica usage [--csv [--account <name>] [--provider <id>]] [--days <n>|--last <dur>] [today|7d|30d|all]"
 	asCSV := false
 	if i := slices.Index(args, "--csv"); i > 0 {
 		asCSV, args = true, slices.Delete(slices.Clone(args), i, i+1)
@@ -119,7 +119,7 @@ func usageTo(out io.Writer, args []string) error {
 		}
 	}
 	// a rolling window: --days takes a number of days (1, 7, even 1.5, as
-	// magpie quota history's does) and --last a duration (24h, 90m), both
+	// pica quota history's does) and --last a duration (24h, 90m), both
 	// ending now, where the presets begin at a local midnight (#2075)
 	var last time.Duration
 	take := func(flag string, parse func(string) (time.Duration, error)) (bool, error) {
@@ -213,7 +213,7 @@ func usageTo(out io.Writer, args []string) error {
 		return nil
 	}
 	names := map[string]string{}
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		names[a.ID] = a.Name
 	}
 	printUsage(out, s, title, names)
@@ -342,7 +342,7 @@ func printUsage(out io.Writer, s stats.Summary, title string, names map[string]s
 // speed is how long the timed calls took to their first token (#196),
 // and how fast the replies wrote, as the app's Usage page says it
 // (ledGroupSpeed, through stats.Totals.SpeedParts): "125 tok/s · 1 timed
-// reply", a floor of those read from session files "≥100 tok/s · 30
+// reply", a floor of those read from cached readings "≥100 tok/s · 30
 // replies", the one of more replies first; "" when it tells neither.
 func speed(t stats.Totals) string {
 	var says []string

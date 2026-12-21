@@ -29,9 +29,9 @@ type told struct {
 
 func triedAfter(t *testing.T, r *Run, a gwmw.Account) (skip bool, by string, got told) {
 	t.Helper()
-	skip, by = r.Account(a)
+	skip, by = r.Account(a, gwmw.Target{})
 	if !skip {
-		json.Unmarshal(r.Tried([]byte(`{}`), gwmw.To{ID: a.ID, Model: a.Model}), &got)
+		json.Unmarshal(r.Tried([]byte(`{}`), gwmw.To{ID: a.ID, Model: a.Model}, gwmw.Target{}), &got)
 	}
 	return
 }
@@ -139,7 +139,7 @@ export function onProvider(body, ctx) { body.b = ctx.account === undefined ? "no
 		t.Fatalf("a key's try: skip %v, told %+v", skip, got)
 	}
 	var none *Run
-	if skip, _ := none.Account(me); skip {
+	if skip, _ := none.Account(me, gwmw.Target{}); skip {
 		t.Fatal("a nil Run skipped")
 	}
 }

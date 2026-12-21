@@ -65,7 +65,7 @@ func agyCLIFirst(t *testing.T) string {
 	return ls[0].User
 }
 
-// `magpie accounts switch antigravity <email>` reordered the retired
+// `pica accounts switch antigravity <email>` reordered the retired
 // built-in's list, which nothing reads, and said it had switched (#1762).
 // agy's accounts are agy-cli's, and only Only switch agy's sign-in moves
 // agy and the app: with it off the switch is refused naming it, and
@@ -157,7 +157,7 @@ func TestAccountsAgyCLISaysWhyNoWindows(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	for _, r := range rows {
-		if len(r.Windows) != 0 || !strings.Contains(r.Error, "magpie quota refresh agy-cli") {
+		if len(r.Windows) != 0 || !strings.Contains(r.Error, "pica quota refresh agy-cli") {
 			t.Fatalf("row %+v; want no windows and why", r)
 		}
 	}

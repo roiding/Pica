@@ -36,7 +36,8 @@ import (
 
 // hereFor is how long an id Met passed by (an agent found on this
 // computer, or no agent magpie knows) is passed by again before Met looks
-// again: Targets reads every agent's folders, and agent.All every agent.
+// again: Targets reads every agent's folders, and agent.Supported every
+// agent.
 const hereFor = 10 * time.Minute
 
 var (
@@ -226,7 +227,7 @@ func (l *Library) meetRemote(id string) {
 // knownAgent is the agent, or app, whose id is id exactly: never one by an
 // alias or a prefix, as Find would take.
 func knownAgent(id string) *agent.Agent {
-	for _, a := range append(agent.All(), apps()...) {
+	for _, a := range append(agent.Supported(), apps()...) {
 		if a.ID == id && a.WSL == "" {
 			return a
 		}

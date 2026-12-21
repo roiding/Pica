@@ -179,6 +179,9 @@ func ImportGoogleAccounts(ctx context.Context, agent string, files []string) ([]
 	if settings.AccountDiscoveryOff() {
 		return nil, errAccountDiscoveryOff
 	}
+	if !serveAccountID(agent) {
+		return nil, errAccountDiscoveryOff
+	}
 	app, ok := googleAppOf(agent)
 	if !ok || agent != "antigravity" {
 		return nil, fmt.Errorf("accounts can't be imported for %s", agent)

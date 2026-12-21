@@ -1,5 +1,5 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// An X user: a group from the gallery sent its rules to
+// An X user: a copied group sent its rules to
 // opencode-go/deepseek-v4.1-flash, which their magpie hadn't, while it had
 // DeepSeek V4, and the import left the member and its rules out. The
 // preview now sends such a member to the nearest model of its family here

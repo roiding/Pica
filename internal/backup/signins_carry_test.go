@@ -2,6 +2,7 @@ package backup
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,10 +15,10 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// The sign-ins go in a backup only when the user asks (qianxunji and
-// curtinp118 on Discord: a VPS restored from a backup had to sign in to
-// every subscription again), sealed with the passphrase, and come out on
-// another computer signed in.
+// The sign-ins go in every whole backup sealed with the passphrase
+// (qianxunji and curtinp118 on Discord: a VPS restored from a backup had
+// to sign in to every subscription again), and come out on another
+// computer signed in.
 
 func signInsHere(t *testing.T) string {
 	t.Helper()
@@ -32,7 +33,7 @@ func signInsHere(t *testing.T) string {
 	return all.String()
 }
 
-func TestExportCarriesSignInsWhenAskedSealed(t *testing.T) {
+func TestBackupCarriesSignInsSealed(t *testing.T) {
 	home(t)
 	appdir.UseExecutable("")
 	subscriptionMachine(t)
@@ -41,8 +42,8 @@ func TestExportCarriesSignInsWhenAskedSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.SignIns != nil {
-		t.Fatal("sign-ins in a backup no one asked them in")
+	if b.SignIns == nil {
+		t.Fatal("Collect left the sign-ins out")
 	}
 	if err := WithSignIns(&b); err != nil {
 		t.Fatal(err)
@@ -100,10 +101,10 @@ func TestAutoBackupSignInsSealedAndDeduped(t *testing.T) {
 	autoHome(t)
 	appdir.UseExecutable("")
 	signIns(t)
-	if err := SaveAuto(AutoConfig{SignIns: true}); err == nil {
-		t.Fatal("sign-ins on with no passphrase")
+	if err := SaveAuto(AutoConfig{}); err == nil {
+		t.Fatal("automatic backups saved on with no passphrase")
 	}
-	if err := SaveAuto(AutoConfig{SignIns: true, Passphrase: "pass phrase"}); err != nil {
+	if err := SaveAuto(AutoConfig{Passphrase: "pass phrase"}); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(autoPath()); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
@@ -160,13 +161,12 @@ func TestAutoBackupSignInsSealedAndDeduped(t *testing.T) {
 		t.Fatalf("not signed in after the restore:\n%s", here)
 	}
 
-	// another passphrase set since: the backup's sign-ins stay shut, the
-	// rest is put back
-	if err := SaveAuto(AutoConfig{SignIns: true, Passphrase: "another"}); err != nil {
+	// another passphrase set since: the backup is refused whole, never
+	// put back with a part of it missing
+	if err := SaveAuto(AutoConfig{Passphrase: "another"}); err != nil {
 		t.Fatal(err)
 	}
-	r, _, err = AutoRestore(b.Name, "test")
-	if err != nil || !r.SignInsLocked || r.SignIns != nil {
-		t.Fatalf("result: %+v locked %v %v", r.SignIns, r.SignInsLocked, err)
+	if _, _, err = AutoRestore(b.Name, "test"); !errors.Is(err, ErrPassphrase) {
+		t.Fatalf("opened with another passphrase: %v", err)
 	}
 }

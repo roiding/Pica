@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie quota auto-reset wait sets how near its renewal a used-up week
+// pica quota auto-reset wait sets how near its renewal a used-up week
 // is waited for instead of spending a reset (Steve055s on X), says it
 // alone, turns it off, and refuses a value out of range or not whole
 // hours, writing nothing then.

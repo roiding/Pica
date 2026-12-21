@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `magpie update` from the AUR's magpie-bin (/usr/bin/magpie) asked for the
+// `pica update` from the AUR's magpie-bin (/usr/bin/magpie) asked for the
 // password and replaced the package's file under pacman (shuhai on
 // Discord). It now says the version is out and the command that updates
 // the package, and replaces nothing.

@@ -74,7 +74,7 @@ func turnTook(lang string, d time.Duration) string {
 // agentName is an agent's name as magpie shows it, its id for one it
 // doesn't know.
 func agentName(id string) string {
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		if a.ID == id {
 			return a.Name
 		}

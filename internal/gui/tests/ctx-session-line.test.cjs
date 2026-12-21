@@ -1,8 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // Routing, the context window card's "This session" line (#5561): the line
-// under the card is the session's own conversation, drawn by the same
-// attribution the Usage page's Context tab uses (contextOfRecs) — the
-// lead's turns alone on the lead's line, a subagent on a line of its own
+// under the card is the session's own conversation, attributed from the
+// gateway trace — the lead's turns alone on the lead's line, a subagent on a line of its own
 // (its prompt is its own conversation's, not the session's), and a
 // tool-less call kept out of a tool-carrying session's line (the agent's
 // side call under its session id — a classifier, a title — whose tokens

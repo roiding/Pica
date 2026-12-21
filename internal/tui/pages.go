@@ -135,20 +135,20 @@ func (m model) updateProviders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if p.IsVertex() {
 			// its token is minted from the user's Google credentials
-			m.flash, m.flashOK = trf("%s takes no key · magpie provider set %s credentials=… impersonate=… changes its Google credentials", p.Name, p.ID), false
+			m.flash, m.flashOK = trf("%s takes no key · pica provider set %s credentials=… impersonate=… changes its Google credentials", p.Name, p.ID), false
 			return m, nil
 		}
 		in := newInput(tr("the API key"))
 		in.EchoMode = textinput.EchoPassword
 		in.EchoCharacter = '•'
 		m.openAsk(ask{crumbs: []string{tr("providers"), p.Name, tr("key")}, input: in,
-			hint: trf("now %s · the key is kept in magpie's providers file", dash(provider.Mask(p.Key))),
+			hint: trf("now %s · the key is kept in pica's providers file", dash(provider.Mask(p.Key))),
 			onEnter: func(v string) tea.Cmd {
 				return saveProvider(p.ID, func(p *provider.Provider) { p.Key = v; provider.ForgetBalances() }, trf("%s key %s", p.Name, provider.Mask(v)))
 			}})
 	case "w":
 		if p.IsVertex() {
-			m.flash, m.flashOK = trf("%s is asked at your Google Cloud project · magpie provider set %s project=… location=… changes it", p.Name, p.ID), false
+			m.flash, m.flashOK = trf("%s is asked at your Google Cloud project · pica provider set %s project=… location=… changes it", p.Name, p.ID), false
 			return m, nil
 		}
 		pr := provider.Preset(p.Preset)
@@ -178,7 +178,7 @@ func (m model) updateProviders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if pr == nil || pr.Endpoint == "" {
-			m.flash, m.flashOK = trf("%s is asked at its vendor's address · magpie provider set %s url=… changes a custom one's", p.Name, p.ID), false
+			m.flash, m.flashOK = trf("%s is asked at its vendor's address · pica provider set %s url=… changes a custom one's", p.Name, p.ID), false
 			return m, nil
 		}
 		now := p.Chat
@@ -202,7 +202,7 @@ func (m model) updateProviders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		in := newInput(tr("a tag, e.g. relay"))
 		in.SetValue(p.Family)
 		m.openAsk(ask{crumbs: []string{tr("providers"), p.Name, tr("family")}, input: in, empty: true,
-			hint: tr("agents can be shown only some families: magpie visible <agent> <family>"),
+			hint: tr("agents can be shown only some families: pica visible <agent> <family>"),
 			onEnter: func(v string) tea.Cmd {
 				return saveProvider(p.ID, func(p *provider.Provider) { p.Family = v }, trf("%s family %s", p.Name, dash(v)))
 			}})
@@ -740,25 +740,14 @@ func kindNote(k provider.Kind) string {
 		return tr("relay")
 	case provider.KindLocal:
 		return tr("local")
-	case provider.KindPartner:
-		return tr("partner")
 	}
 	return string(k)
 }
 
-// openPresets picks a vendor magpie knows, then asks for its key, or for
+// openPresets picks a vendor pica knows, then asks for its key, or for
 // Google Vertex AI the project it takes in place of one.
 func (m *model) openPresets() {
 	var items []agent.Option
-	var shown []string
-	for _, d := range provider.Partners() {
-		items = append(items, agent.Option{Value: d.ID, Note: d.Name + " · " + tr("partner (sponsor)")})
-		shown = append(shown, d.ID)
-	}
-	go func() {
-		provider.CountPartner(provider.PartnerShown, shown...)
-		provider.NoticePartners(shown...)
-	}()
 	for _, d := range provider.Presets() {
 		items = append(items, agent.Option{Value: d.ID, Note: d.Name + " · " + kindNote(d.Kind)})
 	}
@@ -767,7 +756,7 @@ func (m *model) openPresets() {
 	}
 	m.pk = picker{
 		crumbs: []string{tr("providers"), tr("add")},
-		input:  newInput(tr("a vendor magpie knows, or custom for your own API")),
+		input:  newInput(tr("a vendor pica knows, or custom for your own API")),
 		items:  items,
 		onPick: func(id string) tea.Cmd {
 			if i := slices.IndexFunc(customAPIs, func(c customAPI) bool { return c.id == id }); i >= 0 {
@@ -811,7 +800,7 @@ func (m *model) openPresets() {
 }
 
 // customAPI is an API a provider of the user's own is asked on, as the
-// app's custom provider editor names it, and magpie provider add's url=,
+// app's custom provider editor names it, and pica provider add's url=,
 // responses=, anthropic= and gemini= set it.
 type customAPI struct {
 	id, name, example string
@@ -841,7 +830,7 @@ func customURLAsk(api customAPI) ask {
 				}
 				in := newInput(u.Hostname())
 				return askMsg{ask{crumbs: []string{tr("providers"), tr("add"), tr("custom"), tr("name")}, input: in,
-					hint: trf("its name in magpie · enter for %s", u.Hostname()), empty: true,
+					hint: trf("its name in pica · enter for %s", u.Hostname()), empty: true,
 					onEnter: func(name string) tea.Cmd {
 						return func() tea.Msg {
 							if name == "" {
@@ -928,7 +917,7 @@ func addKeyAsk(p provider.Provider) ask {
 	in := newInput(tr("the API key"))
 	in.EchoMode = textinput.EchoPassword
 	in.EchoCharacter = '•'
-	hint := tr("the key is kept in magpie's providers file")
+	hint := tr("the key is kept in pica's providers file")
 	if p.KeysURL != "" {
 		hint = trf("keys: %s", p.KeysURL)
 	}
@@ -947,7 +936,7 @@ func addKeyAsk(p provider.Provider) ask {
 func vertexProjectAsk(p provider.Provider) ask {
 	return ask{crumbs: []string{tr("providers"), tr("add"), p.Name, tr("project")}, input: newInput(tr("your Google Cloud project's id")), empty: true,
 		hint: tr("no key: signed with gcloud's Application Default Credentials (gcloud auth application-default login)") + "\n" +
-			trf("magpie provider set %s location=… credentials=… impersonate=… changes the rest", provider.FreeID(p.ID)),
+			trf("pica provider set %s location=… credentials=… impersonate=… changes the rest", provider.FreeID(p.ID)),
 		onEnter: func(project string) tea.Cmd {
 			p.Vertex = &provider.Vertex{Project: project}
 			return addCmd(p)
@@ -1070,7 +1059,7 @@ func (m model) viewProviders() string {
 		case p.Off:
 			r.key = "○ " + tr("switched off")
 		case p.Account != nil && signedOut(p):
-			// every account in use refused, as magpie providers says it
+			// every account in use refused, as pica providers says it
 			r.key = "○ " + trf("%s is signed out", p.AccountShown(p.Account.User))
 		case p.Account != nil:
 			r.key = "● " + p.AccountShown(p.Account.User)
@@ -1078,7 +1067,7 @@ func (m model) viewProviders() string {
 			r.key = "○ " + tr("needs a project")
 		case p.IsVertex():
 			// no key: a token minted from the user's Google credentials,
-			// as magpie providers says it
+			// as pica providers says it
 			r.key = "● " + tr("Google credentials")
 			if p.Vertex != nil && p.Vertex.Impersonate != "" {
 				r.key += " " + trf("as %s", p.Vertex.Impersonate)
@@ -1093,7 +1082,7 @@ func (m model) viewProviders() string {
 		r.models = trf("%d models", len(p.Exposed()))
 		var notes []string
 		if p.Off {
-			// how to switch it on again, as magpie providers says it
+			// how to switch it on again, as pica providers says it
 			notes = append(notes, tr("o switches it on"))
 		}
 		if v, ok := m.bal[p.ID]; ok {
@@ -1269,75 +1258,28 @@ func (m *model) quotasDue() tea.Cmd {
 	return m.loadQuotas(false)
 }
 
-// checkinMsg is what came of c, WorkBuddy's daily check-in pressed now.
+// checkinMsg is what came of c, the plugins' daily check-in pressed now.
 type checkinMsg struct {
 	text string
 	ok   bool
 }
 
-// The check-in; vars so tests can stand in for WorkBuddy and Trae CN.
+// The check-in; vars so tests can stand in for plugin and relay check-ins.
 var (
-	checkinHere  = provider.CheckInWorkBuddy
-	hasWorkBuddy = provider.HasWorkBuddy
-	checkinTrae  = provider.CheckInTrae
-	hasTrae      = provider.HasTrae
-	checkinMM    = provider.CheckInMiniMax
-	hasMiniMax   = provider.HasMiniMax
-	checkinQd    = provider.CheckInQoder
-	hasQoder     = provider.HasQoder
-	checkinPl    = func(ctx context.Context) []provider.WorkBuddyCheckin { return provider.CheckInPlugins(ctx) }
-	hasPlugin    = provider.HasPluginCheckin
+	checkinPl = func(ctx context.Context) []provider.WorkBuddyCheckin { return provider.CheckInPlugins(ctx) }
+	hasPlugin = provider.HasPluginCheckin
 )
 
-// checkinCmd presses WorkBuddy's daily check-in (签到) now for every
-// WorkBuddy (China) account signed in here not in yet today, all at once,
-// as the app's Usage card's "Check in now" and magpie accounts checkin do:
-// the built-in's or the plugin's (akic404 on Discord: the TUI had no way
-// to); and Trae CN's (每日签到) for each Trae CN account (#694), and
-// MiniMax Code's for each MiniMax Code account (#811), and Qoder's daily
-// credits for each Qoder account, and each plugin's own check-in
-// (auth.checkin) for its accounts. It says
-// how each account stands: the credits and streak, in
-// already today, or why not. A shared magpie's accounts are checked in
-// on that magpie, from its own app, TUI or CLI.
+// checkinCmd presses each plugin's own check-in (auth.checkin) for its
+// accounts now, as the app's Usage card's "Check in now" and
+// `pica accounts checkin` do. It says how each account stands: the
+// credits and streak, in already today, or why not.
 func checkinCmd() tea.Msg {
 	// Check in all's: what the user left out of it stays out (#9907)
 	ctx, cancel := context.WithTimeout(provider.ForCheckinAll(context.Background()), 2*time.Minute)
 	defer cancel()
 	var parts []string
 	failed := 0
-	if hasWorkBuddy() {
-		for _, r := range checkinHere(ctx) {
-			if r.Outcome == provider.CheckinFailed {
-				failed++
-			}
-			parts = append(parts, checkinWords(r))
-		}
-	}
-	if hasTrae() {
-		for _, r := range checkinTrae(ctx) {
-			if r.Outcome == provider.CheckinFailed {
-				failed++
-			}
-			parts = append(parts, checkinWords(r))
-		}
-	}
-	if hasMiniMax() {
-		for _, r := range checkinMM(ctx) {
-			if r.Outcome == provider.CheckinFailed {
-				failed++
-			}
-			parts = append(parts, checkinWords(r))
-		}
-	}
-	if hasQoder() {
-		for _, r := range checkinQd(ctx) {
-			if r.Outcome == provider.CheckinFailed {
-				failed++
-			}
-			parts = append(parts, checkinWords(r))
-		}
-	}
 	if hasPlugin() {
 		for _, r := range checkinPl(ctx) {
 			if r.Outcome == provider.CheckinFailed {
@@ -1347,7 +1289,7 @@ func checkinCmd() tea.Msg {
 		}
 	}
 	if len(parts) == 0 {
-		return checkinMsg{text: tr("no WorkBuddy (China), Trae CN, MiniMax Code, Qoder or check-in plugin account is signed in · only they have the daily check-in")}
+		return checkinMsg{text: tr("no check-in plugin account is signed in · only plugins have the daily check-in")}
 	}
 	return checkinMsg{text: strings.Join(parts, "; "), ok: failed == 0}
 }
@@ -1356,22 +1298,8 @@ func checkinCmd() tea.Msg {
 func checkinWords(r provider.WorkBuddyCheckin) string {
 	who := cmp.Or(r.Name, r.User) // by the name the user gave it
 	switch {
-	case r.By == "trae" && who == "":
-		who = "Trae CN"
-	case r.By == "trae":
-		who = "Trae CN " + who
-	case r.By == "minimax" && who == "":
-		who = "MiniMax Code"
-	case r.By == "minimax":
-		who = "MiniMax Code " + who
-	case r.By == "qoder" && who == "":
-		who = "Qoder"
-	case r.By == "qoder":
-		who = "Qoder " + who
 	case r.Vendor != "":
 		who = strings.TrimSpace(r.Vendor + " " + who)
-	case who == "":
-		who = "WorkBuddy"
 	}
 	switch r.Outcome {
 	case provider.CheckinDone, provider.CheckinInactive, provider.CheckinIneligible:
@@ -1433,38 +1361,24 @@ func checkinWhy(r provider.WorkBuddyCheckin) string {
 }
 
 // againWords is a provisional answer (WorkBuddyCheckin.Again) in words:
-// it may be the vendor's day before, so magpie asks again later (#3326).
+// it may be the vendor's day before, so pica asks again later (#3326).
 func againWords(r provider.WorkBuddyCheckin) string {
 	switch r.Outcome {
 	case provider.CheckinDone:
-		return tr("says already checked in · its day may not have turned, magpie asks again later")
+		return tr("says already checked in · its day may not have turned, pica asks again later")
 	case provider.CheckinIneligible:
-		return tr("not eligible now · magpie asks again later")
+		return tr("not eligible now · pica asks again later")
 	}
-	return tr("no check-in event now · magpie asks again later")
-}
-
-// ownAppName is the vendor whose own app alone gets r's check-in credits.
-func ownAppName(r provider.WorkBuddyCheckin) string {
-	switch {
-	case r.By == "trae":
-		return "Trae CN"
-	case r.Vendor != "":
-		return r.Vendor
-	case r.By == "":
-		return "WorkBuddy"
-	}
-	return tr("the vendor")
+	return tr("no check-in event now · pica asks again later")
 }
 
 // ownAppWords says a check-in the vendor pays only to its own app is to
-// be done in that app. Trae CN's (9074, #808) says what is known: Trae CN
-// refused it; that only its app is paid isn't so (#1920).
+// be done in that app.
 func ownAppWords(r provider.WorkBuddyCheckin) string {
-	if r.By == "trae" {
-		return tr(provider.TraeRefusedWords)
+	name := r.Vendor
+	if name == "" {
+		name = tr("the vendor")
 	}
-	name := ownAppName(r)
 	return trf("%[1]s only gives check-in credits to its own app; check in in the %[1]s app", name)
 }
 
@@ -1542,10 +1456,7 @@ func checkinCell(q provider.SubscriptionQuota, now time.Time) string {
 		// what to do is long: c says it, and asks again once done
 		return sMuted.Render(tr("签到 needs your action") + whyHint(*r))
 	case provider.CheckinOwnApp:
-		if r.By == "trae" {
-			return sMuted.Render(tr("签到 refused by Trae CN (9074) · check in in its app"))
-		}
-		return sMuted.Render(trf("签到 only in %s's own app · check in there", ownAppName(*r)))
+		return sMuted.Render(trf("签到 only in %s's own app · check in there", r.Vendor))
 	}
 	return sBad.Render(tr("签到 failed")) + sMuted.Render(" · "+tr("c tries again"))
 }
@@ -1746,11 +1657,11 @@ func (m model) viewUsage() string {
 		b.WriteString("\n")
 	}
 	if s.Calls == 0 {
-		b.WriteString(pad + "  " + sMuted.Render(tr("no calls in this time · route an agent through magpie and its usage shows up here")))
+		b.WriteString(pad + "  " + sMuted.Render(tr("no calls in this time · route an agent through pica and its usage shows up here")))
 		return b.String()
 	}
 	names := map[string]string{}
-	for _, a := range agent.All() {
+	for _, a := range agent.Supported() {
 		names[a.ID] = a.Name
 	}
 	room := max(2, (m.h-16-len(ql))/2)
@@ -1807,7 +1718,7 @@ func (m model) usageBlock(b *strings.Builder, s usage.Summary, room int, names m
 		}
 		for i, g := range gs {
 			if i == room {
-				b.WriteString(pad + "  " + sFaint.Render(trf("and %d more · magpie usage", len(gs)-room)) + "\n")
+				b.WriteString(pad + "  " + sFaint.Render(trf("and %d more · pica usage", len(gs)-room)) + "\n")
 				break
 			}
 			share := fmt.Sprintf("%3.0f%%", 100*float64(g.Tokens())/float64(max(1, s.Tokens())))

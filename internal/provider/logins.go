@@ -1288,6 +1288,9 @@ func (p Provider) SignedOut() bool {
 // took logins.json's lock, a file opened across magpies (a seventh of
 // the list's CPU). The caller gets its own copy.
 func Logins(agent string) []Login {
+	if !serveAccountID(agent) {
+		return nil
+	}
 	return slices.Clone(heldOf("logins\x00"+agent, func() []Login { return loginsNow(agent) }))
 }
 
@@ -1299,54 +1302,32 @@ func loginsNow(agent string) []Login {
 	if settings.AccountDiscoveryOff() {
 		return nil
 	}
+	if !serveAccountID(agent) {
+		return nil
+	}
 	if pp, ok := pluginOfAgent(agent); ok {
 		return pluginLoginList(pp)
 	}
 	var side []Login
-	switch agent {
-	case "copilot":
-		return copilotLoginList()
-	case ChatGPTAPIID:
-		return siwcLoginList()
-	case "gemini", "antigravity":
-		return googleLoginList(agent)
-	case "":
-		// a plugin's accounts go by its provider's id (a moved built-in's
-		// by the built-in's), the one in use first marked, as its own page
-		// lists them
-		byPlugin := map[string][]Login{}
-		for _, pp := range plugin.Cached() {
-			for _, l := range pluginLoginList(pp) {
-				l.Agent = PluginID(pp.ID)
-				byPlugin[pp.ID] = append(byPlugin[pp.ID], l)
-			}
+	// a plugin's accounts go by its provider's id (a moved built-in's by
+	// the built-in's), the one in use first marked, as its own page lists
+	// them. Built-in subscription ids are read only through their plugin.
+	byPlugin := map[string][]Login{}
+	for _, pp := range plugin.Cached() {
+		if !serveAccountID(PluginID(pp.ID)) {
+			continue
 		}
-		// a built-in moved onto its plugin lists its accounts there (an
-		// agent's own sign-in, which the built-in still finds, too); a
-		// retired one (no list) keeps its place, its plugin serving it
-		for _, b := range []struct {
-			id   string
-			list func() []Login
-		}{
-			{"grok", nil}, {"copilot", copilotLoginList}, {"zcode", nil}, {"kiro", nil},
-			{"devin", nil}, {"workbuddy", nil}, {WorkBuddyAIID, nil}, {CommandCodePlanID, nil},
-			{"qoder", nil}, {QoderCNID, nil}, {"zed", nil}, {"factory", nil},
-			{MiMoID, nil}, {ChatGPTAPIID, siwcLoginList}, {"gemini", func() []Login { return googleLoginList("gemini") }},
-			{"antigravity", func() []Login { return googleLoginList("antigravity") }},
-		} {
-			if !PluginServes(b.id) {
-				side = append(side, b.list()...)
-				continue
-			}
-			// a moved built-in's, from its plugin, where the built-in's stood
-			side = append(side, byPlugin[b.id]...)
-			delete(byPlugin, b.id)
+		for _, l := range pluginLoginList(pp) {
+			l.Agent = PluginID(pp.ID)
+			byPlugin[pp.ID] = append(byPlugin[pp.ID], l)
 		}
-		// the other plugins' after them
-		for _, pp := range plugin.Cached() {
-			side = append(side, byPlugin[pp.ID]...)
-			delete(byPlugin, pp.ID)
-		}
+	}
+	for _, pp := range plugin.Cached() {
+		side = append(side, byPlugin[pp.ID]...)
+		delete(byPlugin, pp.ID)
+	}
+	if agent == "" {
+		return side
 	}
 	rememberLogins(false)
 	loginsMu.Lock()
@@ -1569,6 +1550,9 @@ func loginRoom(agent string) func(user string) (known, spent bool) {
 // user makes there asks only while it keeps its own claude.ai sign-in.
 func SwitchLogin(agent, user string) error {
 	if settings.AccountDiscoveryOff() {
+		return errAccountDiscoveryOff
+	}
+	if !serveAccountID(agent) {
 		return errAccountDiscoveryOff
 	}
 	// the user's own choice: magpie doesn't sign the agent back in to the
@@ -1866,6 +1850,9 @@ func putClaudeLogin(l savedLogin) error {
 // refused (SignedInError, Only): magpie never signs Claude Code out.
 func ForgetLogin(agent, user string) error {
 	if settings.AccountDiscoveryOff() {
+		return errAccountDiscoveryOff
+	}
+	if !serveAccountID(agent) {
 		return errAccountDiscoveryOff
 	}
 	if pp, ok := pluginOfAgent(agent); ok {

@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// `magpie quota` says a Claude account's sign-in end on its title, within
+// `pica quota` says a Claude account's sign-in end on its title, within
 // a week of it or past it, as the app's row does (DIYgod on X).
 func TestQuotaTitleSaysSignInEnds(t *testing.T) {
 	at := func(d time.Duration) *time.Time { t := time.Now().Add(d); return &t }

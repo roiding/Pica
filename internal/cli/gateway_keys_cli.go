@@ -139,7 +139,7 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 		args = args[:2]
 	}
 	if (action == "list" && len(args) != 1) || (action != "list" && len(args) != 2) {
-		return fmt.Errorf("usage: magpie gateway-key list | add <name> [--key <value> | --key -] [--read-only] | rotate <id> [--key <value> | --key -] | remove <id> | limit <id> [list | off | reset [<n>] | remove <n> | [add] day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads] [--model <provider>/<model>|<provider>/* ...]] | models <id> [all | none | <provider>/<model>|<provider>/*|re:<regexp> ...] | aliases <id> [none | <name>=<provider>/<model> ...] | accounts <id> [all | <provider>/<account>|<provider>/<key id> ...] | quotas <id> [on | off] | kinds <id> [all | chat] | concurrency <id> [<n> | off] | sessions <id> [<n> | off] | tier <id> [follow | standard | fast | ultrafast] | routing <id> [follow | smart | order | drain | pace-drain | rotate | usage | pace | weight | free | fast | cheap | expiring | free-cheap | fit | <plugin>/<name>] | redact <id> [follow | on | off] | mcp <id> [all | none | <server>|<server>/<tool> ...] | access <id> [read-only | full] | move <id> <place> | issue --ttl <duration> [--name <name>] [--models a,b] [--accounts a,b] [--tokens N] [--cost USD] [--read-only] [--from <id>] | issuer <id> [on | off] | oidc [list | add --key <id> --repo owner/name … | remove <rule id>]")
+		return fmt.Errorf("usage: pica gateway-key list | add <name> [--key <value> | --key -] [--read-only] | rotate <id> [--key <value> | --key -] | remove <id> | limit <id> [list | off | reset [<n>] | remove <n> | [add] day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads] [--model <provider>/<model>|<provider>/* ...]] | models <id> [all | none | <provider>/<model>|<provider>/*|re:<regexp> ...] | aliases <id> [none | <name>=<provider>/<model> ...] | accounts <id> [all | <provider>/<account>|<provider>/<key id> ...] | quotas <id> [on | off] | kinds <id> [all | chat] | concurrency <id> [<n> | off] | sessions <id> [<n> | off] | tier <id> [follow | standard | fast | ultrafast] | routing <id> [follow | smart | order | drain | pace-drain | rotate | usage | pace | weight | free | fast | cheap | expiring | free-cheap | fit | <plugin>/<name>] | redact <id> [follow | on | off] | mcp <id> [all | none | <server>|<server>/<tool> ...] | access <id> [read-only | full] | move <id> <place> | issue --ttl <duration> [--name <name>] [--models a,b] [--accounts a,b] [--tokens N] [--cost USD] [--read-only] [--from <id>] | issuer <id> [on | off] | oidc [list | add --key <id> --repo owner/name … | remove <rule id>]")
 	}
 	switch action {
 	case "list", "add", "rotate", "remove":
@@ -200,7 +200,7 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 	}
 	if action == "add" {
 		if strings.HasPrefix(args[1], "-") {
-			return fmt.Errorf("usage: magpie gateway-key add <name> [--key <value> | --key -] [--read-only]")
+			return fmt.Errorf("usage: pica gateway-key add <name> [--key <value> | --key -] [--read-only]")
 		}
 		in = access.Change{Name: args[1], Secret: own, ReadOnly: readOnly}
 	}
@@ -218,14 +218,14 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 
 // gatewayKeyLimit shows or sets a key's limits (#585, several since #2227):
 //
-//	magpie gateway-key limit <id> [list]                what it has used of each limit
-//	magpie gateway-key limit <id> off                   no limit
-//	magpie gateway-key limit <id> day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads]
+//	pica gateway-key limit <id> [list]                what it has used of each limit
+//	pica gateway-key limit <id> off                   no limit
+//	pica gateway-key limit <id> day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads]
 //	                                                    its only limit, or the one of several with that window
-//	magpie gateway-key limit <id> add <window> [--tokens N] [--cost USD] [--cache-reads] [--model openai/*]
+//	pica gateway-key limit <id> add <window> [--tokens N] [--cost USD] [--cache-reads] [--model openai/*]
 //	                                                    one more limit; a request passes only while every one has something left
-//	magpie gateway-key limit <id> remove <n>            take off the nth limit
-//	magpie gateway-key limit <id> reset [<n>]           count from 0 again, every limit or the nth; a new N-day or N-hour cycle from now (#1509)
+//	pica gateway-key limit <id> remove <n>            take off the nth limit
+//	pica gateway-key limit <id> reset [<n>]           count from 0 again, every limit or the nth; a new N-day or N-hour cycle from now (#1509)
 //
 // --model (again, or a comma list) makes a limit count only those models'
 // calls, "<provider>/<model>" or "<provider>/*" (zola_xynb on X): a cap for
@@ -236,7 +236,7 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 // is that much used, as last read (pppuuu on Discord), whatever the key
 // spent itself; with no reading of it the key is refused too.
 func gatewayKeyLimit(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key limit <id> [off | reset [<n>] | remove <n> | [add] day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads] [--model <provider>/<model>|<provider>/* ...]]")
+	usage := fmt.Errorf("usage: pica gateway-key limit <id> [off | reset [<n>] | remove <n> | [add] day|week|month|total|<N>d|<N>h|account [--account <provider>/<account> --window <name> [--stop-at <percent>]] [--tokens N] [--cost USD] [--cache-reads] [--model <provider>/<model>|<provider>/* ...]]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -258,7 +258,7 @@ func gatewayKeyLimit(out io.Writer, args []string) error {
 				if len(have) == 0 {
 					return nil, fmt.Errorf("%s has no limit", keys[i].Name)
 				}
-				return nil, fmt.Errorf("a limit's number is 1 to %d, as `magpie gateway-key limit %s` lists them: %q", len(have), id, v)
+				return nil, fmt.Errorf("a limit's number is 1 to %d, as `pica gateway-key limit %s` lists them: %q", len(have), id, v)
 			}
 			n--
 			return &n, nil
@@ -326,7 +326,7 @@ func gatewayKeyLimit(out io.Writer, args []string) error {
 						strings.EqualFold(l.Account, v.Account) && strings.EqualFold(l.AccountWindow, v.AccountWindow)
 				})
 				if n < 0 {
-					return fmt.Errorf("%s has %d limits and none %s%s: add one with `magpie gateway-key limit %s add %s ...`, or take one off with `remove <n>`", keys[i].Name, len(have), perPhrase(v), onModels(v), id, args[1])
+					return fmt.Errorf("%s has %d limits and none %s%s: add one with `pica gateway-key limit %s add %s ...`, or take one off with `remove <n>`", keys[i].Name, len(have), perPhrase(v), onModels(v), id, args[1])
 				}
 				in.Index = &n
 			}
@@ -556,12 +556,12 @@ func parseKeyLimit(window string, rest []string, usage error) (*access.Limit, er
 
 // gatewayKeyModels shows or sets the models a key may use (#882):
 //
-//	magpie gateway-key models <id>                          the models it may use
-//	magpie gateway-key models <id> all                      every model
-//	magpie gateway-key models <id> none                     no model: MCP servers only
-//	magpie gateway-key models <id> openai/gpt-5 anthropic/*  only these
+//	pica gateway-key models <id>                          the models it may use
+//	pica gateway-key models <id> all                      every model
+//	pica gateway-key models <id> none                     no model: MCP servers only
+//	pica gateway-key models <id> openai/gpt-5 anthropic/*  only these
 func gatewayKeyModels(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key models <id> [all | none | <provider>/<model>|<provider>/*|re:<regexp> ...]")
+	usage := fmt.Errorf("usage: pica gateway-key models <id> [all | none | <provider>/<model>|<provider>/*|re:<regexp> ...]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -610,12 +610,12 @@ func gatewayKeyModels(out io.Writer, args []string) error {
 // gatewayKeyAliases shows or sets the names a key gives models
 // (tsingchao on X):
 //
-//	magpie gateway-key aliases <id>                          its names
-//	magpie gateway-key aliases <id> none                     no names
-//	magpie gateway-key aliases <id> fast=openai/gpt-5 ...    only these
+//	pica gateway-key aliases <id>                          its names
+//	pica gateway-key aliases <id> none                     no names
+//	pica gateway-key aliases <id> fast=openai/gpt-5 ...    only these
 func gatewayKeyAliases(out io.Writer, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: magpie gateway-key aliases <id> [none | <name>=<provider>/<model> ...]")
+		return fmt.Errorf("usage: pica gateway-key aliases <id> [none | <name>=<provider>/<model> ...]")
 	}
 	id := args[0]
 	if len(args) > 1 {
@@ -624,7 +624,7 @@ func gatewayKeyAliases(out io.Writer, args []string) error {
 			for _, a := range args[1:] {
 				name, target, ok := strings.Cut(a, "=")
 				if !ok {
-					return fmt.Errorf("usage: magpie gateway-key aliases <id> [none | <name>=<provider>/<model> ...]: %q has no =", a)
+					return fmt.Errorf("usage: pica gateway-key aliases <id> [none | <name>=<provider>/<model> ...]: %q has no =", a)
 				}
 				as[name] = target
 			}
@@ -657,13 +657,13 @@ func gatewayKeyAliases(out io.Writer, args []string) error {
 // gatewayKeyMCP shows or sets the MCP servers and tools a key may use
 // (wakaka on Discord):
 //
-//	magpie gateway-key mcp <id>                        what it may use
-//	magpie gateway-key mcp <id> all                    every server
-//	magpie gateway-key mcp <id> none                   no server
-//	magpie gateway-key mcp <id> github fs/read_file    only these
+//	pica gateway-key mcp <id>                        what it may use
+//	pica gateway-key mcp <id> all                    every server
+//	pica gateway-key mcp <id> none                   no server
+//	pica gateway-key mcp <id> github fs/read_file    only these
 func gatewayKeyMCP(out io.Writer, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: magpie gateway-key mcp <id> [all | none | <server>|<server>/<tool> ...]")
+		return fmt.Errorf("usage: pica gateway-key mcp <id> [all | none | <server>|<server>/<tool> ...]")
 	}
 	id := args[0]
 	if len(args) > 1 {
@@ -674,7 +674,7 @@ func gatewayKeyMCP(out io.Writer, args []string) error {
 		case len(l) == 1 && l[0] == "none":
 			l = []string{access.NoMCP}
 		case slices.ContainsFunc(l, func(e string) bool { return strings.HasPrefix(e, "-") }):
-			return fmt.Errorf("usage: magpie gateway-key mcp <id> [all | none | <server>|<server>/<tool> ...]")
+			return fmt.Errorf("usage: pica gateway-key mcp <id> [all | none | <server>|<server>/<tool> ...]")
 		}
 		if _, err := access.Update("mcp-key", access.Change{Key: id, MCP: l}); err != nil {
 			return err
@@ -741,7 +741,7 @@ func limitWords(k access.Key, now time.Time) string {
 // key may use every other, those signed in later too.
 func gatewayKeyAccounts(out io.Writer, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: magpie gateway-key accounts <id> [all | <provider>/<account>|<provider>/<key id>|<provider>/!<account>|@<group>|!@<group> ...]")
+		return fmt.Errorf("usage: pica gateway-key accounts <id> [all | <provider>/<account>|<provider>/<key id>|<provider>/!<account>|@<group>|!@<group> ...]")
 	}
 	id := args[0]
 	if len(args) > 1 {
@@ -780,13 +780,13 @@ func gatewayKeyAccounts(out io.Writer, args []string) error {
 // may name, "@<group>" or "!@<group>" (LeiWang_2000 on X): a named set of
 // accounts of any providers, read by every key naming it as it is now.
 //
-//	magpie gateway-key groups                          each group
-//	magpie gateway-key groups add <name> <account>...  a new one
-//	magpie gateway-key groups set <group> <account>... its accounts
-//	magpie gateway-key groups rename <group> <name>
-//	magpie gateway-key groups remove <group>           unless a key names it
+//	pica gateway-key groups                          each group
+//	pica gateway-key groups add <name> <account>...  a new one
+//	pica gateway-key groups set <group> <account>... its accounts
+//	pica gateway-key groups rename <group> <name>
+//	pica gateway-key groups remove <group>           unless a key names it
 func gatewayKeyGroups(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key groups [list | add <name> <provider>/<account>... | set <group> <provider>/<account>... | rename <group> <name> | remove <group>]")
+	usage := fmt.Errorf("usage: pica gateway-key groups [list | add <name> <provider>/<account>... | set <group> <provider>/<account>... | rename <group> <name> | remove <group>]")
 	if len(args) == 0 {
 		args = []string{"list"}
 	}
@@ -800,7 +800,7 @@ func gatewayKeyGroups(out io.Writer, args []string) error {
 			return err
 		}
 		if len(gs) == 0 {
-			_, err = fmt.Fprintln(out, "No account groups. Add one: magpie gateway-key groups add <name> <provider>/<account>...")
+			_, err = fmt.Fprintln(out, "No account groups. Add one: pica gateway-key groups add <name> <provider>/<account>...")
 			return err
 		}
 		names := provider.AccountNames()
@@ -825,7 +825,7 @@ func gatewayKeyGroups(out io.Writer, args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(out, "Added the account group %s (%s). Use it: magpie gateway-key accounts <id> @%s, or !@%s to keep it out\n", g.Name, g.ID, g.ID, g.ID)
+		_, err = fmt.Fprintf(out, "Added the account group %s (%s). Use it: pica gateway-key accounts <id> @%s, or !@%s to keep it out\n", g.Name, g.ID, g.ID, g.ID)
 		return err
 	case "set", "rename":
 		if len(args) < 2 || (args[0] == "rename" && len(args) != 3) {
@@ -875,10 +875,10 @@ func gatewayKeyGroups(out io.Writer, args []string) error {
 // or accounts is told the quotas of what it may use (#2216): the cards of
 // the providers whose every model it may use, of its accounts and keys.
 //
-//	magpie gateway-key quotas <id>         whether it is
-//	magpie gateway-key quotas <id> on|off  tell it them, or none (#1981)
+//	pica gateway-key quotas <id>         whether it is
+//	pica gateway-key quotas <id> on|off  tell it them, or none (#1981)
 func gatewayKeyQuotas(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key quotas <id> [on | off]")
+	usage := fmt.Errorf("usage: pica gateway-key quotas <id> [on | off]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -913,10 +913,10 @@ func gatewayKeyQuotas(out io.Writer, args []string) error {
 // image, video, embedding and rerank models too, as Cherry Studio's does,
 // for an app that can't ask for them with ?kind= (hanzai on Discord).
 //
-//	magpie gateway-key kinds <id>           which it lists
-//	magpie gateway-key kinds <id> all|chat  every kind, or chat models alone
+//	pica gateway-key kinds <id>           which it lists
+//	pica gateway-key kinds <id> all|chat  every kind, or chat models alone
 func gatewayKeyKinds(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key kinds <id> [all | chat]")
+	usage := fmt.Errorf("usage: pica gateway-key kinds <id> [all | chat]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -950,11 +950,11 @@ func gatewayKeyKinds(out io.Writer, args []string) error {
 // as over a provider's concurrency, or with no-queue (hxy920830 on X) is
 // turned away at once:
 //
-//	magpie gateway-key concurrency <id>                    its cap, or none
-//	magpie gateway-key concurrency <id> <n>|off            at most n at once, or no cap
-//	magpie gateway-key concurrency <id> [<n>] no-queue|queue  past it turned away at once, or waiting
+//	pica gateway-key concurrency <id>                    its cap, or none
+//	pica gateway-key concurrency <id> <n>|off            at most n at once, or no cap
+//	pica gateway-key concurrency <id> [<n>] no-queue|queue  past it turned away at once, or waiting
 func gatewayKeyConcurrency(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key concurrency <id> [<n> | off] [no-queue | queue], n a whole number from 1 to %d", access.MaxKeyConcurrency)
+	usage := fmt.Errorf("usage: pica gateway-key concurrency <id> [<n> | off] [no-queue | queue], n a whole number from 1 to %d", access.MaxKeyConcurrency)
 	if len(args) == 0 || len(args) > 3 {
 		return usage
 	}
@@ -1024,10 +1024,10 @@ func gatewayKeyConcurrency(out io.Writer, args []string) error {
 // active at once (gakiclin1 on X); one more is turned away until one has
 // been idle access.SessionIdle:
 //
-//	magpie gateway-key sessions <id>           its limit, or none
-//	magpie gateway-key sessions <id> <n>|off   at most n at once, or none
+//	pica gateway-key sessions <id>           its limit, or none
+//	pica gateway-key sessions <id> <n>|off   at most n at once, or none
 func gatewayKeySessions(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key sessions <id> [<n> | off], n a whole number from 1 to %d", access.MaxKeySessions)
+	usage := fmt.Errorf("usage: pica gateway-key sessions <id> [<n> | off], n a whole number from 1 to %d", access.MaxKeySessions)
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -1069,11 +1069,11 @@ func gatewayKeySessions(out io.Writer, args []string) error {
 // gatewayKeyTier shows or sets the service tier a key's OpenAI-API requests
 // are sent at whatever the client asked (JackyFill on X):
 //
-//	magpie gateway-key tier <id>                                    its tier
-//	magpie gateway-key tier <id> follow|standard|fast|ultrafast     set it
+//	pica gateway-key tier <id>                                    its tier
+//	pica gateway-key tier <id> follow|standard|fast|ultrafast     set it
 func gatewayKeyTier(out io.Writer, args []string) error {
 	if len(args) == 0 || len(args) > 2 {
-		return fmt.Errorf("usage: magpie gateway-key tier <id> [follow | standard | fast | ultrafast]")
+		return fmt.Errorf("usage: pica gateway-key tier <id> [follow | standard | fast | ultrafast]")
 	}
 	id := args[0]
 	if len(args) == 2 {
@@ -1099,11 +1099,11 @@ func gatewayKeyTier(out io.Writer, args []string) error {
 // ask for picks its members' accounts and keys for them (access.Key.Routing,
 // justforlxz on X):
 //
-//	magpie gateway-key routing <id>             its routing
-//	magpie gateway-key routing <id> follow|smart|order|drain|pace-drain|rotate|usage|pace|weight|free|fast|cheap|expiring|free-cheap|fit|<plugin>/<name>
+//	pica gateway-key routing <id>             its routing
+//	pica gateway-key routing <id> follow|smart|order|drain|pace-drain|rotate|usage|pace|weight|free|fast|cheap|expiring|free-cheap|fit|<plugin>/<name>
 func gatewayKeyRouting(out io.Writer, args []string) error {
 	if len(args) == 0 || len(args) > 2 {
-		return fmt.Errorf("usage: magpie gateway-key routing <id> [follow | smart | order | drain | pace-drain | rotate | usage | pace | weight | free | fast | cheap | expiring | fit | <plugin>/<name>]")
+		return fmt.Errorf("usage: pica gateway-key routing <id> [follow | smart | order | drain | pace-drain | rotate | usage | pace | weight | free | fast | cheap | expiring | fit | <plugin>/<name>]")
 	}
 	id := args[0]
 	if len(args) == 2 {
@@ -1128,11 +1128,11 @@ func gatewayKeyRouting(out io.Writer, args []string) error {
 // gatewayKeyRedact shows or sets whether Settings › Privacy's masking
 // applies to a key's requests (access.Key.Redact, y0ngb1n on X):
 //
-//	magpie gateway-key redact <id>                      its setting
-//	magpie gateway-key redact <id> follow|on|off        set it
+//	pica gateway-key redact <id>                      its setting
+//	pica gateway-key redact <id> follow|on|off        set it
 func gatewayKeyRedact(out io.Writer, args []string) error {
 	if len(args) == 0 || len(args) > 2 {
-		return fmt.Errorf("usage: magpie gateway-key redact <id> [follow | on | off]")
+		return fmt.Errorf("usage: pica gateway-key redact <id> [follow | on | off]")
 	}
 	id := args[0]
 	if len(args) == 2 {
@@ -1166,10 +1166,10 @@ func accessWord(k access.Key) string {
 // gatewayKeyAccess shows or sets whether a key may use models or only
 // read magpie's stats (Steven on Discord: a desk display's key):
 //
-//	magpie gateway-key access <id>                 which it has
-//	magpie gateway-key access <id> read-only|full  quotas and usage alone, or what its other limits let it
+//	pica gateway-key access <id>                 which it has
+//	pica gateway-key access <id> read-only|full  quotas and usage alone, or what its other limits let it
 func gatewayKeyAccess(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key access <id> [read-only | full]")
+	usage := fmt.Errorf("usage: pica gateway-key access <id> [read-only | full]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -1203,11 +1203,11 @@ func gatewayKeyAccess(out io.Writer, args []string) error {
 // (/v1/magpie/admin/), which adds, changes and removes providers, accounts
 // and gateway keys:
 //
-//	magpie gateway-key admin <id> [off | local | any]
+//	pica gateway-key admin <id> [off | local | any]
 //
 // Only here and in the app: the API itself never sets it.
 func gatewayKeyAdmin(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key admin <id> [off | local | any]")
+	usage := fmt.Errorf("usage: pica gateway-key admin <id> [off | local | any]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -1244,11 +1244,11 @@ func gatewayKeyAdmin(out io.Writer, args []string) error {
 // instructions and skills through the management API's /library/ routes,
 // and only those (new_niu_ma on X):
 //
-//	magpie gateway-key library <id> [off | local | any]
+//	pica gateway-key library <id> [off | local | any]
 //
 // Only here and in the app: the API itself never sets it.
 func gatewayKeyLibrary(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key library <id> [off | local | any]")
+	usage := fmt.Errorf("usage: pica gateway-key library <id> [off | local | any]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -1282,14 +1282,14 @@ func gatewayKeyLibrary(out io.Writer, args []string) error {
 }
 
 // gatewayKeyMove puts a key at a place in the list, counted from 1 as
-// `magpie gateway-key list` shows them, the order the app's Gateway page
+// `pica gateway-key list` shows them, the order the app's Gateway page
 // lists them in too, where a key is dragged to its place (alextjy on
 // Discord):
 //
-//	magpie gateway-key move <id> <place>
+//	pica gateway-key move <id> <place>
 func gatewayKeyMove(out io.Writer, args []string) error {
 	if len(args) != 2 {
-		return fmt.Errorf("usage: magpie gateway-key move <id> <place>")
+		return fmt.Errorf("usage: pica gateway-key move <id> <place>")
 	}
 	keys, err := access.List()
 	if err != nil {
@@ -1297,7 +1297,7 @@ func gatewayKeyMove(out io.Writer, args []string) error {
 	}
 	n, err := strconv.Atoi(args[1])
 	if err != nil || n < 1 || n > len(keys) {
-		return fmt.Errorf("a key's place is 1 to %d, as `magpie gateway-key list` lists them: %q", len(keys), args[1])
+		return fmt.Errorf("a key's place is 1 to %d, as `pica gateway-key list` lists them: %q", len(keys), args[1])
 	}
 	n--
 	if _, err := access.Update("move-key", access.Change{Key: args[0], Index: &n}); err != nil {
@@ -1311,13 +1311,13 @@ func gatewayKeyMove(out io.Writer, args []string) error {
 // agent, that stops working by itself), and prints its secret alone so a
 // script can take it:
 //
-//	magpie gateway-key issue --ttl 1h [--name n] [--models a,b] [--accounts a,b]
+//	pica gateway-key issue --ttl 1h [--name n] [--models a,b] [--accounts a,b]
 //	                         [--tokens N] [--cost USD] [--read-only] [--from <id>]
 //
 // --from issues it under a key that may issue keys (issuer <id> on), held
 // to that key as POST /v1/magpie/keys with it would be.
 func gatewayKeyIssue(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key issue --ttl <duration, e.g. 1h> [--name <name>] [--models <provider>/<model>,...] [--accounts <provider>/<account>,...] [--tokens N] [--cost USD] [--read-only] [--from <id>] [--json]")
+	usage := fmt.Errorf("usage: pica gateway-key issue --ttl <duration, e.g. 1h> [--name <name>] [--models <provider>/<model>,...] [--accounts <provider>/<account>,...] [--tokens N] [--cost USD] [--read-only] [--from <id>] [--json]")
 	var in access.Issue
 	asJSON := false
 	list := func(v string) []string {
@@ -1393,9 +1393,9 @@ func gatewayKeyIssue(out io.Writer, args []string) error {
 // gatewayKeyIssuer shows or sets whether a key may issue short-lived keys
 // under itself (POST /v1/magpie/keys with it), each held to it:
 //
-//	magpie gateway-key issuer <id> [on | off]
+//	pica gateway-key issuer <id> [on | off]
 func gatewayKeyIssuer(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key issuer <id> [on | off]")
+	usage := fmt.Errorf("usage: pica gateway-key issuer <id> [on | off]")
 	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
@@ -1427,11 +1427,11 @@ func gatewayKeyIssuer(out io.Writer, args []string) error {
 // gatewayKeyOIDC writes the rules a CI job's OIDC token is traded for a
 // key by (#4531, package oidc):
 //
-//	magpie gateway-key oidc [list]
-//	magpie gateway-key oidc add --key <id> --repo owner/name [--owner o] [--ref r] [--environment e] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience aud]
-//	magpie gateway-key oidc remove <rule id>
+//	pica gateway-key oidc [list]
+//	pica gateway-key oidc add --key <id> --repo owner/name [--owner o] [--ref r] [--environment e] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience aud]
+//	pica gateway-key oidc remove <rule id>
 func gatewayKeyOIDC(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key oidc [list] | add --key <id> --repo owner/name [--owner <owner>] [--ref refs/heads/main] [--environment <name>] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience <aud>] | remove <rule id>")
+	usage := fmt.Errorf("usage: pica gateway-key oidc [list] | add --key <id> --repo owner/name [--owner <owner>] [--ref refs/heads/main] [--environment <name>] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience <aud>] | remove <rule id>")
 	if len(args) == 0 || args[0] == "list" {
 		if len(args) > 1 {
 			return usage
@@ -1441,7 +1441,7 @@ func gatewayKeyOIDC(out io.Writer, args []string) error {
 			return err
 		}
 		if len(rules) == 0 {
-			_, err = fmt.Fprintln(out, "No OIDC rules: magpie gateway-key oidc add --key <id> --repo owner/name")
+			_, err = fmt.Fprintln(out, "No OIDC rules: pica gateway-key oidc add --key <id> --repo owner/name")
 			return err
 		}
 		w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)

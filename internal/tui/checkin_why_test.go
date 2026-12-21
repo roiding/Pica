@@ -22,7 +22,7 @@ func TestCheckinSaysWhyNoneWasOffered(t *testing.T) {
 	if c := checkinCell(provider.SubscriptionQuota{Checkins: true, Checkin: &r}, now); !strings.Contains(c, "no event now · c says why") {
 		t.Errorf("inactive cell: %q", c)
 	}
-	n := provider.WorkBuddyCheckin{User: "lei", By: "trae", Day: day, Outcome: provider.CheckinIneligible, Msg: "this device has checked in today"}
+	n := provider.WorkBuddyCheckin{User: "lei", By: "plugin:trae", Vendor: "Trae CN", Day: day, Outcome: provider.CheckinIneligible, Msg: "this device has checked in today"}
 	if w := checkinWords(n); w != "Trae CN lei isn't eligible for the check-in · this device has checked in today" {
 		t.Errorf("ineligible: %q", w)
 	}

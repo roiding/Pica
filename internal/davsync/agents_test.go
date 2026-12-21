@@ -30,7 +30,8 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	fake := &usageDAV{fakeDAV: &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	cfg := Config{URL: srv.URL + "/dav/", User: "me", Password: "pw", Passphrase: "correct horse"}
+	useNutstoreServer(t, srv)
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse"}
 	a, b := newComputer(t), newComputer(t)
 	use := func(c computer, name string) {
 		t.Helper()

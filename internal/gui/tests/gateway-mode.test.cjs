@@ -3,8 +3,8 @@
 // the gateway for other computers' agents. boot.js says so and why, and
 // the page opens on Providers. With no agents here the Agents tab stays
 // (WaiooT on X: a server whose agents are yet to be installed), an address
-// kept for it opening the page that says how to install one; turned On it
-// goes, as in a container. Settings leaves out what is written into this
+// kept for it opening the page that names the six clients and plugin
+// agents; turned On it goes, as in a container. Settings leaves out what is written into this
 // computer's agents' files (provider in model names; the Codex and Claude
 // Code settings live on the Agents page's rows) and the desktop's alerts,
 // and General has the switch — Automatic, On, Off — saying why it is on.

@@ -22,13 +22,11 @@ import (
 	"github.com/yetone/magpie/internal/backup"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/ccswitchlink"
-	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/claudetui"
 	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/davsync"
 	"github.com/yetone/magpie/internal/fasttools"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/notices"
@@ -37,7 +35,6 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/profile"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/settingsmcp"
 	"github.com/yetone/magpie/internal/shortcut"
@@ -52,195 +49,159 @@ import (
 // (-ldflags "-X main.version=…") and handed over by Main.
 var version = "dev"
 
-// mainUsage is usage as this build has it: pica drive's line only in a
-// build with a Google client (davsync.GDriveAvailable).
-func mainUsage() string {
-	if davsync.GDriveAvailable() {
-		return usage
-	}
-	var keep []string
-	for _, l := range strings.SplitAfter(usage, "\n") {
-		if !strings.HasPrefix(l, "  pica drive ") {
-			keep = append(keep, l)
-		}
-	}
-	return strings.Join(keep, "")
-}
+func mainUsage() string { return usage }
 
-const usageText = `magpie — one place to pick every agent's model
+const usageText = `pica — one place to pick every agent's model
 
-  magpie                          open the app: a window plus a menu bar icon
-  magpie tray                     start in the menu bar only
-  magpie panel                    open the menu bar icon's quick panel, or close it
-  magpie autostart [on|off]       open magpie (in the menu bar) when you log in, or say whether it does
-  magpie tui [--gateway]          the same thing, in the terminal (serves the gateway while open when no magpie does)
+  pica                            open the app: a window plus a menu bar icon
+  pica tray                       start in the menu bar only
+  pica panel                      open the menu bar icon's quick panel, or close it
+  pica autostart [on|off]       open pica (in the menu bar) when you log in, or say whether it does
+  pica tui [--gateway]          the same thing, in the terminal (serves the gateway while open when no pica does)
                                   --gateway: gateway mode, no Agents page (on by itself in a container or with no agents here)
-  magpie web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>]
+  pica web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>]
                                   the app's window in a browser, with the gateway (no desktop needed: WSL, a server over SSH)
                                   a new key each run, signed in until the next; MAGPIE_WEB_KEY (16+ letters, digits, - . _ ~) keeps one, signed in for 400 days
                                   behind a reverse proxy, MAGPIE_WEB_URL=https://<the page there> prints the link through it
                                   --gateway: gateway mode, no Agents, Sessions or Library (on by itself with no agents here; Settings › General turns it off)
                                   --tls-cert/--tls-key: the page and the gateway over https:// to other computers
-  magpie ls                       list detected agents and their settings
-  magpie <agent>                  show its current settings
-  magpie <agent> <model>          set an agent's model   e.g. magpie claude deepseek/deepseek-chat
-  magpie <agent> <field>          show one field   e.g. magpie codex effort
-  magpie <agent> <field> <value>  set another field   e.g. magpie codex effort high
-  magpie <agent> disconnect       take magpie out and restore the agent's previous settings
-  magpie <agent> default          disconnect if connected, otherwise reset its model
-  magpie <agent> <field> default  that field back to the agent's own default
-  magpie <agent> fast <provider/model> [on|off|ultra]
+  pica ls                         list detected agents and their settings
+  pica <agent>                    show its current settings
+  pica <agent> <model>            set an agent's model   e.g. pica claude deepseek/deepseek-chat
+  pica <agent> <field>            show one field   e.g. pica codex effort
+  pica <agent> <field> <value>    set another field   e.g. pica codex effort high
+  pica <agent> disconnect         take pica out and restore the agent's previous settings
+  pica <agent> default            disconnect if connected, otherwise reset its model
+  pica <agent> <field> default    that field back to the agent's own default
+  pica <agent> fast <provider/model> [on|off|ultra]
                                   send its requests for that model in the vendor's fast mode (ultra: Ultrafast), as the bolt in its model list does
-  magpie <command> --help         what a command or an agent takes; -h or --help anywhere does nothing else
+  pica <command> --help           what a command or an agent takes; -h or --help anywhere does nothing else
 
-  magpie save <name>              snapshot every agent's settings as a profile
-  magpie use <name>               apply a profile
-  magpie profiles                 list profiles
-  magpie rename <old> <new>       rename a profile
-  magpie rm <name>                delete a profile
+  pica save <name>              snapshot every agent's settings as a profile
+  pica use <name>               apply a profile
+  pica profiles                   list profiles
+  pica rename <old> <new>       rename a profile
+  pica rm <name>                delete a profile
 
-  magpie backup [--no-keys] [--no-library] [file]    providers, keys, settings, profiles, agent models, the library and the usage history in one file, sealed with a passphrase
-  magpie restore [--no-agents] [--no-library] <file> put a backup in on this machine; its usage history is merged with the one here
+  pica backup [--no-library] [file]    providers, keys, settings, profiles, agent models, the library and the usage history in one file, sealed with a passphrase
+  pica restore [--no-agents] [--no-library] <file> put a backup in on this machine; its usage history is merged with the one here
                                                      --no-usage on either: the usage history left out
-                                                     --sign-ins on backup: the subscriptions' and plugins' sign-ins too, sealed (off unless given); --no-sign-ins on restore leaves them out
+                                                     --sign-ins on backup is accepted for older scripts: sign-ins are always in the sealed file; --no-sign-ins on restore leaves them out
                                                      --move-sign-ins on backup: the sign-ins that work on one computer at a time move into the file too; this computer stops using them
-                                                     --agent-settings on backup: Claude Code's, Codex's and Pi's own settings, without magpie's keys or any secret (off unless given); --no-agent-settings on restore leaves them out
-  magpie uninstall [--yes]                           disconnect every agent, putting back what each had, then remove magpie's service and files
-                                                     --keep-data: all but deleting magpie's settings, providers and usage
-  magpie data [move <folder>|move --home]            where magpie keeps its files and cache, and moving them to another disk (a link is left where they were)
-  magpie webdav [on <address>|set k=v…|now|off]      the same, kept the same on every computer through a WebDAV folder (magpie webdav help)
-  magpie s3 [on s3://<bucket>[/<prefix>]|set k=v…|now|off]   the same through an S3-compatible bucket: AWS, R2, B2, MinIO… (magpie s3 help)
-  magpie github [on github://<owner>/<repo>[/<folder>]|set k=v…|now|off]   the same in an encrypted GitHub repository (magpie github help)
-  magpie azure [on https://<account>.blob.core.windows.net/<container>|set k=v…|now|off]   the same in an Azure Blob Storage container (magpie azure help)
-  magpie drive [on [folder=…]|set k=v…|now|off]      the same in Google Drive, signed in with Google (magpie drive help)
+                                                     --agent-settings on backup: Claude Code's, Codex's and Pi's own settings, without pica's keys or any secret (off unless given); --no-agent-settings on restore leaves them out
+  pica uninstall [--yes]                           disconnect every agent, putting back what each had, then remove pica's service and files
+                                                     --keep-data: all but deleting pica's settings, providers and usage
+  pica data [move <folder>|move --home]            where pica keeps its files and cache, and moving them to another disk (a link is left where they were)
+  pica webdav [on https://dav.jianguoyun.com/dav/|set k=v…|now|off]   the same, kept the same on every computer through 坚果云 WebDAV (pica webdav help)
 
-  magpie library [sync|instructions|mcp|skill]   the instructions, MCP servers and skills written into every agent (magpie library help)
+  pica library [sync|instructions|mcp|skill]   the instructions, MCP servers and skills written into every agent (pica library help)
 
-  magpie providers                list your providers: host, key, models, who uses them
-  magpie presets                  the vendors magpie knows: add one with just a key
-  magpie provider add <preset> <key|-> e.g. magpie provider add deepseek sk-…
-  magpie provider add <name> k=v…      a custom vendor (magpie provider for the fields)
-  magpie provider key|models|test|rm <id>
-  magpie provider fallback <id> <provider/model>…   use these when it's out of quota or down
-  magpie import [-y] <link>       add the provider a magpie://import?… link describes
-  magpie models [<agent>]         every model agents can pick, as provider/model; an agent's, and why others aren't
-  magpie model name <provider/model> <name>|--reset       the name a model goes by, everywhere
-  magpie model efforts <provider/model> <l>,<l>|--reset   the reasoning levels a model offers (magpie model help)
-  magpie model api <provider/model> chat|responses|anthropic|gemini|auto   the API a model is asked on
-  magpie visible [<agent> <family|provider|group>,… | all | --only-picked | --show-new | --provider-picks]
-                                  which models an agent is shown: families (magpie provider/group set <id> family=…),
+  pica providers                list your providers: host, key, models, who uses them
+  pica presets                    the vendors pica knows: add one with just a key
+  pica provider add <preset> <key|-> e.g. pica provider add deepseek sk-…
+  pica provider add <name> k=v…      a custom vendor (pica provider for the fields)
+  pica provider key|models|test|rm <id>
+  pica provider fallback <id> <provider/model>…   use these when it's out of quota or down
+  pica import [-y] <link>       add the provider a pica://import?… link describes
+  pica models [<agent>]         every model agents can pick, as provider/model; an agent's, and why others aren't
+  pica model name <provider/model> <name>|--reset       the name a model goes by, everywhere
+  pica model efforts <provider/model> <l>,<l>|--reset   the reasoning levels a model offers (pica model help)
+  pica model api <provider/model> chat|responses|anthropic|gemini|auto   the API a model is asked on
+  pica visible [<agent> <family|provider|group>,… | all | --only-picked | --show-new | --provider-picks]
+                                  which models an agent is shown: families (pica provider/group set <id> family=…),
                                   or only the models ticked for it, a new one off until it is ticked
-  magpie groups                   routing groups: several models agents pick as one, group/<id>
-  magpie group add <name> models=<m1>,<m2> [routing=smart|order|rotate|usage|pace|weight|free|fast|cheap|drain|pace-drain|expiring|free-cheap|fit] [stays=auto|session|turn|off]
-  magpie group <id> | set <id> k=v… | rm <id>   show, change or remove one (magpie group help for more)
-  magpie accounts [agent] [--json]  every subscription magpie knows, with each one's allowance used and when it resets
-  magpie accounts add <agent>     sign in to one more Claude, ChatGPT or Google (Gemini CLI, Antigravity) subscription
-  magpie accounts add copilot [--host <name>.ghe.com]   one more Copilot account, on github.com or an enterprise's GHE.com
-  magpie accounts discovery [on|off]   read agents' sign-ins (default on; MAGPIE_NO_ACCOUNTS=1 disables too)
-  magpie accounts import <codex|claude|antigravity|factory|<plugin>> <file>... [--yes]   bring in accounts from other tools' files (Codex's auth.json, Cockpit Tools, CLIProxyAPI, Sub2API, claude-swap, a plugin's own); the tool a ChatGPT or Claude file came from is signed out of it
-  magpie accounts export <codex|claude> [<email>...] [--format sub2api|cliproxyapi] [--to <folder>] [--yes]   write accounts as a file Sub2API, CLIProxyAPI or magpie imports (0600; holds live sign-ins)
-  magpie accounts import codex <file>... --access-only   keep each ChatGPT account with its access token only: never renewed, so the tool it came from stays signed in
-  magpie accounts access-only codex <email> [on|off]   keep a ChatGPT account access token only, or let magpie renew its sign-in again
-  magpie accounts switch <agent> <email|name>   sign the agent in to another of them, by its email or the name you gave it
-  magpie accounts switch <claude|codex> next   to the next account in order with room, or the one with the most left
-  magpie accounts refresh         renew the saved ChatGPT and Claude sign-ins now (the gateway does it every 8 days)
-  magpie accounts checkin         WorkBuddy's daily check-in (签到) for each WorkBuddy account, now (Settings can do it daily)
-  magpie accounts project <gemini|antigravity> <email> <project>   the Google Cloud project a Google account's requests go to
-  magpie accounts alias <agent> <email> [<name>|--clear]   a name of your own for an account, shown on its card, in the menu bar and in magpie quota
-  magpie accounts switch-only codex [on|off]   only switch Codex's own sign-in to an account with room; its requests go straight to OpenAI, never through magpie
-  magpie accounts switch-only claude [on|off]  only switch Claude Code's own sign-in to an account with room; magpie serves no requests on the Claude accounts
-  magpie accounts switch-only agy-cli [on|off] picking an Antigravity CLI account signs agy and the Antigravity app in to it; magpie serves no requests on them
-  magpie accounts auto-switch agy-cli [on|off] with switch-only on, sign agy in to the next account with room when the one it is on runs low (off by default)
-  magpie accounts auto-switch <codex|claude> [on|off]  with switch-only on, sign the agent in to the next account with room when the one it is on runs low (on till turned off)
-  magpie accounts apart claude [on|off]        keep every Claude account in magpie's own folders; Claude Code's sign-in here is never read or switched
-  magpie accounts signin <workbuddy|workbuddy-ai> [switch|forget <name>]   the accounts the WorkBuddy app has been signed in to; switch signs the app in to one again, with no request through magpie
-  magpie claude-code [install [--yes]|remove]   the Claude Code a Claude subscription runs; install downloads Anthropic's own build, checked against its manifest, for a server or container without one
-  magpie plugin [add <package>|rm|update|on|off|login <provider>|logout <provider>]
+  pica groups                     routing groups: several models agents pick as one, group/<id>
+  pica group add <name> models=<m1>,<m2> [routing=smart|order|rotate|usage|pace|weight|free|fast|cheap|drain|pace-drain|expiring|free-cheap|fit] [stays=auto|session|turn|off]
+  pica group <id> | set <id> k=v… | rm <id>   show, change or remove one (pica group help for more)
+  pica accounts [<plugin>] [--json]   plugin accounts, with allowance used and when it resets
+  pica accounts add <plugin>          sign in to a plugin provider (built-in official subscriptions are gone)
+  pica accounts import <plugin> <file>... [--yes]   import through a plugin's auth.import
+  pica accounts switch|forget <plugin> <email>   use or forget a plugin account
+  pica accounts alias <plugin> <email> [<name>|--clear]   a name of your own for an account, shown on its card, in the menu bar and in pica quota
+  pica accounts checkin [--json]      run every installed plugin's daily check-in now
+  pica plugin login <provider>   sign in to a plugin's subscription; pica plugin logout <provider> signs out
+  pica accounts switch-only agy-cli [on|off] picking an Antigravity CLI account signs agy and the Antigravity app in to it; pica serves no requests on them
+  pica accounts auto-switch agy-cli [on|off] with switch-only on, sign agy in to the next account with room when the one it is on runs low (off by default)
+  pica plugin [add <package>|rm|update|on|off|login <provider>|logout <provider>]
                                   OpenCode provider plugins and pi packages: subscriptions signed in to, and served, through a plugin
-  magpie plugin move|migrate <subscription>   run a built-in subscription's accounts on its community plugin
 
-  magpie serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]
-                                  run the gateway alone (the app runs it too); --web serves magpie web's page too, from the same process (127.0.0.1:4430 unless told);
+  pica serve [--web[=host:port]] [--tls-cert <file> --tls-key <file>]
+                                  run the gateway alone (the app runs it too); --web serves pica web's page too, from the same process (127.0.0.1:4430 unless told);
                                   with a certificate and key (PEM; MAGPIE_TLS_CERT, MAGPIE_TLS_KEY) other computers reach both over https://
-  magpie daemon [install|uninstall|start|stop|restart|status]
-                                  magpie serve as a service of yours, from boot or login and started again when it stops (systemd --user on Linux, launchd on the Mac)
-  magpie daemon install [--web] [--lan] [--addr host:port] [--no-web] [--tls-cert <file> --tls-key <file>|--no-tls]
-                                  --web: the service serves magpie web's page too, with a key kept across restarts; installed again, it keeps what it served
-  magpie daemon web [on|off] [--lan] [--addr host:port]
+  pica daemon [install|uninstall|start|stop|restart|status]
+                                  pica serve as a service of yours, from boot or login and started again when it stops (systemd --user on Linux, launchd on the Mac)
+  pica daemon install [--web] [--lan] [--addr host:port] [--no-web] [--tls-cert <file> --tls-key <file>|--no-tls]
+                                  --web: the service serves pica web's page too, with a key kept across restarts; installed again, it keeps what it served
+  pica daemon web [on|off] [--lan] [--addr host:port]
                                   the service's page: its link, or turn it on or off
-  magpie healthcheck [--addr host:port]
+  pica healthcheck [--addr host:port]
                                   exit 0 when the gateway answers (a container's HEALTHCHECK). It looks where
-                                  --addr says, else at PICA_ADDR, else where the running magpie wrote down
+                                  --addr says, else at PICA_ADDR, else where the running pica wrote down
                                   that it listens, else at the port in Settings' Gateway address
-  magpie status [--json] [--addr host:port]
-                                  which magpie serves the gateway: its role (app, tray, web, serve), pid,
+  pica status [--json] [--addr host:port]
+                                  which pica serves the gateway: its role (app, tray, web, serve), pid,
                                   version and listen address, also in <config folder>/gateway.json
-  magpie mtls [on|off|issue <device>|list|revoke <device>]
-                                  require a client certificate magpie issued from other computers (mTLS)
-  magpie lan [on|off]             share the gateway with other computers on this network, or keep it on this computer (127.0.0.1)
-  magpie https [on|off|trust|untrust|import <files>|remove|ca]
-                                  magpie at https://: trust makes this computer trust https://localhost; other
-                                  computers get your certificate or one magpie's own CA signs
-  magpie heap [<file>]            a Go heap profile of the running magpie, with its memory numbers, for a report of it using too much memory
-  magpie cpu [<file>] [--seconds N]   a Go CPU profile of the running magpie over 30s (5..120) while you use it, for a report of it using too much CPU
-  magpie goroutines [<file>]      every goroutine of the running magpie, its stack and how long it waited, for a report of it stuck at something
-  magpie log [--path] [-n N] [-f]  where magpie's logs are, to send with a report: the app's (app.log), the service's; -n prints the app log's last N lines, -f follows it
-  magpie gateway-key list|add <name> [--read-only]|rotate <id> [--key -]|remove <id>   manage the keys clients use to call a shared gateway
-  magpie gateway-key limit <id> [list|off|reset [n]|remove <n>|[add] day|week|month|<N>d|<N>h|account --tokens N --cost USD --cache-reads --model openai/*]   a key's own limits, and what it used; --model counts only those models; account --account <provider>/<account> --window <name> follows that window, --stop-at 80 stops the key at 80% of it
-  magpie gateway-key models <id> [all|none|<provider>/<model>|<provider>/* ...]   the models a key may use, every one unless it names some; none: MCP servers only
-  magpie gateway-key accounts <id> [all|<provider>/<account>|<provider>/!<account>|@<group>|!@<group> ...]   the accounts a key may use, or keeps out
-  magpie gateway-key groups [add <name> <account>...|set <group> <account>...|rename <group> <name>|remove <group>]   named account groups a key's accounts can name
-  magpie gateway-key quotas <id> [on|off]   whether a key held to a budget, models or accounts is told the quotas of what it may use
-  magpie gateway-key kinds <id> [all|chat]   whether a key's /v1/models lists its image, video, embedding and rerank models too
-  magpie gateway-key concurrency <id> [<n>|off] [no-queue|queue]   at most n of a key's requests at once; the rest wait their turn, or with no-queue are turned away at once
-  magpie gateway-key sessions <id> [<n>|off]   at most n of a key's conversations at once; a new one past them is turned away until one has been idle 30 minutes
-  magpie gateway-key mcp <id> [all|none|<server>|<server>/<tool> ...]   the MCP servers and tools a key may use
-  magpie gateway-key access <id> [read-only|full]   read-only: the key reads quotas and usage (GET /, /v1/magpie/quotas, /v1/magpie/usage) and uses no model, MCP server or write
-  magpie gateway-key admin <id> [off|local|any]   let the key manage providers, accounts and gateway keys through /v1/magpie/admin/ (local: from this computer only)
-  magpie gateway-key library <id> [off|local|any]   let the key write the Library's instructions and skills through /v1/magpie/admin/library/, and nothing else there
-  magpie gateway-key move <id> <place>   put a key at a place in the list (from 1), the order list and the app show them in
-  magpie gateway-key issue --ttl 1h [--name n] [--models a,b] [--accounts a,b] [--tokens N] [--cost USD] [--read-only] [--from <id>] [--json]
+  pica mtls [on|off|issue <device>|list|revoke <device>]
+                                  require a client certificate pica issued from other computers (mTLS)
+  pica lan [on|off]               share the gateway with other computers on this network, or keep it on this computer (127.0.0.1)
+  pica https [on|off|trust|untrust|import <files>|remove|ca]
+                                  pica at https://: trust makes this computer trust https://localhost; other
+                                  computers get your certificate or one pica's own CA signs
+  pica heap [<file>]              a Go heap profile of the running pica, with its memory numbers, for a report of it using too much memory
+  pica cpu [<file>] [--seconds N]     a Go CPU profile of the running pica over 30s (5..120) while you use it, for a report of it using too much CPU
+  pica goroutines [<file>]        every goroutine of the running pica, its stack and how long it waited, for a report of it stuck at something
+  pica log [--path] [-n N] [-f]  where pica's logs are, to send with a report: the app's (app.log), the service's; -n prints the app log's last N lines, -f follows it
+  pica gateway-key list|add <name> [--read-only]|rotate <id> [--key -]|remove <id>   manage the keys clients use to call a shared gateway
+  pica gateway-key limit <id> [list|off|reset [n]|remove <n>|[add] day|week|month|<N>d|<N>h|account --tokens N --cost USD --cache-reads --model openai/*]   a key's own limits, and what it used; --model counts only those models; account --account <provider>/<account> --window <name> follows that window, --stop-at 80 stops the key at 80% of it
+  pica gateway-key models <id> [all|none|<provider>/<model>|<provider>/* ...]   the models a key may use, every one unless it names some; none: MCP servers only
+  pica gateway-key accounts <id> [all|<provider>/<account>|<provider>/!<account>|@<group>|!@<group> ...]   the accounts a key may use, or keeps out
+  pica gateway-key groups [add <name> <account>...|set <group> <account>...|rename <group> <name>|remove <group>]   named account groups a key's accounts can name
+  pica gateway-key quotas <id> [on|off]   whether a key held to a budget, models or accounts is told the quotas of what it may use
+  pica gateway-key kinds <id> [all|chat]   whether a key's /v1/models lists its image, video, embedding and rerank models too
+  pica gateway-key concurrency <id> [<n>|off] [no-queue|queue]   at most n of a key's requests at once; the rest wait their turn, or with no-queue are turned away at once
+  pica gateway-key sessions <id> [<n>|off]   at most n of a key's conversations at once; a new one past them is turned away until one has been idle 30 minutes
+  pica gateway-key mcp <id> [all|none|<server>|<server>/<tool> ...]   the MCP servers and tools a key may use
+  pica gateway-key access <id> [read-only|full]   read-only: the key reads quotas and usage (GET /, /v1/magpie/quotas, /v1/magpie/usage) and uses no model, MCP server or write
+  pica gateway-key admin <id> [off|local|any]   let the key manage providers, accounts and gateway keys through /v1/magpie/admin/ (local: from this computer only)
+  pica gateway-key library <id> [off|local|any]   let the key write the Library's instructions and skills through /v1/magpie/admin/library/, and nothing else there
+  pica gateway-key move <id> <place>   put a key at a place in the list (from 1), the order list and the app show them in
+  pica gateway-key issue --ttl 1h [--name n] [--models a,b] [--accounts a,b] [--tokens N] [--cost USD] [--read-only] [--from <id>] [--json]
                                          a short-lived key (1m to 30 days) that stops working by itself; --from holds it to a key that issues keys; prints the key
-  magpie gateway-key issuer <id> [on|off]   let a key issue short-lived keys under itself (POST /v1/magpie/keys with it), each held to its models, accounts, limits and life
-  magpie gateway-key oidc add --key <id> --repo owner/name [--ref refs/heads/main] [--environment name] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience aud]
+  pica gateway-key issuer <id> [on|off]   let a key issue short-lived keys under itself (POST /v1/magpie/keys with it), each held to its models, accounts, limits and life
+  pica gateway-key oidc add --key <id> --repo owner/name [--ref refs/heads/main] [--environment name] [--claim name=value]… [--ttl 1h] [--issuer URL] [--audience aud]
                                          let a CI job's OIDC token (GitHub Actions by default) be traded for a key issued under <id> (POST /v1/magpie/keys/oidc); oidc list | remove <rule id>
-  magpie mcp image                the image and video generation MCP server an agent is given from the library (stdio)
-  magpie fast-tools mcp|session-start   what Antigravity's fast-tools plugin starts (magpie agy fasttools on): batched search, reads, edits and checks (stdio MCP), and the workspace snapshot hook
-  magpie tools [<name>]           the tools magpie's MCP servers give agents (images, vision, web search, plugins'), with their parameters
-  magpie tool <name> [--<param> <value>…] [<words>] [-o <file|folder>] [--json]   call one through the running magpie; an image or video it makes is saved
-  magpie usage [today|7d|30d|all] tokens and cost per agent, model and subscription account (30d)
-  magpie usage --csv [--account <name>] [--provider <id>] [today|7d|30d|all]   every request as CSV (or one account's, one provider's): the model asked for, sent and served, tokens, cost, time, status, account
-  magpie usage [--csv [--account <name>] [--provider <id>]] --last <dur>|--days <n>   the same for a window ending now (24h, 90m, 1.5 days), not from a midnight
-  magpie quota [<provider>] [--json]  what is left of every subscription, plan and key balance
-  magpie quota wait <provider|account> [--timeout <d>] [--quiet]
+  pica fast-tools mcp|session-start   what Antigravity's fast-tools plugin starts (pica agy fasttools on): batched search, reads, edits and checks (stdio MCP), and the workspace snapshot hook
+  pica usage [today|7d|30d|all] tokens and cost per agent, model and subscription account (30d)
+  pica usage --csv [--account <name>] [--provider <id>] [today|7d|30d|all]   every request as CSV (or one account's, one provider's): the model asked for, sent and served, tokens, cost, time, status, account
+  pica usage [--csv [--account <name>] [--provider <id>]] --last <dur>|--days <n>   the same for a window ending now (24h, 90m, 1.5 days), not from a midnight
+  pica quota [<provider>] [--json]  what is left of every subscription, plan and key balance
+  pica quota wait <provider|account> [--timeout <d>] [--quiet]
                                   block until that subscription (any of its accounts) or account has allowance again
-  magpie quota history [<provider|account>] [--days N] [--json]
+  pica quota history [<provider|account>] [--days N] [--json]
                                   each window's readings over time, kept 45 days
-  magpie statusline [<provider|account>]   one line for Claude Code's status line: the session's model and each account's windows
-  magpie sync                     refresh the model catalog and vendor model lists
-  magpie agents                   list every supported agent
-  magpie agents uninstall <agent> [--sessions] [--yes]
-                                  uninstall an agent's CLI with the package manager that installed it
-  magpie agent config <agent> --gateway <url> (--key-env <NAME>|--key <key>|-) [--model <m>] [--models <a,b>] [--version <v>] [--json]
-                                  an agent's config files for a computer magpie isn't on (codex, claude, opencode, dsh),
+  pica statusline [<provider|account>]   one line for Claude Code's status line: the session's model and each account's windows
+  pica sync                     refresh the model catalog and vendor model lists
+  pica agents                   list every agent Pica supports
+  pica agent config <agent> --gateway <url> (--key-env <NAME>|--key <key>|-) [--model <m>] [--models <a,b>] [--version <v>] [--json]
+                                  an agent's config files for a computer pica isn't on (codex, claude, opencode, dsh),
                                   printed with their paths under its HOME; nothing is written here
-  magpie settings [list|get <key>|set <key> <value>|reset <key>] [--json]
-                                  every setting the window's Settings page saves, read and set as it saves them (magpie settings help)
-  magpie update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]
+  pica settings [list|get <key>|set <key> <value>|reset <key>] [--json]
+                                  every setting the window's Settings page saves, read and set as it saves them (pica settings help)
+  pica update [check] [--proxy <url>] [--mirror <prefix>] [--addr host:port] [--force]
                                   install the newest release (check: only say if there is one); the running
-                                  magpie is restarted into it, found by --addr, PICA_ADDR or the address it
+                                  pica is restarted into it, found by --addr, PICA_ADDR or the address it
                                   wrote down (a service started with PICA_ADDR needs none of them); a restart waits at most 10
                                   minutes for requests in flight, --force restarts at once; --proxy: an
                                   http(s):// or socks5:// proxy for it; --mirror: a GitHub download mirror put
                                   before the github.com URL (none unless given; still checked against usemagpie.ai's SHA-256)
-  magpie update mirror [<prefix>|off]  the mirror every update, the app's own too, is downloaded through
-  magpie update channel [stable|daily|every]  which versions updates offer: stable (one a week), daily (one
+  pica update mirror [<prefix>|off]  the mirror every update, the app's own too, is downloaded through
+  pica update channel [stable|daily|every]  which versions updates offer: stable (one a week), daily (one
                                   a day that passed its tests), an urgent one at once on both, or every
                                   version as it comes out (the default)
-  magpie update auto [on|off] [download|notify] [30m|1h|6h|24h]
+  pica update auto [on|off] [download|notify] [30m|1h|6h|24h]
                                   whether the app looks for updates by itself, how often (6h), and whether
                                   it downloads one at once or only says it is out (notify: for metered networks)
-  magpie licenses                 the third-party notices of what magpie is built with
+  pica licenses                 the third-party notices of what pica is built with
 
 agents: claude (cc), codex, gemini, opencode (oc), mimocode, deveco, pi, goose, cursor, zed, copilot, crush, aside
 `
@@ -260,7 +221,7 @@ func picaUsage(text string) string {
 			lines[i] = "  pica " + rest
 		}
 	}
-	return strings.ReplaceAll(strings.Join(lines, "\n"), "magpie://", "pica://")
+	return strings.ReplaceAll(strings.Join(lines, "\n"), "pica://", "pica://")
 }
 
 var (
@@ -288,7 +249,7 @@ func Main(v string) {
 		// with the agent's HOME (an account's own), where magpie has no
 		// folders and makes none
 		if err := tuihelper.Run(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(err.Error()))
+			fmt.Fprintln(os.Stderr, "pica:", termsafe.Text(err.Error()))
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -298,7 +259,7 @@ func Main(v string) {
 		// MCP server tui-helper names). Like the helper, it runs with the
 		// agent's HOME, where magpie makes nothing
 		if err := tuitools.RunMCP(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(err.Error()))
+			fmt.Fprintln(os.Stderr, "pica:", termsafe.Text(err.Error()))
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -322,14 +283,14 @@ func Main(v string) {
 				return
 			}
 		}
-		fmt.Fprintln(os.Stderr, "magpie:", err)
+		fmt.Fprintln(os.Stderr, "pica:", err)
 		os.Exit(1)
 	}
 	// moved to a disk that isn't connected: never an empty magpie in its place
 	unreachableStop(os.Args[1:])
 	slices.Sort(ignored)
 	for _, v := range ignored {
-		fmt.Fprintf(os.Stderr, "magpie: ignoring %s: not an absolute path (the programs magpie starts still get it)\n", v)
+		fmt.Fprintf(os.Stderr, "pica: ignoring %s: not an absolute path (the programs magpie starts still get it)\n", v)
 	}
 	if provider.TookOpenedURL(os.Args[1:]) {
 		// Claude Code, signing in for magpie, handed over the page to open
@@ -342,7 +303,6 @@ func Main(v string) {
 	update.GUI = hasGUI
 	err = run(os.Args[1:])
 	proc.EndProbes() // a CLI still being asked something isn't left to init
-	sessions.Saved() // the session index kept, for the next run
 	if err != nil {
 		// a command with exit codes of its own (quota wait) says which
 		code := 1
@@ -351,7 +311,7 @@ func Main(v string) {
 			code = e.code
 		}
 		if msg := err.Error(); msg != "" {
-			fmt.Fprintln(os.Stderr, "magpie:", termsafe.Text(msg))
+			fmt.Fprintln(os.Stderr, "pica:", termsafe.Text(msg))
 		}
 		exit(code)
 	}
@@ -377,12 +337,12 @@ func runTUI() error {
 	return tuiRun(ownSignals)
 }
 
-// tuiCmd: magpie tui [--gateway], --gateway being gateway mode
-// (tui.Gateway) unless Settings say otherwise, as magpie web's.
+// tuiCmd: pica tui [--gateway], --gateway being gateway mode
+// (tui.Gateway) unless Settings say otherwise, as pica web's.
 func tuiCmd(args []string) error {
 	for _, a := range args {
 		if a != "--gateway" {
-			return fmt.Errorf("magpie tui: unknown %q · magpie tui [--gateway]", a)
+			return fmt.Errorf("pica tui: unknown %q · pica tui [--gateway]", a)
 		}
 		tui.Gateway.Store(true)
 	}
@@ -413,20 +373,20 @@ var startUp = func() {
 	settings.Migrate()
 	// every built-in plugin starts on (plugins.yml), on a new install too
 	if _, err := pluginrt.Settle(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: plugins.yml: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pica: plugins.yml: %v\n", err)
 	}
 	if _, err := pluginrt.Refresh(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: plugins.yml: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pica: plugins.yml: %v\n", err)
 	}
 	// a vendor's keys saved a provider each ("NVIDIA #001"…) are one
 	// provider with those keys, before anything lists them
 	if _, err := provider.FoldCopies(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: providers.json: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pica: providers.json: %v\n", err)
 	}
 	// what was picked by a provider's id before it was renamed or folded
 	// names it by the one it has now (#8934)
 	if err := provider.HealRenamed(); err != nil {
-		fmt.Fprintf(os.Stderr, "magpie: renamed providers: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pica: renamed providers: %v\n", err)
 	}
 	// the providers and settings read once for every agent's fields, which
 	// the moves below look at (a write among them reads them again)
@@ -492,7 +452,7 @@ func run(args []string) error {
 		return nil
 	}
 	// nor is a flag no command takes ever read as a name, a key or a
-	// model: `magpie gateway-key add --readonly` made a full-access key
+	// model: `pica gateway-key add --readonly` made a full-access key
 	// named "--readonly" (#8932)
 	if f := strayFlag(args); f != "" {
 		return fmt.Errorf("unknown flag %s: nothing was changed\n\n%s", f, strings.TrimRight(helpFor(args), "\n"))
@@ -551,7 +511,7 @@ func run(args []string) error {
 		return goroutinesCmd(args[1:])
 	}
 	if len(args) > 0 && (args[0] == "log" || args[0] == "logs") {
-		// where magpie's logs are, and the app log's last lines: reads
+		// where pica's logs are, and the app log's last lines: reads
 		// files, and moves nothing
 		return logCmd(args[1:])
 	}
@@ -560,9 +520,6 @@ func run(args []string) error {
 		// home, for the Agents page to show what disconnecting changes
 		// (agent.DisconnectPreview)
 		return agent.DryRun(args[1])
-	}
-	if len(args) > 1 && (args[0] == "accounts" || args[0] == "account") && args[1] == "discovery" {
-		return accountsDiscoveryCmd(args[2:])
 	}
 	// what an agent starts for each session or message talks to the
 	// running gateway and nothing else: the moves below list every
@@ -575,7 +532,7 @@ func run(args []string) error {
 			if len(args) > 1 && args[1] == "settings" {
 				return settingsmcp.Run(args[2:])
 			}
-			return imagemcp.Run(args[1:])
+			return fmt.Errorf("pica mcp settings runs Pica's settings MCP server; other MCP servers are managed in the Library")
 		case "fast-tools": // what Antigravity's fast-tools plugin starts: its MCP server and SessionStart hook
 			return fasttools.Run(args[1:])
 		case "claude-mcp-helper": // internal: stdio MCP subprocess spawned by Claude Code
@@ -590,23 +547,19 @@ func run(args []string) error {
 			return claudetui.RunStatus(args[1:])
 		case "statusline":
 			return statuslineCmd(args)
-		case "tools":
-			return toolsCmd(args[1:])
-		case "tool":
-			return toolCmd(args[1:])
 		case codexrelay.Command: // internal: what a quitting magpie leaves for Codex's open threads
 			return codexrelay.Main(args[1:], gateway.CodexRelay())
 		case "data": // where magpie's files are, and moving them: before anything is made in them
 			return dataCmd(args[1:])
 		case "uninstall":
 			// what the app starts as it quits from Settings › Uninstall
-			// magpie: nothing is made again before its folders go
+			// pica: nothing is made again before its folders go
 			if len(args) > 1 && args[1] == "--data-after" {
 				return uninstallData(args[2:])
 			}
 		}
 	}
-	// magpie serve beside another magpie serving the gateway (the app, a
+	// pica serve beside another magpie serving the gateway (the app, a
 	// service, the copy an update left) waits for the port before it moves
 	// or starts anything, rather than doing it all to fail to bind (#4938)
 	if len(args) > 0 && args[0] == "serve" && plainServe(args[1:]) {
@@ -689,23 +642,9 @@ func run(args []string) error {
 	// and every agent's own telemetry off while Settings › Privacy says so,
 	// an agent found since too
 	gateway.WhileServing = append(gateway.WhileServing, agent.KeepTelemetryAllOff)
-	// and the Claude Code magpie downloaded for a machine with none (a
-	// server's, a container's), at Claude Code's newest release: its runs
-	// turn its own updater off
-	gateway.WhileServing = append(gateway.WhileServing, claudecode.KeepCurrent)
 	// and the library's skills from GitHub and git repositories, fetched
 	// again by themselves when that is switched on (0xYaCo on X)
 	gateway.WhileServing = append(gateway.WhileServing, library.KeepSkillsCurrent)
-	// and the request archive, when it is on, goes to the bucket sync is to
-	gateway.ArchiveBucket = func() (gateway.Putter, bool) {
-		if b, ok := davsync.SyncBucket(); ok {
-			return b, true
-		}
-		return nil, false
-	}
-	// and kept there under its size, a bucket grown before that brought
-	// under it once the gateway starts
-	gateway.WhileServing = append(gateway.WhileServing, gateway.KeepBucketArchiveBounded)
 	if len(args) == 0 {
 		if hasGUI {
 			return runOpened()
@@ -713,7 +652,7 @@ func run(args []string) error {
 		gateway.Serves = "tui"
 		return runTUI()
 	}
-	// a pica:// (or legacy magpie://) link the system handed over (Windows, Linux): the app
+	// a pica:// (or legacy pica://) link the system handed over (Windows, Linux): the app
 	// opens it for the user to confirm
 	if appscheme.HasPrefix(args[0]) {
 		if !hasGUI {
@@ -759,20 +698,14 @@ func run(args []string) error {
 		return nil
 	case "ls", "list":
 		// in the order the app lists them; those hidden there come last, dimmed
-		shown, hidden := settings.Arrange(settings.Load(), agent.Detected(), func(a *agent.Agent) string { return a.ID })
+		shown, hidden := settings.Arrange(settings.Load(), agent.DetectedIn(agent.Supported()), func(a *agent.Agent) string { return a.ID })
 		return list(append(shown, hidden...), true, len(shown))
 	case "agents":
-		if len(args) > 1 && args[1] == "uninstall" {
-			return agentUninstallCmd(args[2:])
-		}
 		if len(args) > 1 {
 			return agentConfigCmd(args[1:])
 		}
-		return list(agent.All(), false, -1)
+		return list(agent.Supported(), false, -1)
 	case "agent":
-		if len(args) > 1 && args[1] == "uninstall" {
-			return agentUninstallCmd(args[2:])
-		}
 		return agentConfigCmd(args[1:])
 	case "sync":
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -834,14 +767,6 @@ func run(args []string) error {
 		return webdavCmd(args[1:])
 	case "plugin", "plugins":
 		return pluginCmd(args)
-	case "s3":
-		return s3Cmd(args[1:])
-	case "github":
-		return githubCmd(args[1:])
-	case "azure":
-		return azureCmd(args[1:])
-	case "drive", "gdrive":
-		return driveCmd(args[1:])
 	case "claude-code":
 		return claudeCodeCmd(args[1:])
 	case "settings":
@@ -856,7 +781,7 @@ func run(args []string) error {
 			return goneDefault(args[0], g, err)
 		}
 	}
-	a, err := agent.Find(args[0])
+	a, err := agent.FindIn(agent.Supported(), args[0])
 	if err != nil {
 		return err
 	}
@@ -958,7 +883,7 @@ func set(a *agent.Agent, key, value string) error {
 	before := f.Get()
 	wired := a.Wired()
 	linked := agent.LinkedOf(a)
-	// a magpie model picked on an agent not connected yet connects it
+	// a pica model picked on an agent not connected yet connects it
 	// first, as the Agents page's picker does (#1900): the agent is wired
 	// in, and Disconnect puts back what it had before
 	if err := a.Pick(f.Key, value); err != nil {
@@ -977,11 +902,11 @@ func set(a *agent.Agent, key, value string) error {
 	}
 	fmt.Println(green.Render("✓"), bold.Render(a.Name), muted.Render(f.Label), shown)
 	// a value that is the agent's own, not one of magpie's, takes magpie
-	// out: said, as Disconnect is, with the way back (#2000: magpie claude
+	// out: said, as Disconnect is, with the way back (#2000: pica claude
 	// sonnet put Claude Code back on its DeepSeek endpoint, which refused
 	// Sonnet, and only "✓ Claude Code model sonnet" was printed)
 	if wired && now != "" && !a.Wired() {
-		fmt.Println(muted.Render(fmt.Sprintf("  disconnected from magpie: %s is %s's own, sent to the endpoint it had before magpie; magpie %s <model> with one of magpie's models connects it again", now, a.Name, a.ID)))
+		fmt.Println(muted.Render(fmt.Sprintf("  disconnected from pica: %s is %s's own, sent to the endpoint it had before magpie; magpie %s <model> with one of magpie's models connects it again", now, a.Name, a.ID)))
 	}
 	// a setting in the agent's own file (Codex's account name, Desktop's
 	// display name) is read at its next start, as the Agents page says;
@@ -997,7 +922,7 @@ func set(a *agent.Agent, key, value string) error {
 	// Paseo connected while its Claude Code isn't: its menu's models
 	// answer /login (agent.MenuNotOn, BoYanZh on Discord)
 	if id := agent.MenuOfHere(a); id != "" {
-		if b, err := agent.Find(id); err == nil {
+		if b, err := agent.FindIn(agent.Supported(), id); err == nil {
 			if said := agent.MenuNotOnSaid(a, []*agent.Agent{b}); said != "" {
 				fmt.Println(muted.Render("  " + said + " (magpie " + id + " <model> connects it)"))
 			}
@@ -1045,7 +970,7 @@ func showField(a *agent.Agent, f *agent.Field) error {
 // disconnect is `magpie <agent> default` on an agent magpie is wired into:
 // the Agents page's Disconnect, which puts back what the user had before
 // magpie — Claude Code's own model, its endpoint — where a field's default
-// leaves the agent as installed (__jingling on X: magpie claude default
+// leaves the agent as installed (__jingling on X: pica claude default
 // took the model they had set away with magpie's)
 func disconnect(a *agent.Agent) error {
 	before := a.Values()
@@ -1096,7 +1021,7 @@ func goneDefault(id string, g agent.Gone, err error) error {
 		fmt.Println(muted.Render("  its plugin is gone; disconnected from magpie, back to what it had before"))
 	}
 	if g.PluginOff != "" {
-		fmt.Println(green.Render("✓"), bold.Render(g.PluginOff), muted.Render("is not on magpie: its plugin is off, and magpie put back what it had when the plugin was turned off"))
+		fmt.Println(green.Render("✓"), bold.Render(g.PluginOff), muted.Render("is not on pica: its plugin is off, and magpie put back what it had when the plugin was turned off"))
 	}
 	if err != nil {
 		return fmt.Errorf("%s's plugin is gone, and magpie couldn't put its config back: %w", id, err)
@@ -1140,7 +1065,7 @@ func fieldForValue(a *agent.Agent, v string) *agent.Field {
 // hidden in the app, and are dimmed.
 func list(agents []*agent.Agent, detectedOnly bool, dimFrom int) error {
 	if len(agents) == 0 {
-		return fmt.Errorf("no agents on this computer · an agent on another computer connects with magpie agent config <agent> --gateway <url> --key-env <NAME>")
+		return fmt.Errorf("no agents on this computer · an agent on another computer connects with pica agent config <agent> --gateway <url> --key-env <NAME>")
 	}
 	type row struct{ name, vals, path string }
 	var rows []row
@@ -1191,7 +1116,7 @@ func list(agents []*agent.Agent, detectedOnly bool, dimFrom int) error {
 			if said == "" {
 				said = a.ThroughSaid()
 			}
-			// Paseo's Claude Code not on magpie: its menu's models answer
+			// Paseo's Claude Code not on pica: its menu's models answer
 			// /login (agent.MenuNotOn, BoYanZh on Discord)
 			if said == "" {
 				said = agent.MenuNotOnSaid(a, agents)
@@ -1238,10 +1163,10 @@ func profiles(args []string) error {
 			return err
 		}
 		if len(ps) == 0 {
-			fmt.Println(muted.Render("no profiles yet · magpie save <name>"))
+			fmt.Println(muted.Render("no profiles yet · pica save <name>"))
 			return nil
 		}
-		detected := agent.Detected()
+		detected := agent.DetectedIn(agent.Supported())
 		for _, n := range profile.Names(ps) {
 			// ✓ the one the setup is now (superhtoooth on X)
 			mark := " "
@@ -1253,7 +1178,7 @@ func profiles(args []string) error {
 		return nil
 	case "save":
 		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
-			return fmt.Errorf("usage: magpie save <name>")
+			return fmt.Errorf("usage: pica save <name>")
 		}
 		p, err := profile.Snapshot()
 		if err != nil {
@@ -1269,7 +1194,7 @@ func profiles(args []string) error {
 		return nil
 	case "use":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: magpie use <name>")
+			return fmt.Errorf("usage: pica use <name>")
 		}
 		ps, err := profile.Load()
 		if err != nil {
@@ -1290,7 +1215,7 @@ func profiles(args []string) error {
 		return nil
 	case "rm":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: magpie rm <name>")
+			return fmt.Errorf("usage: pica rm <name>")
 		}
 		if err := profile.Delete(args[1]); err != nil {
 			return err
@@ -1301,7 +1226,7 @@ func profiles(args []string) error {
 		// a flag is never taken for a name to write (magpie snow --help
 		// wrote "--help" into a profile)
 		if len(args) != 3 || strings.HasPrefix(args[2], "-") {
-			return fmt.Errorf("usage: magpie rename <old> <new>")
+			return fmt.Errorf("usage: pica rename <old> <new>")
 		}
 		if err := profile.Rename(args[1], args[2]); err != nil {
 			return err

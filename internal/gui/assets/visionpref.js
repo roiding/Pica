@@ -2,7 +2,6 @@ window.renderImages = function renderImages(s, keep) {
   const box = $("#imagesList");
   box.replaceChildren();
   renderImageGen(s, keep, box);
-  mcpRows(s, box);
   renderSpeech(s, keep);
 };
 
@@ -10,9 +9,8 @@ window.renderImages = function renderImages(s, keep) {
 // app.js imports this when Settings is drawn, so it weighs nothing on the
 // core.
 
-// renderImageGen: the model magpie's generate_image tool draws with — the
-// one magpie picks, one named, or none — and where agents are given the tool.
-// Drawn under Image recognition's row, from here only.
+// renderImageGen: the model the /v1/images APIs draw with — the one magpie
+// picks, one named, or none. Drawn under Image recognition's row, from here.
 function renderImageGen(s, keep, box) {
   const models = s.imageGenModels || [];
   const named = namedIn(models);
@@ -27,15 +25,10 @@ function renderImageGen(s, keep, box) {
   const r = el("div", "row pref");
   r.id = "imageGenRow";
   const who = el("div", "who");
-  // the Library gives agents the tool, and can be off (#2091, nailuoGG)
-  const libOff = featuresOff.has("library");
   const sub = el("div", "sub wraps",
-    v === "off" ? t("Agents given Magpie Image can't generate images or videos: the tool says it is off")
-    : gatewayMode ? t("The model the Image generation MCP server below draws with, for the agents that add it; images come back in their answer")
-    : libOff ? t("The model Magpie Image draws with. Agents get the Magpie Image tool from the Library, which is turned off in Plugins › Built-in; images are saved in their project")
-    : t("The model Magpie Image draws with. Agents get the Magpie Image tool from the Library; images are saved in their project"));
+    v === "off" ? t("The image generation APIs are off")
+    : t("The model the image generation APIs draw with"));
   who.append(el("div", "name", t("Image generation")), sub);
-  if (v !== "off") who.append(...libWay("magpie-image", t("Give agents Magpie Image…"), "image-gen-tool"));
   // ChatGPT's images backend picks the model itself, so its one entry says
   // so where it draws, picked or automatic (#1865)
   const draws = v === "off" || gone ? "" : v ? shown : s.imageGenAuto;

@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// magpie model suffix off has the agents' lists name models alone, on
+// pica model suffix off has the agents' lists name models alone, on
 // names them with their providers again (#335), own all but the names the
 // user gave (#92); anything else is refused.
 func TestModelSuffixCmd(t *testing.T) {
@@ -42,7 +42,7 @@ func TestModelSuffixCmd(t *testing.T) {
 	}
 }
 
-// magpie model suffix pi off gives Pi its own Provider in model names,
+// pica model suffix pi off gives Pi its own Provider in model names,
 // over every agent's (KillTry27355 on X); every gives it back. Every
 // agent's is left as it was, and a word it doesn't know is refused.
 func TestModelSuffixAgentCmd(t *testing.T) {
@@ -64,7 +64,7 @@ func TestModelSuffixAgentCmd(t *testing.T) {
 	}
 }
 
-// magpie model suffix id names each model by its id (#8645), over the
+// pica model suffix id names each model by its id (#8645), over the
 // mode it was set from, which on gives back; an agent takes it alone too.
 func TestModelSuffixIDCmd(t *testing.T) {
 	groupsHome(t)
@@ -85,7 +85,7 @@ func TestModelSuffixIDCmd(t *testing.T) {
 	}
 }
 
-// magpie model suffix first names each model after its provider (Sinian__
+// pica model suffix first names each model after its provider (Sinian__
 // on X), over the mode it was set from, which on gives back; it and id
 // turn each other off, and an agent takes it alone too.
 func TestModelSuffixFirstCmd(t *testing.T) {

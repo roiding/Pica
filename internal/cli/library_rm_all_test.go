@@ -10,7 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// magpie library skill rm --all (#449): with nobody at a terminal to ask,
+// pica library skill rm --all (#449): with nobody at a terminal to ask,
 // it takes nothing unless --yes says so; with --yes, every skill goes, a
 // folder of the user's only unlinked.
 func TestLibrarySkillRmAll(t *testing.T) {
@@ -65,7 +65,7 @@ func TestLibrarySkillRmAll(t *testing.T) {
 	}
 }
 
-// magpie library mcp add without agents= gives the server to no agent,
+// pica library mcp add without agents= gives the server to no agent,
 // and says so: it said "every agent already has it" (found writing the
 // magpie-setup skill). With agents= it names the agents written into.
 func TestLibraryMCPAddNoAgents(t *testing.T) {
@@ -100,7 +100,7 @@ func TestLibraryMCPAddNoAgents(t *testing.T) {
 		return s
 	}
 	got := out("add", "ctx7", "https://mcp.example.com/mcp")
-	if strings.Contains(got, "every agent") || !strings.Contains(got, "given to no agent yet") || !strings.Contains(got, "magpie library mcp agents ctx7") {
+	if strings.Contains(got, "every agent") || !strings.Contains(got, "given to no agent yet") || !strings.Contains(got, "pica library mcp agents ctx7") {
 		t.Fatalf("added to none: %q", got)
 	}
 	if got := out("agents", "ctx7", "claude"); !strings.Contains(got, "written into claude") {

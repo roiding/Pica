@@ -22,9 +22,9 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-const goroutinesUsage = `usage: magpie goroutines [<file>]
+const goroutinesUsage = `usage: pica goroutines [<file>]
   every goroutine of the magpie serving the gateway on this computer (the app, the menu
-  bar, magpie serve or magpie web), with its stack and how long it has waited, for a
+  bar, pica serve or pica web), with its stack and how long it has waited, for a
   report of magpie stuck at something while it runs. magpie keeps running; nothing is
   stopped. It is written to <file>, else to magpie-goroutines-<date>-<time>.txt in this
   folder, and never over a file that is there. magpie then prints the file and which

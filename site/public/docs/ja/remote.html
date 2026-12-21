@@ -259,7 +259,7 @@ curl -s -X POST http://127.0.0.1:3425/v1/magpie/admin/gateway-keys/add-key \
   -H "Authorization: Bearer $KEY" -d '{"name":"ci"}'</pre>
     </div>
     <p>アプリ自身のページと同じ処理が <code>/v1/magpie/admin/</code> の下にあります。<code>GET providers</code>、<code>POST provider/{save,delete,on,off,name,…}</code>、<code>POST keys/…</code>（プロバイダーのキー）、<code>GET</code>/<code>POST gateway-keys[/{add-key,rename-key,limit-key,models-key,remove-key,…}]</code>、<code>GET</code>/<code>POST account-groups[/…]</code>、<code>GET routing-groups[/{id}]</code> と <code>POST routing-groups/{create,update,delete,switch,…}</code>（ルーティングページのグループと組み合わせ。検証はアプリと同じで、<code>update</code> は送ったフィールドだけを変えます）、そして <code>POST signin</code>（<code>{"agent":…}</code>）は、ベンダーのページと入力するコードを返し、パスワードは受け取りません。ブラウザーのあるコンピューターで開いてください。保存済みのキーとゲートウェイキーの秘密は再び返されず、このコンピューターのほかのアプリを変更する操作も提供しません。サインインはエクスポートしません。すべてのアカウントの秘密を渡すことになるからです。</p>
-    <p>読み取り専用キー、拡張機能のキー、発行されたキーや短期キー、共有キーは使えません。キーの有無にかかわらず Web ページからは呼べません（<code>Origin</code> や <code>Sec-Fetch-*</code> を持つリクエストはすべて拒否）。このコンピューターの別名で届いたリクエストも拒否されます。ネットワーク越しに共有している場合、<code>any</code> のキーだけが通ります。</p>
+    <p>読み取り専用キー、発行されたキーや短期キー、共有キーは使えません。キーの有無にかかわらず Web ページからは呼べません（<code>Origin</code> や <code>Sec-Fetch-*</code> を持つリクエストはすべて拒否）。このコンピューターの別名で届いたリクエストも拒否されます。ネットワーク越しに共有している場合、<code>any</code> のキーだけが通ります。</p>
 
     <p>キーに、ライブラリの指示（エージェントに渡すシステムプロンプト）とスキルの書き込みだけを許可することもできます。Git 同期は使いません。アプリのキーのメニュー › 詳細設定 › ライブラリ API か、コマンドラインから許可します。管理 API とは別のもので、このキーはほかのルートでは <code>403</code>、magpie を管理できるキーはこれらのルートで <code>403</code> になります。</p>
     <div class="code">
@@ -274,17 +274,9 @@ curl -s -X POST $B/skills/auto-update -H "Authorization: Bearer $KEY" -d '{"on":
     </div>
     <p>ルート：<code>GET instructions</code>、<code>POST instructions/save</code>、<code>GET skills</code>、<code>POST skills/{install,update,update-all,remove,auto-update}</code>。スキルは https のリポジトリ（GitHub の <code>owner/repo</code> か <code>https://</code> の git アドレス）からだけインストールでき、このコンピューターのフォルダや SSH からはできません。応答に MCP サーバーとそのキーが含まれることはありません。</p>
 
-    <h2 id="memory"><a class="anchor" href="#memory">ほかのコンピュータからのメモリー</a></h2>
-    <p>Magpie Memory はこのコンピュータのエージェントに応えます。ほかのコンピュータのエージェントにも読み書きさせるには、そのエージェント専用のゲートウェイキーを作って許可します。アプリのキーのメニュー › 詳細設定 › Magpie Memory から、またはコマンドラインで:</p>
-    <div class="code">
-      <span class="lang">Shell</span>
-      <button class="copy" data-copy="ex-memory">コピー</button>
-      <pre id="ex-memory">magpie gateway-key add remote-box
-magpie gateway-key memory &lt;id&gt; on</pre>
-    </div>
-    <p>magpie を共有している間、そのエージェントは <code>http://&lt;このコンピュータ&gt;:3425/mcp/magpie/memory</code> を <code>Authorization: Bearer &lt;キー&gt;</code> 付きで使うか、MCP ルーターで <code>magpie-memory</code> を見つけます。保存した内容はここのすべてのエージェントの指示に入るため、ほかのキーには渡しません。共有キー、読み取り専用・発行された・短期のキー、キーの有無にかかわらず Web ページも使えません。アプリでは、共有キーの詳細設定に Magpie Memory がオフの状態で表示され、その理由が書かれます。</p>
-    <p>MCP ルーターを通すと、同じキーにはライブラリのスキル（<code>get_skill</code>）も渡されます。モデル、アカウント、利用額の制限があっても、MCP サーバーの制限がなければ渡されます。<a href="/docs/ja/docker#skills">他のコンピュータのスキル</a> を参照してください。<code>127.0.0.1</code> では <code>get_skill</code> はありません。そこにいるのはこのコンピュータのエージェントで、ライブラリがスキルをそのエージェント自身のフォルダに置いているためです。</p>
-    <p>MCP ルーターを通したライブラリのほかの MCP サーバーについて：モデル、アカウント、利用額の制限があるキーには、共有しているコンピュータでプログラムとして動くサーバーは渡されません。<a href="/docs/ja/mcp-router#away">別のコンピュータから</a> を参照してください。</p>
+    <h2 id="remote-library"><a class="anchor" href="#remote-library">ほかのコンピュータからのスキルと MCP</a></h2>
+    <p>MCP サーバーの制限がなく、モデル、アカウント、利用額の制限もないゲートウェイキー（MCP サーバー専用のキーでもかまいません）には、MCP ルーター（<code>get_skill</code>）を通してライブラリのスキルが渡されます。ほかの制限付きキーには、渡されない理由が伝えられます。<a href="/docs/ja/docker#skills">他のコンピュータのスキル</a>を参照してください。<code>127.0.0.1</code> では <code>get_skill</code> はありません。そこにいるのはこのコンピュータのエージェントで、ライブラリがスキルをそのエージェント自身のフォルダに置いているためです。</p>
+    <p>ライブラリの MCP サーバーも、そのキーの制限の範囲で MCP ルーターから使えます。モデル、アカウント、利用額の制限があるキーには、共有しているコンピュータでプログラムとして動くサーバーは渡されません。<a href="/docs/ja/mcp-router#away">別のコンピュータから</a>を参照してください。Pica はメモリーやブラウザーのサービスを内蔵しません。必要な場合は、ほかの MCP サーバーと同じようにサードパーティ製 MCP をライブラリに追加してください。</p>
 
     <h2 id="api"><a class="anchor" href="#api">統計 API</a></h2>
     <p>使用量ページの内容は JSON でも、このコンピューターに、また magpie を共有している間はゲートウェイキー付きのリクエストに提供されます。予算、モデル、アカウントで制限されたキーには、自分のリクエストと上限だけが返ります。持ち主がそのキーの<span class="ui">残量</span>をオンにすると（<code>magpie gateway-key quotas &lt;id&gt; on</code>）、使えるもののクォータも返ります。</p>

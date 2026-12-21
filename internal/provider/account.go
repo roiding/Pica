@@ -48,6 +48,10 @@ type Account struct {
 	Agent string `json:"agent"`          // the agent's id: codex, copilot
 	User  string `json:"user"`           // who is signed in: an email, a GitHub login
 	Plan  string `json:"plan,omitempty"` // the subscription, when the agent says
+	// RouteFields are a provider plugin's own routing values, by model id
+	// (an empty key for values that apply to every model). They stay
+	// opaque here and reach a strategy only when it asks for them.
+	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
 
 	// Stream is set when the backend only streams; magpie then translates
 	// a non-streaming request instead of relaying it.
@@ -232,9 +236,6 @@ func (p Provider) ListedAPIs(model string) []Protocol {
 // Sign authenticates a request to the provider, refreshing what needs it.
 // Plain providers get their key; accounts get the agent's tokens.
 func (p Provider) Sign(ctx context.Context, req *http.Request, proto Protocol, body []byte) error {
-	if p.Account != nil && settings.AccountDiscoveryOff() && !p.publicAccount() {
-		return errAccountDiscoveryOff
-	}
 	ctx = p.Via(ctx) // a sign-in refreshed on the way goes through its proxy
 	// the agent's own headers the provider lists (PassHeaders), before an
 	// account's signing, which has the last word on its own
@@ -1057,7 +1058,7 @@ func writeClaudeCredential(loc claudeCredentialLocation, c claudeCredentials) er
 }
 
 // claudeExecutable finds the claude CLI (proc.FindTool: claude.exe in
-// ~/.local/bin on Windows too, #839), else the one magpie downloaded
+// ~/.local/bin on Windows too, #839) that the user installed
 // (claudecode.Find); a var so tests can fake it.
 var claudeExecutable = claudecode.Find
 
@@ -1204,6 +1205,9 @@ func (a *Account) Unnamed() bool { return a != nil && a.unnamed }
 // ClaudeOwnName is the name Claude Code's own sign-in is served by now,
 // and false while it has none (Unnamed) or Claude Code is signed out.
 func ClaudeOwnName() (string, bool) {
+	if !serveAccountID("claude") {
+		return "", false
+	}
 	p, ok := claudeAccount()
 	if !ok || p.Account == nil || !p.Account.AgentsOwn() || p.Account.standIn || p.Account.unnamed {
 		return "", false
@@ -1255,66 +1259,7 @@ func refreshFailed(status int, agent, msg string) error {
 
 // Accounts lists the signed-in agents as providers.
 func Accounts() []Provider {
-	if settings.AccountDiscoveryOff() {
-		return pluginAccounts() // the public plugins' alone (publicPlugin)
-	}
-	rememberLogins(false)
-	home, _ := os.UserHomeDir()
-	cfg := appdir.Getenv("XDG_CONFIG_HOME")
-	if cfg == "" {
-		cfg = filepath.Join(home, ".config")
-	}
-	var out []Provider
-	if p, ok := claudeAccount(); ok {
-		out = append(out, p)
-	}
-	if p, ok := codexAccount(home); ok {
-		out = append(out, p)
-	}
-	if p, ok := copilotAccount(cfg); ok {
-		out = append(out, p)
-	}
-	if p, ok := siwcAccount(); ok {
-		out = append(out, p)
-	}
-	for _, agent := range []string{"gemini", "antigravity"} {
-		if p, ok := googleAccountOf(agent); ok {
-			out = append(out, p)
-		}
-	}
-	// a built-in moved onto its plugin is the plugin's now (migrate.go)
-	out = slices.DeleteFunc(out, func(p Provider) bool { return PluginServes(p.ID) })
-	return placeMoved(out, pluginAccounts())
-}
-
-// builtinOrder is the built-ins' ids in the order Accounts lists them.
-var builtinOrder = slices.Concat([]string{"claude", "codex", "copilot", "cursor", "grok", "devin", "kiro", "zcode",
-	"workbuddy", WorkBuddyAIID, CommandCodePlanID}, qoderAgents, []string{"zed", "factory", MiMoID, ChatGPTAPIID, "gemini", "antigravity"})
-
-// placeMoved adds the plugins' accounts to the built-ins': one a built-in
-// was moved onto stands where the built-in stood, the others go last.
-func placeMoved(out, plugins []Provider) []Provider {
-	at := func(id string) int {
-		if i := slices.Index(builtinOrder, id); i >= 0 {
-			return i
-		}
-		return len(builtinOrder)
-	}
-	var rest []Provider
-	for _, p := range plugins {
-		if !PluginServes(p.ID) || !slices.Contains(builtinOrder, p.ID) {
-			rest = append(rest, p)
-			continue
-		}
-		// moved ones placed already count too: two moved in the plugins'
-		// order (WorkBuddy AI before WorkBuddy) keep the built-ins'
-		i := slices.IndexFunc(out, func(q Provider) bool { return at(q.ID) > at(p.ID) })
-		if i < 0 {
-			i = len(out)
-		}
-		out = slices.Insert(out, i, p)
-	}
-	return append(out, rest...)
+	return pluginAccounts()
 }
 
 func readJSON(path string, v any) bool {

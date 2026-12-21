@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-const keyRateUsage = "magpie provider key-rate <id> [key [rate|default | factor <f>|default]]"
+const keyRateUsage = "pica provider key-rate <id> [key [rate|default | factor <f>|default]]"
 
 // keyRateCmd shows, or sets, the price rate each of a provider's API keys
 // bills at (@tnt12231 on X: one relay, keys in groups at 0.5× and 1.2×):

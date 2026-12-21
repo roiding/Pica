@@ -11,8 +11,8 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// magpie update tells the magpie running what it put in, and says what
-// came of it: a restart, a wait, magpie serve, an older magpie (404), or
+// pica update tells the magpie running what it put in, and says what
+// came of it: a restart, a wait, pica serve, an older magpie (404), or
 // none running.
 func TestUpdateAsksTheRunningMagpieToRestart(t *testing.T) {
 	var reply gateway.RestartReply
@@ -37,7 +37,7 @@ func TestUpdateAsksTheRunningMagpieToRestart(t *testing.T) {
 		// flight, isn't told as one for "0 request(s)"
 		{gateway.RestartReply{State: "waiting", Version: "v0.1.1", Busy: &gateway.Busy{}, Using: true, Handover: true}, "restarts into v0.1.2 once its window has been left alone for a while, handing"},
 		{gateway.RestartReply{State: "waiting", Version: "v0.1.1", Busy: &gateway.Busy{}}, "restarts into v0.1.2 once the gateway is idle"},
-		{gateway.RestartReply{State: "unsupported", Version: "v0.1.1"}, "magpie serve"},
+		{gateway.RestartReply{State: "unsupported", Version: "v0.1.1"}, "pica serve"},
 		{gateway.RestartReply{State: "current", Version: "v0.1.1"}, "another copy"},
 	} {
 		reply = c.reply
@@ -51,7 +51,7 @@ func TestUpdateAsksTheRunningMagpieToRestart(t *testing.T) {
 	old := httptest.NewServer(http.NotFoundHandler())
 	defer old.Close()
 	if got := restartRunning(old.URL, "v0.1.2"); !strings.Contains(got, "quit and reopen") {
-		t.Errorf("an older magpie: %q", got)
+		t.Errorf("an older pica: %q", got)
 	}
 	old.Close()
 	if got := restartRunning(old.URL, "v0.1.2"); !strings.Contains(got, "isn't running") {

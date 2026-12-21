@@ -45,7 +45,7 @@ func agentsKeep() map[string]string {
 		}
 	}
 	out := map[string]string{}
-	for _, a := range agent.Detected() {
+	for _, a := range agent.DetectedIn(agent.Supported()) {
 		vals := a.Values()
 		for _, e := range es {
 			if _, ok := out[e.ID]; !ok && usedBy(a, vals, e) {

@@ -147,7 +147,6 @@ func extensionCodexReaders(home string) []CodexReader {
 	}
 	return out
 }
-
 // extensionCodexVersion is the version in an extension copy's
 // codex-package.json (bin/<target>/, or bin/), "" when none is readable.
 func extensionCodexVersion(dir string) string {
@@ -209,7 +208,6 @@ func codexAsyncBlocked(rs []CodexReader) []CodexReader {
 	}
 	return out
 }
-
 // codexAsyncHeld is what kept the table out of this machine's config at
 // its last sync, for Settings' row to say; nil when nothing did.
 var codexAsyncHeld struct {
@@ -434,22 +432,4 @@ func codexProviderCaps(path string) edit.Inline {
 		}
 	}
 	return out
-}
-
-// CodexAsyncHeldHere is the Codexes on this machine that would keep the
-// background compaction's threshold out of its config (one before
-// codexAsyncTableFrom, or of no known version), asked now rather than at
-// the last sync, which asks only while the setting is on.
-func CodexAsyncHeldHere(home string) []CodexReader {
-	return codexAsyncBlocked(codexReaders(here(tuneHome(home))))
-}
-
-// codexAsyncOwn names what the user has in Codex's config.toml that
-// comes before magpie's background compaction threshold, as codexAsyncSync
-// leaves it: the feature as a bare key of theirs (true at Codex's own 65%,
-// or false), their table spelled inline or as dotted keys, enabled = false
-// in it, or a threshold of their own. "" when magpie's threshold is what
-// Codex would read.
-func codexAsyncOwn(home string) string {
-	return codexAsyncOwnAt(hostCodexConfig(home), hostCodexSyncKey(home))
 }

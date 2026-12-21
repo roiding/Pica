@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/library"
 )
 
-// magpie library native copy (0xRichardH on X): an MCP server a plugin
+// pica library native copy (0xRichardH on X): an MCP server a plugin
 // Codex installed itself declares goes into the library for no agent; one
 // that works only inside the Codex app is refused with why, and a name two
 // agents' plugins declare needs the agent.

@@ -7,7 +7,7 @@ package provider
 // it on, a failure tried again later that day, what came of it on the
 // account's Usage card and in Settings. A plugin that checks in takes over
 // from magpie's own check-in through its fetch (WorkBuddy, Trae CN,
-// MiniMax Code, Qoder), so an account is never checked in twice.
+// A plugin that checks in owns its vendor's check-in.
 //
 // What came of it is kept in plugin-checkin.json by provider and sign-in
 // (pluginCheckinKey).
@@ -259,21 +259,10 @@ func adoptLegacyCheckinOff(heirs map[string][]string) bool {
 func pluginChecksIn(pp plugin.Provider) bool { return pp.Checkin }
 
 // PluginCheckinOn says whether a plugin provider's accounts are checked in
-// each day: as the user set it for the provider, else as the built-in
-// check-in of its vendor is set, which the plugin took over.
+// each day: as the user set it for the provider, else off.
 func PluginCheckinOn(s settings.Settings, id string) bool {
 	if on, ok := s.PluginCheckins[id]; ok {
 		return on
-	}
-	switch id {
-	case wbCN.id:
-		return s.WorkBuddyCheckin
-	case TraeCNID:
-		return s.TraeCheckin
-	case MiniMaxCodeID, MiniMaxCodeGlobalID:
-		return s.MiniMaxCheckin
-	case "qoder", QoderCNID:
-		return s.QoderCheckin
 	}
 	return false
 }
@@ -319,9 +308,6 @@ func (c pluginCheckiner) checkinBys() []string {
 }
 
 func (c pluginCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
-	if discoveryOff() {
-		return nil
-	}
 	var out []WorkBuddyCheckin
 	for _, p := range pluginCheckinProviders() {
 		if c.only != nil && !c.only(p.ID) {

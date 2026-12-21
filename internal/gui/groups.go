@@ -14,7 +14,6 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/groupshare"
 	"github.com/yetone/magpie/internal/middleware"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -62,13 +61,6 @@ type groupsJSON struct {
 	// Imported: import's answer, the group added and what of the text
 	// this magpie has none of (provider.ImportGroup)
 	Imported *provider.Imported `json:"imported,omitempty"`
-	// Published: publish's answer, the group's link on usemagpie.ai
-	// (groupshare.Publish)
-	Published *groupshare.Mine `json:"published,omitempty"`
-	// Links: the groups the user shared on usemagpie.ai, by id here; From:
-	// those imported from one there, the shared group's id and version
-	Links map[string]groupshare.Mine `json:"links"`
-	From  map[string]groupshare.From `json:"from"`
 	// Accounts: by provider id, the accounts and keys a group may be held
 	// to (Group.Accounts), as a gateway key's list has them (#905): each
 	// provider with more than one, or one a group names already
@@ -477,7 +469,6 @@ func groupsState() groupsJSON {
 		Clock: clockJSON{Zone: provider.LocalZone(), Offset: offset}}
 	out.JSRoutings = middleware.Routings()
 	out.Names = provider.NamesListed("")
-	out.Links, out.From = groupshare.Shared(), groupshare.Sources()
 	def := settings.Load()
 	out.Defaults = groupDefaultsJSON{Sink: def.GroupSink, FirstToken: def.GroupFirstToken, Patience: def.GroupPatience}
 	for i := range out.Templates {
@@ -785,23 +776,25 @@ func groupRoutes(mux *http.ServeMux) {
 			// template: which one, saved under the group's name
 			// (provider.AddTemplate)
 			Kind string `json:"kind"`
-			// import: a group shared as text (provider.ShareGroup)
+			// import, preview: a group shared as text (provider.ShareGroup)
 			Text string `json:"text"`
+			// import, preview: the members the user sent elsewhere ("" left
+			// out), by the member the shared group names (provider.ImportShared)
+			Use map[string]string `json:"use"`
 			// Replace: the text's id, when it is a group of the user's,
 			// replaces that group (provider.ImportGroupOver)
 			Replace bool `json:"replace"`
 			// restore: the version of the group's history it goes back to
 			// (provider.RestoreGroup)
 			Version int `json:"version"`
-			// sharing on usemagpie.ai (groups_share.go)
-			groupShareBody
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			fail(rw, err)
 			return
 		}
 		in := body.Group
-		if groupShareAction(rw, r, r.PathValue("action"), in.ID, body.Text, body.Replace, body.On, body.groupShareBody) {
+		if r.PathValue("action") == "preview" || r.PathValue("action") == "import" {
+			groupImportAction(rw, body.Text, body.Replace, body.Use, r.PathValue("action"))
 			return
 		}
 		if r.PathValue("action") == "history" {

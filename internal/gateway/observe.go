@@ -19,6 +19,7 @@ type observed struct {
 	// user gave it (access.Identity.KeyName), never its secret; "" without
 	// one. Each span carries it as the ledger's row does (CallerKeyName).
 	keyName string
+	id      string
 }
 
 type observedKey struct{}

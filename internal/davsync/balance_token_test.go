@@ -69,8 +69,7 @@ func TestTakeBalanceToken(t *testing.T) {
 func TestSyncBalanceToken(t *testing.T) {
 	for _, serverKeys := range []bool{false, true} {
 		t.Run(fmt.Sprintf("serverKeys=%v", serverKeys), func(t *testing.T) {
-			f, srv := newFakeS3(t)
-			cfg := f.config(srv)
+			f, _, cfg := newFakeWebDAV(t)
 			cfg.Keys, cfg.Agents = serverKeys, false
 			a, b := newComputer(t), newComputer(t)
 			use := func(c computer) {
@@ -85,7 +84,7 @@ func TestSyncBalanceToken(t *testing.T) {
 			}
 			remote := func() backup.Bundle {
 				t.Helper()
-				got, err := backup.Open(f.objects["team x+y/magpie/magpie.magpie-backup"], cfg.Passphrase)
+				got, err := backup.Open(onServer(f, backupFile), cfg.Passphrase)
 				if err != nil {
 					t.Fatal(err)
 				}

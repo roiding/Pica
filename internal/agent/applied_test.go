@@ -2,10 +2,10 @@ package agent
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -196,13 +196,13 @@ func TestCodexDriftProfile(t *testing.T) {
 	}
 }
 
-// Every agent magpie wires through the gateway says when its wiring was
-// taken out behind magpie's back — the gateway's URL swapped for another —
-// and setting it again puts it back.
+// Every agent Pica wires through the gateway says when its wiring was taken
+// out behind Pica's back — the gateway's URL swapped for another. Reapply
+// refuses to retarget a client that another gateway now owns.
 func TestDriftUnwiredEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	t.Cleanup(func() { claudeManaged = managed })
-	for _, a := range All() {
+	for _, a := range Supported() {
 		// agy's gateway is in the command that starts it, in no file (its
 		// Check is TestAgy's)
 		if a.Check == nil || a.Launch != nil || a.Native != nil {
@@ -273,10 +273,6 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 				t.Fatal("no field takes magpie's models")
 			}
 			if err := a.Apply(f.Key, want); err != nil {
-				var foreign *ForeignOwnedError
-				if errors.As(err, &foreign) {
-					t.Fatalf("Apply refused an unexpected gateway %q: %v", foreign.Endpoint, err)
-				}
 				t.Fatal(err)
 			}
 			if d := a.Drift(); d != nil {
@@ -306,11 +302,31 @@ func TestDriftUnwiredEveryAgent(t *testing.T) {
 			if d == nil || d.Kind != "unwired" {
 				t.Fatalf("unwired: %+v", d)
 			}
-			if err := a.Reapply(); err != nil {
-				t.Fatal(err)
-			}
-			if d := a.Drift(); d != nil {
-				t.Fatalf("still drifted after Apply again: %+v", d)
+			if owner := foreignOwner(a); owner != nil {
+				beforeReapply, err := a.configSnapshot()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := a.Reapply(); !foreignOwned(err) {
+					t.Fatalf("Reapply error = %v, want foreign-owner refusal for %q", err, owner.Endpoint)
+				}
+				afterReapply, err := a.configSnapshot()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(afterReapply, beforeReapply) {
+					t.Fatal("refused Reapply changed the agent config")
+				}
+				if d := a.Drift(); d == nil || d.Kind != "unwired" {
+					t.Fatalf("foreign gateway was overwritten: %+v", d)
+				}
+			} else {
+				if err := a.Reapply(); err != nil {
+					t.Fatalf("Reapply error = %v, want explicit recovery when no foreign endpoint is detectable", err)
+				}
+				if d := a.Drift(); d != nil {
+					t.Fatalf("still drifted after explicit Reapply: %+v", d)
+				}
 			}
 		})
 	}

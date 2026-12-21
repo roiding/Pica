@@ -126,6 +126,57 @@ type candidate struct {
 	// to (settings' Fallback) reached: the routing groups the user built
 	// around the model asked come before it (onlyEveryOnes)
 	everyOne bool
+	// extra holds the extra routing fields a plugin asked the strategy
+	// for. It is empty for a routing with no declaration, so old plugins
+	// see the original seat shape.
+	extra map[string]any
+}
+
+func (c candidate) routeFields() map[string]any {
+	out := map[string]any{}
+	if c.p.Account != nil {
+		modelIDs := []string{c.model}
+		var pluginModel *plugin.Model
+		if pp := c.p.Account.plugin; pp != nil {
+			mergeRouteFields(out, pp.RouteFields[""])
+			for i := range pp.Models {
+				if pp.Models[i].ID == c.model {
+					mergeRouteFields(out, pp.Models[i].RouteFields[""])
+					pluginModel = &pp.Models[i]
+					break
+				}
+			}
+		}
+		if pluginModel != nil {
+			modelIDs = append(modelIDs, pluginModel.ID, pluginModel.APIID)
+			modelIDs = append(modelIDs, pluginModel.Former...)
+			modelIDs = append(modelIDs, pluginModel.Also...)
+		}
+		if pp := c.p.Account.plugin; pp != nil {
+			for _, id := range modelIDs {
+				mergeRouteFields(out, pp.RouteFields[id])
+			}
+			if pluginModel != nil {
+				for _, id := range modelIDs {
+					mergeRouteFields(out, pluginModel.RouteFields[id])
+				}
+			}
+		}
+		mergeRouteFields(out, c.p.Account.RouteFields[""])
+		for _, id := range modelIDs {
+			mergeRouteFields(out, c.p.Account.RouteFields[id])
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func mergeRouteFields(out, from map[string]any) {
+	for name, value := range from {
+		out[name] = value
+	}
 }
 
 // onlyEveryOnes says nothing in cs is the provider's own nor one of its

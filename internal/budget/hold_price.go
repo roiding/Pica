@@ -25,7 +25,7 @@ const unknownInputPrice = 30.0
 //
 // A model whose price isn't known, a name nothing here resolves (the
 // gateway may still route it: a stand-in, an agent's own name for a
-// model), and a request that names none (the chat page's and web_fetch's
+// model), and a request that names none (web_fetch's
 // reads) are held at the highest price of any model the providers serve,
 // and at unknownInputPrice when none of them has one. A lookup that
 // fails is never a free call: a bare name held $0 and let a burst of

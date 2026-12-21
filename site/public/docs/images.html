@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Image input for DeepSeek, GLM and models that can't see, plus image and video generation in any agent · magpie</title>
-<meta name="description" content="magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.">
+<title>Native image input and generation APIs · magpie</title>
+<meta name="description" content="Pica keeps native image input on models that support it and the gateway's image generation/editing and video generation APIs. The built-in analyze_image, generate_image, generate_video and generation_result tools and their MCP/CLI entries are removed; third-party MCP servers remain available.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa">
 <script>
@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/docs.css">
 <meta property="og:site_name" content="magpie">
 <meta property="og:title" content="Image recognition and generation for any model">
-<meta property="og:description" content="magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.">
+<meta property="og:description" content="Pica keeps native image input on models that support it and the gateway's image generation/editing and video generation APIs. The built-in analyze_image, generate_image, generate_video and generation_result tools and their MCP/CLI entries are removed; third-party MCP servers remain available.">
 <meta property="og:image" content="https://usemagpie.ai/img/og.png">
 <meta property="og:url" content="https://usemagpie.ai/docs/images">
 <meta name="twitter:card" content="summary_large_image">
@@ -46,7 +46,7 @@
   {
    "@type": "TechArticle",
    "headline": "Image recognition and generation for any model",
-   "description": "magpie lets models that can't see images work with screenshots: an Image recognition model describes each image once and the description goes in its place. Picking that model, Automatic and Off, the analyze_image MCP server, and the Magpie Image tool that lets Claude Code, Codex and other agents generate images and videos into the project.",
+   "description": "Pica keeps native image input on models that support it and the gateway's image generation/editing and video generation APIs. The built-in analyze_image, generate_image, generate_video and generation_result tools and their MCP/CLI entries are removed; third-party MCP servers remain available.",
    "inLanguage": "en",
    "url": "https://usemagpie.ai/docs/images",
    "about": {
@@ -85,7 +85,7 @@
      "name": "How do I make Claude Code generate images?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Give Claude Code Magpie Image from the Library. It then has a generate_image tool that draws with the model under Settings › Models › Image generation and saves to the project's generated-images folder."
+      "text": "Pica does not ship a built-in image generation MCP tool. Use the gateway's /v1/images/generations and /v1/images/edits APIs, or a third-party MCP server."
      }
     },
     {
@@ -93,7 +93,7 @@
      "name": "Can Cursor use magpie's image recognition?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Add /mcp/magpie/vision to Cursor as an MCP server (Streamable HTTP) and it has the analyze_image tool."
+      "text": "Only through a third-party MCP server. Pica has removed its built-in analyze_image MCP server; use a model with native image input."
      }
     }
    ]
@@ -170,7 +170,7 @@
     <p>Images</p>
     <a href="#overview">How it works</a>
     <a href="#vision">Image recognition</a>
-    <a href="#mcp">Image recognition MCP server</a>
+    <a href="#mcp">Image recognition MCP tools</a>
     <a href="#draw">Generating images and videos</a>
     <a href="#api">Image API</a>
     <a href="#timeout">Image generation timeout</a>
@@ -178,26 +178,16 @@
 
   <article>
     <p class="eyebrow" id="overview">Docs · Guide</p>
-    <h1>Image recognition and generation for any model</h1>
-    <p class="lede">Many models can't see images: DeepSeek, GLM and others. Paste a screenshot in Claude Code or Codex, switch to such a model, and the request is usually turned away. Through magpie, a model that can see describes the image first, and the description goes in the image's place: in the current turn, older turns and tool results alike. So screenshots keep working whichever model you switch to. The other way round, agents can generate images and videos through the Magpie Image tool.</p>
-    <h2 id="vision"><a class="anchor" href="#vision">Image recognition</a></h2>
-    <p>Pick the model that describes images under <span class="ui">Settings</span> › <span class="ui">Models</span> › <span class="ui">Image recognition</span>:</p>
-    <ul><li><b><span class="ui">Automatic</span>:</b> the default. magpie picks one of your models that can see, one with allowance left first.</li><li><b>A model you pick:</b> always that one. If its provider is removed or turned off, the row says so and the automatic choice takes its place.</li><li><b>Off:</b> images are no longer described, and a model that can't see turns away a request with one in its latest message.</li></ul>
-    <p>Each image is described once and the description is cached, so an agent sending the same image again every turn doesn't pay again. A request's images are described at once, up to 4 in parallel. A chip beside the model picks how hard it thinks; unset, it uses the model's lowest level.</p>
-    <p>A model that can see still gets the image itself, not a description.</p>
-    <h2 id="mcp"><a class="anchor" href="#mcp">Image recognition MCP server</a></h2>
-    <p>Image recognition is also an MCP server (Streamable HTTP) with one analyze_image tool, which reads an image with the Image recognition model. The address is on the <span class="ui">Image recognition MCP server</span> row; by default:</p>
-    <div class="code"><span class="lang">Terminal</span><button class="copy" data-copy="img-mcp">Copy</button><pre id="img-mcp">http://127.0.0.1:3425/mcp/magpie/vision</pre></div>
-    <ol class="steps">
-      <li><b>Add the address to an agent as an MCP server</b>Cursor, Claude Desktop or any agent that speaks Streamable HTTP.</li>
-      <li><b>Call analyze_image</b>image is an http(s) URL, a data URL, or an absolute path to a file on this computer (<code>~/</code> and <code>file://</code> taken, up to 20 MB). An optional prompt asks a question about the image; without one, the image is described.</li>
-    </ol>
-    <p>A file path works only for a caller on this computer. From another computer (with magpie shared on the local network), send a gateway key as <code>Authorization: Bearer &lt;key&gt;</code> and the image as a URL or data URL. With Image recognition off, or no model that sees, the tool answers with an error that says where to pick one.</p>
-    <h2 id="draw"><a class="anchor" href="#draw">Generating images and videos</a></h2>
-    <p>Magpie Image is magpie's own MCP tool (<code>magpie mcp image</code>, stdio). Give it to an agent from the <span class="ui">Library</span>, or with <span class="ui">Give agents Magpie Image…</span> under <span class="ui">Settings</span> › <span class="ui">Models</span> › <span class="ui">Image generation</span>. It has three tools:</p>
-    <ul><li><b>generate_image:</b> an image from a prompt, or an edit or combination of reference_images. Optional size (1024x1024 or 16:9, say), n (1 to 4), quality and background.</li><li><b>generate_video:</b> a short video of 1 to 15 seconds from a prompt, optionally from an image as its first frame, or with reference images.</li><li><b>generation_result:</b> waits for an image or video still being made, by the id it gave, and says where it was saved.</li></ul>
-    <p>Images go in the project's <code>generated-images</code> folder and videos in <code>generated-videos</code> unless a path is given, and an existing file is never written over. Images are drawn with the model picked under <span class="ui">Image generation</span> (with <span class="ui">Automatic</span>, magpie picks it), videos with the first video model magpie has.</p>
-    <p>Many agents wait only 30 to 60 seconds on a tool call, and an image often takes a minute or more. So a call waits at most 20 seconds: if the job isn't done, it answers with an id, and the job goes on and saves what it makes.</p>
+    <h1>Native image input and generation APIs</h1>
+    <p class="lede">Pica no longer describes images with another model and no longer ships built-in image/vision MCP tools. Use a model with native image input, the gateway's image and video APIs, or third-party MCP servers.</p>
+    <h2 id="vision"><a class="anchor" href="#vision">Native image input</a></h2>
+    <p>Pica passes images to a model only when that model supports native image input; otherwise the request is reported explicitly.</p>
+    <p>Use a vision-capable model for screenshots and image tool results. A model without image input is not silently routed through a second vision model.</p>
+    <h2 id="mcp"><a class="anchor" href="#mcp">MCP tools</a></h2>
+    <p>The built-in <code>analyze_image</code> MCP server is removed. An agent may still use a third-party MCP server with that tool name.</p>
+
+    <h2 id="draw"><a class="anchor" href="#draw">Generation APIs</a></h2>
+    <p>The built-in <code>generate_image</code>, <code>generate_video</code> and <code>generation_result</code> tools and their MCP/CLI entries are removed. Gateway image generation/editing and video generation APIs remain available.</p>
     <h2 id="api"><a class="anchor" href="#api">Image API</a></h2>
     <p>The gateway also serves OpenAI's image endpoints, translated to the picked model's own image API:</p>
     <div class="code"><span class="lang">Terminal</span><button class="copy" data-copy="img-api">Copy</button><pre id="img-api">/v1/images/generations
@@ -212,9 +202,9 @@
     <h3>Does image recognition cost extra?</h3>
     <p>Describing an image uses the Image recognition model's allowance or price. Each image is described once and the result is cached.</p>
     <h3>How do I make Claude Code generate images?</h3>
-    <p>Give Claude Code Magpie Image from the Library. It then has a generate_image tool that draws with the model under Settings › Models › Image generation and saves to the project's generated-images folder.</p>
-    <h3>Can Cursor use magpie's image recognition?</h3>
-    <p>Yes. Add /mcp/magpie/vision to Cursor as an MCP server (Streamable HTTP) and it has the analyze_image tool.</p>
+    <p>Use a third-party MCP server that exposes an image tool, or call the gateway's <code>/v1/images/generations</code> API directly.</p>
+    <h3>Can Cursor use Pica's built-in image recognition?</h3>
+    <p>No. The built-in <code>analyze_image</code> MCP server is removed; use a vision-capable model or a third-party MCP server.</p>
 
     <p style="margin-top:48px">Related: <a href="/docs/web-search">Web search for any model</a>, <a href="/docs/deepseek">DeepSeek in Claude Code, Codex, Gemini CLI and OpenCode</a>. Hit an error? See <a href="/docs/troubleshooting">Fixing common errors: 401, 429, 502, 504 and more</a>, or ask on <a href="https://discord.gg/vGSnD3ZKQF">Discord</a>.</p>
   </article>

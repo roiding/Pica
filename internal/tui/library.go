@@ -82,7 +82,7 @@ func (m *model) reloadLibrary() {
 		}
 		if s.OffHere {
 			// ticked agents are other computers' too; none gets it here
-			r.about = trf("off on this computer · magpie library skill on-here %s", s.Name)
+			r.about = trf("off on this computer · pica library skill on-here %s", s.Name)
 		}
 		m.lib = append(m.lib, r)
 	}
@@ -185,7 +185,7 @@ func (m model) updateLibrary(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "same-skill":
 			m.flash, m.flashOK = trf("the library has another %s · u gives these agents the library's in its place, their own kept with the backups", r.name), true
 		case "found-mcp", "found-skill":
-			m.flash, m.flashOK = trf("i brings %s into the library, for magpie to give it to other agents too", r.name), true
+			m.flash, m.flashOK = trf("i brings %s into the library, for pica to give it to other agents too", r.name), true
 			if !r.own {
 				m.flash += "; " + tr("d takes it out of every agent that has it")
 			}
@@ -419,7 +419,7 @@ func (m *model) openLibAdd() {
 					in := newInput(tr("owner/repo, a GitHub or GitLab link, a git address (git@host:group/repo.git), or a folder's full path"))
 					in.CharLimit = 400
 					return askMsg{ask{crumbs: []string{tr("library"), tr("add"), tr("skills")}, input: in,
-						hint:    tr("magpie looks there for skills, then you pick one"),
+						hint:    tr("pica looks there for skills, then you pick one"),
 						onEnter: probeCmd}}
 				}
 				in := newInput(tr("<name> <url | command args…>"))

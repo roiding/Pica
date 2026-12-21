@@ -1,13 +1,13 @@
 // Package backup packs what the user set up in magpie into one file, sealed
-// with a passphrase, to carry to another machine: the providers (their keys
-// too, unless left out), the pictures picked for them, the settings, the
-// profiles, every agent's model and the library (the instructions, MCP
-// servers and skills magpie gives the agents). Sign-ins (subscription
-// accounts and the plugins') are in it only when the user asks for them
-// (WithSignIns): each is the sign-in of an agent on this machine, and
-// without them each machine signs in on its own. The usage history is in
-// it when asked for (WithUsage), as the CLI and the Settings page's Export
-// do unless told not to; a sync's and an automatic backup's never have it.
+// with a passphrase, to carry to another machine: the providers and all
+// their keys, the gateway keys, the pictures picked for them, the settings
+// (including this computer's update hook), the profiles, every agent's
+// model, the library (the instructions, MCP servers and skills magpie gives
+// the agents), and the subscription and plugin sign-ins. A backup is always
+// whole and always sealed; one that cannot be read or sealed fails rather
+// than quietly leaving a secret out. The usage history is in it when asked
+// for (WithUsage), as the CLI and the Settings page's Export do unless told
+// not to; a sync's and an automatic backup's never have it.
 //
 // The file is JSON: a header naming how it is sealed, and the bundle
 // encrypted with AES-256-GCM under a key derived from the passphrase with
@@ -91,11 +91,16 @@ type Bundle struct {
 	// GroupOrder is the order the user put the routing groups in (#779),
 	// by id; none from a magpie before it, or when never arranged.
 	GroupOrder []string `json:"groupOrder,omitempty"`
-	// Plugins are the OpenCode plugins and middlewares added from npm or
-	// git (provider.Carried), installed where the backup is put back:
-	// the providers they serve come with them. Their sign-ins don't, as a
-	// subscription's don't. Nil from a magpie before them.
+	// Plugins are the entries a magpie before PluginState kept, and the
+	// entries again beside it so one that reads neither can still install
+	// them. A path entry carries the npm package and version or Git
+	// repository its package.json names.
 	Plugins *[]plugin.Entry `json:"plugins,omitempty"`
+	// PluginState is the whole plugins.json (provider.Carried): the
+	// entries above with the config the plugins are handed and the provider
+	// bindings the user picked. Nil from a magpie before it. Where it is
+	// present it is what a restore uses, Plugins being its entries.
+	PluginState *plugin.State `json:"pluginState,omitempty"`
 	// Proxies are the proxies kept by name, which providers, accounts and
 	// Settings name as "@id". They travel with the providers, passwords
 	// only when the providers' keys do; nil from a magpie before them.
@@ -106,8 +111,8 @@ type Bundle struct {
 	SettingsKeys  *bool `json:"settingsKeys,omitempty"`
 	LibraryKeys   *bool `json:"libraryKeys,omitempty"`
 	// SignIns are the subscription accounts and the plugins' sign-ins,
-	// with their credentials: only when the user asked for them
-	// (WithSignIns). Nil otherwise, and from a magpie before them.
+	// with their credentials: always collected by Collect. Nil only from
+	// a magpie before them, or a bundle made without Collection.
 	SignIns *provider.SignIns `json:"signIns,omitempty"`
 	// Usage is the history of the calls made here and of the accounts'
 	// windows (WithUsage): merged where it is put back, never put over
@@ -250,11 +255,11 @@ func (b Bundle) scopedKeys(part string) bool {
 	return b.Keys
 }
 
-// Collect gathers the bundle; without keys, providers carry none, nor any
-// header that looks like one, and the library's servers no environment
-// variable or header that looks like one (their names stay).
-func Collect(keys bool, app string) (Bundle, error) {
-	b := Bundle{Version: 1, Created: time.Now().UTC(), App: app, Keys: keys}
+// Collect gathers every portable part of the setup, keys and sign-ins
+// included. The keys argument is kept for callers compiled against the old
+// API: false is no longer a request to leave anything out.
+func Collect(_ bool, app string) (Bundle, error) {
+	b := Bundle{Version: 1, Created: time.Now().UTC(), App: app, Keys: true}
 	// a providers.json that can't be read stops the backup: carried as no
 	// providers, it would take them all away where it is put back, or where
 	// sync mirrors it
@@ -271,31 +276,26 @@ func Collect(keys bool, app string) (Bundle, error) {
 	if b.GroupOrder, err = provider.StoredGroupOrder(); err != nil {
 		return b, err
 	}
-	if keys {
-		access.MigrateLegacyLANKeyBestEffort()
-		if _, err := os.Stat(access.Path()); err == nil {
-			gatewayKeys, err := access.Export()
-			if err != nil {
-				return b, err
-			}
-			b.GatewayKeys = &gatewayKeys
-		} else if !errors.Is(err, os.ErrNotExist) {
+	access.MigrateLegacyLANKeyBestEffort()
+	if _, err := os.Stat(access.Path()); err == nil {
+		gatewayKeys, err := access.Export()
+		if err != nil {
 			return b, err
 		}
-		if _, err := os.Stat(access.GroupsPath()); err == nil {
-			groups, err := access.ExportGroups()
-			if err != nil {
-				return b, err
-			}
-			b.AccountGroups = &groups
-		} else if !errors.Is(err, os.ErrNotExist) {
+		b.GatewayKeys = &gatewayKeys
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return b, err
+	}
+	if _, err := os.Stat(access.GroupsPath()); err == nil {
+		groups, err := access.ExportGroups()
+		if err != nil {
 			return b, err
 		}
+		b.AccountGroups = &groups
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return b, err
 	}
 	for _, p := range stored {
-		if !keys {
-			p = withoutKeys(p)
-		}
 		b.Providers = append(b.Providers, p)
 		if name, ok := strings.CutPrefix(p.Icon, "file:"); ok {
 			if f := provider.IconFile(name); f != "" {
@@ -309,19 +309,16 @@ func Collect(keys bool, app string) (Bundle, error) {
 		}
 	}
 	// one that can't be read stops it too, as providers.json does
-	plugins, err := provider.Carried(keys)
+	state, err := provider.Carried(true)
 	if err != nil {
 		return b, err
 	}
-	if plugins == nil {
-		plugins = []plugin.Entry{} // none, as against a file that carries no list
+	if state.Plugins == nil {
+		state.Plugins = []plugin.Entry{} // none, as against a file that carries no list
 	}
-	b.Plugins = &plugins
+	SetPluginState(&b, state)
 	// the saved proxies ride with the providers that name them
 	proxies := settings.Load().Proxies
-	if !keys {
-		proxies = settings.WithoutProxyPasswords(proxies)
-	}
 	if len(proxies) > 0 {
 		b.Proxies = &proxies
 	}
@@ -335,19 +332,10 @@ func Collect(keys bool, app string) (Bundle, error) {
 		}
 		// the saved proxies hold passwords and are this computer's own (KeepOwn)
 		s.Proxies = nil
-		// as is the update webhook, whose address and token are its keys
-		s.UpdateHook, s.UpdateHookToken = "", ""
-		if !keys {
-			s.LANKey, s.LANKeyID = "", ""
-			s.GitHubToken = ""
-			s.BarkKey = ""
-			// a bot's token and its chat go together: a chat with another
-			// machine's token would be half a channel
-			s.TelegramToken, s.TelegramChat, s.DiscordWebhook = "", "", ""
-			s.PushoverToken, s.PushoverUser = "", ""
-			s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = "", "", ""
-		}
 		b.Settings = &s
+	}
+	if err := WithSignIns(&b); err != nil {
+		return b, err
 	}
 	ps, err := profile.Load()
 	if err != nil {
@@ -368,31 +356,12 @@ func Collect(keys bool, app string) (Bundle, error) {
 	if b.Library, err = library.Collect(); err != nil {
 		return b, err
 	}
-	if !keys && b.Library != nil {
-		b.Library.WithoutSecrets(Secret)
-	}
 	return b, nil
 }
 
 // Secret reports whether a header or an environment variable by that name
 // looks like it holds a key: what a backup without keys leaves empty.
 func Secret(name string) bool { return provider.SecretHeader(name) }
-
-func withoutKeys(p provider.Provider) provider.Provider {
-	p.Key, p.KeyName, p.Keys, p.KeyProtocol, p.KeyWeight, p.KeyPlan = "", "", nil, "", 0, ""
-	p.BalanceToken, p.KeyBalanceAuth, p.KeyAccessKeys = "", nil, nil
-	p.AccessKeyID, p.SecretAccessKey, p.SessionToken = "", "", ""
-	if len(p.Headers) > 0 {
-		h := map[string]string{}
-		for k, v := range p.Headers {
-			if !Secret(k) {
-				h[k] = v
-			}
-		}
-		p.Headers = h
-	}
-	return p
-}
 
 // sealVersion is the envelope's version for b: 3 for sign-ins moved into
 // it (provider.SignIns.Moved), which a magpie before it would leave out
@@ -486,13 +455,74 @@ func Open(data []byte, pass string) (Bundle, error) {
 	if err := json.Unmarshal(plain, &b); err != nil {
 		return Bundle{}, err
 	}
-	if b.Plugins != nil {
+	if b.PluginState != nil {
+		b.PluginState.Plugins = plugin.EntriesWithoutUsers(b.PluginState.Plugins)
+		for id, spec := range b.PluginState.Prefer {
+			b.PluginState.Prefer[id] = plugin.WithoutUser(spec)
+		}
+	} else if b.Plugins != nil {
 		// a magpie before #8194 carried a git spec's token: never
 		// installed, kept or sent on with it
 		ps := plugin.EntriesWithoutUsers(*b.Plugins)
 		b.Plugins = &ps
 	}
+	if b.PluginState != nil {
+		ps := b.PluginState.Plugins
+		b.Plugins = &ps
+	}
+	if b.Plugins != nil && b.PluginState == nil {
+		SetPluginState(&b, plugin.State{Plugins: *b.Plugins})
+	}
 	return b, nil
+}
+
+// PluginStateOf is b's plugin state, whether it was written whole by this
+// magpie (PluginState) or carries only the entries an older one kept
+// (Plugins). It is a copy: changing it changes nothing in b.
+func PluginStateOf(b Bundle) plugin.State {
+	if b.PluginState != nil {
+		return plugin.State{Plugins: plugin.EntriesWithoutUsers(b.PluginState.Plugins), Config: copyAnyMap(b.PluginState.Config), Prefer: maps.Clone(b.PluginState.Prefer)}
+	}
+	if b.Plugins == nil {
+		return plugin.State{}
+	}
+	return plugin.State{Plugins: plugin.EntriesWithoutUsers(*b.Plugins)}
+}
+
+// SetPluginState puts s in b both as the whole state and as the entry list
+// an older magpie reads, so one representation can never drift from the
+// other in a merge or a push.
+func SetPluginState(b *Bundle, s plugin.State) {
+	s.Plugins = plugin.EntriesWithoutUsers(s.Plugins)
+	b.PluginState = &plugin.State{Plugins: s.Plugins, Config: copyAnyMap(s.Config), Prefer: maps.Clone(s.Prefer)}
+	es := slices.Clone(s.Plugins)
+	b.Plugins = &es
+}
+
+// copyAnyMap copies a JSON object and everything under it.
+func copyAnyMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	var copy func(any) any
+	copy = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, v := range x {
+				out[k] = copy(v)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, v := range x {
+				out[i] = copy(v)
+			}
+			return out
+		}
+		return v
+	}
+	return copy(m).(map[string]any)
 }
 
 // header is what the sealing covers besides the bundle: the envelope's
@@ -657,7 +687,9 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if err := provider.MirrorGroupOrder(b.GroupOrder); err != nil {
 			return r, err
 		}
-		if b.Plugins != nil {
+		if b.PluginState != nil {
+			r.Plugins, r.PluginErrors = AddPluginState(*b.PluginState)
+		} else if b.Plugins != nil {
 			r.Plugins, r.PluginErrors = AddPlugins(*b.Plugins)
 		}
 		r.SignIn = provider.NotSignedIn(b.Providers)
@@ -685,13 +717,6 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if !keys {
 			s.LANKey, s.LANKeyID = cur.LANKey, cur.LANKeyID
 			s.GitHubToken = cur.GitHubToken
-			// a key stays with the server it is sent to: a backup's own
-			// Bark or Telegram Bot API
-			// server would be handed this machine's key or bot token
-			s.BarkServer, s.BarkKey = cur.BarkServer, cur.BarkKey
-			s.TelegramToken, s.TelegramChat, s.TelegramAPI, s.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.TelegramAPI, cur.DiscordWebhook
-			s.PushoverToken, s.PushoverUser = cur.PushoverToken, cur.PushoverUser
-			s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
 		} else if b.GatewayKeys == nil {
 			// An older backup may carry a marker without its named-key store.
 			s.LANKeyID = ""
@@ -780,7 +805,7 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 	}
 	if parts.Agents && len(b.Agents) > 0 {
 		here := map[string]bool{}
-		for _, a := range agent.Detected() {
+		for _, a := range agent.DetectedIn(agent.Supported()) {
 			here[a.ID] = true
 		}
 		// an agent whose picks stay on this computer (AgentsHere) takes
@@ -848,6 +873,10 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 // addPlugins is provider.AddPlugins: a var so a test installs nothing.
 var addPlugins = provider.AddPlugins
 
+// addPluginState is provider.AddPluginState: a var so a test installs
+// nothing, and sees the whole state a backup or sync brings.
+var addPluginState = provider.AddPluginState
+
 // AddPlugins installs the plugins a backup or a sync carries that aren't
 // here (provider.AddPlugins), giving each its time: a first one downloads
 // Bun. It says why each it couldn't add wasn't, by spec.
@@ -855,6 +884,19 @@ func AddPlugins(es []plugin.Entry) ([]string, map[string]string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	added, failed := addPlugins(ctx, es)
+	return pluginResult(added, failed)
+}
+
+// AddPluginState is AddPlugins with the whole plugins.json: its config and
+// provider bindings go in too.
+func AddPluginState(s plugin.State) ([]string, map[string]string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	added, failed := addPluginState(ctx, s)
+	return pluginResult(added, failed)
+}
+
+func pluginResult(added []string, failed map[string]error) ([]string, map[string]string) {
 	var errs map[string]string
 	for spec, err := range failed {
 		if errs == nil {

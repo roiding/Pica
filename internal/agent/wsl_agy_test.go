@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,14 +15,12 @@ import (
 )
 
 // mimi001234 on Discord: magpie's Agents page didn't find Antigravity CLI
-// installed in WSL. The probe asks after its folder and its command, and
-// finds it by either; a distro with neither has no agy row.
+// installed in WSL. The built-in agy adapter stays for migration records;
+// the product probe asks after its folder and command only when the agy
+// agent plugin is on. The adapter's own detection is still checked here.
 func TestWSLAgyFound(t *testing.T) {
+	pluggedHome(t) // no agent plugin on, and the probe's plugin list rebuilt
 	k := wslKindOf("agy")
-	if !strings.Contains(wslProbeScript(), `[ -d "$HOME/.gemini/antigravity-cli" ] && echo dir:.gemini/antigravity-cli; `) ||
-		!strings.Contains(wslProbeScript(), `p=$(wslcmd agy) `) {
-		t.Fatal("the probe doesn't ask after agy")
-	}
 	for _, p := range []string{"dir:.gemini/antigravity-cli\n", "bin:agy /home/me/.local/bin/agy\n"} {
 		if d := parseProbe("U", "home:/home/me\n"+p); d == nil || !k.found(*d) {
 			t.Errorf("not found by %q", p)
@@ -32,6 +31,22 @@ func TestWSLAgyFound(t *testing.T) {
 		if d := parseProbe("U", "home:/home/me\n"+p); d != nil && k.found(*d) {
 			t.Errorf("found by %q", p)
 		}
+	}
+	// The built-in adapter is not a product kind, so the probe asks after
+	// agy only once the agent plugin that serves it is on.
+	probe, command := `[ -d "$HOME/.gemini/antigravity-cli" ] && echo dir:.gemini/antigravity-cli; `, `p=$(wslcmd agy) `
+	if script := wslProbeScript(); strings.Contains(script, probe) || strings.Contains(script, command) {
+		t.Fatal("the probe asks after the built-in agy adapter")
+	}
+	pluggedHome(t, `
+export const agent = { id: "agy", name: "Antigravity CLI", bin: "agy", dir: "~/.gemini/antigravity-cli", config: "~/.gemini/antigravity-cli/settings.json", model: "model", wsl: true };
+export function connect({ gateway, model }) { return { model: model.id }; }
+`)
+	if script := wslProbeScript(); !strings.Contains(script, probe) || !strings.Contains(script, command) {
+		t.Fatal("the probe doesn't ask after agy with its agent plugin on")
+	}
+	if !slices.ContainsFunc(wslSupportedKinds(), func(k wslKind) bool { return k.id == "agy" && k.in != nil }) {
+		t.Fatal("the enabled agy plugin is not a WSL product kind")
 	}
 
 	syncHome(t)

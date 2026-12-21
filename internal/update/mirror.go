@@ -17,11 +17,11 @@ import (
 // names no mirror of its own; one is used only when given (magpie update
 // --mirror, or Settings' UpdateMirror, which magpie update mirror sets).
 //
-// A mirror is a host magpie doesn't trust: the update feed, with each
-// file's SHA-256, is still asked at usemagpie.ai and never through the
-// mirror, the file is checked against that hash, and the macOS app must
-// still be signed by the team that signed the one installed. A mirror
-// that changes a byte gets its download refused.
+// A mirror is a host Pica doesn't trust: the GitHub API supplies each
+// asset's SHA-256 digest, never through the mirror. A file from a mirror
+// is checked against that digest, and the macOS app must still be signed
+// by the team that signed the one installed. A mirror that changes a
+// byte gets its download refused.
 
 type mirrorKey struct{}
 

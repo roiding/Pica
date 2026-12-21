@@ -71,7 +71,7 @@ func TestNoAgentsOpensOnProviders(t *testing.T) {
 			// the Agents page with no agent: one line, and a row's keys
 			// do nothing
 			m = press(t, m, "1")
-			if v := m.View(); !strings.Contains(v, "agents on other computers connect through Remote magpie or magpie agent config") {
+			if v := m.View(); !strings.Contains(v, "agents on other computers connect through Remote magpie or pica agent config") {
 				t.Fatalf("the empty Agents page says:\n%s", v)
 			}
 			m = press(t, m, "j", "k", "down", "up", "l", "h", "tab", "shift+tab", "enter", " ")
