@@ -26,8 +26,8 @@ func TestKeepLoginAsChosen(t *testing.T) {
 	}
 	t.Cleanup(func() { LoginUsageVia(nil) })
 	LoginUsageVia(usedAt(id, map[string]float64{
-		"acct-work@example.com": 0,
-		"acct-1":                0,
+		"acct-work@example.com":  0,
+		"acct-1":                 0,
 		"acct-spare@example.com": 0,
 	}))
 	switched := func() string {
@@ -75,8 +75,8 @@ func TestKeepLoginAsChosen(t *testing.T) {
 	// used up, it stays; the setting outlives a routing change
 	t.Cleanup(func() { LoginUsageVia(nil) })
 	LoginUsageVia(usedAt(id, map[string]float64{
-		"acct-work@example.com": 100,
-		"acct-1":                100,
+		"acct-work@example.com":  100,
+		"acct-1":                 100,
 		"acct-spare@example.com": 100,
 	}))
 	if err := SetRouting(id, Ordered); err != nil {

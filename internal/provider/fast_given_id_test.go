@@ -14,7 +14,7 @@ func fastFixturePlugin(id string) plugin.Provider {
 		ID: id, Name: "Fast Co", Spec: "@magpie-community/opencode-" + id + "-auth",
 		Usage: true, SignedIn: true,
 		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: "me@example.com"}},
-		Models: []plugin.Model{{ID: "gpt-5.5", Name: "GPT-5.5", ServiceTiers: []string{"priority", "ultrafast"}}},
+		Models:   []plugin.Model{{ID: "gpt-5.5", Name: "GPT-5.5", ServiceTiers: []string{"priority", "ultrafast"}}},
 	}
 }
 

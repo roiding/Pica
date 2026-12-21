@@ -67,7 +67,7 @@ func offUntilFixture(t *testing.T, users ...string) *Provider {
 	plugin.UseCached([]plugin.Provider{{
 		ID: id, Name: name, Spec: spec,
 		Usage: true, SignedIn: true,
-		Accounts:  pluginAccountsForUsers(id, users),
+		Accounts: pluginAccountsForUsers(id, users),
 		Models:   []plugin.Model{{ID: "m", Name: "M"}},
 	}})
 	t.Cleanup(func() { plugin.UseCached(nil) })

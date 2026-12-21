@@ -266,7 +266,7 @@ func TestAttestationSiteOnlyForTheSitesFiles(t *testing.T) {
 		legacySite + "/files/v0.1.3986":                                  "",
 		legacySite + "/dl/v0.1.3986/f":                                   "",
 		Site + "/files/v0.1.3986/magpie-darwin-arm64.zip":                "",
-		"githubWeb + "/" + releaseRepo + "/releases/download/v0.1.3986/f": "",
+		githubWeb + "/" + releaseRepo + "/releases/download/v0.1.3986/f": "",
 		"https://example.com/files/v0.1.3986/f":                          "",
 	} {
 		if got := siteBundlesURL(Asset{URL: u}); got != want {
