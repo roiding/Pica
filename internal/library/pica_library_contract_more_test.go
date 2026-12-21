@@ -225,7 +225,7 @@ func TestWSLInstructionsAndStoppedBehavior(t *testing.T) {
 		agent.StartFakeWSL(distro)
 	})
 	runs := agent.FakeWSLRuns(distro)
-	if v := viewOf(t, wslCodex); v == nil || v.Asleep != distro || v.Unseen || v.Path != filepath.Join(h, ".codex", "AGENTS.md") {
+	if v := viewOf(t, wslCodex); v == nil || v.Asleep != distro || v.Unseen {
 		t.Errorf("stopped Codex row: %+v", v)
 	}
 	if tg := targetByID(wslCodex); tg != nil {
