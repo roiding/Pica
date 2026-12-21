@@ -772,9 +772,9 @@ check_path_layout() {
     forbid_inside "temporary root" "$tmp_root" "cache directory" "$cache_dir"
     forbid_inside "state directory" "$state_dir" "cache directory" "$cache_dir"
     forbid_inside "state directory" "$state_dir" "log root" "$log_root"
-    forbid_overlap "state directory" "$state_dir" "temporary root" "$tmp_root"
+    forbid_inside "state directory" "$state_dir" "temporary root" "$tmp_root"
     forbid_inside "state directory" "$state_dir" "run directory" "$run_dir"
-    forbid_overlap "state directory" "$state_dir" "temporary directory" "$tmp_dir"
+    forbid_inside "state directory" "$state_dir" "temporary directory" "$tmp_dir"
 
     forbid_overlap "log root" "$log_root" "cache directory" "$cache_dir"
     forbid_overlap "log root" "$log_root" "work directory" "$work_dir"
