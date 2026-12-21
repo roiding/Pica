@@ -72,8 +72,8 @@ func TestClaudeVersionedTierAliasSurvivesSyncAndDisconnect(t *testing.T) {
 					if got, _ := edit.GetJSON(path, "env.MY_OWN"); got != "x" {
 						t.Fatalf("unwire changed user's env value to %q", got)
 					}
+					})
 				}
-			})
 		}
 	}
 }
