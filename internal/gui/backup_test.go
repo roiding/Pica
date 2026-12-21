@@ -38,11 +38,6 @@ func sandboxHome(t *testing.T) string {
 	// them under the sandbox keeps the machine's app data out of the test.
 	t.Setenv("APPDATA", filepath.Join(h, "AppData", "Roaming"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(h, "AppData", "Local"))
-	// the sessions gate starts with no answer: one a test before left
-	// (a web page's gate that found no agents in its HOME) turned at this
-	// test's first listing, and the Reset that sent (ownTurned) dropped
-	// the parses that listing was making
-	ownWas.Store(0)
 	return h
 }
 

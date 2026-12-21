@@ -11,18 +11,13 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// webPageHandler is Handler for a test that serves magpie web's own page.
-// Handler marks the process as magpie web (webPage) for good, which is
-// right for the one page a real process serves but would carry into every
-// later test of the package: one with a sandbox HOME and no agents would
-// then be in gateway mode by itself, and read none of its own sessions
-// (TestUsageRequestContent went red so). The mark ends with the test.
+// webPageHandler serves magpie web's own page and restores its package-wide
+// marker after the test, so later tests don't inherit browser gateway mode.
 func webPageHandler(t *testing.T, w Windows, gw *gateway.Server) http.Handler {
 	t.Helper()
 	was := webPage.Load()
 	t.Cleanup(func() {
 		webPage.Store(was)
-		ownWas.Store(0)
 	})
 	return Handler(w, gw)
 }

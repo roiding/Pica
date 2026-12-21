@@ -50,7 +50,6 @@ func TestUsagePagesScale(t *testing.T) {
 	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("OPENAI_BASE_URL", "")
-	ownWas.Store(0)
 	sessions.Reset()
 	catalog.Reset()
 	t.Cleanup(func() { sessions.Reset(); catalog.Reset() })

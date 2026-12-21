@@ -32,7 +32,6 @@ func TestGatewayModeStatsNameTheGatewaySessions(t *testing.T) {
 		forgetStats()
 		t.Cleanup(func() {
 			webPage.Store(false)
-			ownWas.Store(0)
 			sessions.Reset()
 			forgetStats()
 		})
