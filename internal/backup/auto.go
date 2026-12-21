@@ -252,7 +252,7 @@ func bundleBytes(b Bundle) ([]byte, string, error) {
 // a temporary file renamed into place, so a backup cut short (the machine
 // going off mid-write) is never at a backup's name.
 func writeAuto(dir, reason, pass string, b Bundle, now time.Time) (AutoBackup, error) {
-	raw, sum, err := bundleBytes(b)
+	_, sum, err := bundleBytes(b)
 	if err != nil {
 		return AutoBackup{}, err
 	}
