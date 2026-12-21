@@ -86,9 +86,9 @@ func TestUpdateTakesItsOwnProxy(t *testing.T) {
 			mu.Lock()
 			hits[name]++
 			mu.Unlock()
-		json.NewEncoder(w).Encode(Release{Version: "9.9.9", Assets: map[string]Asset{
-			BinaryAsset(): {URL: "http://asset.pica.invalid/" + BinaryAsset(), SHA256: strings.Repeat("ab", 32)},
-		}})
+			json.NewEncoder(w).Encode(Release{Version: "9.9.9", Assets: map[string]Asset{
+				BinaryAsset(): {URL: "http://asset.pica.invalid/" + BinaryAsset(), SHA256: strings.Repeat("ab", 32)},
+			}})
 		}))
 	}
 	own, global, run := serve("own"), serve("global"), serve("run")
