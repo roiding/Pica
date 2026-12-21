@@ -33,11 +33,11 @@ type PresetDef struct {
 	Catalog   string   `json:"catalog,omitempty"`
 	Website   string   `json:"website,omitempty"`
 	KeysURL   string   `json:"keysUrl,omitempty"`
-	NoKey     bool     `json:"noKey,omitempty"`     // local servers: a key is optional
-	KeyHint   string   `json:"keyHint,omitempty"`   // the key field's placeholder, when it says more than NoKey's
-	Note      string   `json:"note,omitempty"`      // one line under the name
-	Short     string   `json:"short,omitempty"`     // the add sheet's name for it, when Name is long
-	Regions   []Region `json:"regions,omitempty"`   // base-URL choices (a relay's regional endpoints, a vendor's plans)
+	NoKey     bool     `json:"noKey,omitempty"`   // local servers: a key is optional
+	KeyHint   string   `json:"keyHint,omitempty"` // the key field's placeholder, when it says more than NoKey's
+	Note      string   `json:"note,omitempty"`    // one line under the name
+	Short     string   `json:"short,omitempty"`   // the add sheet's name for it, when Name is long
+	Regions   []Region `json:"regions,omitempty"` // base-URL choices (a relay's regional endpoints, a vendor's plans)
 	// RegionLabel names what the Regions choose between, "Region" if unset.
 	RegionLabel string `json:"regionLabel,omitempty"`
 	// KeyPlans: each key may be on a Region of its own (KeyAccount.Plan),

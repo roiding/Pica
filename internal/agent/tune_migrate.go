@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	TuneCompact   = "compact"
+	TuneCompact     = "compact"
 	codexCompactKey = "model_auto_compact_token_limit"
 	tuneLongKey     = "tune.long.compact"
 )

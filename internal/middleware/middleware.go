@@ -83,8 +83,8 @@ type mw struct {
 	hasAttempt bool
 	// fields are the extra routing fields this module asked for. An
 	// empty list leaves the original strategy shape.
-	fields   []string
-	scope    scope
+	fields []string
+	scope  scope
 	// events are the stream events onEvent is called for, by name; nil
 	// is every one
 	events  map[string]bool
@@ -306,7 +306,6 @@ func containsField(names []string, want string) bool {
 	}
 	return false
 }
-
 
 // inst is one runtime of a middleware.
 type inst struct {

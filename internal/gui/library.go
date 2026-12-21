@@ -1213,21 +1213,21 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			Subagent library.Subagent
 			Command  library.Command
 			Rule     library.Rule
-			Agent  string            // the agent whose own skill is in the library's way
-			App    string            // the app the MCP hub is added to (servers/hub-open)
-			Note   string            // what the MCP router says of itself (servers/hub-note), or a skill's note (skills/note)
-			ID     string            // a market server's, or a market skill's in its repository
-			Job    string            // the page's name for an install's download, to watch and stop it (download.go)
-			Values map[string]string // what a market server needs
-			Dir    string            // a project's folder
-			Instr  *string           `json:"instr"` // a project's own instructions (projects/instructions)
-			With   *[]string         `json:"with"`  // the other projects that share them (projects/instructions)
-			Copy   bool              // a project gets copies, not links
-			Keep   bool              // a project removed keeps what magpie put in it
-			On     bool              // every skill or server given to the agents, or taken from them
-			How    string            // link or copy: how skills are given to Agent, or to every agent with none (#896)
-			Tag    string            // the release tag a pinned plugin is upgraded to (plugins/upgrade, #7549)
-			Path   string            // the agent's copy of a skill that wins (skills/pick-copy, #9872); "" the library's
+			Agent    string            // the agent whose own skill is in the library's way
+			App      string            // the app the MCP hub is added to (servers/hub-open)
+			Note     string            // what the MCP router says of itself (servers/hub-note), or a skill's note (skills/note)
+			ID       string            // a market server's, or a market skill's in its repository
+			Job      string            // the page's name for an install's download, to watch and stop it (download.go)
+			Values   map[string]string // what a market server needs
+			Dir      string            // a project's folder
+			Instr    *string           `json:"instr"` // a project's own instructions (projects/instructions)
+			With     *[]string         `json:"with"`  // the other projects that share them (projects/instructions)
+			Copy     bool              // a project gets copies, not links
+			Keep     bool              // a project removed keeps what magpie put in it
+			On       bool              // every skill or server given to the agents, or taken from them
+			How      string            // link or copy: how skills are given to Agent, or to every agent with none (#896)
+			Tag      string            // the release tag a pinned plugin is upgraded to (plugins/upgrade, #7549)
+			Path     string            // the agent's copy of a skill that wins (skills/pick-copy, #9872); "" the library's
 
 			// a subagent's front matter as its editor's text, in
 			// Subagent.Shape's words; nil keeps what it had

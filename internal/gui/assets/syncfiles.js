@@ -86,7 +86,7 @@ window.davForm = function (v) {
   what.append(provL, keysSay, setL, agentsL, libL);
   const [adv, advIn] = advFold({ cls: "advanced sync-advanced", editor: true, inner: "stack", open: v.profiles === false || v.skills === false || v.mcp === false || !!v.usage || !!v.agentFiles || !!v.providerSettingsHere });
   advIn.append(ownL, profL, skL, mcpL, useL, siSay, afL, afSay, el("div", "hint", t("Usage goes as a file a day: times, tokens, models and costs, never what was said. Turn it on on each computer that shares its own.")));
-  const davFields = [...field(t("Server"), el("div", "hint", serverUrl), t("Only the official 坚果云 WebDAV address is supported.")),
+  const davFields = [...field(t("Server"), el("div", "hint", serverUrl), t("Only the official Nutstore WebDAV address is supported.")),
     ...field(t("User"), user),
     ...field(t("Password"), pass)];
   ed.append(...davFields,

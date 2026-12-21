@@ -737,9 +737,9 @@ type Server struct {
 	refusedThinking map[string]bool
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
-	debug        bool
-	trace        trace // what routing did with each request, for the Gateway view
-	titlePrompts titlePrompts
+	debug           bool
+	trace           trace // what routing did with each request, for the Gateway view
+	titlePrompts    titlePrompts
 	// compactFails are the summaries each Codex conversation failed to
 	// get in a row, for a compaction that keeps failing to stop being
 	// asked (codex_compact_guard.go, #2274)
@@ -5789,7 +5789,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					defer release()
 					defer hw.watch()()
 					defer notePhase(ctx, "upstream")()
-				call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
+					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
 				}()
 			}
 			stop()

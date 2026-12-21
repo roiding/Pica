@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,9 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// fallbackWorld is a fake GitHub with a signed release and a feed host
-// that refuses every connection, the way a company allow list that lets
-// only github.com through does (ssharpcc on X).
+// fallbackWorld is a fake GitHub with a signed release.
 type fallbackWorld struct {
 	srv        *httptest.Server
 	body       []byte
@@ -133,26 +130,19 @@ func newFallbackWorld(t *testing.T, version string) *fallbackWorld {
 	}))
 	t.Cleanup(w.srv.Close)
 
-	oldWeb, oldAPI, oldFeed := githubWeb, githubAPI, siteFeed
+	oldWeb, oldAPI := githubWeb, githubAPI
 	githubWeb, githubAPI = w.srv.URL, w.srv.URL
-	// the site's feed: a port nobody listens on
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	siteFeed = "http://" + l.Addr().String() + "/api/latest"
-	l.Close()
-	t.Cleanup(func() { githubWeb, githubAPI, siteFeed = oldWeb, oldAPI, oldFeed })
+	t.Cleanup(func() { githubWeb, githubAPI = oldWeb, oldAPI })
 	t.Setenv("MAGPIE_UPDATE_FEED", "")
 	stableFor(t, "")
 	quickRetries(t)
 	return w
 }
 
-// The feed host refuses connections: the release is read from GitHub,
-// checked against the embedded key when it carries one, and its file
-// downloaded from GitHub and installed by hash.
-func TestUpdateWorksFromGitHubWhenTheFeedIsUnreachable(t *testing.T) {
+// With no custom feed configured, the release is read from GitHub, checked
+// against the embedded key when it carries one, and its file downloaded
+// from GitHub and installed by hash.
+func TestUpdateWorksFromGitHubWhenNoFeedIsConfigured(t *testing.T) {
 	w := newFallbackWorld(t, "0.1.4000")
 	rel, err := Latest(context.Background())
 	if err != nil {

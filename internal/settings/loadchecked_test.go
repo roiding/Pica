@@ -61,9 +61,8 @@ func TestLoadChecked(t *testing.T) {
 	if s, err := LoadChecked(); err == nil {
 		t.Fatalf("garbled with no backup read as good: %v", s.AllowIPs)
 	}
-	// the defaults, with the Dock choice an older file's (Hide): a file
-	// nobody can read could be one
-	if s := Load(); !reflect.DeepEqual(s, Settings{}.settleDock().normal()) {
+	// fallback defaults, keeping the Hide choice of an older file
+	if s := Load(); !reflect.DeepEqual(s, (Settings{NoAutoDownload: true}).settleDock().normal()) {
 		t.Fatalf("Load of a garbled file changed: %+v", s)
 	}
 	if err := Save(Load()); err == nil {

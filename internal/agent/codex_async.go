@@ -147,6 +147,7 @@ func extensionCodexReaders(home string) []CodexReader {
 	}
 	return out
 }
+
 // extensionCodexVersion is the version in an extension copy's
 // codex-package.json (bin/<target>/, or bin/), "" when none is readable.
 func extensionCodexVersion(dir string) string {
@@ -208,6 +209,7 @@ func codexAsyncBlocked(rs []CodexReader) []CodexReader {
 	}
 	return out
 }
+
 // codexAsyncHeld is what kept the table out of this machine's config at
 // its last sync, for Settings' row to say; nil when nothing did.
 var codexAsyncHeld struct {

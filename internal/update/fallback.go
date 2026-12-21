@@ -112,11 +112,11 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 				Body   string `json:"body"`
 				Page   string `json:"html_url"`
 				Assets []struct {
-					Name   string `json:"name"`
-					URL    string `json:"url"`
+					Name    string `json:"name"`
+					URL     string `json:"url"`
 					Browser string `json:"browser_download_url"`
-					Size   int64  `json:"size"`
-					Digest string `json:"digest"`
+					Size    int64  `json:"size"`
+					Digest  string `json:"digest"`
 				} `json:"assets"`
 			}
 			if derr := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&gh); derr == nil && gh.Tag != "" && (want == "" || gh.Tag == want) {

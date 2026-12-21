@@ -263,8 +263,8 @@ var cliForRoute = map[string]string{
 }
 
 var notYet = map[string]string{
-	"GET /api/magpie-import":  "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
-	"POST /api/magpie-import": "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
+	"GET /api/magpie-import":                     "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
+	"POST /api/magpie-import":                    "the one-time chooser is a GUI-only first-run flow; no Magpie files are copied from the CLI",
 	"GET /api/sessions":                          "Usage session summaries are GUI-only; Pica has no sessions command.",
 	"POST /api/agent-fast":                       "pica <agent> fast: an agent id is no top-level command",
 	"POST /api/agent-models/{id}":                A,  // agent_models.go

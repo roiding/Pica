@@ -54,7 +54,9 @@ func requestDebugRoutes(mux *http.ServeMux) {
 		writeJSON(rw, rows)
 	})
 	mux.HandleFunc("POST /api/debug/export", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ ID string `json:"id"` }
+		var in struct {
+			ID string `json:"id"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
 			return

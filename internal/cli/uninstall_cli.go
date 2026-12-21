@@ -49,12 +49,12 @@ func uninstallCmd(args []string) error {
 	// else is quit first
 	if s := servedBy(); s.Running && s.Pid != os.Getpid() {
 		if st, err := serviceStatus(); err != nil || !st.Installed || st.PID != 0 && st.PID != s.Pid {
-				how := "pica"
+			how := "pica"
 			switch s.Serves {
 			case "app", "tray":
-					how = "pica's app"
+				how = "pica's app"
 			case "serve", "tui", "web":
-					how = "pica " + s.Serves
+				how = "pica " + s.Serves
 			}
 			pid := ""
 			if s.Pid != 0 {
@@ -73,7 +73,7 @@ func uninstallCmd(args []string) error {
 			if keepData {
 				return fmt.Errorf("this disconnects every agent and removes pica's service and shortcuts; run it with --yes to do so without being asked")
 			}
-				return fmt.Errorf("this disconnects every agent and deletes pica's settings, providers and usage; run it with --yes to do so without being asked")
+			return fmt.Errorf("this disconnects every agent and deletes pica's settings, providers and usage; run it with --yes to do so without being asked")
 		}
 		fmt.Println("This takes pica off this computer:")
 		if len(connected) > 0 {

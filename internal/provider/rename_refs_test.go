@@ -62,7 +62,7 @@ func wantOnRelay5(t *testing.T, s settings.Settings) {
 		"Translate": s.Translate, "ImageGen": s.ImageGen, "VideoGen": s.VideoGen,
 		"SpeechToText": s.SpeechToText, "TextToSpeech": s.TextToSpeech,
 		"CodexDescriptions": s.CodexDescriptions,
-		"CodexPredictions": s.CodexPredictions, "CodexSuggestions": s.CodexSuggestions,
+		"CodexPredictions":  s.CodexPredictions, "CodexSuggestions": s.CodexSuggestions,
 		"CodexAutoReview": s.CodexAutoReview, "CodexImages": s.CodexImages, "CodexSubagentModel": s.CodexSubagentModel,
 		"CodexCompactModel": s.CodexCompactModel, "AgySubagentModel": s.AgySubagentModel,
 		"DesktopSubagentModel": s.DesktopSubagentModel, "DshCompactModel": s.DshCompactModel,

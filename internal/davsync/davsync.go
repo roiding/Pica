@@ -733,7 +733,7 @@ type View struct {
 	// GitName and GitEmail are an old GitHub setup's commit identity.
 	GitName  string `json:"gitName,omitempty"`
 	GitEmail string `json:"gitEmail,omitempty"`
-	Library       bool     `json:"library"`
+	Library  bool   `json:"library"`
 	// Skills and MCP: the library's skills and MCP servers go with it
 	// (Config.Skills, MCP)
 	Skills    bool `json:"skills"`

@@ -95,9 +95,9 @@ func TestPicaRouteFieldsHostToProvider(t *testing.T) {
 		t.Fatalf("models = %+v", p.Models)
 	}
 	wantModel := map[string]map[string]any{
-		"":         {"model": "one", "nested": map[string]any{"b": true}},
-		"api-one":  {"modelAPI": "one"},
-		"old-one":  {"modelFormer": "one"},
+		"":        {"model": "one", "nested": map[string]any{"b": true}},
+		"api-one": {"modelAPI": "one"},
+		"old-one": {"modelFormer": "one"},
 	}
 	if !reflect.DeepEqual(p.Models[0].RouteFields, wantModel) {
 		t.Fatalf("model routeFields = %#v, want %#v", p.Models[0].RouteFields, wantModel)
@@ -113,7 +113,7 @@ func TestPicaRouteFieldsHostToProvider(t *testing.T) {
 	if !reflect.DeepEqual(p.Accounts[1].RouteFields, wantAccountTwo) {
 		t.Fatalf("second account routeFields = %#v, want %#v", p.Accounts[1].RouteFields, wantAccountTwo)
 	}
-	for name, value := range p.RouteFields[""] {
+	for name := range p.RouteFields[""] {
 		if name == "secret" || name == "shape" {
 			t.Fatalf("account fields leaked into provider routeFields: %#v", p.RouteFields)
 		}

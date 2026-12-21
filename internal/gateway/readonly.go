@@ -47,7 +47,7 @@ var readOnlyRoutes = map[string]bool{
 	"GET " + routeEventsPath:          true,
 	"GET " + OwnMCPPath:               true,
 	"GET " + KeyPagePath:              true,
-	"GET " + keyPageData:                 true,
+	"GET " + keyPageData:              true,
 	// the join carries a password, not a key (join.go)
 	"GET " + JoinPagePath: true,
 	"GET " + joinData:     true,

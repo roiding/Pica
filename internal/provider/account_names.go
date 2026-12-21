@@ -86,7 +86,7 @@ func AccountByName(id string, users []string, ref string) (string, error) {
 		return "", nil
 	case 1:
 	default:
-			return "", fmt.Errorf("%q is the name of %d accounts, %q: name one by its email, or give them names apart (pica accounts alias)", ref, len(named), named)
+		return "", fmt.Errorf("%q is the name of %d accounts, %q: name one by its email, or give them names apart (pica accounts alias)", ref, len(named), named)
 	}
 	for _, u := range users {
 		email, _, _ := strings.Cut(u, " · ")

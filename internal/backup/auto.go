@@ -196,7 +196,7 @@ type autoFile struct {
 	Sum       string    `json:"sum"`
 	// SealedSum is a hash of Sealed's bytes: a sealed file damaged after it
 	// was written is refused when it is listed, not only when decrypted.
-	SealedSum string `json:"sealedSum,omitempty"`
+	SealedSum string          `json:"sealedSum,omitempty"`
 	Bundle    json.RawMessage `json:"bundle,omitempty"`
 	// Sealed is Seal(bundle); it carries every part, sign-ins included.
 	Sealed []byte `json:"sealed,omitempty"`

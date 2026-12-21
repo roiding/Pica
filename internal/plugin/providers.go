@@ -252,10 +252,10 @@ type Provider struct {
 	// RouteFields are extra routing fields on the provider's config hook
 	// entry (cfg.routeFields).
 	RouteFields map[string]map[string]any `json:"routeFields,omitempty"`
-	SignedIn    bool    `json:"signedIn"`
-	AuthType    string  `json:"authType"`
-	AccountID   string  `json:"accountId"`
-	Models      []Model `json:"models"`
+	SignedIn    bool                      `json:"signedIn"`
+	AuthType    string                    `json:"authType"`
+	AccountID   string                    `json:"accountId"`
+	Models      []Model                   `json:"models"`
 	// ListKept says Models are the last good list, kept because this
 	// answer fell back (keepListed). The relist loop asks soon once, then
 	// leaves a plugin that keeps falling back on its normal interval.

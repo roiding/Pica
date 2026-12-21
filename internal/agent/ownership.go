@@ -40,20 +40,20 @@ import (
 const ownershipFile = "agent-ownership.json"
 
 type agentOwnership struct {
-	Owner             string            `json:"owner"`
-	PreviousOwner     string            `json:"previousOwner,omitempty"`
-	Path              string            `json:"path,omitempty"`
-	Target            string            `json:"target,omitempty"`
-	Files             map[string][]byte `json:"files,omitempty"`
-	Wired             map[string][]byte `json:"wired,omitempty"`
-	Absent            map[string]bool   `json:"absent,omitempty"`
-	WiredAbsent       map[string]bool   `json:"wiredAbsent,omitempty"`
-	Disconnecting     bool              `json:"disconnecting,omitempty"`
-	DisconnectUnwired bool              `json:"disconnectUnwired,omitempty"`
-	DisconnectRestored []string        `json:"disconnectRestored,omitempty"`
-	DisconnectBefore  map[string][]byte `json:"disconnectBefore,omitempty"`
-	EndpointBefore    string            `json:"endpointBefore,omitempty"`
-	EndpointWired     string            `json:"endpointWired,omitempty"`
+	Owner              string            `json:"owner"`
+	PreviousOwner      string            `json:"previousOwner,omitempty"`
+	Path               string            `json:"path,omitempty"`
+	Target             string            `json:"target,omitempty"`
+	Files              map[string][]byte `json:"files,omitempty"`
+	Wired              map[string][]byte `json:"wired,omitempty"`
+	Absent             map[string]bool   `json:"absent,omitempty"`
+	WiredAbsent        map[string]bool   `json:"wiredAbsent,omitempty"`
+	Disconnecting      bool              `json:"disconnecting,omitempty"`
+	DisconnectUnwired  bool              `json:"disconnectUnwired,omitempty"`
+	DisconnectRestored []string          `json:"disconnectRestored,omitempty"`
+	DisconnectBefore   map[string][]byte `json:"disconnectBefore,omitempty"`
+	EndpointBefore     string            `json:"endpointBefore,omitempty"`
+	EndpointWired      string            `json:"endpointWired,omitempty"`
 	// Ready says the user switched a foreign-owned client by hand.
 	Ready bool `json:"ready,omitempty"`
 }

@@ -236,8 +236,8 @@ func TestUsersOwnServerStaysAsItIs(t *testing.T) {
 	otherBuild := filepath.Join(h, "dev", "magpie-dev")
 	write(t, otherBuild, "")
 	mine := map[string]string{
-		"gone-tool":  `C:\Users\me\tools\imagetool.exe`,
-		"magpie-cli": `C:\Users\me\tools\magpie-helper.exe`,
+		"gone-tool":    `C:\Users\me\tools\imagetool.exe`,
+		"magpie-cli":   `C:\Users\me\tools\magpie-helper.exe`,
 		"pinned-build": otherBuild,
 		"npx-server":   "npx",
 	}

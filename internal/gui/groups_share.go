@@ -15,8 +15,8 @@ import (
 // localPreviewJSON is preview's answer: the text read, and what importing
 // it would make here.
 type localPreviewJSON struct {
-	Text   string              `json:"text"`
-	Plan   provider.ImportPlan `json:"plan"`
+	Text   string                `json:"text"`
+	Plan   provider.ImportPlan   `json:"plan"`
 	Shared *provider.SharedGroup `json:"shared"`
 }
 

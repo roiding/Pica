@@ -56,7 +56,7 @@ var cliSpecs = map[string]cliSpec{
 	"claude": {npm: []string{"@anthropic-ai/claude-code"}, brew: []string{"claude-code", "claude-code@latest"}},
 	"codex":  {npm: []string{"@openai/codex"}, brew: []string{"codex"}},
 	"gemini": {npm: []string{"@google/gemini-cli"}, brew: []string{"gemini-cli"}},
-	"agy": {},
+	"agy":    {},
 	"deveco": {npm: []string{"@deveco/deveco-code"}},
 	// OpenCode 2 is @opencode/cli on npm (opencode-ai has OpenCode 1
 	// only, its latest 1.19.5 while @opencode/cli's is 2.2.5, 2026-11-05;
@@ -67,8 +67,8 @@ var cliSpecs = map[string]cliSpec{
 	// Grok Build's installer puts grok in ~/.grok/bin; grok is also
 	// Homebrew's regular-expression tool, hence at; its own cask is
 	// grok-build (see cliBin).
-	"grok": {at: ".grok/bin/grok", brew: []string{"grok-build"}},
-	"pi": {npm: []string{"@earendil-works/pi-coding-agent", "@mariozechner/pi-coding-agent"}, brew: []string{"pi-coding-agent"}},
+	"grok":      {at: ".grok/bin/grok", brew: []string{"grok-build"}},
+	"pi":        {npm: []string{"@earendil-works/pi-coding-agent", "@mariozechner/pi-coding-agent"}, brew: []string{"pi-coding-agent"}},
 	"omp":       {npm: []string{"@oh-my-pi/pi-coding-agent"}},
 	"copilot":   {npm: []string{"@github/copilot"}, brew: []string{"copilot-cli"}},
 	"crush":     {npm: []string{"@charmland/crush"}, brew: []string{"crush"}},
@@ -78,15 +78,15 @@ var cliSpecs = map[string]cliSpec{
 	"goose":     {brew: []string{"block-goose-cli"}},
 	// Cursor CLI is on neither npm nor Homebrew: its version is read from
 	// the binary itself (@G_Z_Y on X saw none).
-	"cursor": {},
-	"atomcode": {npm: []string{"@atomgit.com/atomcode"}, brew: []string{"atomcode"}},
+	"cursor":           {},
+	"atomcode":         {npm: []string{"@atomgit.com/atomcode"}, brew: []string{"atomcode"}},
 	"open-code-review": {npm: []string{"@alibaba-group/open-code-review"}},
-	"snow":     {npm: []string{"snow-ai"}},
-	"mothx":    {npm: []string{"mothx-installer"}},
-	"penguin": {npm: []string{"@prismshadow/penguin-cli"}},
-	"omo":     {npm: []string{"omo-ai"}},
-	"mu":      {npm: []string{"mu-agent"}},
-	"feynman": {npm: []string{"@companion-ai/feynman"}},
+	"snow":             {npm: []string{"snow-ai"}},
+	"mothx":            {npm: []string{"mothx-installer"}},
+	"penguin":          {npm: []string{"@prismshadow/penguin-cli"}},
+	"omo":              {npm: []string{"omo-ai"}},
+	"mu":               {npm: []string{"mu-agent"}},
+	"feynman":          {npm: []string{"@companion-ai/feynman"}},
 }
 
 var brewPath = lazyre.New(`/(Cellar|Caskroom)/([^/]+)/`)
@@ -140,6 +140,7 @@ func parseVersion(out string) string {
 	}
 	return ""
 }
+
 // Newer says whether version a is after b: by their numbers, then a release
 // after its pre-releases (1.0.87 after 1.0.87-0).
 func Newer(a, b string) bool {

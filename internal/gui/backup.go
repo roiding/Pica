@@ -31,9 +31,9 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 			Library *bool // nil is yes
 			// Skills and MCP: the Library's skills and MCP servers, nil is
 			// yes; one left out keeps the importing computer's
-			Skills  *bool
-			MCP     *bool
-			Usage   *bool // nil is yes: the usage history
+			Skills *bool
+			MCP    *bool
+			Usage  *bool // nil is yes: the usage history
 			// SignIns is accepted for older callers; every export carries
 			// the subscriptions' and plugins' sign-ins.
 			SignIns bool
@@ -76,9 +76,9 @@ func backupRoutes(mux *http.ServeMux, w Windows) {
 		}
 		data, err := backup.Seal(b, in.Pass)
 		if err != nil {
-				if mv != nil {
-					mv.Done(false)
-				}
+			if mv != nil {
+				mv.Done(false)
+			}
 			fail(rw, err)
 			return
 		}

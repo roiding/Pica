@@ -18,6 +18,19 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
+func perLogin(ctx context.Context, ls []Login, face cardFace) []func() SubscriptionQuota {
+	var out []func() SubscriptionQuota
+	for _, login := range refreshLogins(ctx, ls) {
+		login := login
+		out = append(out, func() SubscriptionQuota {
+			quota := loginReading(ctx, login).read
+			quota.Name, quota.Icon, quota.User = face.name, face.icon, login.User
+			return quota
+		})
+	}
+	return out
+}
+
 // movedCards are the names and icons the built-ins' usage cards have,
 // and the sites their providers link to.
 var movedCards = map[string]struct{ name, icon, site string }{

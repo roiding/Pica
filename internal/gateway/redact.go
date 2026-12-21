@@ -288,7 +288,6 @@ func maskedAsOf(ctx context.Context) string {
 // nothing never says so. A client can send the header only with a key
 // this magpie takes, and only for its own request: what it leaves
 // unmasked is its own.
-//
 func maskedBefore(r *http.Request) (string, bool) {
 	c := callerOf(r)
 	if c.maskedAs == "" {

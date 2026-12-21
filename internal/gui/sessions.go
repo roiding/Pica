@@ -348,9 +348,9 @@ func forgetStats() {
 }
 
 type statsKept struct {
-	at   time.Time
-	st   sessions.Stats
-	gen  uint64 // st's, new only when a read found st changed
+	at  time.Time
+	st  sessions.Stats
+	gen uint64 // st's, new only when a read found st changed
 	// used is the memo's ask count when this range was last asked: a count,
 	// not a clock, since Windows' clock can give two asks the same time.
 	used uint64

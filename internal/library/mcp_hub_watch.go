@@ -73,11 +73,11 @@ func (theHub) Version() string {
 // whole file each time was ~1.5 MB of a live idle gateway's 5 minutes.
 var hubRead struct {
 	sync.Mutex
-	p      string
-	fi     os.FileInfo
-	sum    uint64
-	gen    int64
-	v      string
+	p   string
+	fi  os.FileInfo
+	sum uint64
+	gen int64
+	v   string
 }
 
 // sameTools is whether two lists of a server's tools are the same.

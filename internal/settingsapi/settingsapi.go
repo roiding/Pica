@@ -443,21 +443,21 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.UpdateProxyCustom = cur.UpdateProxyCustom // and updates'
 	in.SyncProxyCustom = cur.SyncProxyCustom     // and sync's
 	in.ProxyNames = cur.ProxyNames
-	in.Proxies = cur.Proxies                           // set on its own (proxies), the password never sent to the page
+	in.Proxies = cur.Proxies                         // set on its own (proxies), the password never sent to the page
 	in.RequestArchiveMaxMB = cur.RequestArchiveMaxMB // in settings.json only
-	in.ClaudeRunsMost = cur.ClaudeRunsMost             // pica claude-code runs, or settings.json (#2956)
-	in.RedactRules = cur.RedactRules                   // the masking rules, set on their own
-	in.RedactModel = cur.RedactModel                   // set on its own (privacy-model)
-	in.RedactModelName = cur.RedactModelName           // set on its own (privacy-model)
-	in.RedactModelScore = cur.RedactModelScore         // set on its own (privacy-model)
-	in.RedactModelOff = cur.RedactModelOff             // set on its own (privacy-model)
-	in.RedactModelAuto = cur.RedactModelAuto           // set on its own (masking)
-	in.RedactModelDir = cur.RedactModelDir             // set on its own (privacy-model's folder)
-	in.RedactModelDevice = cur.RedactModelDevice       // set on its own (privacy-model's device)
-	in.RedactActions = cur.RedactActions               // set on their own (redact-actions)
-	in.RedactAllow = cur.RedactAllow                   // set on its own (redact-allow)
-	in.DisabledModels = cur.DisabledModels             // set on their own (disabled-models, #1867)
-	in.AgentTelemetryOff = cur.AgentTelemetryOff       // set on its own (agent-telemetry), which writes the agents' files
+	in.ClaudeRunsMost = cur.ClaudeRunsMost           // pica claude-code runs, or settings.json (#2956)
+	in.RedactRules = cur.RedactRules                 // the masking rules, set on their own
+	in.RedactModel = cur.RedactModel                 // set on its own (privacy-model)
+	in.RedactModelName = cur.RedactModelName         // set on its own (privacy-model)
+	in.RedactModelScore = cur.RedactModelScore       // set on its own (privacy-model)
+	in.RedactModelOff = cur.RedactModelOff           // set on its own (privacy-model)
+	in.RedactModelAuto = cur.RedactModelAuto         // set on its own (masking)
+	in.RedactModelDir = cur.RedactModelDir           // set on its own (privacy-model's folder)
+	in.RedactModelDevice = cur.RedactModelDevice     // set on its own (privacy-model's device)
+	in.RedactActions = cur.RedactActions             // set on their own (redact-actions)
+	in.RedactAllow = cur.RedactAllow                 // set on its own (redact-allow)
+	in.DisabledModels = cur.DisabledModels           // set on their own (disabled-models, #1867)
+	in.AgentTelemetryOff = cur.AgentTelemetryOff     // set on its own (agent-telemetry), which writes the agents' files
 	// the request archive on this computer: the archive's switch and its
 	// size in settings.json only
 	in.RequestArchiveLocal, in.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB

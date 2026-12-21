@@ -38,12 +38,12 @@ func TestInstallSourcesPrefersExactNPMThenGit(t *testing.T) {
 		},
 		{
 			name: "an npm entry is installed at the version it has now",
-			e: Entry{Spec: "@me/plugin@latest", Version: "2.3.4"},
+			e:    Entry{Spec: "@me/plugin@latest", Version: "2.3.4"},
 			want: []string{"@me/plugin@2.3.4"},
 		},
 		{
 			name: "a Git entry keeps its own spec",
-			e: Entry{Spec: "github:me/plugin#main", Version: "2.3.4"},
+			e:    Entry{Spec: "github:me/plugin#main", Version: "2.3.4"},
 			want: []string{"github:me/plugin#main"},
 		},
 	} {

@@ -705,7 +705,7 @@ type providerJSON struct {
 	// ListError is why a plugin's account has only the plugin's defaults
 	// (provider.ListError): the editor says so under its models
 	ListError string             `json:"listError,omitempty"`
-	Agents    []providerAgent    `json:"agents"` // detected agents, current ones flagged
+	Agents    []providerAgent    `json:"agents"`            // detected agents, current ones flagged
 	KeyList   []provider.KeyInfo `json:"keyList"`           // its keys, in the order requests try them
 	Account   *accountJSON       `json:"account,omitempty"` // a signed-in agent, see provider.Account
 	Move      *moveJSON          `json:"move,omitempty"`
@@ -738,9 +738,9 @@ type budgetJSON struct {
 }
 
 type moveJSON struct {
-	Package string          `json:"package"`
-	State   string          `json:"state"`
-	Error   string          `json:"error,omitempty"`
+	Package string            `json:"package"`
+	State   string            `json:"state"`
+	Error   string            `json:"error,omitempty"`
 	Why     *provider.MoveWhy `json:"why,omitempty"`
 }
 
@@ -1091,8 +1091,8 @@ type excludedJSON struct {
 type providersJSON struct {
 	Providers []providerJSON `json:"providers"`
 	Presets   []presetJSON   `json:"presets"`
-	Excluded       []excludedJSON      `json:"excluded"` // sign-ins magpie found but will not share
-	Gateway        gatewayJSON         `json:"gateway"`
+	Excluded  []excludedJSON `json:"excluded"` // sign-ins magpie found but will not share
+	Gateway   gatewayJSON    `json:"gateway"`
 	// Deciders are the decision models magpie offers, as a routing
 	// group's pickers offer them (deciderRefs): a model's Effort is
 	// decided by one of them
@@ -1120,10 +1120,10 @@ type providersJSON struct {
 	ProviderUngroupedFolded bool `json:"providerUngroupedFolded,omitempty"`
 	// Withdrawn are the plugins this magpie still has on that magpie gives
 	// to nobody new, for the page to say the risk and what to use instead
-	Withdrawn []withdrawnJSON `json:"withdrawn,omitempty"`
-	Unmoved   []provider.MoveCandidate       `json:"unmoved,omitempty"`
-	AgyMove   []string                       `json:"agyMove,omitempty"`
-	AgyMoved  []provider.ImportedAccount     `json:"agyMoved,omitempty"`
+	Withdrawn []withdrawnJSON            `json:"withdrawn,omitempty"`
+	Unmoved   []provider.MoveCandidate   `json:"unmoved,omitempty"`
+	AgyMove   []string                   `json:"agyMove,omitempty"`
+	AgyMoved  []provider.ImportedAccount `json:"agyMoved,omitempty"`
 	// Moved is the agents the change moved off models it stopped serving
 	// (agent.Reseat), for the page to say so.
 	Moved []agent.Move `json:"moved,omitempty"`

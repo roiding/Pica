@@ -43,6 +43,7 @@ var renewFailed struct {
 	sync.Mutex
 	m map[string]time.Time
 }
+
 func renewKey(agent, user string) string { return agent + "/" + strings.ToLower(user) }
 
 // renewWaiting says the renewal of agent's user failed less than

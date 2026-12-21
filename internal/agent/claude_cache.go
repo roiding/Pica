@@ -10,8 +10,8 @@ import (
 // Claude Code's prompt-cache lifetimes, as its settings.json and the
 // variables that take precedence over it have them.
 const (
-	ClaudeCacheKnob          = "cache_ttl"
-	ClaudeSubagentCacheKnob  = "subagent_cache_ttl"
+	ClaudeCacheKnob         = "cache_ttl"
+	ClaudeSubagentCacheKnob = "subagent_cache_ttl"
 )
 
 // ClaudeCacheSetting is one prompt-cache lifetime as Claude Code reads it.

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-
 )
 
 // The fixture is usemagpie.ai/files/v0.1.3986/attestations.jsonl as the

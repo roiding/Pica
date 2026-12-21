@@ -1514,6 +1514,7 @@ magpie.strings({
     "Memory activity": "记忆活动",
     "new / day": "条/天",
     "updates / day": "次/天",
+    "Not saved yet": "尚未保存",
   },
   "zh-TW": {
     "Hide {tab}": "隱藏 {tab}",
@@ -3028,6 +3029,7 @@ magpie.strings({
     "Memory activity": "記憶活動",
     "new / day": "則/天",
     "updates / day": "次/天",
+    "Not saved yet": "尚未儲存",
   },
   ja: {
     "Hide {tab}": "{tab} を非表示",
@@ -4542,6 +4544,7 @@ magpie.strings({
     "Memory activity": "記憶のアクティビティ",
     "new / day": "件/日",
     "updates / day": "回/日",
+    "Not saved yet": "まだ保存されていません",
   },
   de: {
     "Hide {tab}": "{tab} ausblenden",
@@ -6056,5 +6059,6 @@ magpie.strings({
     "Memory activity": "Erinnerungsaktivität",
     "new / day": "/ Tag",
     "updates / day": "/ Tag",
+    "Not saved yet": "Noch nicht gespeichert",
   },
 });

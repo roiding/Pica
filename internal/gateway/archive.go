@@ -51,9 +51,9 @@ type wire struct {
 	name         string // <date>/<id>
 	method, path string
 	query        string // its secrets taken out on the way (a key= Gemini's way)
-	req  http.Header
-	body []byte // the request's, until it is written to reqFull
-	res  *captureResponseWriter
+	req          http.Header
+	body         []byte // the request's, until it is written to reqFull
+	res          *captureResponseWriter
 }
 
 // archiving is r's wire when the archive is on, nil otherwise: nothing is

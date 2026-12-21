@@ -121,6 +121,17 @@ type placed struct {
 	placeID, placeName string
 }
 
+func placeOf(r Region) string {
+	id, name := strings.ToLower(r.ID), strings.ToLower(strings.TrimSpace(r.Name))
+	switch {
+	case id == "cn" || id == "china" || name == "china" || name == "china mainland" || name == "mainland china":
+		return "china"
+	case id == "global" || id == "intl" || name == "global" || name == "international":
+		return "global"
+	}
+	return ""
+}
+
 // atOtherPlace is the provider at each region of its preset that is the
 // other place than the one it is at, China's for Global's and Global's
 // for China's (placeOf): a vendor's two places keep their own accounts.

@@ -2433,7 +2433,7 @@ func copilot(home, cfg string) *Agent {
 		Fields: []Field{{
 			Key: "model", Label: "model",
 			OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
-			Get: get,
+			Get:      get,
 			Set: func(v string) error {
 				if ref, ok := strings.CutPrefix(v, magpieID+"/"); ok && isMagpie(ref) {
 					if err := copilotWrite(provs, gateway.URL()+"/v1", agentKey("copilot")); err != nil {
