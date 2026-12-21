@@ -15,8 +15,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // fallbackWorld is a fake GitHub with a signed release.

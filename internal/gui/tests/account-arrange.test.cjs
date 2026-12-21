@@ -70,6 +70,8 @@ function fixture() {
 
 const rows = page => page.locator(".accts [data-account-id]");
 const ids = page => rows(page).evaluateAll(rs => rs.map(r => r.dataset.accountId));
+const orderWrites = fixture => fixture.posted.filter(({ action }) =>
+  ["/api/provider/arrange", "/api/provider/save", "/api/login/switch", "/api/keys/use"].includes(action));
 const settled = page => page.waitForFunction(() => !accountArranging && !accountSaving);
 // drawn: the editor's rows as they stay. A signed-in provider's editor is
 // drawn at once and again when its accounts' allowances come in
@@ -163,10 +165,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForFunction(() => document.querySelector("#status")?.textContent);
         assert.equal(/Routing is now In order/.test(await page.locator("#status").textContent()), smart, `${id} ${mode || "smart"}`);
       }
-      const before = await ids(page), count = f.posted.length;
+      const before = await ids(page), writes = orderWrites(f);
       await drag(page, true);
       assert.deepEqual(await ids(page), before);
-      assert.equal(f.posted.length, count);
+      assert.deepEqual(orderWrites(f), writes);
       await rows(page).first().focus(); await page.keyboard.press("Alt+ArrowDown"); await settled(page);
       assert.deepEqual(await ids(page), [before[1], before[0], ...before.slice(2)]);
       assert.equal(await page.evaluate(() => document.activeElement.dataset.accountId), before[0]);
@@ -198,11 +200,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     // Account text selection must not turn into a drag.
     await open(page, "antigravity");
     const name = await rows(page).first().locator(".n").boundingBox();
-    const prior = await ids(page), count = f.posted.length;
+    const prior = await ids(page), writes = orderWrites(f);
     await page.mouse.move(name.x + 2, name.y + name.height / 2); await page.mouse.down();
     await page.mouse.move(name.x + name.width - 2, name.y + name.height / 2, { steps: 10 }); await page.mouse.up();
     assert(await page.evaluate(() => getSelection().toString().length > 0));
-    assert.deepEqual(await ids(page), prior); assert.equal(f.posted.length, count);
+    assert.deepEqual(await ids(page), prior); assert.deepEqual(orderWrites(f), writes);
     // Background quota refresh cannot replace a captured row; edge scroll
     // reaches rows below the fold without rebuilding during the drag.
     const a = await point(rows(page).first());

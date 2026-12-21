@@ -2472,7 +2472,7 @@ var defaultSharedBase = sync.OnceValue(func() struct {
 	s       Settings
 	hasRefs bool
 } {
-	s := Settings{DockSettled: true}.normal()
+	s := Defaults()
 	return struct {
 		s       Settings
 		hasRefs bool
@@ -2621,6 +2621,7 @@ func loadChecked() (Settings, error) {
 			// a new install: With window is its default
 			return defaultSettingsOwned(), nil
 		}
+		s.NoAutoDownload = true
 		return s.settleDock().normal(), fmt.Errorf("could not read settings at %s: %w", Path(), err)
 	}
 	return parse(b)

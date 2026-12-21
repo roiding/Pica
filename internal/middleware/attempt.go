@@ -5,8 +5,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/MoeForge/moejs"
-
 	"github.com/yetone/magpie/internal/gwmw"
 )
 

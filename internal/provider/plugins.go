@@ -165,6 +165,61 @@ func subscriptionID(id string) bool {
 // IsPlugin is whether the provider is a plugin's.
 func (p Provider) IsPlugin() bool { return p.Account != nil && p.Account.plugin != nil }
 
+func (p Provider) RoutingFields(model string, names []string) map[string]any {
+	if len(names) == 0 || p.Account == nil {
+		return nil
+	}
+	var matched *plugin.Model
+	pp := p.Account.plugin
+	if pp != nil && model != "" {
+		for index := range pp.Models {
+			entry := &pp.Models[index]
+			if entry.ID == model {
+				matched = entry
+				break
+			}
+			if matched == nil && (entry.APIID == model || slices.Contains(entry.Former, model)) {
+				matched = entry
+			}
+		}
+	}
+	var out map[string]any
+	merge := func(fields map[string]any) {
+		if len(fields) == 0 {
+			return
+		}
+		for _, name := range names {
+			if value, ok := fields[name]; ok {
+				if out == nil {
+					out = make(map[string]any)
+				}
+				out[name] = value
+			}
+		}
+	}
+	apply := func(fields map[string]map[string]any) {
+		merge(fields[""])
+		if matched != nil {
+			for _, id := range matched.Former {
+				merge(fields[id])
+			}
+			if matched.APIID != "" {
+				merge(fields[matched.APIID])
+			}
+			merge(fields[matched.ID])
+		}
+		merge(fields[model])
+	}
+	if pp != nil {
+		apply(pp.RouteFields)
+	}
+	if matched != nil {
+		apply(matched.RouteFields)
+	}
+	apply(p.Account.RouteFields)
+	return out
+}
+
 // PluginForTest is the provider id served by the plugin's provider
 // pluginID, for a test to build a candidate of.
 func PluginForTest(id, pluginID string) Provider {

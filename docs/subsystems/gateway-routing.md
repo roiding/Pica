@@ -216,12 +216,15 @@ promoted into the provider's fields or another account's. A model's fields
 can be keyed by its catalogue id, its API id or an id it was listed by
 before.
 
-`weighRouted` merges provider-wide fields, provider model fields, model-wide
-and model-id fields, then account-wide and account model fields (later
-sources win) into the request's `routes.Seat.Extra`. After the chosen
+`weighRouted` asks `provider.Provider.RoutingFields` for the names declared
+by the serving strategy. It merges provider-wide fields, provider model
+fields, model-wide and model-id fields, then account-wide and account model
+fields (later sources win) into the request's `routes.Seat.Extra`. After the chosen
 strategy orders the seats, the matching candidates carry only the fields
 that strategy asked for (`candidate.extra`) for `onAttempt`. Fields no
 strategy asked for are never copied into the seat JSON or the candidate.
+A lone candidate gets the same fields for `onAttempt` without calling the
+strategy to order a one-element list.
 
 Field registration and provider publication are optional extensions. Old
 plugins, old provider lists and ordinary routings keep the original call

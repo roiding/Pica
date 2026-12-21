@@ -130,7 +130,9 @@ accepted.
 `go` first runs `gofmt -l` on the `.go` files changed from the tested commit's
 first parent; a root commit checks every tracked `.go` file. It fails if any
 file is listed, and records an empty changed-file set without inventing a
-format failure. Separate `go-test` runs do not repeat the format check.
+format failure. After setup, a failed check does not skip the remaining Go
+checks. Look at the final list of failed checks and their individual logs for
+the same SHA. Separate `go-test` runs do not repeat the format check.
 
 Instabox Free provides 4 vCPU / 8 GiB and one machine; an initial running
 window is 120 minutes. Keep state and logs under `/data`; put caches under

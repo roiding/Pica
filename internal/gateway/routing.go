@@ -3655,9 +3655,6 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 			wg.lefts[c.allowanceKey()] = l
 		}
 	}
-	if len(cs) < 2 {
-		return cs, wg
-	}
 	// the routing's strategy orders them (internal/routes): Smart, or one
 	// a plugin registered; one not registered leaves them in their order
 	st, ok := routes.Find(p.Routing)
@@ -3665,6 +3662,12 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 		st, ok = builtinStrategy(p.Routing)
 	}
 	if !ok {
+		return cs, wg
+	}
+	if len(cs) == 1 {
+		if len(st.Fields) > 0 {
+			cs[0].extra = cs[0].p.RoutingFields(cs[0].model, st.Fields)
+		}
 		return cs, wg
 	}
 	seats := make([]routes.Seat, len(cs))
@@ -3675,10 +3678,7 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 		if !known && c.p.Account != nil {
 			pace = provider.FreshPace
 		}
-		var extra map[string]any
-		if len(st.Fields) > 0 {
-			extra = c.routeFields()
-		}
+		extra := c.p.RoutingFields(c.model, st.Fields)
 		seats[i] = routes.Seat{Key: c.rest, Account: c.p.Account != nil, Known: known, Learns: learns(c, wg.lefts),
 			Used: l.used, WeekLow: l.weekLow, Soon: l.soon, Unreached: l.unreached, Lapse: l.lapse, Lapsing: l.lapsing, Pace: pace, Weight: keyWeight(c), Resting: resting(c), Tokens: routed.used[c.restKey()].now(now), Credits: l.credits, First: l.first,
 			Trial: l.credits && c.p.Account != nil && strings.HasPrefix(c.p.Account.UsageAgent(), "plugin:"),
@@ -3763,20 +3763,11 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 	order := routes.Apply(st, pool, seats)
 	out := make([]candidate, 0, len(cs))
 	for _, i := range order {
-		out = append(out, cs[i])
-	}
-	if len(st.Fields) > 0 {
-		for j, i := range order {
-			seat := seats[i]
-			for _, name := range st.Fields {
-				if value, ok := seat.Extra[name]; ok {
-					if out[j].extra == nil {
-						out[j].extra = map[string]any{}
-					}
-					out[j].extra[name] = value
-				}
-			}
+		chosen := cs[i]
+		if len(st.Fields) > 0 {
+			chosen.extra = seats[i].Extra
 		}
+		out = append(out, chosen)
 	}
 	if st.BySpeed && !dry {
 		// a request Speed first counted toward its next probe: each

@@ -261,7 +261,12 @@ func (m *mw) readFields(in *inst) error {
 	v, ok := in.rt.Export("scope")
 	if !ok || v.IsUndefined() {
 		if d, has := in.rt.Export("default"); has && !d.IsUndefined() {
-			v, ok = in.rt.Get(d, "scope")
+			var err error
+			v, err = in.rt.Get(d, "scope")
+			if err != nil {
+				return fmt.Errorf("scope isn't readable: %w", err)
+			}
+			ok = true
 		}
 	}
 	if !ok || v.IsUndefined() {

@@ -500,10 +500,15 @@ case "$mode" in
         run_go_test "$@"
         ;;
     go)
-        run_go_format
-        run_go_vet
-        run_go_build
-        run_go_test
+        failed=()
+        run_go_format || failed+=(go-format)
+        run_go_vet || failed+=(go-vet)
+        run_go_build || failed+=(go-build)
+        run_go_test || failed+=(go-test)
+        if ((${#failed[@]})); then
+            printf '==> go: failed checks: %s\n' "${failed[*]}" >&2
+            exit 1
+        fi
         ;;
     guards)
         run_guards

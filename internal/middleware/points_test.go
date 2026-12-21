@@ -252,22 +252,22 @@ func TestStrategySeatFields(t *testing.T) {
 export const scope = { fields: ["keep", "routingFields"] };
 export const strategies = {
   first: (pool, seats) => {
-    if (seats[0].extra.keep !== "yes" || "secret" in seats[0].extra || "routingFields" in seats[0].extra) throw new Error("wrong fields " + JSON.stringify(seats[0].extra));
-    return [0, 1];
+    if (seats[0].extra.keep !== "yes" || "secret" in seats[0].extra || seats[0].extra.routingFields !== "allowed") throw new Error("wrong fields " + JSON.stringify(seats[0].extra));
+    return [1, 0];
   },
 };`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	e := plugin.Entry{Spec: path}
 	use(t, e)
-	o := serve(t)
-	routing := "x/first"
+	routing := "seat-fields/first"
 	if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
 		t.Fatalf("fields served before the gateway: %+v %v", f, ok)
 	}
-	withField := seats(1)
-	withField[0].Extra = map[string]any{"keep": "yes", "secret": "no", "routingFields": "no"}
-	if got := orderWithSeats(t, routing, withField); !slices.Equal(got, []int{0}) {
+	o := serve(t)
+	withField := seats(2)
+	withField[0].Extra = map[string]any{"keep": "yes", "secret": "no", "routingFields": "allowed"}
+	if got := orderWithSeats(t, routing, withField); !slices.Equal(got, []int{1, 0}) {
 		t.Fatalf("fields not given to the strategy: %v", got)
 	}
 	f, ok := routes.FieldsFor(routing)
@@ -293,7 +293,7 @@ export const strategies = {
 	e.Off = false
 	use(t, e)
 	o.refresh()
-	if err := os.WriteFile(path, []byte(`export const strategies = { first: (p, s) => { if ("extra" in s[0]) throw new Error("extra after reload"); return [0, 1]; } };`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`export const strategies = { first: (p, s) => { if ("extra" in s[0]) throw new Error("extra after reload"); return [1, 0]; } };`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	Reload()
@@ -301,8 +301,16 @@ export const strategies = {
 	if f, ok := routes.FieldsFor(routing); ok || len(f.Names) != 0 {
 		t.Fatalf("fields kept after a reload: %+v %v", f, ok)
 	}
-	if got := order(t, routing, 1); !slices.Equal(got, []int{0}) {
+	if got := orderWithSeats(t, routing, withField); !slices.Equal(got, []int{1, 0}) {
 		t.Fatalf("old plugin wasn't given the original seat: %v", got)
+	}
+}
+
+func TestOldStrategySeatJSONUnchanged(t *testing.T) {
+	seat := routes.Seat{Key: "r#a", Account: true, Known: true, Learns: true, Used: 12.5, Pace: 2, Weight: 3, Resting: true, Tokens: 4, Extra: map[string]any{"secret": true}}
+	want := `[{"key":"r#a","account":true,"known":true,"learns":true,"used":12.5,"soon":[],"pace":2,"weight":3,"resting":true,"tokens":4}]`
+	if got := string(seatJSONs(nil, []routes.Seat{seat})); got != want {
+		t.Fatalf("old seat JSON = %s, want %s", got, want)
 	}
 }
 
@@ -316,30 +324,30 @@ func TestStrategySeatFieldsPerRouting(t *testing.T) {
 	if err := os.WriteFile(declared, []byte(`
 export const scope = { routingFields: ["a"] };
 export const strategies = {
-  asked: (p, s) => { if (s[0].extra.a !== 1) throw new Error("asked lost fields"); return [0, 1]; },
-  second: (p, s) => { if (s[0].extra.a !== 1) throw new Error("second lost fields"); return [0, 1]; },
+  asked: (p, s) => { if (s[0].extra.a !== 1) throw new Error("asked lost fields"); return [1, 0]; },
+  second: (p, s) => { if (s[0].extra.a !== 1) throw new Error("second lost fields"); return [1, 0]; },
 };`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	plain := filepath.Join(t.TempDir(), "plain.middleware.js")
-	if err := os.WriteFile(plain, []byte(`export const strategies = { plain: (p, s) => { if ("extra" in s[0]) throw new Error("plain got fields"); return [0, 1]; } };`), 0o644); err != nil {
+	if err := os.WriteFile(plain, []byte(`export const strategies = { plain: (p, s) => { if ("extra" in s[0]) throw new Error("plain got fields"); return [1, 0]; } };`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	declaredEntry := plugin.Entry{Spec: declared}
 	plainEntry := plugin.Entry{Spec: plain}
 	use(t, declaredEntry, plainEntry)
 	o := serve(t)
-	list := seats(1)
+	list := seats(2)
 	list[0].Extra = map[string]any{"a": 1}
 	for _, routing := range []string{"declared/asked", "declared/second"} {
-		if got := orderWithSeats(t, routing, list); !slices.Equal(got, []int{0}) {
+		if got := orderWithSeats(t, routing, list); !slices.Equal(got, []int{1, 0}) {
 			t.Fatalf("%s: %v", routing, got)
 		}
 		if f, ok := routes.FieldsFor(routing); !ok || !slices.Equal(f.Names, []string{"a"}) {
 			t.Fatalf("%s fields: %+v %v", routing, f, ok)
 		}
 	}
-	if got := order(t, "plain/plain", 1); !slices.Equal(got, []int{0}) {
+	if got := orderWithSeats(t, "plain/plain", list); !slices.Equal(got, []int{1, 0}) {
 		t.Fatalf("plain module: %v", got)
 	}
 	if f, ok := routes.FieldsFor("plain/plain"); ok || len(f.Names) != 0 {

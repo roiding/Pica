@@ -22,8 +22,11 @@ func TestLoadChecked(t *testing.T) {
 	lastgood.Reset()
 	t.Cleanup(lastgood.Reset)
 
-	if s, err := LoadChecked(); err != nil || len(s.AllowIPs) != 0 {
+	if s, err := LoadChecked(); err != nil || !reflect.DeepEqual(s, Defaults()) {
 		t.Fatalf("no file: %v %v", s.AllowIPs, err)
+	}
+	if !Shared().NoAutoDownload {
+		t.Fatal("a new install must not download updates automatically")
 	}
 	if err := os.MkdirAll(Dir(), 0o755); err != nil {
 		t.Fatal(err)

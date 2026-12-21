@@ -104,7 +104,7 @@ one inspection, and invokes that immutable image ID, not the mutable tag.
 | `go-vet` | `go vet -tags nogui ./...`, or the package paths after `<sha>`. |
 | `go-build` | `CGO_ENABLED=0 go build -trimpath -tags "nogui grpcnotrace" -ldflags "-s -w -X main.version=dev"` for the root CLI, matching `make cli`'s tags. |
 | `go-test` | `go test -tags nogui -count=1 -timeout 30m ./...`, or the package paths after `<sha>`. `PICA_GO_TEST_RUN` selects tests with Go's `-run`; `PICA_RACE=1` adds `-race`. |
-| `go` | `gofmt -l` on the `.go` files changed from the tested commit's first parent (or every `.go` file for a root commit), then `go-vet`, `go-build`, then `go-test`; stops at the first failure. An empty changed-file set is recorded as such. |
+| `go` | `gofmt -l` on the `.go` files changed from the tested commit's first parent (or every `.go` file for a root commit), then `go-vet`, `go-build`, then `go-test`. Reports all failed checks together and exits nonzero if any failed. An empty changed-file set is recorded as such. |
 | `guards` | The three no-browser GUI source guards: `nav-timeout`, `i18n-keys`, `i18n-en-no-cjk`. |
 | `site` | Installs dependencies from `site/package-lock.json`, syntax-checks the installer, regenerates documentation indexes and fails if checked-in generated files drift, then runs `node --test site/*.test.mjs`. |
 | `ui` | `internal/gui/tests/*.test.cjs` (or the repo-relative files/directories after `<sha>`) through `node --test`. |
