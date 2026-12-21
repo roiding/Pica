@@ -538,6 +538,11 @@ func AgentOf(ua string) string {
 	name, _, _ := strings.Cut(ua, "/")
 	name, _, _ = strings.Cut(name, " ")
 	l := strings.ToLower(name)
+	// PI-Desktop is not one of Pica's six wired clients. Keep its product
+	// name instead of letting Pi's broad `pi-` prefix claim its requests.
+	if l == "pi-desktop" {
+		return l
+	}
 	// a name first: cursor-local is its own, though Cursor's UA (cursor)
 	// begins it
 	for _, k := range knownAgents() {

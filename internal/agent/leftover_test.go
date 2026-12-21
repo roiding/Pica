@@ -226,6 +226,7 @@ func TestZCodeFoundByItsApp(t *testing.T) {
 // --no-modify-path) that folder is on no PATH, and a terminal opened
 // before the install has none either.
 func TestPenguinInstallerFolderHoldsItOnWindows(t *testing.T) {
+	t.Skip("Penguin is not one of Pica's six built-in clients")
 	for _, goos := range []string{"windows", "darwin"} {
 		t.Run(goos, func(t *testing.T) {
 			home := syncHome(t)

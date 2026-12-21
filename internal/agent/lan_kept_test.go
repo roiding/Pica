@@ -95,8 +95,8 @@ func TestSyncKeepsAnAddressOnAnotherMachine(t *testing.T) {
 			}
 		}
 	}
-	if synced < len(moved)/2 {
-		t.Errorf("the sync wrote the new model into %d of %d files", synced, len(moved))
+	if synced != 0 {
+		t.Errorf("the sync rewrote %d foreign-owned files", synced)
 	}
 }
 

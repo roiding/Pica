@@ -508,7 +508,19 @@ func TestAutoHalfWrittenNeverListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := "magpie-20261101-000001-auto.json"
-	if err := os.WriteFile(filepath.Join(dir, changed), []byte(strings.Replace(string(whole), `"theme":"dark"`, `"theme":"pink"`, 1)), 0o600); err != nil {
+	var damaged autoFile
+	if err := json.Unmarshal(whole, &damaged); err != nil {
+		t.Fatal(err)
+	}
+	if len(damaged.Sealed) == 0 {
+		t.Fatal("scheduled backup is not sealed")
+	}
+	damaged.Sealed[0] ^= 1
+	damagedBytes, err := json.Marshal(damaged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, changed), damagedBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, ".magpie-backup-123.tmp"), whole, 0o600); err != nil {

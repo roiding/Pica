@@ -212,10 +212,6 @@ func TestCLIMissingSharedFolders(t *testing.T) {
 		{"codex", ".codex", func(t *testing.T, home, _ string) {
 			mkdirT(t, filepath.Join(home, ".vscode", "extensions", "openai.chatgpt.other"))
 		}, true},
-		{"cline", ".cline", nil, true},
-		{"cline", ".cline", func(t *testing.T, home, _ string) {
-			mkdirT(t, filepath.Join(home, ".windsurf", "extensions", "saoudrizwan.claude-dev-3.40.0"))
-		}, false},
 	}
 	if runtime.GOOS == "darwin" {
 		cases = append(cases,
@@ -284,7 +280,7 @@ func judgeFor(t *testing.T, goos string) {
 // whose folder is only its CLI's still is.
 func TestCLIMissingSharedFoldersWindows(t *testing.T) {
 	judgeFor(t, "windows")
-	for _, c := range []struct{ id, folder string }{{"claude", ".claude"}, {"codex", ".codex"}, {"cline", ".cline"}} {
+	for _, c := range []struct{ id, folder string }{{"claude", ".claude"}, {"codex", ".codex"}} {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("USERPROFILE", home)

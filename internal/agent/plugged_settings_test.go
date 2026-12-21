@@ -137,8 +137,9 @@ func TestPluggedSettings(t *testing.T) {
 	// split was the user's before magpie's (their list-models in it), so
 	// it is theirs again, with what they set in it since
 	c, raw = readSplit(t, path)
+	env, _ := c["env"].(map[string]any)
 	if split, _ := c["split"].(map[string]any); len(split) != 1 || split["listModels"] != false ||
-		c["unlisted"] != "upstream" || c["note"] != "keep it short" || c["theme"] != "dark" || c["env"].(map[string]any)["TOKEN"] != nil {
+		c["unlisted"] != "upstream" || c["note"] != "keep it short" || c["theme"] != "dark" || env["TOKEN"] != nil {
 		t.Fatalf("disconnected:\n%s", raw)
 	}
 	// set only inside the object magpie made, it goes with that object

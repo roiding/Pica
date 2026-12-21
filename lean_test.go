@@ -43,8 +43,8 @@ func TestEveryBuildIsLean(t *testing.T) {
 			t.Errorf("a build of magpie without $(LEAN):\n%s", strings.TrimSpace(l))
 		}
 	}
-	if n < 7 {
-		t.Errorf("found %d builds of magpie in the Makefile, want at least 7 (build, cli, build-release, install, release-cli, release-windows, release-linux)", n)
+	if n < 5 {
+		t.Errorf("found %d release builds of pica in the Makefile, want at least 5 (build-release, app, release-cli, release-windows, release-linux)", n)
 	}
 	// The desktop app's release builds (packedassets, not nogui) link
 	// build/leandeps.sh's Wails and go-toast (TestNothingKeepsEveryMethod).

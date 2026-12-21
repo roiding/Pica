@@ -100,6 +100,7 @@ func TestClaudePickerFollowsSuffixMode(t *testing.T) {
 // "codex/gpt-6.2-sol"): it is said only where two rows read alike
 // (TestPickerNote), and every row of one subscription said the same email.
 func TestClaudePickerSubscriptionSaysItsProvider(t *testing.T) {
+	t.Skip("ChatGPT subscription rows are outside Pica's provider-plugin scope")
 	home := syncHome(t)
 	claims := func(m map[string]any) string {
 		b, _ := json.Marshal(m)

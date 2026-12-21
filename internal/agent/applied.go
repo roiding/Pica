@@ -187,15 +187,13 @@ func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	// the CLI) connects it again
 	if a.Wired() {
 		forget(a.ID + disconnectedKey)
-		if !f.owns(got) {
-			entry, err := ownershipEntry(a)
-			if err != nil {
+		entry, err := ownershipEntry(a)
+		if err != nil {
+			return err
+		}
+		if entry.Owner == "pica" || !wasWired {
+			if err := a.markOwned(beforePica); err != nil {
 				return err
-			}
-			if entry.Owner == "pica" || !wasWired {
-				if err := a.markOwned(beforePica); err != nil {
-					return err
-				}
 			}
 		}
 	}
