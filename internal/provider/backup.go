@@ -282,11 +282,9 @@ func addPluginState(ctx context.Context, s plugin.State, exact bool) (added []st
 		if err == nil && (exact || len(e.Options) > 0) {
 			err = plugin.SetOptions(got.Spec, e.Options)
 		}
-		// whether it updates by itself, as the user set it there. An empty
-		// value is magpie's default, written back over a different local
-		// choice; an installed version is not the user's pin, so it does
-		// not stand in the way of the choice that came with the backup.
-		if err == nil && exact && !plugin.IsPath(got.Spec) && !plugin.IsGit(got.Spec) {
+		// An update choice only applies to an unpinned npm install. Exact
+		// backup sources stay pinned, as do local installs already pinned.
+		if err == nil && exact && !plugin.IsPath(got.Spec) && !plugin.IsGit(got.Spec) && !plugin.Pinned(e.Spec) && !plugin.Pinned(got.Spec) {
 			err = plugin.SetAutoUpdate(got.Spec, e.AutoUpdate)
 		}
 		if err != nil {

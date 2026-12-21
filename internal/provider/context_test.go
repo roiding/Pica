@@ -148,20 +148,20 @@ func TestGroupToldItsLargestWindow(t *testing.T) {
 }
 
 // #120: a subscription's models take the window the user sets on it, over
-// the one its backend says (Codex: 272K) — kept through the account's save.
+// the one its backend says — kept through the account's save.
 func TestContextSetOnAccount(t *testing.T) {
-	signIn(t)
+	accountFixture(t, "contextco", "Context Co", "me@example.com")
 	of := func() int {
 		for _, e := range Served() {
-			if e.ID == "codex/gpt-5.5" {
+			if e.ID == "contextco/gpt-5.5" {
 				return e.Context
 			}
 		}
-		t.Fatal("no codex/gpt-5.5")
+		t.Fatal("no contextco/gpt-5.5")
 		return 0
 	}
 	before := of()
-	if err := Save(Provider{ID: "codex", Contexts: map[string]int{"*": 872000}}); err != nil {
+	if err := Save(Provider{ID: "contextco", Contexts: map[string]int{"*": 872000}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := of(); got != 872000 {

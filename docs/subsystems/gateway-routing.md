@@ -211,7 +211,9 @@ object, or a model-id→field→value object; `""` (or `common`) names values
 for every model. A field's value is opaque JSON, so objects and arrays are
 kept as they were published. At provider level, objects under `""`,
 `common` or `provider` are common aliases; at model level, `model` is an
-additional common alias. Only an object under a model's catalogue id, API
+additional common alias. The first object in that precedence order is used;
+lower-precedence aliases are not merged into it. Only an object under a
+model's catalogue id, API
 id or former id is read as that model's partition: an object under any
 other field name stays one opaque field value, so an opaque object cannot
 be mistaken for a model key. The host gives the
@@ -229,8 +231,14 @@ fields from the model it was given are kept; an explicit empty
 `TestPicaRouteFieldsHostToProvider`,
 `TestPicaRouteFieldsOpaqueObjectsStayFields`,
 `TestPicaRouteFieldsCommonAliases`,
+`TestPicaConfigRouteFieldsReachProviderListing`,
+`TestPicaRouteFieldsModelIDWinsOverAliasName`,
+`TestPicaAPIKeyResultKeyWhenTypedKeyIsEmpty`,
 `TestPicaModelsHookRouteFieldsMissingAndEmpty`, and
 `TestPicaRouteFieldsCandidateMerge`.
+`TestPicaRouteFieldsModelIDWinsOverAliasName` holds that a real catalogue,
+API or former model id names that model's partition even when it is also an
+alias name; an alias is a common bag only when no model id names it.
 `TestPicaRouteFieldsCommonAliases` also holds the named-alias precedence:
 provider `common` wins over `provider`, and model `common` wins over `provider`
 and `model`.
@@ -3972,7 +3980,9 @@ go test -tags nogui ./internal/gateway -run 'TestCodexModelList|TestCodexModelsE
 go test -tags nogui ./internal/provider ./internal/gateway -run 'TestFolderUnder|TestRuleFoldersCleaned|TestRuleMatchesByFolder|TestRuleMatchesExceptFolders|TestParseRuleFolders|TestParsePauseByFolder|TestWorkDir|TestRuleByFolder|TestPauseByFolder'
 go test -tags nogui ./internal/provider -run 'TestGroup|TestCodexCreditsSwitch|TestRenewedAccountForgetsItsAllowance|TestDeclareSearch|TestNative|TestKeyAllowance|TestPlanKeyAllowance|TestPluginAccountToldRenewed|TestSkipsRedaction|TestSetRPM'
 go test -tags nogui ./internal/plugin -run 'TestPicaRouteFields|TestPicaModelsHookRouteFields'
+go test -tags nogui ./internal/plugin -run 'TestPicaAPIKeyResultKeyWhenTypedKeyIsEmpty|TestPicaAPIKeyResultCannotOverrideAuthShape'
 go test -tags nogui ./internal/provider -run 'TestPicaRouteFieldsCandidateMerge'
+go test -tags nogui ./internal/plugin -run 'TestPicaRouteFieldsModelIDWinsOverAliasName'
 ```
 
 The gateway's `TestMain` gives the package a home of its own, so these tests

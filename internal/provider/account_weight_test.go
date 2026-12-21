@@ -11,9 +11,9 @@ import (
 // hasn't refused, a provider with keys refused (its keys have their own);
 // the accounts All gives carry it, as the gateway routes them.
 func TestSetAccountWeight(t *testing.T) {
-	isolate(t)
 	const id = "weighted-relay"
-	if err := Save(Provider{ID: id, Name: "Weighted Relay", Chat: "https://weighted.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+	isolate(t)
+	if err := Save(Provider{ID: id, Name: "Weighted Relay", Chat: "https://weighted.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetAccountWeight(id, "Me@Example.com", 4); err != nil {
@@ -67,7 +67,7 @@ func TestSetAccountWeight(t *testing.T) {
 // An account renamed by its vendor keeps its weight under its new name.
 func TestAccountWeightMovesWithRename(t *testing.T) {
 	isolate(t)
-	if err := Save(Provider{ID: "renamed-relay", Name: "Renamed Relay", Account: &Account{}, AccountWeights: map[string]int{"old": 3}}); err != nil {
+	if err := Save(Provider{ID: "renamed-relay", Name: "Renamed Relay", Chat: "https://renamed.example/v1", Account: &Account{}, AccountWeights: map[string]int{"old": 3}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := moveAccountSettings("renamed-relay", map[string]string{"Old": "New"}); err != nil {

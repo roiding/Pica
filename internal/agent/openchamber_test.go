@@ -160,7 +160,7 @@ func TestOpenChamberSettingsOnly(t *testing.T) {
 func TestOpenCodeOnAModelNotInItsList(t *testing.T) {
 	home, _ := codexHome(t, "", "")
 	oc := opencode(home, filepath.Join(home, ".config"))
-	writeFile(t, oc.Path, `{}`, 0o644)
+	writeFile(t, oc.Path, `{}`)
 	if err := oc.Apply("model", "magpie/fake/m1"); err != nil {
 		t.Fatal(err)
 	}

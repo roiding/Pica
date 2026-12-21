@@ -29,7 +29,7 @@ func TestOpenCodeNativeIsOpenCode2s(t *testing.T) {
 			{"think/plain", map[string]any{"name": "Plain", "variants": openCodeVariants(nil, false)}},
 			{"gpt/fast", map[string]any{"name": "Fast", "variants": openCodeVariants(nil, true)}},
 		}}
-	const want = `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible","settings":{"apiKey":"mk-test","baseURL":"` + gatewayV1() + `"},"models":{` +
+	want := `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible","settings":{"apiKey":"mk-test","baseURL":"` + gatewayV1() + `"},"models":{` +
 		`"gpt/fast":{"name":"Fast","variants":[{"id":"fast","settings":{"extraBody":{"service_tier":"priority"}},"body":{"service_tier":"priority"}}]},` +
 		`"think/deep":{"name":"Deep","capabilities":{"tools":true,"input":["text","image"],"output":["text"]},"variants":[` +
 		`{"id":"none","settings":{"reasoningEffort":"none"}},{"id":"high","settings":{"reasoningEffort":"high"}},{"id":"max","settings":{"reasoningEffort":"max"}},` +

@@ -54,8 +54,8 @@ func TestProvidersNotSetUpAreNamed(t *testing.T) {
 	}
 	s := State(usage.All)
 	for _, g := range append(s.Models, s.Accounts...) {
-		if _, known := want[g.Sub]; known {
-			t.Errorf("the summary names %q's provider %q", g.Name, g.Sub)
+		if _, known := want[g.Provider]; known {
+			t.Errorf("the summary names %q's provider %q", g.Name, g.Provider)
 		}
 	}
 	if len(s.Models) != 3 {

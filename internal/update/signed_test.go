@@ -194,12 +194,16 @@ func TestLatestVerifiesTheFeed(t *testing.T) {
 		t.Cleanup(s.Close)
 		return s.URL
 	}
-	if _, err := latestAt(context.Background(), serve(rel), "", ""); err != nil {
+	feed := serve(rel)
+	t.Setenv("MAGPIE_UPDATE_FEED", feed)
+	if _, err := latestAt(context.Background(), feed, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	bad := *rel
 	bad.Assets = map[string]Asset{"a": {URL: "https://evil/a", SHA256: strings.Repeat("cd", 32)}}
-	if _, err := latestAt(context.Background(), serve(&bad), "", ""); err == nil {
+	badFeed := serve(&bad)
+	t.Setenv("MAGPIE_UPDATE_FEED", badFeed)
+	if _, err := latestAt(context.Background(), badFeed, "", ""); err == nil {
 		t.Fatal("a swapped hash was taken")
 	}
 }

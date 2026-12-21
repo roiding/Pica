@@ -36,6 +36,7 @@ func TestAntigravityAgentEffort(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "logins.json"), mustJSON(logins), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	provider.ForgetAccounts()
 	// the family as Antigravity lists it: High first, then Low
 	list := `{"models":{
 		"gemini-3.8-flash-high":{"displayName":"Gemini 3.8 Flash (High)","maxTokens":1048576,"quotaInfo":{"remainingFraction":1}},
@@ -57,7 +58,10 @@ func TestAntigravityAgentEffort(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	t.Cleanup(func() { http.DefaultClient = old })
-	p, _ := provider.Find("antigravity")
+	p, err := provider.Find("antigravity-plugin")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.Fetch(t.Context()); err != nil {
 		t.Fatal(err)
 	}

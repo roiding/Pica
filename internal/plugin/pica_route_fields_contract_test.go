@@ -282,6 +282,240 @@ export const OpaquePlugin = async () => {
 	}
 }
 
+// The provider config's routeFields, unlike the account's, survive a
+// provider listing with no signed-in account or models hook. This checks
+// the host-to-Go shape and the saved providers file, including a former
+// model id; the models hook's own publication is covered by
+// TestPicaRouteFieldsHostToProvider and TestPicaModelsHookRouteFieldsMissingAndEmpty.
+func TestPicaConfigRouteFieldsReachProviderListing(t *testing.T) {
+	sandbox(t)
+	dir := picaRouteFieldsFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := Add(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := Providers(ctx)
+	if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+		t.Fatalf("Providers = %+v, %v", ps, err)
+	}
+	wantModel := map[string]map[string]any{
+		"":        {"model": "one", "nested": map[string]any{"b": true}},
+		"api-one": {"modelAPI": "one"},
+		"old-one": {"modelFormer": "one"},
+	}
+	if !reflect.DeepEqual(ps[0].Models[0].RouteFields, wantModel) {
+		t.Fatalf("published model routeFields = %#v, want %#v", ps[0].Models[0].RouteFields, wantModel)
+	}
+	b, err := os.ReadFile(providersPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved []struct {
+		Models []struct {
+			RouteFields map[string]map[string]any `json:"routeFields"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(b, &saved); err != nil || len(saved) != 1 || len(saved[0].Models) != 1 {
+		t.Fatalf("saved providers = %s, %v", b, err)
+	}
+	if !reflect.DeepEqual(saved[0].Models[0].RouteFields, wantModel) {
+		t.Fatalf("saved model routeFields = %#v, want %#v", saved[0].Models[0].RouteFields, wantModel)
+	}
+}
+
+// An API key sign-in's type is canonical. An authorize result may replace
+// the typed key with the key it returns; when it returns none, the typed
+// one is kept. Its metadata is merged with the answers to the method's
+// prompts, not used as a whole replacement, and its type and provider
+// fields are consumed rather than saved as auth fields. A result's other
+// fields still ride along.
+func TestPicaAPIKeyResultCannotOverrideAuthShape(t *testing.T) {
+	sandbox(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-api-key-auth-shape",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const source = `
+export const APIKeyAuthShapePlugin = async () => ({
+  auth: {
+    provider: "fakeco",
+    methods: [{
+      type: "api",
+      label: "API key",
+      async authorize() {
+        return {
+          type: "oauth",
+          provider: "other-provider",
+          accountId: "kept",
+          routeFields: {"": {accountTier: 3}},
+          metadata: {email: "from-result@example.test"},
+        }
+      },
+    }],
+  },
+  config(cfg) {
+    cfg.provider.fakeco = {name: "FakeCo", api: "https://example.test", models: {"fake-1": {name: "Fake 1"}}}
+  },
+})
+`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := Add(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	_, err := APIKey(ctx, "fakeco", 0, nil, "canonical-key", NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(AuthPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]map[string]any
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
+	got := saved["other-provider"]
+	if got["type"] != "api" || got["key"] != "canonical-key" || got["accountId"] != "kept" || got["provider"] != nil {
+		t.Fatalf("canonical auth fields were overwritten: %#v", got)
+	}
+	md, _ := got["metadata"].(map[string]any)
+	if md["email"] != "from-result@example.test" {
+		t.Fatalf("metadata was not kept: %#v", got)
+	}
+	routeFields, _ := got["routeFields"].(map[string]any)
+	common, _ := routeFields[""].(map[string]any)
+	if common["accountTier"] != float64(3) {
+		t.Fatalf("account routeFields were not kept: %#v", got)
+	}
+}
+
+// An authorize result's own key is kept when the user typed none.
+func TestPicaAPIKeyResultKeyWhenTypedKeyIsEmpty(t *testing.T) {
+	sandbox(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-api-key-result-key",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const source = `
+export const APIKeyResultKeyPlugin = async () => ({
+  auth: {
+    provider: "fakeco",
+    methods: [{
+      type: "api",
+      label: "API key",
+      async authorize() { return {key: "result-key"} },
+    }],
+  },
+  config(cfg) {
+    cfg.provider.fakeco = {name: "FakeCo", api: "https://example.test", models: {"fake-1": {name: "Fake 1"}}}
+  },
+})
+`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := Add(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := APIKey(ctx, "fakeco", 0, nil, "", NewAccount); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(AuthPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]map[string]any
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved["fakeco"]; got["type"] != "api" || got["key"] != "result-key" {
+		t.Fatalf("result key was not kept: %#v", got)
+	}
+}
+
+// A model id that is also an alias name stays a model partition: its
+// record is not consumed as a common field bag. Ordinary aliases keep
+// their precedence when no model id names them.
+func TestPicaRouteFieldsModelIDWinsOverAliasName(t *testing.T) {
+	sandbox(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-route-fields-model-alias",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const source = `
+export const AliasModelPlugin = async () => ({
+  auth: {provider: "fakeco", methods: []},
+  config(cfg) {
+    cfg.provider.fakeco = {
+      name: "FakeCo",
+      api: "https://example.test",
+      routeFields: {
+        common: {common: "bag"},
+        provider: {alias: "bag"},
+        model: {alias: "model bag"},
+      },
+      models: {"fake-1": {
+        name: "Fake 1",
+        id: "provider",
+        former: ["model"],
+        routeFields: {
+        common: {common: "model bag"},
+          provider: {apiModel: "one"},
+          model: {formerModel: "one"},
+        },
+      }},
+    }
+  },
+})
+`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := Add(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := Providers(ctx)
+	if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+		t.Fatalf("Providers = %+v, %v", ps, err)
+	}
+	wantProvider := map[string]map[string]any{"": {"common": "bag", "alias": "bag", "model": "bag"}}
+	if !reflect.DeepEqual(ps[0].RouteFields, wantProvider) {
+		t.Fatalf("provider routeFields = %#v, want %#v", ps[0].RouteFields, wantProvider)
+	}
+	wantModel := map[string]map[string]any{
+		"common":   {"common": "model bag"},
+		"provider": {"apiModel": "one"},
+		"model":    {"formerModel": "one"},
+	}
+	if !reflect.DeepEqual(ps[0].Models[0].RouteFields, wantModel) {
+		t.Fatalf("model routeFields = %#v, want %#v", ps[0].Models[0].RouteFields, wantModel)
+	}
+}
+
 func TestPicaRouteFieldsCommonAliases(t *testing.T) {
 	for _, alias := range []string{"common", "provider"} {
 		t.Run(alias, func(t *testing.T) {
@@ -353,12 +587,12 @@ export const AliasPrecedencePlugin = async () => ({
       api: "https://example.test",
       routeFields: {
         common: {winner: "provider common"},
-        provider: {winner: "provider provider"},
+        provider: {winner: "provider provider", providerOnly: true},
       },
       models: {"fake-1": {name: "Fake 1", id: "api-one", routeFields: {
         common: {winner: "model common"},
-        provider: {winner: "model provider"},
-        model: {winner: "model model"},
+        provider: {winner: "model provider", providerOnly: true},
+        model: {winner: "model model", modelOnly: true},
       }}},
     }
   },

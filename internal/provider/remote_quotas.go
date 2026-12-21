@@ -388,9 +388,10 @@ func namedRemoteCardsIn(p Provider, scope cardScope, cards []SubscriptionQuota) 
 			continue
 		}
 		if q.Provider == "codex" {
-			// a magpie before the ChatGPT plan's card was named for it
-			// (tmr11235 on X) still calls it "Codex"
-			q.Name = accountCard("codex").name
+			// Only a local face names this id; otherwise keep the remote's name.
+			if face := accountCard("codex"); face.name != "" {
+				q.Name = face.name
+			}
 		}
 		q.Provider = p.ID + "/" + q.Provider
 		q.Name += " · " + name

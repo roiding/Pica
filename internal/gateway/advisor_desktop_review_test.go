@@ -18,6 +18,41 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
+// copilotAppAccounts signs Copilot's editor in at api, as the built-in
+// did, so an agent's own subscription exists beside the relay.
+func copilotAppAccounts(t *testing.T, apiURL string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	cfg := filepath.Join(home, ".config", "github-copilot")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "apps.json"), mustJSON(map[string]any{
+		"github.com:Iv1.x": map[string]any{"user": "hubot", "oauth_token": "gho_hubot_advisor"},
+	}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "config.json"), []byte(`{"terminalHint":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/token") {
+			json.NewEncoder(w).Encode(map[string]any{"token": "test-token", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": apiURL}})
+			return
+		}
+		io.WriteString(w, `{"copilot_plan":"individual"}`)
+	}))
+	t.Cleanup(gh.Close)
+	oldToken, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
+	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldToken, oldUser })
+	provider.ForgetAccounts()
+}
+
 func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 	relay, relayURL := advisedSetupWithURL(t)
 	was := usage.PluginAgents
@@ -52,25 +87,10 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 		}
 	}))
 	t.Cleanup(api.Close)
-	if err := os.WriteFile(filepath.Join(filepath.Dir(provider.Path()), "logins.json"), mustJSON([]map[string]any{
-		{"agent": "copilot", "user": "hubot", "plan": "Pro", "on": true, "seen": time.Now(), "auth": map[string]string{"oauth_token": "gho_hubot_advisor"}},
-	}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "test-token", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": api.URL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	t.Cleanup(gh.Close)
-	oldToken, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldToken, oldUser })
 	if err := catalog.SaveLive("copilot", "https://api.githubcopilot.com", []catalog.Model{{ID: "gemini-4-hydrogen", APIs: []string{"chat"}}}); err != nil {
 		t.Fatal(err)
 	}
+	copilotAppAccounts(t, api.URL)
 	if err := provider.SetAutoGroups(false); err != nil {
 		t.Fatal(err)
 	}

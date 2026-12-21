@@ -130,6 +130,24 @@ func TestClaudeSetupTokenAllowanceUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	forget := func() {
+		loginUsageCache.Lock()
+		loginUsageCache.m, loginUsageCache.pending = nil, nil
+		loginUsageCache.Unlock()
+		subscriptionUsageCache.Lock()
+		subscriptionUsageCache.data, subscriptionUsageCache.at, subscriptionUsageCache.asked = nil, time.Time{}, false
+		subscriptionUsageCache.Unlock()
+	}
+	forget()
+	t.Cleanup(forget)
+	unknown := SubscriptionQuota{Provider: "claude", User: user, Windows: []QuotaWindow{}, Error: errClaudeSetupToken.Error()}
+	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
+		if agent != "claude" {
+			return map[string]SubscriptionQuota{}
+		}
+		return map[string]SubscriptionQuota{user: unknown}
+	})
+	t.Cleanup(func() { LoginUsageVia(nil) })
 	ctx := context.Background()
 	ws, err := readSavedClaudeUsage(ctx, user)
 	if !errors.Is(err, errClaudeSetupToken) || len(ws) != 0 {
@@ -144,6 +162,9 @@ func TestClaudeSetupTokenAllowanceUnknown(t *testing.T) {
 	if !passing.MatchString(err.Error()) {
 		t.Fatalf("%q isn't kept as saying nothing about the account", err)
 	}
+	// Pica no longer reads a built-in Claude subscription: the setup-token
+	// account is reachable as a saved Claude Code account alone. Its
+	// unknown allowance is kept through the narrow native login path.
 	RefreshUsage(ctx, "claude", user)
 	q := LoginUsage(ctx, "claude")[user]
 	if q.Error != errClaudeSetupToken.Error() || len(q.Windows) != 0 || runs.Load() != 0 {

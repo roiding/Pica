@@ -2,9 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -170,9 +167,9 @@ func TestWindowCapHeld(t *testing.T) {
 // share every window. A window's own is kept in lower case, and 0 has the
 // window follow the account's cap again.
 func TestSetWindowCap(t *testing.T) {
-	isolate(t)
 	const id = "window-cap-relay"
-	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+	isolate(t)
+	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetAccountCap(id, "me@example.com", 70); err != nil {
@@ -263,41 +260,34 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 // sign-ins are the retained native path; the same switch serves plugin
 // accounts, whose id is neutral to it.
 func TestCodexSwitchedAtCap(t *testing.T) {
-	home := signIn(t) // me@example.com, acct-1
-	rememberLogins(true)
-	codexSignIn(t, home, "spare@example.test", "r-spare")
-	rememberLogins(true)
-	used := map[string]float64{"acct-spare@example.test": 75, "acct-1": 20}
-	reset := time.Now().Add(3 * time.Hour).Unix()
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"plan_type": "plus", "rate_limit": map[string]any{
-			"primary_window": map[string]any{"used_percent": used[r.Header.Get("chatgpt-account-id")], "limit_window_seconds": 18000, "reset_at": reset}}})
-	}))
-	defer fake.Close()
-	old := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = old })
+	const id = "cap-switch"
+	accountFixture(t, id, "Cap Switch", "me@example.com")
+	saveLogins(t,
+		savedLogin{Agent: "plugin:" + id, User: "spare@example.test", Home: id, On: true},
+	)
+	t.Cleanup(func() { LoginUsageVia(nil) })
 	switched := func() string {
 		t.Helper()
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
 		loginUsageCache.Unlock()
-		to, err := SwitchWhenSpent(context.Background(), "codex")
+		LoginUsageVia(usedAt(id, map[string]float64{"spare@example.test": 75, "me@example.com": 20}))
+		to, err := SwitchWhenSpent(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return to
 	}
-	if err := SetLoginOn("codex", "me@example.com", true); err != nil {
+	if err := SetLoginOn(id, "me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if to := switched(); to != "" {
 		t.Fatalf("switched to %s at 75%% with no cap", to)
 	}
-	if err := SetAccountCap("codex", "SPARE@Example.test", 70); err != nil {
+	if err := SetAccountCap(id, "SPARE@Example.test", 70); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf("codex", "spare@example.test"); c != 70 {
+	if c := AccountCapOf(id, "spare@example.test"); c != 70 {
 		t.Fatalf("cap kept as %v", c)
 	}
 	if to := switched(); to != "me@example.com" {
@@ -306,10 +296,10 @@ func TestCodexSwitchedAtCap(t *testing.T) {
 	if to := switched(); to != "" {
 		t.Fatalf("went back to %s while it is at its cap", to)
 	}
-	if err := SetAccountCap("codex", "spare@example.test", 0); err != nil {
+	if err := SetAccountCap(id, "spare@example.test", 0); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf("codex", "spare@example.test"); c != 0 {
+	if c := AccountCapOf(id, "spare@example.test"); c != 0 {
 		t.Fatalf("cap lifted, kept as %v", c)
 	}
 	if to := switched(); to != "spare@example.test" {
@@ -370,9 +360,9 @@ func TestPoolWindowCapHeld(t *testing.T) {
 // A family's meter (Antigravity's Gemini 3.1 Pro, High and Low) sets each
 // of its models' windows at once.
 func TestSetWindowCaps(t *testing.T) {
-	isolate(t)
 	const id = "window-caps-relay"
-	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+	isolate(t)
+	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetWindowCaps(id, "me@example.com", []string{"Gemini 3.1 Pro (High)", "gemini 3.1 pro (low)"}, 60); err != nil {

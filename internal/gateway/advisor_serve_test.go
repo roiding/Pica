@@ -5,12 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/tidwall/gjson"
 
@@ -207,7 +204,7 @@ func TestAdvisorServedForAVendorModel(t *testing.T) {
 		}
 		// the advisor is asked the conversation, with no tool to call
 		a := gjson.Parse(adv[0])
-		if !strings.Contains(adv[0], `"hi"`) || !strings.Contains(adv[0], "Let me ask.") || a.Get("tool_choice").String() != "none" {
+		if !strings.Contains(adv[0], `"hi"`) || !strings.Contains(adv[0], advisorAsk) || a.Get("tool_choice").String() != "none" {
 			t.Fatalf("stream=%t: advisor asked %s", stream, adv[0])
 		}
 		// and not the executor's instructions to call it, nor that it is
@@ -271,23 +268,7 @@ func TestAdvisorKeepsOrdinaryToolCalls(t *testing.T) {
 // request leaves room for Gemini's default thinking.
 func TestAdvisorCopilotGeminiGetsThinkingRoom(t *testing.T) {
 	u, apiURL := advisedSetupWithURL(t)
-	os.MkdirAll(filepath.Dir(provider.Path()), 0o755)
-	if err := os.WriteFile(filepath.Join(filepath.Dir(provider.Path()), "logins.json"), mustJSON([]map[string]any{
-		{"agent": "copilot", "user": "hubot", "plan": "Pro", "on": true, "seen": time.Now(), "auth": map[string]string{"oauth_token": "gho_hubot_advisor"}},
-	}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "sess-advisor", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": apiURL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	t.Cleanup(gh.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser })
+	copilotAppAccounts(t, apiURL)
 
 	sendAdvised(t, New(), advisorTurn("v/glm-5.1", "copilot/gemini-4-hydrogen"), false)
 	u.mu.Lock()

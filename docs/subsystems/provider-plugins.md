@@ -144,9 +144,13 @@ auto-update choice, options, global config, and provider binding preferences.
 A local plugin is restored from a confirmable npm package and exact version when
 possible, otherwise from its Git repository. If neither can be confirmed, Pica
 keeps the plugin name and configuration and asks the user to relink it. A
-plugin already installed takes the backed-up on/off, options, and auto-update
-choice while keeping its files. Plugin sign-ins stay local and are not copied by
-a backup.
+plugin already installed takes the backed-up on/off and options while keeping
+its files; an unpinned npm copy also takes the backed-up auto-update choice.
+Plugin sign-ins stay local and are not copied by a backup.
+
+A plugin already installed keeps its current files and version spec. A new
+plugin reinstalled from a backup uses the exact saved npm version and remains
+pinned; only an unpinned installed copy takes the backup's auto-update choice.
 
 ## Compatibility and removed behavior
 

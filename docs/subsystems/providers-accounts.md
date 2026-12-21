@@ -138,6 +138,13 @@ These values are used for cards, alerts, and routing where the plugin reports a
 usable share. Fields the plugin cannot report stay unknown rather than being
 treated as zero.
 
+Codex's native sign-in is one of the accounts whose allowance `LoginUsage`
+reads. `usageLogins("codex")` lists the Codex sign-in for that reading and for
+`Allowances` and the last kept readings; account discovery and the provider
+list still serve plugin-backed providers, not a separate built-in Codex
+provider. The usage path calls `Logins`, so disabling account discovery also
+turns off this native usage read; it is not a way around the privacy setting.
+
 Budgets, spend caps, and quota groups are local controls over provider keys and
 providers. They do not reconcile to a vendor's bill. Gateway keys can further
 hold a caller to models, accounts, budgets, MCP tools, or read-only access.
@@ -169,7 +176,8 @@ Tests, builds, vet, formatting checks, and browser suites run only through the
 exact-SHA remote runners in [`../testing.md`](../testing.md). A compatibility
 test is valid when it protects a retained migration or backup path; a test for
 a removed product path is not a Pica contract. The retained native and plugin
-account boundaries are covered by `TestCodexSignInPlanContract`,
+account boundaries are covered by `TestLoginUsageIncludesCodexNativeSignIn`,
+`TestLoginUsageCodexNativeOffWithDiscovery`, `TestCodexSignInPlanContract`,
 `TestCodexDesktopCatalog`, `TestKeepCodexDeskFreshAsksWhenDue`,
 `TestCodexAutoReviewOnAFreePlan`, `TestProviderAccountVisibilitySettings`,
 `TestChatGPTUsageReadsPastADeadIdleConnection`,

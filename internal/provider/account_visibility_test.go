@@ -25,12 +25,13 @@ func TestProviderAccountVisibilitySettings(t *testing.T) {
 	})
 	plugin.UseCached([]plugin.Provider{{
 		ID: "visibilityco", Name: "VisibilityCo", Spec: spec,
-		Accounts: []plugin.Account{{Key: "visibilityco", Type: "oauth"}},
+		Accounts: []plugin.Account{{Key: "visibilityco", Type: "oauth", AccountID: "a@visibility"}},
 		Models:   []plugin.Model{{ID: "gpt-5.5", Name: "GPT-5.5"}},
 	}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	writePluginAuth(t, map[string]any{"visibilityco": map[string]any{
 		"type": "oauth", "refresh": "r-visibility", "access": "a-visibility", "expires": 9e15,
+		"email": "a@visibility",
 	}})
 	saveLogins(t, savedLogin{Agent: "plugin:visibilityco", User: "a@visibility", Home: "visibilityco", On: true})
 

@@ -402,7 +402,7 @@ func TestHeldGroupsAreTheCallers(t *testing.T) {
 // parsed it hundreds of times on every drift look the GUI makes each 15s
 // and every dsh round each 30s, most of its idle CPU (xsw on Discord).
 func TestAllReadsNoSettingsPerLookWhileHeld(t *testing.T) {
-	signIn(t)
+	offUntilFixture(t, "me@example.com", "spare@example.com")
 	t.Setenv("MAGPIE_NO_ACCOUNTS", "")
 	if err := settings.Save(settings.Settings{Proxy: "direct"}); err != nil {
 		t.Fatal(err)
@@ -429,7 +429,7 @@ func TestAllReadsNoSettingsPerLookWhileHeld(t *testing.T) {
 		if len(All()) == 0 {
 			t.Fatal("no providers")
 		}
-		EffectivePriceIn(HeldSettings(), "codex", "gpt-5.5")
+		EffectivePriceIn(HeldSettings(), "offuntilco", "m")
 	}
 	if n := settings.Parses() - before; n >= looks {
 		t.Fatalf("settings.json parsed %d times for %d looks at %d accounts under one Hold: once a look or more", n, looks, accounts)

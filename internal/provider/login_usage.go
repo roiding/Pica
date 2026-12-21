@@ -442,6 +442,18 @@ func usageLogins(agent string) (logins []Login, ok bool) {
 	if agent == "grok" {
 		return nil, false
 	}
+	// Codex's native usage card reads the account Codex is signed in
+	// to. Keep this read off the general provider-discovery path:
+	// LoginUsage alone lists the native sign-in, while Accounts and All
+	// still serve plugin accounts only. Turning discovery off removes
+	// client sign-ins from every usage path; the native read is not a
+	// back door around that setting.
+	if agent == "codex" {
+		if settings.AccountDiscoveryOff() {
+			return nil, false
+		}
+		return Logins(agent), true
+	}
 	return builtinLogins(agent)
 }
 

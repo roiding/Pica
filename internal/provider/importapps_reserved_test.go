@@ -1,10 +1,10 @@
 package provider
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // ccSwitchSchema is CC Switch's own providers table (src-tauri/src/database/
@@ -22,10 +22,8 @@ const ccSwitchSchema = `CREATE TABLE IF NOT EXISTS providers (
 // "claude" at a relay of its own, and a "Kiro" at another.
 func reservedHome(t *testing.T) string {
 	t.Helper()
-	home := claudeHome(t)
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
-	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
-	claudeSignIn(t, home, time.Now().Add(24*time.Hour))
+	accountFixture(t, "claude", "Claude Code", "me@example.com")
+	home := os.Getenv("HOME")
 	sqliteFixture(t, filepath.Join(home, ".cc-switch", "cc-switch.db"), ccSwitchSchema,
 		`INSERT INTO providers (id,app_type,name,settings_config,website_url,category,created_at,sort_index) VALUES
 		 ('wb','pi','workbuddy','{"api":"openai-completions","apiKey":"sk-5wb-3432","baseUrl":"http://127.0.0.1:7863/v1","models":[{"id":"glm-5"},{"id":"kimi-k2"}]}','','custom',1,0),

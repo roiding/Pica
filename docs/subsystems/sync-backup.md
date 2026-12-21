@@ -636,7 +636,11 @@ clock.
   that isn't here, using the exact npm package and version first and the
   Git repository second; one here already keeps its files but takes the
   backed-up on/off, options and automatic-update choice, including the
-  default cleared over a local choice. `plugin.PutState` writes the whole
+  default cleared over a local choice. An already installed plugin keeps its
+  current files and version spec. A new plugin uses the exact saved npm
+  version and remains pinned; only an unpinned installed copy takes the
+  backup's update choice.
+  `plugin.PutState` writes the whole
   config and bindings, maps a binding from a path to the npm/Git spec that
   replaced it, and leaves an unrelinkable entry in place rather than
   silently dropping it. A failure is named by spec in a backup's

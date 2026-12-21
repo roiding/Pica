@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -137,9 +136,7 @@ func TestUsageUnreadWithWithdrawnAntigravityPlugin(t *testing.T) {
 	t.Setenv("MAGPIE_BUN", "")
 	const withdrawn = "@magpie-community/opencode-antigravity-auth"
 	b, _ := json.Marshal(map[string]any{"plugins": []map[string]any{{"spec": agyCLIPackage}, {"spec": withdrawn}}})
-	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), b, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), json.RawMessage(b))
 	plugin.UseCached([]plugin.Provider{{ID: agyCLIID, Name: "Antigravity CLI", Spec: agyCLIPackage}, {ID: "antigravity", Name: "Antigravity", Spec: withdrawn}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	if got := UsageUnread("antigravity"); !strings.Contains(got, "usage not read") {

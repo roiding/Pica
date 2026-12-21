@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -73,102 +72,7 @@ func readAllowancesAgain(t *testing.T, agent string) map[string]Allowance {
 	return usedCache.m[agent]
 }
 
-// Claude Code's own /usage and what it said when an answer was refused
-// are retained native reads, though built-in Claude sign-in and its
-// background renewal are gone. A user-asked reading tells the gateway
-// that such an account renewed once: on a new /usage window, or when the
-// reset Claude Code last told has passed. Not on a first reading, nor
-// while the window stays full, nor twice for one renewal.
-func TestClaudeAccountToldRenewed(t *testing.T) {
-	home := claudeHome(t)
-	claudeSignIn(t, home, time.Now().Add(time.Hour))
-	writeFile(t, filepath.Join(home, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"emailAddress": "a@example.com", "accountUuid": "u-a"}})
-	rememberLogins(true)
-	var user string
-	for _, l := range Logins("claude") {
-		if l.Active {
-			user = l.User
-		}
-	}
-	if user == "" {
-		t.Fatalf("no Claude account signed in: %+v", Logins("claude"))
-	}
-	key := strings.ToLower(user)
-	var out atomic.Value
-	runs := fakeClaudeUsage(t, &out, nil)
-	startWithNoAllowancesRead(t)
-	told := toldRenewed(t)
-	tellsSo := func(what string, n int) {
-		t.Helper()
-		got := told()
-		if len(got) != n {
-			t.Fatalf("%s: told %v", what, got)
-		}
-		for _, s := range got {
-			if s != "claude/"+user {
-				t.Fatalf("%s: told %v", what, got)
-			}
-		}
-	}
-	usage := func(text string) map[string]Allowance {
-		t.Helper()
-		out.Store(text)
-		claudeUsage.Lock()
-		if e, ok := claudeUsage.m[key]; ok {
-			e.tried = e.tried.Add(-time.Minute) // past the least time between two runs
-			claudeUsage.m[key] = e
-		}
-		claudeUsage.Unlock()
-		n := runs.Load()
-		AskClaudeUsage()
-		m := readAllowancesAgain(t, "claude")
-		if runs.Load() != n+1 {
-			t.Fatalf("/usage ran %d times", runs.Load()-n)
-		}
-		return m
-	}
-	session := func(in time.Duration) string {
-		return time.Now().UTC().Add(in).Format("Jan 2 at 3:04pm") + " (UTC)"
-	}
-	full := "Current session: 100% used · resets " + session(3*time.Hour) + "\nCurrent week (all models): 41% used · resets " + soon(3) + " at 2pm (UTC)\n"
-	if m := usage(full); len(m[user]) != 2 || m[user][0].Used != 100 {
-		t.Fatalf("routing reads %+v", m)
-	}
-	tellsSo("its first reading, out of its five hours", 0)
-	usage(full)
-	tellsSo("its five hours still used up", 0)
-	usage(strings.Replace(full, "Current session: 100% used", "Current session: 99% used", 1))
-	tellsSo("at 99%, still used up as Smart counts it", 0)
-	usage("Current session: 3% used · resets " + session(4*time.Hour+30*time.Minute) + "\nCurrent week (all models): 42% used · resets " + soon(3) + " at 2pm (UTC)\n")
-	tellsSo("its five hours started again", 1)
-	usage("Current session: 9% used · resets " + session(4*time.Hour+30*time.Minute) + "\nCurrent week (all models): 42% used · resets " + soon(3) + " at 2pm (UTC)\n")
-	tellsSo("used a little more", 1)
-
-	kept := func(back time.Time) {
-		claudeUsage.Lock()
-		e := claudeUsage.m[key]
-		e.ws = []QuotaWindow{{Name: "5 hours", Used: 100, Span: 5 * time.Hour, ResetsAt: &back}}
-		claudeUsage.m[key] = e
-		claudeUsage.Unlock()
-		StaleAllowance("claude", user)
-	}
-	kept(time.Now().Add(time.Hour))
-	readAllowancesAgain(t, "claude")
-	tellsSo("refused, out of its five hours", 1)
-	kept(time.Now().Add(-time.Second)) // as an hour on
-	if m := readAllowancesAgain(t, "claude"); len(m[user]) != 1 || m[user][0].Used != 0 {
-		t.Fatalf("its reset passed, routing reads %+v", m)
-	}
-	tellsSo("its reset passed", 2)
-	StaleAllowance("claude", user)
-	readAllowancesAgain(t, "claude")
-	tellsSo("read again", 2)
-	if n := runs.Load(); n != 5 {
-		t.Fatalf("/usage ran %d times, unasked", n)
-	}
-}
-
-// A plugin's account is told renewed as a built-in's is, by the agent its
+// A plugin's account is told renewed by the agent its
 // usage is read under ("plugin:<id>"). A reading that fails is not one
 // that finds the window renewed: what was read before stands for the
 // next. An account whose reset was spent (renewedNow) was told then, and

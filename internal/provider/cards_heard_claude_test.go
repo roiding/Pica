@@ -10,13 +10,15 @@ import (
 // (CachedCards), not "nothing read on that magpie yet". A reading started
 // after it stands in its place, and one started before it doesn't.
 func TestCachedCardsTellHeardClaudeLimits(t *testing.T) {
-	claudeUsageCards(t, "", nil) // a@example.com signed in, nothing read
+	claudeUsageCards(t, "", nil)               // a@example.com signed in, nothing read
+	setQuotaReads(t, "asked")                  // the narrow native Claude Code read is asked for
+	ForgetClaudeLimitsForTest("a@example.com") // Pica no longer hears this account as a built-in subscription
 	reset := func() {
 		claudeUsage.Lock()
 		claudeUsage.m = nil
 		claudeUsage.Unlock()
 		subscriptionUsageCache.Lock()
-		subscriptionUsageCache.data = nil
+		subscriptionUsageCache.data, subscriptionUsageCache.at, subscriptionUsageCache.asked = nil, time.Time{}, false
 		subscriptionUsageCache.Unlock()
 	}
 	reset()

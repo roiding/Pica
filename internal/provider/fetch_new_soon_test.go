@@ -3,7 +3,6 @@ package provider
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,60 +10,36 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// An account whose list couldn't be had is asked again a minute on, and
-// opening the panel asks without the page waiting (#422: after an update
-// Kiro offered Auto alone until magpie was restarted by hand — its one try
-// had failed, and it wasn't asked again for ten minutes, and then only by
-// the Providers page).
+const soonDecisionID = "fetch-soon-decisions"
+
+// A decision list whose vendor refused it is asked again a minute on, and
+// opening the panel asks without the page waiting. The panel keeps no more
+// than one fetch under way and starts none within newSoonEvery.
 func TestFetchNewRetriedSoon(t *testing.T) {
 	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	newFetches.Lock()
-	newFetches.m = map[string]time.Time{}
-	newFetches.Unlock()
-	newSoonAt.Store(0)
-	t.Cleanup(func() {
-		waitNewSoon()
-		newFetches.Lock()
-		newFetches.m = map[string]time.Time{}
-		newFetches.Unlock()
-		newSoonAt.Store(0)
-		forgetAccountCaches()
-	})
+	resetDecisionListState(t, soonDecisionID)
 
 	var asked atomic.Int32
 	var down atomic.Bool
 	down.Store(true)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/codex/models" {
-			w.WriteHeader(404)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" || r.URL.Query().Get("output_modalities") != "decisions" {
+			http.NotFound(w, r)
 			return
 		}
 		asked.Add(1)
 		if down.Load() {
-			w.WriteHeader(502)
+			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		w.Write(codexListOf("gpt-6-luna", "gpt-6-sol"))
+		w.Write([]byte(`{"data":[{"id":"liquid/d1","context_length":65536,"architecture":{"input_modalities":["text"]}}]}`))
 	}))
 	defer srv.Close()
-	codexListedAt(t, srv.URL)
-	codexSignedIn(t, home)
+	routeDecisionListHost(t, srv.Listener.Addr().String())
+	saveDecisionListProvider(t, soonDecisionID)
 	listed := func() bool {
-		p, err := Find("codex")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range p.Available() {
-			if m.ID == "gpt-6-luna" {
-				return true
-			}
-		}
-		return false
+		_, _, ok := catalog.LiveShared(decisionsID(soonDecisionID))
+		return ok
 	}
 
 	// the try at start-up fails
@@ -80,40 +55,39 @@ func TestFetchNewRetriedSoon(t *testing.T) {
 
 	// opened again straight away: nothing more is started
 	FetchNewSoon(5 * time.Second)
+	waitNewSoon(t)
 	newSoonAt.Store(0)
-	waitNewSoon()
 	if n := asked.Load(); n != 1 {
 		t.Fatalf("a failed list asked again at once by the panel: %d", n)
 	}
 
 	// a minute and a bit later the panel is opened: asked again, without
 	// the page waiting for it
-	newFetches.Lock()
-	newFetches.m["codex"] = time.Now().Add(-61 * time.Second)
-	newFetches.Unlock()
+	ageDecisionList(t, soonDecisionID, 61*time.Second)
 	FetchNewSoon(5 * time.Second)
-	waitNewSoon()
+	waitNewSoon(t)
 	if !listed() || asked.Load() != 2 {
 		t.Fatalf("not asked again a minute on: asked %d times, listed %v", asked.Load(), listed())
 	}
 
-	// and the panel opened again within newSoonEvery starts nothing
-	if err := catalog.SaveLive("codex", "", nil); err != nil {
+	// a second poll inside newSoonEvery starts nothing
+	if err := catalog.SaveLive(decisionsID(soonDecisionID), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	newFetches.Lock()
-	newFetches.m = map[string]time.Time{}
-	newFetches.Unlock()
 	FetchNewSoon(5 * time.Second)
-	waitNewSoon()
+	waitNewSoon(t)
 	if n := asked.Load(); n != 2 {
 		t.Fatalf("the panel asked again within %v: %d", newSoonEvery, n)
 	}
 }
 
 // waitNewSoon waits for a FetchNewSoon under way to end.
-func waitNewSoon() {
-	for deadline := time.Now().Add(5 * time.Second); fetchingNew.Load() && time.Now().Before(deadline); {
+func waitNewSoon(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); fetchingNew.Load(); {
+		if time.Now().After(deadline) {
+			t.Fatal("FetchNewSoon still runs after 5s")
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }

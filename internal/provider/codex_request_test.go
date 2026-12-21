@@ -19,8 +19,7 @@ import (
 // uncached (#1473). Older Codex's underscored names don't go on, relayed
 // or not, and a request without a key keeps the session its client named.
 func TestCodexSignSessionHeaders(t *testing.T) {
-	signIn(t)
-	p, _ := find(All(), "codex")
+	p := nativeCodexProvider(t, "me@example.com", "pro")
 	req, _ := http.NewRequest("POST", p.Responses+"/responses", nil)
 	req.Header.Set("session_id", "relayed")
 	req.Header.Set("conversation_id", "relayed")
@@ -68,8 +67,7 @@ func TestCodexSignSessionHeaders(t *testing.T) {
 }
 
 func TestCodexSignAndBody(t *testing.T) {
-	signIn(t)
-	p, _ := find(All(), "codex")
+	p := nativeCodexProvider(t, "me@example.com", "pro")
 	req, _ := http.NewRequest("POST", p.Responses+"/responses", nil)
 	if err := p.Sign(context.Background(), req, Responses, []byte(`{"prompt_cache_key":"thread-1"}`)); err != nil {
 		t.Fatal(err)
@@ -459,8 +457,7 @@ func TestCodexInputDropsStatusWithID(t *testing.T) {
 // token refresh), and as a test is asked as Codex asks. Anything else is
 // refused, and read as Codex CLI from a file edited by hand.
 func TestCodexClientSetting(t *testing.T) {
-	signIn(t)
-	p, _ := find(All(), "codex")
+	p := nativeCodexProvider(t, "me@example.com", "pro")
 	sign := func() http.Header {
 		t.Helper()
 		req, _ := http.NewRequest("POST", p.Responses+"/responses", nil)
@@ -515,8 +512,7 @@ func TestCodexClientSetting(t *testing.T) {
 // magpie's own. A client set in Settings is said instead, as the user
 // chose.
 func TestCodexSignKeepsTheClientsName(t *testing.T) {
-	signIn(t)
-	p, _ := find(All(), "codex")
+	p := nativeCodexProvider(t, "me@example.com", "pro")
 	sign := func(originator, ua string) http.Header {
 		t.Helper()
 		req, _ := http.NewRequest("POST", p.Responses+"/responses", nil)

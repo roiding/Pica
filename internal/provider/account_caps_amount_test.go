@@ -70,9 +70,9 @@ func TestWindowAmountCapHeld(t *testing.T) {
 // A window amount and a share on one window replace each other; 0 lifts
 // the amount; a bad amount is refused; settings keep it in lower case.
 func TestSetWindowAmount(t *testing.T) {
-	isolate(t)
 	const id = "amount-cap-relay"
-	if err := Save(Provider{ID: id, Name: "Amount Cap Relay", Chat: "https://amount.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+	isolate(t)
+	if err := Save(Provider{ID: id, Name: "Amount Cap Relay", Chat: "https://amount.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetWindowCap(id, "me@example.com", "Weekly", 40); err != nil {

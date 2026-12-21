@@ -2,64 +2,58 @@ package provider
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/catalog"
 )
 
-// A list its vendor keeps refusing is asked for in the background less
-// and less often, up to newFetchMost, and its reason is logged once: a
-// Gemini CLI sign-in Google no longer serves was asked every minute, 1,440
-// requests and log lines a day. An ask that waits on the answer (a
-// sign-in's, start-up's, the terminal's) still asks after newFetchRetry,
-// and a list that comes resets the count.
+const backoffDecisionID = "fetch-backoff-decisions"
+
+// A decision list its vendor keeps refusing is asked for in the background
+// less and less often, up to newFetchMost, and its reason is logged once.
+// An ask that waits on the answer (start-up's, the terminal's) still asks
+// after newFetchRetry, and a list that comes resets the count.
 func TestFetchNewBacksOffInBackground(t *testing.T) {
 	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	newFetches.Lock()
-	newFetches.m = map[string]time.Time{}
-	clear(newFailed)
-	clear(newFailWhy)
-	newFetches.Unlock()
+	resetDecisionListState(t, backoffDecisionID)
 
 	var asked atomic.Int32
 	var down atomic.Bool
 	down.Store(true)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/codex/models" {
-			w.WriteHeader(404)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" || r.URL.Query().Get("output_modalities") != "decisions" {
+			http.NotFound(w, r)
 			return
 		}
 		asked.Add(1)
 		if down.Load() {
-			w.WriteHeader(403)
+			w.WriteHeader(http.StatusForbidden)
 			w.Write([]byte(`{"error":"this client is no longer supported"}`))
 			return
 		}
-		w.Write(codexListOf("gpt-6-luna"))
+		w.Write([]byte(`{"data":[{"id":"liquid/d1","context_length":65536,"architecture":{"input_modalities":["text"]}}]}`))
 	}))
 	defer srv.Close()
-	codexListedAt(t, srv.URL)
-	codexSignedIn(t, home)
+	routeDecisionListHost(t, srv.Listener.Addr().String())
+	saveDecisionListProvider(t, backoffDecisionID)
 
 	var logged bytes.Buffer
 	old := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(old) })
 
-	// ago moves the last try back by d, as if that much time had passed
 	ago := func(d time.Duration) {
 		newFetches.Lock()
-		newFetches.m["codex"] = time.Now().Add(-d)
+		newFetches.m[backoffDecisionID] = time.Now().Add(-d)
 		newFetches.Unlock()
 	}
 	want := func(n int32, why string) {
@@ -67,6 +61,11 @@ func TestFetchNewBacksOffInBackground(t *testing.T) {
 		if got := asked.Load(); got != n {
 			t.Fatalf("%s: asked %d times, want %d", why, got, n)
 		}
+	}
+	wait := func(patient bool) bool {
+		newFetches.Lock()
+		defer newFetches.Unlock()
+		return newFetchWait(backoffDecisionID, patient)
 	}
 
 	fetchNew(time.Second, true)
@@ -88,25 +87,98 @@ func TestFetchNewBacksOffInBackground(t *testing.T) {
 	want(4, "five minutes after three failures")
 
 	newFetches.Lock()
-	newFailed["codex"] = 40
-	w := newFetchWait("codex", true)
+	newFailed[backoffDecisionID] = 40
 	newFetches.Unlock()
-	if w != newFetchMost {
-		t.Fatalf("after 40 failures: wait %s, want at most %s", w, newFetchMost)
+	if w := wait(true); w != newFetchMost {
+		t.Fatalf("after 40 failures: patient wait %s, want %s", w, newFetchMost)
 	}
-	if n := strings.Count(logged.String(), "codex: "); n != 1 {
+	if w := wait(false); w != newFetchRetry {
+		t.Fatalf("after 40 failures: blocking wait %s, want %s", w, newFetchRetry)
+	}
+	reason := strings.Count(logged.String(), "this client is no longer supported")
+	if n := strings.Count(logged.String(), backoffDecisionID+".decisions:"); n != 1 || reason != 1 {
 		t.Fatalf("the same reason logged %d times, want once:\n%s", n, logged.String())
 	}
 
-	// the list comes: the count starts again
+	// the list comes: the failure count and reason are cleared
 	down.Store(false)
 	ago(newFetchMost + time.Second)
 	fetchNew(time.Second, true)
 	want(5, "after the longest wait")
 	newFetches.Lock()
-	n := newFailed["codex"]
+	n, why := newFailed[backoffDecisionID], newFailWhy[backoffDecisionID]
 	newFetches.Unlock()
-	if n != 0 {
-		t.Fatalf("a list that came left %d failures counted", n)
+	if n != 0 || why != "" {
+		t.Fatalf("a list that came left %d failures and reason %q", n, why)
 	}
+	if _, _, ok := catalog.LiveShared(decisionsID(backoffDecisionID)); !ok {
+		t.Fatal("the decision list was not saved")
+	}
+}
+
+// routeDecisionListHost sends openrouter.ai to a test's TLS server. The
+// provider keeps OpenRouter's real Decide URL: openRouterDecisions only
+// recognizes that host, and DecisionModels need its real list shape.
+func routeDecisionListHost(t *testing.T, addr string) {
+	t.Helper()
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, addr)
+		},
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}
+	old := http.DefaultClient.Transport
+	http.DefaultClient.Transport = tr
+	t.Cleanup(func() { http.DefaultClient.Transport = old })
+}
+
+// saveDecisionListProvider saves a dedicated OpenRouter decision-list
+// provider. routeDecisionListHost points its real Decide URL at the test.
+func saveDecisionListProvider(t *testing.T, id string) {
+	t.Helper()
+	if err := Save(Provider{ID: id, Name: id, Key: "k", Chat: "https://openrouter.ai/api/v1", Decide: "https://openrouter.ai/api/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Find(id)
+	if err != nil || p.DecideOnly() || !p.decideListDue() {
+		t.Fatalf("decision list fixture: %+v, %v", p, err)
+	}
+}
+
+// resetDecisionListState clears the global FetchNew state a decision-list
+// fixture shares with other tests, including the saved live list.
+func resetDecisionListState(t *testing.T, id string) {
+	t.Helper()
+	newFetches.Lock()
+	delete(newFetches.m, id)
+	delete(newFailed, id)
+	delete(newFailWhy, id)
+	newFetches.Unlock()
+	newSoonAt.Store(0)
+	if err := catalog.SaveLive(decisionsID(id), "", nil); err != nil {
+		t.Fatal(err)
+	}
+	forgetAccountCaches()
+	t.Cleanup(func() {
+		waitFetchingNew(t)
+		newFetches.Lock()
+		delete(newFetches.m, id)
+		delete(newFailed, id)
+		delete(newFailWhy, id)
+		newFetches.Unlock()
+		newSoonAt.Store(0)
+		if err := catalog.SaveLive(decisionsID(id), "", nil); err != nil {
+			t.Error(err)
+		}
+		forgetAccountCaches()
+	})
+}
+
+// ageDecisionList moves the last FetchNew try back by d, as if that much
+// time had passed.
+func ageDecisionList(t *testing.T, id string, d time.Duration) {
+	t.Helper()
+	newFetches.Lock()
+	newFetches.m[id] = time.Now().Add(-d)
+	newFetches.Unlock()
 }

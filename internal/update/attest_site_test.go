@@ -16,10 +16,12 @@ import (
 
 // The fixture is a legacy release's attestations.jsonl on 2026-11-13,
 // byte for byte: one bundle whose statement names all 17 files of the
-// release. It stands in for a bundle host named by an old feed entry.
+// release. It stands in for the old bundle host a test points attestSite
+// at; Pica's own releases never ask that host.
 const (
 	siteTag    = "v0.1.3986"
 	siteDigest = "55036e99a685f7ffa844124a4f5ded0a2dc8bc93edeb6b3b5449eb520d8ff1ed" // magpie-cli-android-arm64
+	legacySite = "https://magpie.ai/files"
 )
 
 func siteFixture(t *testing.T) []byte {
@@ -31,10 +33,10 @@ func siteFixture(t *testing.T) []byte {
 	return b
 }
 
-// siteAsset is a signed legacy file whose address is on Site, as an old
-// feed gives it.
+// siteAsset is a signed legacy file whose address is on the old bundle
+// host, as an old feed gives it.
 func siteAsset(digest string) Asset {
-	return Asset{URL: Site + "/files/" + siteTag + "/magpie-cli-android-arm64", SHA256: digest, attest: true}
+	return Asset{URL: legacySite + "/files/" + siteTag + "/magpie-cli-android-arm64", SHA256: digest, attest: true}
 }
 
 // siteServer stands in for the legacy /files/<tag>/attestations.jsonl
@@ -260,10 +262,12 @@ func TestAttestationSiteOnlyForTheSitesFiles(t *testing.T) {
 		t.Fatalf("site asked %d, GitHub %d", *site, *gh)
 	}
 	for u, want := range map[string]string{
-		Site + "/files/v0.1.3986/magpie-darwin-arm64.zip": attestSite + "/files/v0.1.3986/attestations.jsonl",
-		Site + "/files/v0.1.3986":                         "",
-		Site + "/dl/v0.1.3986/f":                          "",
-		"https://example.com/files/v0.1.3986/f":           "",
+		legacySite + "/files/v0.1.3986/magpie-darwin-arm64.zip":          attestSite + "/files/v0.1.3986/attestations.jsonl",
+		legacySite + "/files/v0.1.3986":                                  "",
+		legacySite + "/dl/v0.1.3986/f":                                   "",
+		Site + "/files/v0.1.3986/magpie-darwin-arm64.zip":                "",
+		"githubWeb + "/" + releaseRepo + "/releases/download/v0.1.3986/f": "",
+		"https://example.com/files/v0.1.3986/f":                          "",
 	} {
 		if got := siteBundlesURL(Asset{URL: u}); got != want {
 			t.Errorf("%s: %q, want %q", u, got, want)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // fakeJWT is a token whose payload is the given claims; nobody checks the
@@ -34,6 +35,36 @@ func writeFile(t *testing.T, path string, v any) {
 		t.Fatal(err)
 	}
 }
+
+// accountFixture is a plugin-backed signed-in account for switch and
+// plugin-specific account contracts; it keeps the tests off the host and
+// network. General settings tests use a normal provider so Save keeps
+// what they set.
+func accountFixture(t *testing.T, id, name, user string) {
+	t.Helper()
+	isolate(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	spec := "@magpie-community/opencode-" + id + "-auth"
+	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
+		"plugins": []map[string]any{{"spec": spec}},
+	})
+	plugin.UseCached([]plugin.Provider{{
+		ID: id, Name: name, Spec: spec,
+		Usage: true, SignedIn: true,
+		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: user}},
+		Models:   []plugin.Model{{ID: "gpt-5.5", Name: "GPT-5.5"}},
+	}})
+	t.Cleanup(func() { plugin.UseCached(nil) })
+	writePluginAuth(t, map[string]any{id: map[string]any{
+		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "email": user,
+	}})
+	saveLogins(t, savedLogin{Agent: "plugin:" + id, User: user, Home: id, On: true})
+}
+
 // signIn writes a Codex and a Copilot login into a temp home.
 func signIn(t *testing.T) string {
 	t.Helper()

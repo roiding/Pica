@@ -284,6 +284,48 @@ func TestAddPluginStateMapsPreferAndClearsConfig(t *testing.T) {
 	}
 }
 
+func TestAddPluginStatePinnedRestoreDoesNotApplyAutoUpdate(t *testing.T) {
+	isolate(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("PATH", home)
+	list := filepath.Join(filepath.Dir(plugin.Dir()), "plugins.json")
+	write := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(list), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(list, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"plugins":[]}`)
+	oldAdd, oldHand := addPluginExact, handOver
+	t.Cleanup(func() { addPluginExact, handOver = oldAdd, oldHand })
+	addPluginExact = func(_ context.Context, spec string) (plugin.Entry, error) {
+		state := plugin.Load()
+		state.Plugins = append(state.Plugins, plugin.Entry{Spec: spec})
+		b, _ := json.Marshal(state)
+		write(string(b))
+		return plugin.Entry{Spec: spec}, nil
+	}
+	handOver = func(context.Context, bool) map[string]error { return nil }
+	state := plugin.State{Plugins: []plugin.Entry{{
+		Spec: "/Users/me/plugin", Package: "@me/plugin", Version: "2.3.4", AutoUpdate: plugin.AutoUpdateOn,
+	}}}
+	added, failed := AddPluginState(context.Background(), state)
+	if len(failed) > 0 || !slices.Equal(added, []string{"@me/plugin@2.3.4"}) {
+		t.Fatalf("added %v, failed %v, want the recorded exact version without a restore error", added, failed)
+	}
+	got := plugin.Load().Plugins
+	if len(got) != 1 || got[0].Spec != "@me/plugin@2.3.4" || got[0].AutoUpdate != "" {
+		t.Fatalf("restored plugin = %+v, want its pinned exact version with no auto-update choice", got)
+	}
+}
+
 // The subscriptions a backup or a sync brings the settings of, with no
 // account here, are named: they show once signed in, and nothing else says
 // so (yapechan on Discord).

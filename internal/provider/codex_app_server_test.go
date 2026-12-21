@@ -549,7 +549,7 @@ func TestCodexLookEvery(t *testing.T) {
 // is already at it: yalifesign on X, a Plus and then a Team account
 // capped at 90 went on to 100. A window's own cap counts the same.
 func TestCodexLookEveryNearCap(t *testing.T) {
-	signIn(t) // me@example.com, active
+	nativeCodexProvider(t, "me@example.com", "pro")
 	rememberLogins(true)
 	at := func(used float64) map[string]SubscriptionQuota {
 		return map[string]SubscriptionQuota{"me@example.com": {Windows: []QuotaWindow{{Name: "5h", Used: used}, {Name: "Weekly", Used: 20}}}}

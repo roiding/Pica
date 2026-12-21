@@ -2,7 +2,6 @@ package provider
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,7 +51,7 @@ func TestAutoReviewUsesSharedCatalogPrice(t *testing.T) {
 // estimates, but not on a Free plan, where it spends the allowance
 // (cybercaius), nor through anything that isn't a ChatGPT sign-in.
 func TestAutoReviewFreeOnChatGPTSignIn(t *testing.T) {
-	home := signIn(t) // a Pro plan
+	home, _ := nativeCodexFixture(t) // a Pro plan
 	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0700); err != nil {
 		t.Fatal(err)
 	}

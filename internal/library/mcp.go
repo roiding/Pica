@@ -790,6 +790,10 @@ func splitWrote(w map[string]timesWrote) (startup, calls map[string]float64) {
 	return startup, calls
 }
 
+// gooseOldTimeout is the timeout magpie wrote for every Goose server before
+// magpie-image was given a longer one.
+const gooseOldTimeout = 300
+
 // behind says whether an entry magpie wrote before lacks the timeout it
 // gives s now: its tool timeout isn't the one magpie gives s
 // (callBehind: Codex's tool_timeout_sec missing), or the startup timeout

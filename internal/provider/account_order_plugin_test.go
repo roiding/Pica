@@ -148,15 +148,11 @@ func TestAccountOrderPluginAccounts(t *testing.T) {
 // unsupported native switch refuses that second step, and only the ranks
 // are restored: the sign-ins stay as they were.
 func TestAccountOrderRestoredWhenSwitchFailsAfterRanksSaved(t *testing.T) {
-	claudeHome(t)
 	const id = "staticco"
-	p := Provider{ID: id, Name: "Static Co", Account: &Account{Agent: id, User: "one@fake"}}
-	if err := Save(p); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, id, "Static Co", "one@fake")
 	saveLogins(t,
-		savedLogin{Agent: id, User: "one@fake", On: true, Auth: []byte(`{"refresh":"r-one"}`)},
-		savedLogin{Agent: id, User: "two@fake", On: true, Auth: []byte(`{"refresh":"r-two"}`)},
+		savedLogin{Agent: "plugin:" + id, User: "one@fake", On: true, Auth: []byte(`{"refresh":"r-one"}`)},
+		savedLogin{Agent: "plugin:" + id, User: "two@fake", On: true, Auth: []byte(`{"refresh":"r-two"}`)},
 	)
 	before, err := os.ReadFile(loginsPath())
 	if err != nil {

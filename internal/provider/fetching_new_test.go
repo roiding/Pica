@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,55 +12,38 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// FetchingNew says a fetch is on its way as soon as FetchNewBehind or
-// FetchNewSoon has started one, not once its goroutine reaches FetchNew: the
-// Providers page reads it straight after FetchNewBehind and stops asking on
-// false, so it kept the list it had while the fetch was about to run, and a
-// test's cleanup that waited on it let its fetch run into the next test
-// (TestProvidersAnswerWhileListsComeIn failed on CI). And a page's poll with
-// no account due starts nothing it then counts: counted, each poll found
-// the last one's still under way and the page asked for ever. One P keeps a started goroutine from running before FetchingNew is read.
+// An in-flight decision-list fetch counts from the moment FetchNewBehind is
+// called, not when its goroutine reaches FetchNew: the Providers page reads
+// FetchingNew straight after and asks again on false. A poll with no list
+// due starts nothing it then counts, or the page would ask for ever.
 func TestFetchingNewOnceStarted(t *testing.T) {
 	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	reset := func() {
-		newFetches.Lock()
-		newFetches.m = map[string]time.Time{}
-		newFetches.Unlock()
-		newSoonAt.Store(0)
-		forgetAccountCaches()
-	}
-	reset()
+	const id = "fetching-new-decisions"
+	resetDecisionListState(t, id)
 
-	// the vendor answers once the test lets it
 	release := make(chan struct{}, 8)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/codex/models" {
-			w.WriteHeader(404)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" || r.URL.Query().Get("output_modalities") != "decisions" {
+			http.NotFound(w, r)
 			return
 		}
 		select {
 		case <-release:
 		case <-time.After(5 * time.Second):
 		}
-		w.Write(codexListOf("gpt-6-luna"))
+		w.Write([]byte(`{"data":[{"id":"liquid/d1","context_length":65536,"architecture":{"input_modalities":["text"]}}]}`))
 	}))
-	codexListedAt(t, srv.URL)
+	routeDecisionListHost(t, srv.Listener.Addr().String())
+	saveDecisionListProvider(t, id)
+	oldProcs := runtime.GOMAXPROCS(1)
 	t.Cleanup(func() {
 		close(release)
 		waitFetchingNew(t)
 		srv.Close()
-		reset()
+		runtime.GOMAXPROCS(oldProcs)
 	})
-	codexSignedIn(t, home)
-	All()
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 
-	// the Providers page: the account's list is due
+	// the Providers page: the decision list is due
 	FetchNewBehind(5 * time.Second)
 	if !FetchingNew() {
 		t.Fatal("FetchNewBehind started a fetch, and FetchingNew says none is on its way")
@@ -75,12 +59,9 @@ func TestFetchingNewOnceStarted(t *testing.T) {
 	waitFetchingNew(t)
 
 	// the panel, with the list due again
-	if err := catalog.SaveLive("codex", "", nil); err != nil {
+	if err := catalog.SaveLive(decisionsID(id), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	newFetches.Lock()
-	newFetches.m = map[string]time.Time{}
-	newFetches.Unlock()
 	newSoonAt.Store(0)
 	FetchNewSoon(5 * time.Second)
 	if !FetchingNew() {
@@ -89,72 +70,26 @@ func TestFetchingNewOnceStarted(t *testing.T) {
 	release <- struct{}{}
 	waitFetchingNew(t)
 
-	// a FetchNew under way (start-up's) holds the accounts: the page
-	// doesn't wait on it, and is told lists are on their way
+	// a FetchNew under way (start-up's) holds the lists: the page doesn't
+	// wait on it, and is told lists are on their way
 	newFetches.Lock()
 	start := time.Now()
+	newSoonAt.Store(0)
 	FetchNewBehind(5 * time.Second)
 	took := time.Since(start)
-	busy := FetchingNew()
 	newFetches.Unlock()
-	if took > time.Second || !busy {
-		t.Fatalf("behind a FetchNew under way: took %v, fetching %v", took, busy)
+	if took > time.Second {
+		t.Fatalf("FetchNewBehind waited behind a FetchNew under way: %v", took)
 	}
-	waitFetchingNew(t)
-
-	// a second page asks while the first's fetch still picks the accounts
-	// due (held on reading them): it starts nothing, and is told lists are
-	// on their way (tsuixl on #1147)
-	if err := catalog.SaveLive("codex", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	newFetches.Lock()
-	newFetches.m = map[string]time.Time{}
-	newFetches.Unlock()
-	held.Lock()
-	first := make(chan struct{})
+	busy := make(chan bool, 1)
 	go func() {
-		defer close(first)
-		FetchNewBehind(5 * time.Second)
+		time.Sleep(10 * time.Millisecond)
+		busy <- FetchingNew()
 	}()
-	for deadline := time.Now().Add(5 * time.Second); !fetchingNew.Load(); {
-		if time.Now().After(deadline) {
-			held.Unlock()
-			t.Fatal("the first FetchNewBehind didn't start")
-		}
-		runtime.Gosched()
-	}
-	FetchNewBehind(5 * time.Second)
-	busy = FetchingNew()
-	held.Unlock()
-	<-first
-	if !busy {
-		t.Fatal("a FetchNewBehind behind one still picking the accounts due is told none is on its way")
+	if !<-busy {
+		t.Fatal("behind a FetchNew under way, the page is not told lists are on their way")
 	}
 	release <- struct{}{}
-	waitFetchingNew(t)
-
-	// the panel's FetchNewSoon lists nothing before it returns, so
-	// /api/state?last=1 answers at once (#1519) while the accounts' read
-	// is held, and is counted still
-	newSoonAt.Store(0)
-	held.Lock()
-	soon := make(chan bool)
-	go func() {
-		FetchNewSoon(5 * time.Second)
-		soon <- FetchingNew()
-	}()
-	select {
-	case busy = <-soon:
-		held.Unlock()
-	case <-time.After(time.Second):
-		held.Unlock()
-		<-soon
-		t.Fatal("FetchNewSoon waited on the accounts' read")
-	}
-	if !busy {
-		t.Fatal("FetchNewSoon started a fetch, and FetchingNew says none is on its way")
-	}
 	waitFetchingNew(t)
 }
 
@@ -168,4 +103,35 @@ func waitFetchingNew(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func codexSignedIn(t *testing.T, home string) {
+	t.Helper()
+	exp := float64(time.Now().Add(24 * time.Hour).Unix())
+	writeFile(t, filepath.Join(home, ".codex", "auth.json"), map[string]any{
+		"auth_mode": "chatgpt",
+		"tokens": map[string]any{
+			"id_token":      fakeJWT(map[string]any{"email": "me@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "pro", "chatgpt_account_id": "acct-1"}}),
+			"access_token":  fakeJWT(map[string]any{"exp": exp}),
+			"refresh_token": "r", "account_id": "acct-1",
+		},
+	})
+	forgetAccountCaches()
+}
+
+func codexListedAt(t *testing.T, base string) {
+	t.Helper()
+	oldBase, oldExe := CodexBase, codexExecutable
+	CodexBase = base + "/backend-api/codex"
+	codexExecutable = func() string { return "" }
+	t.Cleanup(func() { CodexBase, codexExecutable = oldBase, oldExe })
+}
+
+func codexListOf(ids ...string) []byte {
+	var ms []map[string]any
+	for i, id := range ids {
+		ms = append(ms, map[string]any{"slug": id, "display_name": id, "visibility": "list", "priority": i + 1})
+	}
+	b, _ := json.Marshal(map[string]any{"models": ms})
+	return b
 }

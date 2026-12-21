@@ -33,7 +33,7 @@ func attemptEntry(t *testing.T, src string, options map[string]any, extension bo
 func attempted(t *testing.T, r *Run, target gwmw.Target, status int, body string) (int, string) {
 	t.Helper()
 	var attempts gwmw.Attempts = r
-	repair := attempts.Attempt([]byte(body), gwmw.To{ID: target.Provider, Model: target.Model}, gwmw.Attempt{Status: status}, target)
+	repair := attempts.Attempt([]byte(body), gwmw.To{ID: "art", Model: target.Model}, gwmw.Attempt{Status: status}, target)
 	if repair.Body == nil {
 		return 0, ""
 	}
@@ -57,7 +57,7 @@ func attempted(t *testing.T, r *Run, target gwmw.Target, status int, body string
 func TestAttemptHookHonorsItsScope(t *testing.T) {
 	entry := attemptEntry(t, `export function onAttempt(body, ctx) {
   body.seen = ctx.attempt.status;
-  body.body = ctx.target.provider + "/" + ctx.target.model;
+  body.body = ctx.provider.id + "/" + ctx.target.provider + "/" + ctx.target.model;
   return body;
 }`, map[string]any{"scope": map[string]any{"providers": []any{"art"}, "models": []any{"m1"}}}, true)
 	use(t, entry)
@@ -66,10 +66,10 @@ func TestAttemptHookHonorsItsScope(t *testing.T) {
 		t.Fatal("no attempt run")
 	}
 	defer r.End()
-	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 429 || body != "art/m1" {
+	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 429 || body != "art/art/m1" {
 		t.Fatalf("in scope: %d %q", seen, body)
 	}
-	if seen, body := attempted(t, r, gwmw.Target{Provider: "other", Model: "m1"}, 500, `{"body":"next"}`); seen != 0 || body != `{"body":"next"}` {
+	if seen, body := attempted(t, r, gwmw.Target{Provider: "other", Model: "m1"}, 500, `{"body":"next"}`); seen != 0 || body != "next" {
 		t.Fatalf("out of scope: %d %q", seen, body)
 	}
 }
@@ -85,7 +85,7 @@ export function onAttempt(body, ctx) { body.seen = 429; return body; }`,
 		t.Fatal("no run")
 	}
 	defer r.End()
-	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 0 || body != `{"body":"first"}` {
+	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 0 || body != "first" {
 		t.Fatalf("a plugin without the extension was asked: %d %q", seen, body)
 	}
 }
@@ -206,7 +206,7 @@ export function onAttempt(body, ctx) { body.seen = ctx.attempt.status; return bo
 		t.Fatal("a direct middleware had no run")
 	}
 	defer r.End()
-	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 0 || body != `{"body":"first"}` {
+	if seen, body := attempted(t, r, gwmw.Target{Provider: "art", Model: "m1"}, 429, `{"body":"first"}`); seen != 0 || body != "first" {
 		t.Fatalf("a parent package.json granted the extension: %d %q", seen, body)
 	}
 }

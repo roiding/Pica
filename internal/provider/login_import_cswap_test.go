@@ -20,7 +20,7 @@ import (
 // with its sign-in as the file has it, its account and organization, and
 // "work" as its name in magpie; Anthropic is asked nothing.
 func TestImportCswapExport(t *testing.T) {
-	claudeHome(t)
+	accountFixture(t, "claude", "Claude Code", "team@x.com")
 	asked := false
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = true
@@ -86,7 +86,7 @@ func TestImportCswapExport(t *testing.T) {
 // export, another format. A cswap API-key account is a key, a cswap file
 // isn't Codex's, and a name another account has already isn't given.
 func TestImportCswapRefusals(t *testing.T) {
-	claudeHome(t)
+	accountFixture(t, "claude", "Claude Code", "team@x.com")
 	b, err := os.ReadFile("testdata/cswap_0.29.0_export.json")
 	if err != nil {
 		t.Fatal(err)

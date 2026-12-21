@@ -40,7 +40,10 @@ func TestParseBudget(t *testing.T) {
 // the rate it was set at. A subscription has none: refused, and routing
 // reads none on one.
 func TestSetBudget(t *testing.T) {
-	signIn(t) // codex, a subscription
+	isolate(t)
+	if err := Save(Provider{ID: "subscription-budget", Name: "Test Subscription", Chat: "https://subscription.example/v1", Account: &Account{User: "budget@example.com"}}); err != nil {
+		t.Fatal(err)
+	}
 	old := cnyPerUSD
 	cnyPerUSD = func() (float64, bool) { return 7.2, true }
 	t.Cleanup(func() { cnyPerUSD = old })
@@ -92,15 +95,16 @@ func TestSetBudget(t *testing.T) {
 	if got := normalBudgets([]SpendCap{{USD: 3, Period: SpendTotal}, {USD: 2}, {USD: 4, Period: SpendWeek}}); len(got) != 1 || got[0].Period != SpendWeek {
 		t.Fatalf("normal %+v", got)
 	}
-	// a subscription's
-	if bs := (Provider{ID: "copilot", Account: &Account{}, Budgets: []SpendCap{{USD: 1, Period: SpendDay}}}).BudgetsOn(); bs != nil {
+	// an account's budgets are not routing's: they are a usage cap on
+	// that account's own windows, not a spend cap on API keys.
+	if bs := (Provider{ID: "subscription-budget", Account: &Account{}, Budgets: []SpendCap{{USD: 1, Period: SpendDay}}}).BudgetsOn(); bs != nil {
 		t.Fatalf("a subscription's budgets %+v", bs)
 	}
-	if p, err := Find("codex"); err != nil || p.Account == nil {
-		t.Fatalf("codex: %+v %v", p, err)
+	if p, err := Find("subscription-budget"); err != nil || p.Account == nil {
+		t.Fatalf("subscription-budget: %+v %v", p, err)
 	}
-	if err := SetBudget("codex", "day", &SpendCap{USD: 1}); err == nil || !strings.Contains(err.Error(), "subscription") {
-		t.Fatalf("a subscription's budget: %v", err)
+	if err := SetBudget("subscription-budget", "day", &SpendCap{USD: 1}); err == nil || !strings.Contains(err.Error(), "subscription") {
+		t.Fatalf("an account's budget: %v", err)
 	}
 }
 

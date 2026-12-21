@@ -12,17 +12,6 @@ import (
 	"time"
 )
 
-func importStatuses(rs []ImportedAccount) string {
-	var s []string
-	for _, r := range rs {
-		s = append(s, r.User+":"+r.Status)
-	}
-	return strings.Join(s, ",")
-}
-
-// CLIProxyAPI's Codex auth files and Codex CLI's own auth.json come in as
-// ChatGPT accounts, each refreshed first; a token already held, another
-// app's file and a used-up token are said so.
 func TestImportCodexLogins(t *testing.T) {
 	home := claudeHome(t)
 	var mu sync.Mutex

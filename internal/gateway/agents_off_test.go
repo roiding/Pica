@@ -74,9 +74,7 @@ func TestAgentsOffModelsList(t *testing.T) {
 func TestCodexModelListAgentsOff(t *testing.T) {
 	codexSignedIn(t)
 	forgetCodexLists(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.5", "gpt-6"}}); err != nil {
-		t.Fatal(err)
-	}
+	provider.ForgetAccounts()
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"v1"`)
 		io.WriteString(w, `{"models":[{"slug":"gpt-5.5","priority":1},{"slug":"gpt-6","priority":2}]}`)

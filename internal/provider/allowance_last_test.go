@@ -12,6 +12,7 @@ import (
 )
 
 const lastAllowanceAgent = "plugin:lastco"
+const lastAllowanceID = "lastco-plugin"
 
 // lastAllowanceFixture is an active plugin account whose usage can be
 // read, as the accounts routing asks for are now served. The stand-in
@@ -24,14 +25,14 @@ func lastAllowanceFixture(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	const spec = "@magpie-community/opencode-lastco-auth"
+	const spec = "@magpie-community/opencode-lastco-auth@1.2.3"
 	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
 		"plugins": []map[string]any{{"spec": spec}},
 	})
 	plugin.UseCached([]plugin.Provider{{
-		ID: "lastco", Name: "LastCo", Spec: spec,
+		ID: lastAllowanceID, Name: "LastCo", Spec: spec,
 		Usage: true, SignedIn: true,
-		Accounts: []plugin.Account{{Key: "lastco", Type: "oauth"}},
+		Accounts: []plugin.Account{{Key: "lastco", Type: "oauth", AccountID: "a@last"}},
 	}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	writePluginAuth(t, map[string]any{"lastco": map[string]any{
@@ -97,7 +98,7 @@ func TestAllowancesBeforeFirstReading(t *testing.T) {
 	})
 
 	// read once, as before the restart: kept on disk
-	if u := LoginUsage(context.Background(), "lastco"); len(u) != 1 {
+	if u := LoginUsage(context.Background(), lastAllowanceAgent); len(u) != 1 {
 		t.Fatalf("usage %+v", u)
 	}
 	keepLast(SubscriptionQuota{Provider: lastAllowanceAgent, Windows: lastAllowanceQuota(12)["a@last"].Windows}, "a@last")
@@ -116,7 +117,7 @@ func TestAllowancesBeforeFirstReading(t *testing.T) {
 		return map[string]SubscriptionQuota{}
 	})
 	t.Cleanup(func() { close(hold) })
-	a := Allowances("lastco")
+	a := Allowances(lastAllowanceAgent)
 	usedCache.Lock()
 	done = usedCache.loading["lastco"]
 	usedCache.Unlock()
@@ -147,7 +148,7 @@ func TestUnwaitedAllowancesDontWait(t *testing.T) {
 		}
 	})
 
-	if u := LoginUsage(context.Background(), "lastco"); len(u) != 1 {
+	if u := LoginUsage(context.Background(), lastAllowanceAgent); len(u) != 1 {
 		t.Fatalf("usage %+v", u)
 	}
 	keepLast(SubscriptionQuota{Provider: lastAllowanceAgent, Windows: reading["a@last"].Windows}, "a@last")
@@ -164,7 +165,7 @@ func TestUnwaitedAllowancesDontWait(t *testing.T) {
 	t.Cleanup(func() { close(hold) })
 	release := Unwaited()
 	began := time.Now()
-	a := Allowances("lastco")
+	a := Allowances(lastAllowanceAgent)
 	took := time.Since(began)
 	release()
 	release() // a second release changes nothing

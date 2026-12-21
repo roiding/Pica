@@ -37,10 +37,7 @@ func TestCodexModelsOfTheAccount(t *testing.T) {
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
 
-	p, ok := find(All(), "codex")
-	if !ok {
-		t.Fatal("no codex account")
-	}
+	p := Provider{ID: "codex", Account: &Account{Agent: "codex", User: "me@example.com"}}
 	if ms := p.Available(); len(ms) != 1 || ms[0].ID != "gpt-5.5" {
 		t.Fatalf("before fetching, Codex CLI's cache: %+v", ms)
 	}
@@ -349,10 +346,7 @@ func TestCodexModelsNamedAsOpenAINamesThem(t *testing.T) {
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
 
-	p, ok := find(All(), "codex")
-	if !ok {
-		t.Fatal("no codex account")
-	}
+	p := Provider{ID: "codex", Account: &Account{Agent: "codex", User: "me@example.com"}}
 	// before magpie has fetched the account's list: Codex CLI's cache
 	if ms := p.Available(); len(ms) != 1 || ms[0].Name != "GPT-6.2 Sol" {
 		t.Errorf("from Codex CLI's cache: %+v", ms)

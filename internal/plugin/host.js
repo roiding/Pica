@@ -1485,13 +1485,6 @@ function mergeRouteFields(out, from) {
   }
 }
 
-function routeFieldCommon(fields, modelLevel) {
-  for (const name of modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]) {
-    if (isFieldRecord(fields[name])) return fields[name]
-  }
-  return undefined
-}
-
 function routeFieldModels(models) {
   const names = new Set()
   for (const model of Object.values(models ?? {})) {
@@ -1501,6 +1494,19 @@ function routeFieldModels(models) {
   return names
 }
 
+function routeFieldCommon(fields, modelLevel) {
+  const aliases = modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]
+  for (const name of aliases) {
+    if (isFieldRecord(fields[name])) return fields[name]
+  }
+  return undefined
+}
+
+// routeFieldsOf converts what a plugin published into what Go reads:
+// model-id → field → value, with "" holding the common fields. A common
+// alias is only a record of plain field values; a record under any other
+// name is one opaque field value, even when that value is itself an
+// object. Only model ids name a partition.
 function routeFieldsOf(fields, modelIDs, modelLevel = false) {
   if (!isFieldRecord(fields)) return {}
   const named = {}
@@ -1509,16 +1515,17 @@ function routeFieldsOf(fields, modelIDs, modelLevel = false) {
   const aliases = modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]
   const alias = routeFieldCommon(fields, modelLevel)
   for (const [name, value] of Object.entries(fields)) {
-    if (aliases.includes(name) && isFieldRecord(value)) {
-      continue
-    }
+    // A real catalogue, API or former model id wins over an alias name:
+    // such a record is that model's partition, not a common field bag.
     if (knownModels.has(name) && isFieldRecord(value)) {
       mergeRouteFields(named[name] ??= {}, value)
+    } else if (aliases.includes(name) && isFieldRecord(value)) {
+      continue
     } else if (value !== undefined) {
       common[name] = value
     }
   }
-  if (alias) mergeRouteFields(common, alias)
+  mergeRouteFields(common, alias)
   return Object.keys(common).length ? { "": common, ...named } : named
 }
 
@@ -1533,6 +1540,7 @@ function listedRouteFields(model, was, id, apiId, former) {
   const has = Object.prototype.hasOwnProperty.call(model, "routeFields")
   const fields = has ? model.routeFields : was?.routeFields
   if (!has && !isFieldRecord(fields)) return undefined
+  if (has && !isFieldRecord(fields)) return undefined
   const catalog = id ?? model.id ?? was?.id
   const api = apiId ?? model.api?.id ?? model.apiId ?? was?.api?.id ?? was?.apiId
   const shape = routeFieldsForModel(fields, {
@@ -1540,7 +1548,7 @@ function listedRouteFields(model, was, id, apiId, former) {
     api: { id: api },
     former: former ?? model.former ?? was?.former,
   })
-  return Object.keys(shape ?? {}).length ? shape : undefined
+  return shape
 }
 
 function accountRouteFieldsOf(key, modelIDs) {
@@ -3466,8 +3474,12 @@ async function save(provider, key, result, inputs, apiKey, method, again = "") {
     const { type: _t, provider: _p, refresh, access, expires, ...extra } = result
     await setAuth(key, { type: "oauth", refresh, access, expires, ...extra })
   } else if ("key" in result || apiKey) {
-    const md = { ...plainAnswers(provider, method, inputs), ...(result.metadata ?? {}) }
-    await setAuth(key, { type: "api", key: result.key ?? apiKey, ...(Object.keys(md).length ? { metadata: md } : {}) })
+    const { type: _t, key: resultKey, provider: _p, routeFields, metadata, ...extra } = result
+    const md = { ...plainAnswers(provider, method, inputs), ...(metadata ?? {}) }
+    const canonical = { type: "api", key: resultKey ?? apiKey, ...extra }
+    if (Object.keys(md).length) canonical.metadata = md
+    if (isFieldRecord(routeFields)) canonical.routeFields = routeFields
+    await setAuth(key, canonical)
   }
   return { provider: id, account: await settle(id, key, id === provider ? again : "") }
 }

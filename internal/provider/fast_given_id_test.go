@@ -1,24 +1,43 @@
 package provider
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/settings"
 )
 
+func fastFixturePlugin(id string) plugin.Provider {
+	return plugin.Provider{
+		ID: id, Name: "Fast Co", Spec: "@magpie-community/opencode-" + id + "-auth",
+		Usage: true, SignedIn: true,
+		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: "me@example.com"}},
+		Models: []plugin.Model{{ID: "gpt-5.5", Name: "GPT-5.5", ServiceTiers: []string{"priority", "ultrafast"}}},
+	}
+}
+
 // A model listed by an id the user gave it (SetModelID) has the fast modes
-// its vendor offers under its own id: a Codex account's gpt-5.5 listed as
+// its vendor offers under its own id: a plugin account's gpt-5.5 listed as
 // "five" can be a routing group's Fast and Ultrafast member, and a fast
 // pick's or the model's own speed. Before, CanFast asked "five" whether it
 // starts with gpt-, and SaveGroup refused it.
 func TestFastModesByTheVendorsID(t *testing.T) {
-	signIn(t) // Codex on me@example.com, listing gpt-5.5
-	rememberLogins(true)
-	if err := catalog.SaveLive(accountModels("codex", "me@example.com"), CodexBase, []catalog.Model{
-		{ID: "gpt-5.5", Name: "GPT-5.5", Tiers: []string{"priority", "ultrafast"}},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	const id = "fastco"
+	accountFixture(t, id, "Fast Co", "me@example.com")
+	const spec = "@magpie-community/opencode-" + id + "-auth"
+	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
+		"plugins": []map[string]any{{"spec": spec}},
+	})
+	plugin.UseCached([]plugin.Provider{fastFixturePlugin(id)})
+	t.Cleanup(func() { plugin.UseCached(nil) })
+	writePluginAuth(t, map[string]any{id: map[string]any{
+		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "email": "me@example.com",
+	}})
+	ForgetAccounts()
+	t.Cleanup(func() { LoginUsageVia(nil) })
+	LoginUsageVia(usedAt(id, map[string]float64{"me@example.com": 0}))
 	for _, p := range []Provider{
 		{ID: "oa", Name: "OpenAI", Key: "k", Responses: "https://api.openai.com/v1", Models: []string{"gpt-6.1-sol"}},
 		{ID: "an", Name: "Anthropic", Key: "k", Anthropic: "https://api.anthropic.com", Models: []string{"claude-opus-5-5"}},
@@ -28,11 +47,11 @@ func TestFastModesByTheVendorsID(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	codex, _, ok := Resolve("codex/gpt-5.5")
-	if !ok || codex.Account == nil || codex.Account.Agent != "codex" {
-		t.Fatalf("codex/gpt-5.5 resolves to %+v", codex)
+	account, _, ok := Resolve(id + "/gpt-5.5")
+	if !ok || account.Account == nil || account.Account.Agent != "plugin" || !account.IsPlugin() {
+		t.Fatalf("%s/gpt-5.5 resolves to %+v", id, account)
 	}
-	if !CanUltra(codex, "gpt-5.5") {
+	if !CanUltra(account, "gpt-5.5") {
 		t.Fatal("the account's list offers Ultrafast on gpt-5.5, CanUltra says no")
 	}
 	// the user's own word that the relay's odd serves Fast (#8107) is kept
@@ -41,7 +60,7 @@ func TestFastModesByTheVendorsID(t *testing.T) {
 		t.Fatal(err)
 	}
 	for ref, id := range map[string]string{
-		"codex/gpt-5.5":      "five",
+		"fastco/gpt-5.5":     "five",
 		"oa/gpt-6.1-sol":     "sol",
 		"an/claude-opus-5-5": "opus",
 		"rl/gpt-6.1-sol":     "relay-sol",
@@ -53,7 +72,7 @@ func TestFastModesByTheVendorsID(t *testing.T) {
 		ref         string
 		fast, ultra bool
 	}{
-		{"codex/five", true, true},
+		{"fastco/five", true, true},
 		{"oa/sol", true, true},       // OpenAI's API serves GPT-6.1 Sol at ultrafast
 		{"an/opus", true, false},     // Claude's fast mode
 		{"rl/relay-sol", true, true}, // OwnFast, by the vendor's slug
@@ -74,18 +93,18 @@ func TestFastModesByTheVendorsID(t *testing.T) {
 		t.Error("the Fast offered on rl/odd didn't follow it to its given id")
 	}
 
-	if err := SaveGroup(Group{ID: "g", Name: "G", Members: []string{"codex/five", "oa/sol"},
-		Fast: []string{"codex/five", "oa/sol"}, Ultra: []string{"codex/five"}}); err != nil {
-		t.Fatalf("a Codex model listed by the id the user gave it can't be saved Fast: %v", err)
+	if err := SaveGroup(Group{ID: "g", Name: "G", Members: []string{"fastco/five", "oa/sol"},
+		Fast: []string{"fastco/five", "oa/sol"}, Ultra: []string{"fastco/five"}}); err != nil {
+		t.Fatalf("an account model listed by the id the user gave it can't be saved Fast: %v", err)
 	}
 	g, _, ok := FindGroup("group/g")
-	if !ok || !g.IsUltra("codex/five") || !g.IsFast("oa/sol") {
+	if !ok || !g.IsUltra("fastco/five") || !g.IsFast("oa/sol") {
 		t.Fatalf("saved %+v", g)
 	}
-	if err := SetModelTier("codex/five", "ultrafast"); err != nil {
+	if err := SetModelTier("fastco/five", "ultrafast"); err != nil {
 		t.Errorf("the model's own speed: %v", err)
 	}
-	if err := SetFastTier("codex", "codex/five", "ultrafast"); err != nil {
+	if err := SetFastTier(id, "fastco/five", "ultrafast"); err != nil {
 		t.Errorf("a fast pick: %v", err)
 	}
 }

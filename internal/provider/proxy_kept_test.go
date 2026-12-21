@@ -12,6 +12,14 @@ import (
 	"time"
 )
 
+func importStatuses(rs []ImportedAccount) string {
+	var s []string
+	for _, r := range rs {
+		s = append(s, r.User+":"+r.Status)
+	}
+	return strings.Join(s, ",")
+}
+
 // codexVendor answers Codex's token exchange and refresh as OpenAI would,
 // directly or as a proxy: a code or refresh token "who~ws" is the account
 // who@example.com in workspace acct-ws (acct-who when no ~ws), so two

@@ -3,12 +3,11 @@ package provider
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/plugin"
 )
 
 // cardOf is the card cs has of provider and user, nil when none.
@@ -28,23 +27,18 @@ func cardOf(cs []SubscriptionQuota, provider, user string) *SubscriptionQuota {
 // after a restart, before anything is read again, it is the reading kept
 // on disk, dated. Telling it asks nobody.
 func TestCachedCardsTellBackgroundReadings(t *testing.T) {
-	signIn(t) // Codex on me@example.com
-	rememberLogins(true)
+	const id = "cards-bg"
+	cardFixture(t, id, "Cards Background", "me@example.com")
 	var asked atomic.Int32
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(http.StatusNotFound)
-			return
+	t.Cleanup(func() { LoginUsageVia(nil) })
+	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
+		if agent != "plugin:"+id {
+			t.Errorf("the background read asked %q, want %q", agent, "plugin:"+id)
+			return map[string]SubscriptionQuota{}
 		}
 		asked.Add(1)
-		w.Write([]byte(`{"plan_type":"pro","rate_limit":{"allowed":true,"limit_reached":false,
-			"primary_window":{"used_percent":37,"limit_window_seconds":18000,"reset_after_seconds":3600},
-			"secondary_window":{"used_percent":12,"limit_window_seconds":604800,"reset_after_seconds":86400}}}`))
-	}))
-	defer fake.Close()
-	old := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = old })
+		return map[string]SubscriptionQuota{"me@example.com": cardQuota(id, 37)}
+	})
 	forget := func() {
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
@@ -57,20 +51,18 @@ func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 	forget()
 	t.Cleanup(forget)
 
-	if q := cardOf(CachedCards(time.Now()), "codex", "me@example.com"); q != nil {
+	if q := cardOf(CachedCards(time.Now()), id, "me@example.com"); q != nil {
 		t.Fatalf("a card before anything was read: %+v", q)
 	}
-	if CodexUsedUp(context.Background()) {
-		t.Fatal("held at 37%")
-	}
+	LoginUsage(context.Background(), "plugin:"+id)
 	used := func(q *SubscriptionQuota) float64 {
 		if q == nil || len(q.Windows) == 0 {
 			return -1
 		}
 		return q.Windows[0].Used
 	}
-	q := cardOf(CachedCards(time.Now()), "codex", "me@example.com")
-	if used(q) != 37 || q.Name != "ChatGPT" || q.Kind != "subscription" || q.AsOf != nil || q.Error != "" {
+	q := cardOf(CachedCards(time.Now()), id, "me@example.com")
+	if used(q) != 37 || q.Name != "Cards Background" || q.Kind != "subscription" || q.AsOf != nil || q.Error != "" {
 		t.Fatalf("after the background read: %+v", q)
 	}
 	// restarted: nothing read yet, the reading kept on disk, dated
@@ -78,19 +70,19 @@ func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 	loginUsageCache.m = nil
 	loginUsageCache.Unlock()
 	ForgetKeptCardsForTest()
-	q = cardOf(CachedCards(time.Now()), "codex", "me@example.com")
-	if used(q) != 37 || q.AsOf == nil || q.Name != "ChatGPT" {
+	q = cardOf(CachedCards(time.Now()), id, "me@example.com")
+	if used(q) != 37 || q.AsOf == nil || q.Name != "Cards Background" {
 		t.Fatalf("after a restart: %+v", q)
 	}
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("ChatGPT asked %d times, want 1 (the background read)", n)
+		t.Fatalf("the plugin asked %d times, want 1 (the background read)", n)
 	}
 }
 
 // The page's card stands when it was read after the background's reading.
 func TestCachedCardsKeepALaterPageRead(t *testing.T) {
-	signIn(t)
-	rememberLogins(true)
+	const id = "cards-seq"
+	cardFixture(t, id, "Cards Sequence", "me@example.com")
 	t.Cleanup(func() {
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
@@ -101,22 +93,59 @@ func TestCachedCardsKeepALaterPageRead(t *testing.T) {
 		ForgetKeptCardsForTest()
 	})
 	loginUsageCache.Lock()
-	loginUsageCache.m = map[string]loginUsageEntry{"codex/me@example.com": {at: time.Now(),
-		read: SubscriptionQuota{Provider: "codex", User: "me@example.com", Windows: []QuotaWindow{{Name: "5h", Used: 10}}, readSeq: 5}}}
+	loginUsageCache.m = map[string]loginUsageEntry{"plugin:" + id + "/me@example.com": {at: time.Now(),
+		read: SubscriptionQuota{Provider: id, User: "me@example.com", Windows: []QuotaWindow{{Name: "5h", Used: 10}}, readSeq: 5}}}
 	loginUsageCache.Unlock()
 	subscriptionUsageCache.Lock()
-	subscriptionUsageCache.data = []SubscriptionQuota{{Provider: "codex", Name: "Codex", User: "me@example.com",
+	subscriptionUsageCache.data = []SubscriptionQuota{{Provider: id, Name: "Cards Sequence", User: "me@example.com",
 		Windows: []QuotaWindow{{Name: "5h", Used: 20}}, readSeq: 6}}
 	subscriptionUsageCache.Unlock()
-	if q := cardOf(CachedCards(time.Now()), "codex", "me@example.com"); q == nil || q.Windows[0].Used != 20 {
+	if q := cardOf(CachedCards(time.Now()), id, "me@example.com"); q == nil || q.Windows[0].Used != 20 {
 		t.Fatalf("the later page read: %+v", q)
 	}
 	subscriptionUsageCache.Lock()
 	subscriptionUsageCache.data[0].readSeq = 4
 	subscriptionUsageCache.Unlock()
-	if q := cardOf(CachedCards(time.Now()), "codex", "me@example.com"); q == nil || q.Windows[0].Used != 10 || q.Name != "Codex" {
+	if q := cardOf(CachedCards(time.Now()), id, "me@example.com"); q == nil || q.Windows[0].Used != 10 || q.Name != "Cards Sequence" {
 		t.Fatalf("the later background read: %+v", q)
 	}
+}
+
+// cardFixture is a plugin-backed account whose cached card is told to
+// another magpie through CachedCards.
+func cardFixture(t *testing.T, id, name, user string) {
+	t.Helper()
+	isolate(t)
+	forget := func() {
+		loginUsageCache.Lock()
+		loginUsageCache.m = nil
+		loginUsageCache.Unlock()
+		subscriptionUsageCache.Lock()
+		subscriptionUsageCache.data, subscriptionUsageCache.at = nil, time.Time{}
+		subscriptionUsageCache.Unlock()
+		ForgetKeptCardsForTest()
+	}
+	forget()
+	t.Cleanup(forget)
+	agent := "plugin:" + id
+	writePluginAuth(t, map[string]any{id: map[string]any{
+		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "email": user,
+	}})
+	plugin.UseCached([]plugin.Provider{{
+		ID: id, Name: name, Spec: "@magpie-community/opencode-" + id + "-auth@1.0.0",
+		Usage: true, SignedIn: true,
+		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: user}},
+	}})
+	t.Cleanup(func() { plugin.UseCached(nil) })
+	saveLogins(t, savedLogin{Agent: agent, User: user, Home: id, On: true})
+}
+
+func cardQuota(agent string, used float64) SubscriptionQuota {
+	reset := time.Now().Add(time.Hour)
+	return SubscriptionQuota{Provider: agent, User: "me@example.com", Windows: []QuotaWindow{
+		{Name: "5 hours", Used: used, Span: 5 * time.Hour, ResetsAt: &reset},
+		{Name: "Weekly", Used: used / 3, Span: 7 * 24 * time.Hour, ResetsAt: &reset},
+	}}
 }
 
 // Two keys of one provider given the same name are two cards: each is
