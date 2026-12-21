@@ -253,12 +253,6 @@ func keyless(r *http.Request) bool {
 	if joinPageOpen(r) || joinAsked(r) {
 		return true
 	}
-	// a link the image server handed out opens with its own token and no
-	// key (imageTokenAsked); the handler judges the token, and refuses one
-	// that opens nothing as a request without a key
-	if imageTokenAsked(r) {
-		return true
-	}
 	// a CI job's OIDC token traded for a key carries the token, not a key:
 	// the handler verifies it, and counts one it refuses against
 	// tooManyAuthFails (oidc_keys.go)

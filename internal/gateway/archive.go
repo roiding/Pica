@@ -33,6 +33,8 @@ import (
 // ArchiveHeader carries a call's archive id on its response.
 const ArchiveHeader = "X-Magpie-Archive-Id"
 
+const archiveQueue = 16
+
 // archiveLimit is how much of each body the archive keeps, in bytes:
 // settings' RequestArchiveMaxMB, 32 MiB unless set, at most a GiB. A body
 // is read whole into memory once, for its secrets to be taken out, while

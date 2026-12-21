@@ -90,7 +90,7 @@ func mirrorOf(ctx context.Context) string {
 }
 
 // mirrored is raw fetched through the mirror prefix: only a file on
-// GitHub is; anything else (a test's server, a feed pointed elsewhere)
+// GitHub is; anything else (a local test server, a custom feed elsewhere)
 // goes as it is.
 func mirrored(prefix, raw string) string {
 	if prefix == "" {

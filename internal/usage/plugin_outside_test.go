@@ -14,17 +14,20 @@ import (
 // since each reading asked from.
 func fakeOutside(t *testing.T, now time.Time, calls func(since time.Time) ([]plugin.OutsideCall, error)) *[]time.Time {
 	t.Helper()
+	// A plugin provider id, not a removed built-in subscription id: Pica
+	// keeps plugin reports, not the official client's own account.
+	providerID := "cursor-plugin"
 	was := outsideIO
 	t.Cleanup(func() { outsideIO = was })
 	var asked []time.Time
 	outsideIO.providers = func() []plugin.Provider {
 		return []plugin.Provider{
-			{ID: "cursor", Calls: true, Accounts: []plugin.Account{{Key: "cursor"}}},
+			{ID: providerID, Calls: true, Accounts: []plugin.Account{{Key: "cursor"}}},
 			{ID: "other", Accounts: []plugin.Account{{Key: "other"}}},
 		}
 	}
 	outsideIO.calls = func(_ context.Context, id, account string, since time.Time) ([]plugin.OutsideCall, error) {
-		if id != "cursor" || account != "cursor" {
+		if id != providerID || account != "cursor" {
 			t.Fatalf("asked %s/%s, which doesn't list its calls", id, account)
 		}
 		asked = append(asked, since)
@@ -77,8 +80,8 @@ func TestOutsideCallsCounted(t *testing.T) {
 		t.Fatalf("%d reported records in the log, want 2", len(got))
 	}
 	r := got[0]
-	if r.Agent != "cursor" || r.Provider != "cursor" || r.Model != "grok-4.7-medium" || r.Input != 1200 || r.Output != 300 || r.CacheRead != 45000 ||
-		r.RequestID != "cursor:ev-1" || r.Session != "conv-1" || r.OwnCost == nil || *r.OwnCost != cost || !r.Time.Equal(now.Add(-2*time.Hour)) || r.Status != 200 {
+	if r.Agent != providerID || r.Provider != providerID || r.Model != "grok-4.7-medium" || r.Input != 1200 || r.Output != 300 || r.CacheRead != 45000 ||
+		r.RequestID != providerID+":ev-1" || r.Session != "conv-1" || r.OwnCost == nil || *r.OwnCost != cost || !r.Time.Equal(now.Add(-2*time.Hour)) || r.Status != 200 {
 		t.Fatalf("first row %+v", r)
 	}
 	if got[1].CacheWrite != 2052 || got[1].OwnCost != nil {
@@ -107,8 +110,8 @@ func TestOutsideCallsStartAfterTheGateway(t *testing.T) {
 	t.Cleanup(forgetOutside)
 	now := time.Now().Truncate(time.Second)
 	through := now.Add(-8 * time.Hour)
-	Append(Record{Time: through, Agent: "claude", Provider: "cursor", Model: "auto", Input: 10, Output: 1, Status: 200, RequestID: "gw-1"})
-	Append(Record{Time: now.Add(-time.Hour), Agent: "claude", Provider: "claude", Model: "x", Status: 200, RequestID: "gw-2"})
+	Append(Record{Time: through, Agent: "claude-code", Provider: "cursor-plugin", Model: "auto", Input: 10, Output: 1, Status: 200, RequestID: "gw-1"})
+	Append(Record{Time: now.Add(-time.Hour), Agent: "claude-code", Provider: "openai", Model: "x", Status: 200, RequestID: "gw-2"})
 	fail := true
 	asked := fakeOutside(t, now, func(time.Time) ([]plugin.OutsideCall, error) {
 		if fail {
@@ -131,7 +134,7 @@ func TestOutsideCallsStartAfterTheGateway(t *testing.T) {
 	if len(*asked) != 3 || !(*asked)[0].Equal(back) || !(*asked)[1].Equal(back) || !(*asked)[2].Equal(now.Add(-outsideOverlap)) {
 		t.Fatalf("asked from %v, want %v twice, then %v", *asked, back, now.Add(-outsideOverlap))
 	}
-	if rows, _, _ := Ledger(All, Filter{Through: SourceReported}); len(rows) != 1 || rows[0].RequestID != "cursor:ev-after" {
+	if rows, _, _ := Ledger(All, Filter{Through: SourceReported}); len(rows) != 1 || rows[0].RequestID != "cursor-plugin:ev-after" {
 		t.Fatalf("reported %+v, want ev-after alone", rows)
 	}
 }
@@ -150,8 +153,8 @@ func TestOutsideCallsSettled(t *testing.T) {
 	t.Cleanup(forgetOutside)
 	now := time.Now().Truncate(time.Second)
 	through := now.Add(-2 * 24 * time.Hour)
-	Append(Record{Time: through, Agent: "claude", Provider: "cursor", Model: "auto", Input: 10, Output: 1, Status: 200, RequestID: "gw-1"})
-	if err := KeepShared(SharedDay{Computer: "bbbb0000bbbb0000", Day: now.Add(-time.Hour).Local().Format(time.DateOnly), Served: []string{"cursor:ev-b"}}); err != nil {
+	Append(Record{Time: through, Agent: "claude-code", Provider: "cursor-plugin", Model: "auto", Input: 10, Output: 1, Status: 200, RequestID: "gw-1"})
+	if err := KeepShared(SharedDay{Computer: "bbbb0000bbbb0000", Day: now.Add(-time.Hour).Local().Format(time.DateOnly), Served: []string{"cursor-plugin:ev-b"}}); err != nil {
 		t.Fatal(err)
 	}
 	usd := func(v float64) *float64 { return &v }
@@ -184,7 +187,7 @@ func TestOutsideCallsSettled(t *testing.T) {
 		ReadOutsideCalls(context.Background())
 		return written()
 	}
-	if w := read(0); len(w) != 1 || w["cursor:ev-old"].RequestID == "" {
+	if w := read(0); len(w) != 1 || w["cursor-plugin:ev-old"].RequestID == "" {
 		t.Fatalf("first reading wrote %v, want ev-old alone", w)
 	}
 	runIn, runCost = 25000, 1.186330 // still running
@@ -192,14 +195,14 @@ func TestOutsideCallsSettled(t *testing.T) {
 		t.Fatalf("a changed call written: %v", w)
 	}
 	w := read(2 * outsideEvery) // as it was
-	if r := w["cursor:ev-run"]; len(w) != 2 || r.Input != 25000 || r.OwnCost == nil || *r.OwnCost != 1.186330 {
+	if r := w["cursor-plugin:ev-run"]; len(w) != 2 || r.Input != 25000 || r.OwnCost == nil || *r.OwnCost != 1.186330 {
 		t.Fatalf("the run written as %+v, of %v", r, w)
 	}
-	if w := read(outsideSettle - 10*time.Minute + outsideEvery); len(w) != 3 || w["cursor:ev-young"].RequestID == "" {
+	if w := read(outsideSettle - 10*time.Minute + outsideEvery); len(w) != 3 || w["cursor-plugin:ev-young"].RequestID == "" {
 		t.Fatalf("an hour on, %v", w)
 	}
 	for rid := range written() {
-		if rid == "cursor:ev-own" || rid == "cursor:ev-own-old" || rid == "cursor:ev-b" || rid == "cursor:ev-before" {
+		if rid == "cursor-plugin:ev-own" || rid == "cursor-plugin:ev-own-old" || rid == "cursor-plugin:ev-b" || rid == "cursor-plugin:ev-before" {
 			t.Fatalf("%s written", rid)
 		}
 	}
@@ -209,7 +212,7 @@ func TestOutsideCallsSettled(t *testing.T) {
 			served[rid] = true
 		}
 	}
-	if len(served) != 2 || !served["cursor:ev-own"] || !served["cursor:ev-own-old"] {
+	if len(served) != 2 || !served["cursor-plugin:ev-own"] || !served["cursor-plugin:ev-own-old"] {
 		t.Fatalf("served %v", served)
 	}
 	// the first went 30 days back, for the plugin's own; the next from

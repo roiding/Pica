@@ -252,8 +252,9 @@ func TestCustomFeedFallsBackToGitHub(t *testing.T) {
 	}
 }
 
-// A feed that names its files on the site gets their github.com address
-// too, so a network without the site downloads them from GitHub.
+// A custom feed that names its files on Pica's releases page gets their
+// github.com address too, so a network without the feed downloads them
+// from GitHub.
 func TestFeedFilesGetTheirGitHubAddress(t *testing.T) {
 	rel := &Release{Version: "0.1.4000", Assets: map[string]Asset{
 		"a": {URL: Site + "/dl/v0.1.4000/a"},

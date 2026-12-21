@@ -14,14 +14,14 @@ import (
 // GitHub's API route to a release's file. github.com's download address
 // (…/releases/download/<tag>/<file>) can answer 504 on every try while
 // the same file is served through the API: on 2026-11-08 github.com gave
-// 504 for every magpie release's file for hours, while
+// 504 for every Pica release's file for hours, while
 // api.github.com/repos/<owner>/<repo>/releases/assets/<id>, asked with
 // Accept: application/octet-stream, redirected to the file at once. A
 // download whose github.com address is busy goes on there (download): the
 // same bytes, checked against the feed's hash, and on the Mac against the
 // installed app's team, exactly as before. A mirror the user gave keeps
-// precedence: through one, no API route is tried. A file the feed names
-// on the site's R2 goes on to its github.com address (Asset.GitHub) first.
+// precedence: through one, no API route is tried. A custom feed's copy
+// goes on to its github.com address (Asset.GitHub) first.
 
 // githubWeb and githubAPI are GitHub's addresses; vars for tests.
 var (
@@ -29,7 +29,7 @@ var (
 	githubAPI = "https://api.github.com"
 )
 
-// apiRoute is the API address of a's file: the feed's (Asset.API), else
+// apiRoute is the API address of a's file: a custom feed's (Asset.API), else
 // the one GitHub's API lists for the release a.GitHub (or a.URL) names. "" with a nil
 // error when a's file isn't on GitHub (a test's server, a feed pointed
 // elsewhere).

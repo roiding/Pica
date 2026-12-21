@@ -1,17 +1,17 @@
 package update
 
-// An update pushed from another magpie (KaCli on Discord: "本机网络质量好
-// 但是上游网络不太行…从本地推给远程一个升级包"). A magpie whose own link
-// to GitHub is good downloads the release file a Remote magpie installs
+// An update pushed from another Pica (KaCli on Discord: "本机网络质量好
+// 但是上游网络不太行…从本地推给远程一个升级包"). A Pica whose own link
+// to GitHub is good downloads the release file a Remote Pica installs
 // from, for that computer's system, and sends it there with the release's
 // signed checksum list, its signature and the GitHub build attestation
 // bundles it found.
 //
-// The magpie that takes it trusts the sender no more than a mirror
+// The Pica that takes it trusts the sender no more than a mirror
 // (mirror.go): it checks what comes as it checks a download from the
 // feed. The signature over the checksum list must hold against the key
 // built in (signed.go), whatever MAGPIE_UPDATE_FEED says, as there is no
-// feed of the user's own here to excuse an unsigned release; the file
+// custom feed here to excuse an unsigned release; the file
 // must be named in that list, be the one this magpie installs from, and
 // hash to the signed checksum; the version must be newer than the one it
 // runs; bundles sent must attest the signed checksum (attest.go), and none

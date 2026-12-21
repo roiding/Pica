@@ -2911,7 +2911,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 			// masked by the magpie that passed it on (serve)
 			r = withMaskedAs(r, fp)
 		} else {
-			rw, b, done, hits, err := redactedHits(maskedFor(r.Context(), p, model, isGroup, ms), w, body)
+			rw, b, done, _, err := redactedHits(maskedFor(r.Context(), p, model, isGroup, ms), w, body)
 			if err != nil {
 				writeError(w, provider.Anthropic, maskStatus(err), err.Error())
 				return
@@ -4663,7 +4663,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	plannedCs, plannedOrder := slices.Clone(cands), pl.order
 	routeTarget := gwmw.Target{Agent: agent, Protocol: string(from)}
 	caller := access.Caller(r.Context())
-	if isGroup && g != nil {
+	if isGroup {
 		routeTarget.Group = provider.GroupPrefix + g.ID
 	}
 	if caller.KeyID != "" {

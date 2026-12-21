@@ -191,35 +191,29 @@ func TestAttestationUnknownIsNotVerified(t *testing.T) {
 }
 
 func TestAttestationOnlyWhereItIsOwed(t *testing.T) {
-	asks := attestServer(t, 404, nil)
-	// a file from before attestations asks nothing
+	asks := attestServer(t, 200, attestFixture(t))
+	// a legacy signed file asks GitHub; an unmarked file and a custom feed
+	// check nothing
+	t.Setenv("MAGPIE_UPDATE_FEED", "")
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums}, "f"); err != nil {
 		t.Fatal(err)
 	}
 	if n := atomic.LoadInt32(asks); n != 0 {
 		t.Fatalf("asked GitHub %d times for an unmarked file", n)
 	}
-	// a test's own feed checks nothing, even when marked
+	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
+		t.Fatal(err)
+	}
+	if n := atomic.LoadInt32(asks); n != 1 {
+		t.Fatalf("asked GitHub %d times for a signed file", n)
+	}
 	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1")
+	atomic.StoreInt32(asks, 0)
 	if err := attestedFile(context.Background(), Asset{SHA256: attestedSums, attest: true}, "f"); err != nil {
 		t.Fatal(err)
 	}
 	if n := atomic.LoadInt32(asks); n != 0 {
 		t.Fatalf("asked GitHub %d times for a test feed", n)
-	}
-}
-
-// Pica releases are trusted through GitHub's asset digests, not the
-// legacy Magpie build-attestation requirement.
-func TestVerifyDoesNotMarkPicaAssetsForLegacyAttestation(t *testing.T) {
-	rel := &Release{Version: "0.1.4000", Assets: map[string]Asset{
-		"a": {SHA256: strings.Repeat("ab", 32)},
-	}}
-	if err := rel.verify(); err != nil {
-		t.Fatal(err)
-	}
-	if rel.Assets["a"].attest {
-		t.Fatal("Pica's digest-verified asset was marked for legacy Magpie attestation")
 	}
 }
 

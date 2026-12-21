@@ -43,7 +43,8 @@ import (
 	"github.com/yetone/magpie/internal/winarm"
 )
 
-// Site is Pica's GitHub releases page.
+// Site is Pica's GitHub releases page. No first-party download site is
+// part of the update path; a custom feed is the only alternative source.
 const Site = "https://github.com/roiding/Pica/releases"
 
 // Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
@@ -1427,7 +1428,7 @@ func download(ctx context.Context, a Asset, path string) error {
 	if a.SHA256 == "" {
 		return errors.New("the release lists no checksum for " + filepath.Base(path))
 	}
-	// a file another Magpie pushed to this one (push.go), and nothing else
+	// a file another Pica pushed to this one (push.go), and nothing else
 	if p, ok := ctx.Value(pushedKey{}).(pushedFile); ok {
 		return takePushed(ctx, p, a, path)
 	}
@@ -1440,24 +1441,22 @@ func download(ctx context.Context, a Asset, path string) error {
 	if err := clearFile(path); err != nil {
 		return err
 	}
-	// another Magpie this one uses, when it has the file (upstream.go):
+	// another Pica this one uses, when it has the file (upstream.go):
 	// its bytes are checked against the same signed checksum
 	if fromUpstream(ctx, a, path) {
 		return nil
 	}
 	var err error
-	// the tries go to a's own address, then, once it answered busy,
-	// timed out, stalled or couldn't be resolved, or for the
-	// last tries after connections that broke, to the routes after it:
-	// github.com's address of a file the feed names elsewhere (GitHub,
-	// through the user's mirror when one is set), then GitHub's API
-	// route (apiroute.go), never through a mirror.
+	// The tries go to a's own address first — a custom feed's copy when
+	// one is configured, github.com's when there is none. Once it answers
+	// busy, times out, stalls or can't be resolved, or for the last tries
+	// after connections that broke, go on to the routes after it:
+	// github.com's address of a file a custom feed names elsewhere (through
+	// the user's mirror when one is set), then GitHub's API route
+	// (apiroute.go), never through a mirror.
 	on, viaAPI := a, false
 	toGitHub := a.GitHub != "" && a.GitHub != a.URL
 	toAPI := mirrorOf(ctx) == ""
-	if toGitHub {
-		on.URL, toGitHub = a.GitHub, false
-	}
 	var before []string // each route left, and how it failed
 	for try := 0; try <= len(retryWaits); try++ {
 		if try > 0 {
@@ -1688,8 +1687,8 @@ func fetch(ctx context.Context, a Asset, path string) error {
 		}
 		if res.StatusCode == http.StatusPartialContent && have > 0 && !restarted && !strings.HasPrefix(res.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", have)) {
 			// a 206 that doesn't say it starts where it was asked to (a
-			// host whose Content-Range is bytes NaN-NaN/…, usemagpie.ai
-			// before 0.1.3733): what came can't be laid after what was kept,
+			// host whose Content-Range is bytes NaN-NaN/…): what came can't
+			// be laid after what was kept,
 			// so once more, whole
 			res.Body.Close()
 			have = 0
@@ -1825,9 +1824,9 @@ func StartBeside(exe string, window bool, view string) error {
 	return err
 }
 
-// githubAddresses gives each file the feed names on the site its
-// github.com address, where download goes on when the site's can't be
-// reached; the hash it is checked against is the same.
+// githubAddresses gives each file a custom feed names on Pica's releases
+// page its github.com address, where download goes on when the feed's
+// copy can't be reached; the hash it is checked against is the same.
 func (rel *Release) githubAddresses() {
 	for name, a := range rel.Assets {
 		if a.GitHub != "" || rel.Version == "" || !strings.HasPrefix(a.URL, Site+"/") {

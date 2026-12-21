@@ -151,7 +151,7 @@ func TestDownloadResumedFileIsStillChecked(t *testing.T) {
 	}
 }
 
-// A 206 whose Content-Range doesn't start where the ask did (usemagpie.ai
+// A 206 whose Content-Range doesn't start where the ask did (a host that
 // sent "bytes NaN-NaN/n", JohnnyN70389377 on X) is not laid after what was
 // kept and is not a failure: the file is asked for whole.
 func TestDownloadBadContentRangeIsFetchedWhole(t *testing.T) {

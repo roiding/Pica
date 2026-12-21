@@ -1491,19 +1491,28 @@ function mergeRouteFields(out, from) {
 
 function routeFieldsOf(provider, fields) {
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) return {}
-  const common = {}
   const named = {}
   if (isFieldMap(fields)) {
     for (const [key, value] of Object.entries(fields)) mergeRouteFields(named[key] ??= {}, value)
     return named
   }
-  const commonAlias = fields[""] ?? fields.common ?? fields.provider
-  mergeRouteFields(common, commonAlias)
+  const alias = isFieldMap(fields[""]) ? fields[""] : isFieldMap(fields.common) ? fields.common : isFieldMap(fields.provider) ? fields.provider : undefined
+  const common = {}
   for (const [name, value] of Object.entries(fields)) {
     if (name === "" || name === "common" || name === "provider") continue
-    const model = name === "model" ? fields.model : value
-    if (isFieldMap(model)) mergeRouteFields(named[name] ??= {}, model)
-    else if (value !== undefined) common[name] = value
+    if (name === "model") {
+      if (isFieldMap(value)) mergeRouteFields(named[""] ??= {}, value)
+      else if (value !== undefined) common[name] = value
+      continue
+    }
+    if (isFieldMap(value)) {
+      if (!alias || !isFieldMap(alias[name])) mergeRouteFields(named[name] ??= {}, value)
+    } else if (value !== undefined) {
+      common[name] = value
+    }
+  }
+  for (const [name, value] of Object.entries(alias ?? {})) {
+    if (!isFieldMap(value)) common[name] = value
   }
   return Object.keys(common).length ? { "": common, ...named } : named
 }
@@ -3660,7 +3669,7 @@ async function apiKey({ provider, method, inputs, key, account, again, proxy }, 
   }
   const r = await signingIn(signal, proxy ?? "", provider, at, () => m.authorize(inputs ?? {}, { signal }))
   if (signal?.aborted) throw abortedSignIn()
-  if (!r || r.type !== "success") return failed(r)
+  if (!r || (r.type !== "success" && r.type !== "api")) return failed(r)
   // nothing to keep: no key typed, and the plugin's authorize gave none
   if (!("key" in r) && !("refresh" in r) && !key) return { ok: false, error: `${provider}'s sign-in gave no key` }
   return { ok: true, ...(await save(provider, at, r, inputs, key, method, to)) }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,6 +46,12 @@ func maskingFor(ctx context.Context) (context.Context, gwmw.Masker, error) {
 	}
 	m, err := gwmw.Masking(redactionWanted())
 	return ctx, m, err
+}
+
+type agentTurnKey struct{}
+
+func agentTurn(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), agentTurnKey{}, true))
 }
 
 // redacted masks a request's secrets, as the settings say, before it goes

@@ -25,19 +25,18 @@ import (
 // releaseRepo is where releases are published.
 const releaseRepo = "roiding/Pica"
 
-// feedWait bounds the optional feed used by tests before GitHub is tried.
-// A var for tests.
+// feedWait bounds a custom feed before GitHub is tried. A var for tests.
 var feedWait = 20 * time.Second
 
 // maxSmall bounds SHA256SUMS and its signature.
 const maxSmall = 1 << 20
 
-// fallsBack says whether a failed configured feed goes on to GitHub.
+// fallsBack says whether a failed custom feed goes on to GitHub.
 func fallsBack(ctx context.Context) bool {
 	return ctx.Err() == nil && Feed() != ""
 }
 
-// githubOnly says whether the release is read from GitHub alone.
+// githubOnly says whether no custom feed is configured.
 func githubOnly() bool {
 	return Feed() == ""
 }

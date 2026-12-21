@@ -105,7 +105,8 @@ func TestSignedByOtherKeyRefused(t *testing.T) {
 }
 
 // A Pica release is unsigned and every installable asset must carry the
-// SHA-256 digest GitHub's API gives.
+// SHA-256 digest GitHub's API gives. A legacy signed list marks files
+// after firstAttested for the build-attestation check.
 func TestUnsignedReleaseNeedsGitHubDigests(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	rel := &Release{Version: "0.1.4000", Assets: map[string]Asset{
@@ -128,6 +129,28 @@ func TestUnsignedReleaseNeedsGitHubDigests(t *testing.T) {
 				t.Fatal("accepted a release without valid GitHub digests")
 			}
 		})
+	}
+}
+
+// Release.verify marks the files of signed releases that carry
+// attestations; Pica's digest-verified releases carry none.
+func TestVerifyMarksAttestedReleases(t *testing.T) {
+	rel := signedRelease(t, firstAttested, map[string]string{"a": "1"})
+	if err := rel.verify(); err != nil || !rel.Assets["a"].attest {
+		t.Fatalf("%v %+v", err, rel.Assets["a"])
+	}
+	rel = signedRelease(t, "0.1.3890", map[string]string{"a": "1"})
+	if err := rel.verify(); err != nil || rel.Assets["a"].attest {
+		t.Fatalf("%v %+v", err, rel.Assets["a"])
+	}
+	rel = &Release{Version: "0.1.4000", Assets: map[string]Asset{
+		"a": {SHA256: strings.Repeat("ab", 32)},
+	}}
+	if err := rel.verify(); err != nil {
+		t.Fatal(err)
+	}
+	if rel.Assets["a"].attest {
+		t.Fatal("Pica's digest-verified asset was marked for legacy attestation")
 	}
 }
 

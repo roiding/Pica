@@ -66,22 +66,19 @@ import (
 // Someone who can only drop the API call downgrades an update to the
 // ed25519 check, never below it.
 //
-// Where the bundles come from (ArcticLampyrid on X): a file the feed names
-// on the site (usemagpie.ai/files/<tag>/<file>, a copy on R2) has its
-// release's bundles asked of the same place first,
-// /files/<tag>/attestations.jsonl, a bundle to a line, which the site's
-// cron copies from this API (site/files.js). The site is only transport:
-// its bundles go through the same verifyBundle, against the same embedded
-// root, identity and signed digest, so it can't make a bad one pass.
-//   - The site has none (a tag pruned from R2 redirects to GitHub, whose
-//     release has no such asset; a redirect is not followed), can't be
-//     reached, or sends no bundle: a miss, and the API is asked as before.
-//   - The site's bundles fail: the API is asked too, and a valid bundle
-//     there is enough. When the API can't be read, or Settings' update
-//     source is the site alone, that is a refusal, not unknown: a bundle
-//     was had and failed.
-//   - Settings' update source is GitHub: the file comes from github.com,
-//     and so do its bundles, from the API alone.
+// Where legacy bundles come from: a signed release whose file address is
+// on Pica's releases page can have its bundles beside it on the same host
+// at /files/<tag>/attestations.jsonl, one bundle to a line. That host is
+// only transport: its bundles go through the same verifyBundle, against
+// the same embedded root, identity and signed digest, so it can't make a
+// bad one pass. Pica's GitHub-digest releases take none of this path.
+//   - That host has none (a pruned tag redirects to GitHub, whose release
+//     has no such asset; a redirect is not followed), can't be reached,
+//     or sends no bundle: a miss, and the API is asked as before.
+//   - Bundles from there fail: the API is asked too, and a valid bundle
+//     there is enough. When the API can't be read, that is a refusal, not
+//     unknown: a bundle was had and failed.
+//   - A file comes from github.com: so do its bundles, from the API alone.
 
 // attestRepo is the legacy Magpie repository whose attestations are
 // accepted on a signed release. Pica's own releases do not require them.
@@ -93,8 +90,8 @@ var attestRootJSON []byte
 // attestAPI is the address of the attestation API; a var for tests.
 var attestAPI = "https://api.github.com"
 
-// attestSite is where a file the feed names on Site has its release's
-// bundles asked first; a var for tests.
+// attestSite is the bundle host of a legacy file named on Site; a var for
+// tests. Pica's GitHub releases never ask it.
 var attestSite = Site
 
 // siteBundles is the name of a release's bundles on the site

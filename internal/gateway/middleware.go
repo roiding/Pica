@@ -23,6 +23,7 @@ import (
 // search and vision stand-ins) go without them, as their replies are
 // magpie's to read.
 func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provider.Protocol, body []byte) {
+	r = agentTurn(r)
 	withGatewaySession(w, r)
 	// what came in, for the agent's request kept as it came: changed
 	// below (a hook, a middleware, a held conversation), it goes as

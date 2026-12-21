@@ -147,8 +147,8 @@ func TestMirrorKeepsPrecedenceOverTheAPIRoute(t *testing.T) {
 	}
 }
 
-// site is usemagpie.ai's /files, the release's copy on R2, answering
-// status on every try; it counts the asks.
+// site is a custom feed's copy of a release file, answering status on
+// every try; it counts the asks.
 func site(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var n atomic.Int32
@@ -160,16 +160,16 @@ func site(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 	return srv, &n
 }
 
-// onR2 is the feed's asset when the site holds the file: the site's
-// address, github.com's beside it.
+// onR2 is the feed's asset when the custom feed holds the file: the
+// feed's address, github.com's beside it.
 func (g *fakeGitHub) onR2(siteURL string) Asset {
 	a := g.asset0()
 	a.GitHub, a.URL = a.URL, siteURL+"/files/v0.1.9/pica.zip"
 	return a
 }
 
-// The site's copy failing, the download goes on from github.com's own
-// address: once, not after every try of the site's.
+// The custom feed's copy failing, the download goes on from github.com's
+// own address: once, not after every try of the feed's.
 func TestDownloadGoesToGitHubWhenTheSiteIsBusy(t *testing.T) {
 	g := newFakeGitHub(t)
 	g.directServes = true
@@ -186,8 +186,8 @@ func TestDownloadGoesToGitHubWhenTheSiteIsBusy(t *testing.T) {
 	}
 }
 
-// The site and github.com both busy: GitHub's API route, looked up from
-// the github.com address (the site's says nothing of the release).
+// The custom feed and github.com are both busy: GitHub's API route is
+// looked up from the github.com address (the feed says nothing of it).
 func TestDownloadGoesOnToTheAPIFromTheSite(t *testing.T) {
 	g := newFakeGitHub(t)
 	s, asked := site(t, http.StatusGatewayTimeout)
@@ -200,7 +200,7 @@ func TestDownloadGoesOnToTheAPIFromTheSite(t *testing.T) {
 	}
 }
 
-// Every route failing, the error names each, the site's first.
+// Every route failing, the error names each, the custom feed's first.
 func TestDownloadSaysEachRouteThatFailed(t *testing.T) {
 	g := newFakeGitHub(t)
 	g.served = []byte("not pica")

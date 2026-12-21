@@ -165,7 +165,7 @@ func TestPluginsCarried(t *testing.T) {
 	}
 	handed := 0
 	handOver = func(context.Context, bool) map[string]error { handed++; return nil }
-	added, failed := AddPlugins(context.Background(), withKeys)
+	added, failed := AddPluginState(context.Background(), withKeys)
 	// A path is relinked from its npm package and version, not its folder.
 	if len(failed) > 0 || !slices.Equal(added, []string{"@magpie-community/opencode-cursor-auth@0.3.0", "@me/my-plugin@2.3.4"}) ||
 		!slices.Equal(asked, added) {

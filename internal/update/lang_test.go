@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -32,8 +33,8 @@ func TestInLang(t *testing.T) {
 	}
 }
 
-// The feed and the notes are asked in the language, and whatever comes
-// back whole (a site from before it cut them) is cut here.
+// A custom release feed and a custom notes feed are asked in the
+// language, and whatever comes back whole is cut here.
 func TestFeedsAskInLang(t *testing.T) {
 	var asked []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +43,9 @@ func TestFeedsAskInLang(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{"releases": []Note{{Version: "0.1.604", Notes: twoNotes}, {Version: "0.1.603", Notes: "- three"}}})
 			return
 		}
-		json.NewEncoder(w).Encode(Release{Version: "0.1.604", Notes: twoNotes})
+		json.NewEncoder(w).Encode(Release{Version: "0.1.604", Notes: twoNotes, Assets: map[string]Asset{
+			BinaryAsset(): {URL: "https://asset.pica.invalid/" + BinaryAsset(), SHA256: strings.Repeat("ab", 32)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL+"/latest")

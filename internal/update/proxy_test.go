@@ -9,15 +9,16 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// The update feed and a release's download go through the proxy set in
-// Settings, as Pica's other requests do (#294): a network that reaches
-// usemagpie.ai and GitHub only through it gets its updates too.
+// A custom release feed and a release's download go through the proxy set
+// in Settings, as Pica's other requests do (#294): a network that reaches
+// the feed and GitHub only through it gets its updates too.
 func TestUpdateGoesThroughTheProxy(t *testing.T) {
 	h := t.TempDir()
 	t.Setenv("HOME", h)
@@ -85,7 +86,9 @@ func TestUpdateTakesItsOwnProxy(t *testing.T) {
 			mu.Lock()
 			hits[name]++
 			mu.Unlock()
-			json.NewEncoder(w).Encode(Release{Version: "9.9.9"})
+		json.NewEncoder(w).Encode(Release{Version: "9.9.9", Assets: map[string]Asset{
+			BinaryAsset(): {URL: "http://asset.pica.invalid/" + BinaryAsset(), SHA256: strings.Repeat("ab", 32)},
+		}})
 		}))
 	}
 	own, global, run := serve("own"), serve("global"), serve("run")

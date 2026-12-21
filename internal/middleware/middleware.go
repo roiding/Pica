@@ -239,7 +239,7 @@ func compile(e plugin.Entry, file string) (*mw, error) {
 		return nil, err
 	}
 	if !m.hasReq && !m.hasAcct && !m.hasProv && !m.hasEv && !m.hasResp && !m.hasAttempt && len(m.strats) == 0 && !m.hasUse {
-		return nil, errors.New("exports none of onRequest, onAccount, onProvider, onAttempt, onEvent, onResponse, strategies and onUsage")
+		return nil, errors.New("exports none of onRequest, onAccount, onProvider, onEvent, onResponse, strategies and onUsage")
 	}
 	if err := m.readFields(in); err != nil {
 		return nil, err
@@ -266,7 +266,7 @@ func (m *mw) readFields(in *inst) error {
 			if err != nil {
 				return fmt.Errorf("scope isn't readable: %w", err)
 			}
-			ok = true
+			ok = !v.IsUndefined()
 		}
 	}
 	if !ok || v.IsUndefined() {

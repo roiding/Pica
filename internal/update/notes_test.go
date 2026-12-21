@@ -37,7 +37,7 @@ func TestShowNotes(t *testing.T) {
 }
 
 func TestStripInstall(t *testing.T) {
-	md := "## Bug Fixes\n\n- Fixed a thing. (#464)\n\n### Install\n\nDownload from [usemagpie.ai](https://usemagpie.ai).\n\n- **macOS:** `magpie.dmg`\n"
+	md := "## Bug Fixes\n\n- Fixed a thing. (#464)\n\n### Install\n\nDownload from [Pica](https://github.com/roiding/Pica).\n\n- **macOS:** `Pica.dmg`\n"
 	if got, want := StripInstall(md), "## Bug Fixes\n\n- Fixed a thing. (#464)"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -51,7 +51,7 @@ func TestStripInstall(t *testing.T) {
 	}
 	// the Chinese notes' section is 安装 (#649), Japanese ones' インストール
 	for _, h := range []string{"安装", "インストール"} {
-		md = "## Bug Fixes\n\n- 修复了一件事。\n\n### " + h + "\n\n从 [usemagpie.ai](https://usemagpie.ai) 下载。"
+		md = "## Bug Fixes\n\n- 修复了一件事。\n\n### " + h + "\n\n从 [Pica](https://github.com/roiding/Pica) 下载。"
 		if got, want := StripInstall(md), "## Bug Fixes\n\n- 修复了一件事。"; got != want {
 			t.Errorf("%s: got %q, want %q", h, got, want)
 		}
@@ -108,7 +108,7 @@ func TestNotesBetween(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// tables=1: this app draws a table, so the site sends it as written
+	// tables=1: this app draws a table, so the custom feed sends it as written
 	if asked != "after=0.1.600&tables=1&upto=0.1.604" {
 		t.Errorf("asked %q", asked)
 	}
@@ -149,8 +149,8 @@ func TestNotesBetweenTotalPastTheCap(t *testing.T) {
 }
 
 // Settings' What's new can show this version and the 10, 20, 50 or 100
-// before it (Linka on Discord): the site is asked for that many alone, and
-// a site that sends more (from before it took a limit) is cut to them.
+// before it (Linka on Discord): a custom feed is asked for that many
+// alone, and a feed that sends more is cut to them.
 func TestNotesBack(t *testing.T) {
 	versions := func(ns []Note) []string {
 		out := []string{}
@@ -170,7 +170,7 @@ func TestNotesBack(t *testing.T) {
 	list[660-617].Notes = "## Install\n\nonly links" // 0.1.617: nothing left once Install is out
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.URL.RawQuery)
-		// a site from before limit: every release, whatever was asked
+		// a feed that ignores limit: every release, whatever was asked
 		json.NewEncoder(w).Encode(map[string]any{"releases": list})
 	}))
 	defer srv.Close()

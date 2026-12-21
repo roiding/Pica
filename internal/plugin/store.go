@@ -153,9 +153,12 @@ func pluginNameVersion(e Entry) (string, error) {
 	if at > 0 && e.Spec[:at] == name {
 		if version == "" {
 			version = e.Spec[at+1:]
-		} else if version != e.Spec[at+1:] {
+		} else if !exactVersion.MatchString(e.Spec[at+1:]) {
 			return "", errors.New("the backup names a version other than the spec")
 		}
+	}
+	if !exactVersion.MatchString(version) && at > 0 && e.Spec[:at] == name && exactVersion.MatchString(e.Spec[at+1:]) {
+		version = e.Spec[at+1:]
 	}
 	if !pkgName.MatchString(name) || version == "" || !exactVersion.MatchString(version) {
 		return "", errors.New("no exact npm package and version")

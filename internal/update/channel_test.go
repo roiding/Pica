@@ -26,8 +26,8 @@ func stableFor(t *testing.T, channel string) {
 	t.Cleanup(func() { settings.Save(before) })
 }
 
-// A configured custom feed still receives channel and lang in the query,
-// but Pica has one release stream: the response is not a channel pick.
+// A configured custom feed receives channel and lang in the query, but
+// Pica has one release stream: the response is not a channel pick.
 func TestLatestCustomFeedKeepsChannelAndLangQuery(t *testing.T) {
 	var (
 		mu    sync.Mutex

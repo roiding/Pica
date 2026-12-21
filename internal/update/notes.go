@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/source"
 )
 
@@ -29,7 +28,7 @@ type Note struct {
 
 // NotesFeed is where the notes of past releases are listed: a custom
 // notes feed, when one is configured. Pica reads release notes from the
-// GitHub API by default; MAGPIE_NOTES_FEED points it elsewhere.
+// GitHub API by default. MAGPIE_NOTES_FEED points them at a test feed.
 func NotesFeed() string {
 	if f := os.Getenv("MAGPIE_NOTES_FEED"); f != "" {
 		return f
@@ -37,18 +36,16 @@ func NotesFeed() string {
 	return notesFeed
 }
 
-// notesFeed is a custom notes feed; empty means the GitHub release list.
+// notesFeed is a custom notes feed; empty means GitHub's release list.
 var notesFeed = ""
 
-// ReleasePage is version's page on GitHub, where its notes are when the
-// site can't give them (#661).
+// ReleasePage is version's page on GitHub.
 func ReleasePage(version string) string {
 	return Site + "/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
 }
 
-// NotesBetween asks the site for the notes of every release after after
-// (none when "") up to and including upto, newest first, in lang (see
-// InLang).
+// NotesBetween asks for the notes of every release after after (none when
+// "") up to and including upto, newest first, in lang (see InLang).
 func NotesBetween(ctx context.Context, after, upto, lang string) ([]Note, error) {
 	notes, _, err := NotesBetweenTotal(ctx, after, upto, lang)
 	return notes, err
@@ -75,9 +72,9 @@ func NotesBetweenTotal(ctx context.Context, after, upto, lang string) ([]Note, i
 // Discord).
 var BackCounts = []int{10, 20, 50, 100}
 
-// NotesBack asks the site for the notes of upto and the n releases before
-// it, newest first, in lang. The site is asked for those alone (limit); one
-// from before it took a limit sends them all, and Back keeps n+1.
+// NotesBack asks for the notes of upto and the n releases before it,
+// newest first, in lang. A custom feed is asked for those alone (limit);
+// one from before it took a limit sends them all, and Back keeps n+1.
 func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, error) {
 	notes, err := askNotes(ctx, url.Values{"upto": {upto}, "limit": {strconv.Itoa(n + 1)}}, lang)
 	if err != nil {
@@ -86,27 +83,18 @@ func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, er
 	return Back(notes, upto, n), nil
 }
 
-// askNotes is the site's list for q, each release's notes in lang, and
-// GitHub's (githubNotes) when the site's fails on Automatic; on Settings'
-// GitHub only, GitHub's, and the site isn't asked.
+// askNotes reads a custom feed under MAGPIE_NOTES_FEED. With no custom
+// feed, GitHub's release list alone is read; a configured custom feed
+// that fails stays an error.
 func askNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
 	if NotesFeed() == "" {
 		return githubNotes(ctx, q, lang)
 	}
 	notes, err := siteNotes(ctx, q, lang)
-	// a custom notes feed failing falls back only when the release source
-	// is explicitly GitHub
-	if err != nil {
-		gh, gerr := githubNotes(ctx, q, lang)
-		if gerr != nil {
-			return nil, fmt.Errorf("%w; %w", err, gerr)
-		}
-		return gh, nil
-	}
 	return notes, err
 }
 
-// siteNotes is askNotes' list for q from the notes feed (NotesFeed).
+// siteNotes is askNotes' list for q from a custom notes feed (NotesFeed).
 func siteNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
 	sq := url.Values{}
 	for k, v := range q {
@@ -115,8 +103,8 @@ func siteNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
 	if lang != "" {
 		sq.Set("lang", lang)
 	}
-	// this app draws a markdown table; the site sends an app from before
-	// that (TABLES_FROM in site/worker.js) each row as a bullet
+	// this app draws a markdown table, so a custom feed written for an
+	// older build is asked not to send each row as a bullet
 	sq.Set("tables", "1")
 	req, err := http.NewRequestWithContext(ctx, "GET", NotesFeed()+"?"+sq.Encode(), nil)
 	if err != nil {
@@ -143,13 +131,13 @@ func siteNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
 }
 
 // notesPages bounds the pages of GitHub's release list githubNotes reads
-// for one ask: a hundred releases a page, about a day of magpie, out of
-// the 60 asks an hour GitHub's API gives a computer without a sign-in. A
-// range that reaches further back is cut there, and What's new falls back
-// to the release's own notes. A var for tests.
+// for one ask: a hundred releases a page, out of the 60 asks an hour
+// GitHub's API gives a computer without a sign-in. A range that reaches
+// further back is cut there, and What's new falls back to the release's
+// own notes. A var for tests.
 var notesPages = 6
 
-// githubNotes is askNotes' list for q from yetone/magpie-releases' release
+// githubNotes is askNotes' list for q from roiding/Pica's release
 // list on GitHub's API, newest first: the releases up to q's upto, after
 // its after, at most its limit. A page that fails after the first ends
 // the list with what was read.
@@ -257,7 +245,7 @@ func withLang(feed, lang string) string {
 	return u.String()
 }
 
-// MaxNotes is how many releases' notes are shown at most: magpie releases
+// MaxNotes is how many releases' notes are shown at most: Pica releases
 // often, and a long-unopened one would have pages of them.
 const MaxNotes = 40
 
@@ -275,16 +263,9 @@ func MostNotes() int {
 	return MaxNotes
 }
 
-// Channel is Settings' Update channel: settings.UpdateStable, the update
-// feed asked for a version a week, the newest that had been out three days
-// as the week began (Monday 00:00 UTC); settings.UpdateDaily, a version a
-// day, the newest out by 20:00 UTC that passed its tests (the Test run on
-// its commit) and has every file; either one with an urgent release (a
-// security hole, a ban risk, lost data) as soon as it is out. "" is every
-// version, and so is a value magpie doesn't know. usemagpie.ai chooses
-// both from the release list (site/worker.js, "The Stable channel" and
-// "The Daily channel"); a release is urgent when a line of its notes
-// starts with "**Urgent release:**".
+// Channel is Settings' Update channel. Pica publishes one release stream;
+// Stable and Daily both resolve GitHub's latest release, so a custom feed
+// sees the channel in its query but the release is never picked by it.
 func Channel() string {
 	switch c := settings.Shared().UpdateChannel; c {
 	case settings.UpdateStable, settings.UpdateDaily:
@@ -293,8 +274,8 @@ func Channel() string {
 	return ""
 }
 
-// Picked is whether the update feed picks the version (Stable or Daily)
-// rather than offering every one: only the site knows a picked release.
+// Picked is whether Settings names Stable or Daily, which no longer pick
+// a separate release.
 func Picked() bool { return Channel() != "" }
 
 // Stable is whether Settings' Update channel is Stable.
@@ -318,8 +299,7 @@ func withChannel(feed string) string {
 }
 
 // Between keeps the notes of the releases after after up to and including
-// upto, newest first, at most MostNotes; with after "" only upto's. Each
-// one's Install section is taken out, and one left empty is dropped.
+// upto, newest first, at most MostNotes; with after "" only upto's.
 func Between(notes []Note, after, upto string) []Note {
 	return capNotes(between(notes, after, upto))
 }

@@ -14,9 +14,9 @@ import (
 	"testing"
 )
 
-// The fixture is usemagpie.ai/files/v0.1.3986/attestations.jsonl as the
-// site served it on 2026-11-13, byte for byte: one bundle whose statement
-// names all 17 files of the release.
+// The fixture is a legacy release's attestations.jsonl on 2026-11-13,
+// byte for byte: one bundle whose statement names all 17 files of the
+// release. It stands in for a bundle host named by an old feed entry.
 const (
 	siteTag    = "v0.1.3986"
 	siteDigest = "55036e99a685f7ffa844124a4f5ded0a2dc8bc93edeb6b3b5449eb520d8ff1ed" // magpie-cli-android-arm64
@@ -31,20 +31,22 @@ func siteFixture(t *testing.T) []byte {
 	return b
 }
 
-// siteAsset is a file the feed names on the site, as the feed gives it.
+// siteAsset is a signed legacy file whose address is on Site, as an old
+// feed gives it.
 func siteAsset(digest string) Asset {
 	return Asset{URL: Site + "/files/" + siteTag + "/magpie-cli-android-arm64", SHA256: digest, attest: true}
 }
 
-// siteServer stands in for usemagpie.ai's /files/<tag>/attestations.jsonl:
-// it answers with handler, counts the asks and points the updater at it.
+// siteServer stands in for the legacy /files/<tag>/attestations.jsonl
+// host: it answers with handler, counts the asks and points the updater
+// at it. The real host is unreachable in tests.
 func siteServer(t *testing.T, handler http.HandlerFunc) *int32 {
 	t.Helper()
 	var asks int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&asks, 1)
 		if r.URL.Path != "/files/"+siteTag+"/attestations.jsonl" {
-			t.Errorf("asked the site for %s", r.URL.Path)
+			t.Errorf("asked the bundle host for %s", r.URL.Path)
 		}
 		handler(w, r)
 	}))

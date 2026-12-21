@@ -9,17 +9,22 @@ import (
 	"strings"
 )
 
-// Legacy Magpie releases carry a signed SHA256SUMS list; Pica releases
-// use the SHA-256 digest GitHub computes for each asset and serves over
-// the API's TLS connection. Release.verify supports both: a release with
-// Signed is checked against the embedded Magpie key and the signed list
-// wins; an unsigned release must carry a valid digest for every
-// installable asset. MAGPIE_UPDATE_FEED is an explicitly configured test
-// feed, whose unsigned releases still need those digests.
+// A feed may carry a legacy signed SHA256SUMS list; Pica releases use the
+// SHA-256 digest GitHub computes for each asset and serves over the API's
+// TLS connection. Release.verify supports both: a release with Signed is
+// checked against the embedded key and the signed list wins; an unsigned
+// release must carry a valid digest for every installable asset.
+// MAGPIE_UPDATE_FEED is an explicitly configured custom feed, whose
+// unsigned releases still need those digests.
 //
 // signingKey is the public half (base64, raw 32 bytes) of the release
 // signing key. A var for tests.
 var signingKey = "3XuYQEohIRDF+zxGQry1iXGZ1cfKYFX3vsST6GSSbYQ="
+
+// firstAttested is the first signed release whose files carry a GitHub
+// build attestation. Unsigned Pica releases are verified by GitHub's
+// asset digest alone and carry none.
+const firstAttested = "0.1.3891"
 
 // Signed is a release's SHA256SUMS as published and its ed25519 signature
 // (base64).
@@ -82,6 +87,7 @@ func (rel *Release) verify() error {
 			return fmt.Errorf("release %s: the feed's checksum for %s is not the signed one; not installed", rel.Version, name)
 		}
 		a.SHA256 = want
+		a.attest = !Newer(firstAttested, rel.Version)
 		rel.Assets[name] = a
 	}
 	return nil

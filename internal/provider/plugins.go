@@ -197,18 +197,17 @@ func (p Provider) RoutingFields(model string, names []string) map[string]any {
 			}
 		}
 	}
+	modelIDs := []string{model}
+	if matched != nil {
+		modelIDs = append(modelIDs, matched.ID, matched.APIID)
+		modelIDs = append(modelIDs, matched.Former...)
+		modelIDs = append(modelIDs, matched.Also...)
+	}
 	apply := func(fields map[string]map[string]any) {
 		merge(fields[""])
-		if matched != nil {
-			for _, id := range matched.Former {
-				merge(fields[id])
-			}
-			if matched.APIID != "" {
-				merge(fields[matched.APIID])
-			}
-			merge(fields[matched.ID])
+		for _, id := range modelIDs {
+			merge(fields[id])
 		}
-		merge(fields[model])
 	}
 	if pp != nil {
 		apply(pp.RouteFields)

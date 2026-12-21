@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -107,48 +106,30 @@ func TestGitHubNotesByDefault(t *testing.T) {
 	}
 }
 
-// A configured notes feed is used while it answers and falls back to
-// GitHub's release list when unavailable.
-func TestCustomNotesFeedFallsBackToGitHub(t *testing.T) {
-	w := newFallbackWorld(t, "0.1.4000")
-	w.notes = [][]ghRelease{{
-		{Tag: "v0.1.4003", Body: "en 4003"},
-		{Tag: "v0.1.4002", Body: "en 4002"},
-		{Tag: "v0.1.4001", Body: "en 4001"},
-	}}
-	var status atomic.Int32
-	status.Store(http.StatusOK)
-	var siteHits atomic.Int32
-	site := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		siteHits.Add(1)
-		rw.WriteHeader(int(status.Load()))
-		rw.Write([]byte(`{"releases":[{"version":"0.1.4003","notes":"site 4003"}]}`))
-	}))
-	t.Cleanup(site.Close)
+// A configured custom notes feed is used in place of GitHub's release
+// list, with no first-party notes service behind it.
+func TestCustomNotesFeed(t *testing.T) {
 	t.Setenv("MAGPIE_NOTES_FEED", "")
-	old := notesFeed
-	notesFeed = site.URL + "/api/notes"
-	t.Cleanup(func() { notesFeed = old })
 
-	notes, err := NotesBetween(context.Background(), "0.1.4001", "0.1.4003", "en")
-	if err != nil || len(notes) != 1 || notes[0].Notes != "site 4003" || w.listHits.Load() != 0 {
-		t.Fatalf("site up: err %v, notes %+v, GitHub asked %d", err, notes, w.listHits.Load())
-	}
-
-	status.Store(http.StatusServiceUnavailable)
-	notes, err = NotesBetween(context.Background(), "0.1.4001", "0.1.4003", "en")
-	if err != nil || len(notes) != 2 || notes[0].Notes != "en 4003" || w.listHits.Load() == 0 {
-		t.Fatalf("site down on GitHub only: err %v, notes %+v, GitHub asked %d", err, notes, w.listHits.Load())
-	}
-
-	// A healthy custom feed supplies notes instead of GitHub.
-	status.Store(http.StatusOK)
-	w.listHits.Store(0)
-	notes, err = NotesBetween(context.Background(), "0.1.4001", "0.1.4003", "en")
-	if err != nil || len(notes) != 1 || notes[0].Notes != "site 4003" || w.listHits.Load() != 0 {
-		t.Fatalf("site up: err %v, notes %+v, GitHub asked %d", err, notes, w.listHits.Load())
-	}
-	if siteHits.Load() == 0 {
-		t.Fatal("the custom notes feed was never asked")
+	for _, code := range []int{http.StatusOK, http.StatusNotFound} {
+		var feedHits atomic.Int32
+		feed := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			feedHits.Add(1)
+			rw.WriteHeader(code)
+			rw.Write([]byte(`{"releases":[{"version":"0.1.4003","notes":"custom 4003"}]}`))
+		}))
+		t.Setenv("MAGPIE_NOTES_FEED", feed.URL+"/api/notes")
+		notes, err := NotesBetween(context.Background(), "0.1.4001", "0.1.4003", "en")
+		feed.Close()
+		if code == http.StatusOK {
+			if err != nil || len(notes) != 1 || notes[0].Notes != "custom 4003" {
+				t.Fatalf("custom feed up: err %v, notes %+v", err, notes)
+			}
+		} else if err == nil {
+			t.Fatalf("custom feed down: err %v, notes %+v", err, notes)
+		}
+		if feedHits.Load() != 1 {
+			t.Fatalf("custom feed asked %d times, want 1", feedHits.Load())
+		}
 	}
 }
