@@ -9,13 +9,16 @@ import (
 
 // A switch of Antigravity's accounts, from the CLI or the GUI (both call
 // SwitchLogin), reordered the retired built-in's list, which nothing
-// reads: neither agy nor the Antigravity app moved, while magpie marked
-// the account active (#1762). It is agy-cli's switch now, which writes
-// the keyring entry both read.
+// reads: neither agy nor the Antigravity app moved, while Pica marked the
+// account active (#1762). It is agy-cli's switch now, which writes the
+// keyring entry both read.
 func TestSwitchAntigravityWritesAgysSignIn(t *testing.T) {
 	w := agyWorld(t, true)
 	if !BuiltinRetired("antigravity") {
 		t.Fatal("the built-in serves Antigravity here")
+	}
+	if id, err := AntigravitySwitchesAs(); err != nil || id != PluginID(agyCLIID) {
+		t.Fatalf("AntigravitySwitchesAs = %q, %v", id, err)
 	}
 	if err := SwitchLogin("antigravity", "b@x.com"); err != nil {
 		t.Fatal(err)
@@ -29,7 +32,7 @@ func TestSwitchAntigravityWritesAgysSignIn(t *testing.T) {
 }
 
 // With Only switch agy's sign-in off, a switch of Antigravity's accounts
-// would move magpie's list only: it is refused, naming how to turn it on,
+// would move Pica's list only: it is refused, naming how to turn it on,
 // and nothing changes.
 func TestSwitchAntigravityRefusedWithoutSwitchOnly(t *testing.T) {
 	w := agyWorld(t, true)

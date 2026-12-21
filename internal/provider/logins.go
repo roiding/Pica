@@ -1000,8 +1000,8 @@ func CodexSignInWho() string {
 }
 
 // CodexSignInListed is the models the account Codex is signed in to listed
-// when magpie last asked for its list (KeepAccountsListed), and when that
-// was; ok is false while none is kept. The Codex app's list beside the
+// when Pica last asked for its list, and when that was; ok is false while
+// none is kept. The Codex app's list beside the
 // sign-in (gateway.CodexDesktopCatalog) is the same backend's list for the
 // same account, asked apart: one older than this that lacks a model this
 // has is asked for again, or the app's picker went without a model

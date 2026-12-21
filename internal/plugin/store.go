@@ -114,11 +114,11 @@ func Described(e Entry) Entry {
 
 // InstallSources is where an entry kept with no package or repository is
 // installed from, in the order to try: the npm package it names at the
-// exact version installed, then the Git repository it was made from. A
-// package without an exact version is not guessed at: @latest may be
-// another release than the one backed up, and a path plugin's package.json
-// usually has no repository when it came from npm. An entry already named
-// by an npm package or Git spec has that spec alone.
+// exact version installed (a user's exact pin wins), then the Git repository
+// it was made from. A package without an exact version is not guessed at:
+// @latest may be another release than the one backed up, and a path plugin's
+// package.json usually has no repository when it came from npm. A Git spec
+// is kept as written; an npm tag uses the exact version recorded in backup.
 func InstallSources(e Entry) []string {
 	if !IsPath(e.Spec) {
 		if source, err := pluginNameVersion(e); err == nil {
@@ -138,11 +138,11 @@ func InstallSources(e Entry) []string {
 }
 
 // pluginNameVersion is the npm package and exact version an entry names,
-// as one source that can be installed. A spec that already pins a version
-// keeps that version when the backup has none: the version it was backed
-// up with is the one to install, not a tag bun resolves again. A spec that
-// pins a version of its own is otherwise left alone, so a user's pin is
-// not replaced by the version installed at the time of the backup.
+// as one source that can be installed. A spec that pins an exact version is
+// kept even when the backup names another: a user's pin is not replaced by
+// the version installed at the time of the backup. A tag spec uses the exact
+// version backed up with it, so bun does not resolve the tag to another
+// release. A package with no exact version is not guessed at.
 func pluginNameVersion(e Entry) (string, error) {
 	if IsPath(e.Spec) || IsGit(e.Spec) {
 		return "", errors.New("not an npm package")
@@ -151,14 +151,9 @@ func pluginNameVersion(e Entry) (string, error) {
 	version := e.Version
 	at := strings.LastIndex(e.Spec, "@")
 	if at > 0 && e.Spec[:at] == name {
-		if version == "" {
-			version = e.Spec[at+1:]
-		} else if !exactVersion.MatchString(e.Spec[at+1:]) {
-			return "", errors.New("the backup names a version other than the spec")
+		if specVersion := e.Spec[at+1:]; exactVersion.MatchString(specVersion) {
+			version = specVersion
 		}
-	}
-	if !exactVersion.MatchString(version) && at > 0 && e.Spec[:at] == name && exactVersion.MatchString(e.Spec[at+1:]) {
-		version = e.Spec[at+1:]
 	}
 	if !pkgName.MatchString(name) || version == "" || !exactVersion.MatchString(version) {
 		return "", errors.New("no exact npm package and version")

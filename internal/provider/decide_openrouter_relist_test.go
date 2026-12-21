@@ -15,17 +15,18 @@ import (
 )
 
 // OpenRouter's baseten/elephant-1 as its decisions list served it on
-// 2026-11-26 (added 10-21), cut to the fields magpie reads.
+// 2026-11-26 (added 10-21), cut to the fields Pica reads.
 const orElephant = `{"id":"baseten/elephant-1","canonical_slug":"baseten/elephant-1-20261021","name":"Baseten: Elephant 1","context_length":16384,"architecture":{"modality":"text+image->decisions","input_modalities":["text","image"],"output_modalities":["decisions"],"tokenizer":"Other","instruct_type":null},"pricing":{"prompt":"0.000000035","completion":"0"},"supported_parameters":[],"endpoints":["/api/alpha/decisions"]}`
 
 // coeo91 on Discord (11-26): baseten/elephant-1:free, picked by hand as a
-// routing classifier at the built-in OpenRouter, was refused 400 "is a
+// routing classifier at the OpenRouter relay, was refused 400 "is a
 // decisions model … Use the /api/alpha/decisions endpoint instead": the
-// list of OpenRouter's decision models magpie had was fetched once, before
+// list of OpenRouter's decision models Pica had was fetched once, before
 // OpenRouter added Elephant 1, so its variant was taken for a chat model.
-// The gateway's loop now fetches that list again once it is decideListAge
-// old; a fresh one isn't asked for, one that can't be had keeps the last,
-// and a provider switched off isn't asked.
+// The gateway's decision-list loop fetches that list again once it is
+// decideListAge old; a fresh one isn't asked for, one that can't be had
+// keeps the last, and a provider switched off isn't asked. No built-in
+// subscription account is read or polled by this path.
 func TestOpenRouterDecisionListFollowsOpenRouter(t *testing.T) {
 	isolate(t)
 	h := t.TempDir()
@@ -90,7 +91,7 @@ func TestOpenRouterDecisionListFollowsOpenRouter(t *testing.T) {
 		t.Fatal("the list before Elephant 1 already names it")
 	}
 
-	// OpenRouter adds Elephant 1; the list magpie has is a minute old
+	// OpenRouter adds Elephant 1; the list Pica has is a minute old
 	added.Store(true)
 	ctx := context.Background()
 	n := lists.Load()
@@ -134,9 +135,13 @@ func TestOpenRouterDecisionListFollowsOpenRouter(t *testing.T) {
 	}
 }
 
-// The gateway's loop asks for it by itself.
-func TestKeepAccountsListedRelistsDecisions(t *testing.T) {
+// The gateway's own decision-list loop asks for it by itself, without
+// starting any retired built-in account list polling.
+func TestKeepDecisionListsFreshRelistsDecisions(t *testing.T) {
 	isolate(t)
+	if decisionListFirst != 2*time.Minute || decisionListEvery != time.Hour || decideListAge != 6*time.Hour {
+		t.Fatalf("decision list schedule: first %s, every %s, age %s", decisionListFirst, decisionListEvery, decideListAge)
+	}
 	h := t.TempDir()
 	t.Setenv("HOME", h)
 	t.Setenv("USERPROFILE", h)
@@ -159,14 +164,14 @@ func TestKeepAccountsListedRelistsDecisions(t *testing.T) {
 		t.Fatal("no decisions list")
 	}
 
-	oldFirst, oldEvery, oldAge := accountRelistFirst, accountRelistEvery, decideListAge
-	accountRelistFirst, accountRelistEvery, decideListAge = time.Millisecond, time.Millisecond, 0
-	defer func() { accountRelistFirst, accountRelistEvery, decideListAge = oldFirst, oldEvery, oldAge }()
+	oldFirst, oldEvery, oldAge := decisionListFirst, decisionListEvery, decideListAge
+	decisionListFirst, decisionListEvery, decideListAge = time.Millisecond, time.Millisecond, 0
+	defer func() { decisionListFirst, decisionListEvery, decideListAge = oldFirst, oldEvery, oldAge }()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		KeepAccountsListed(ctx)
+		KeepDecisionListsFresh(ctx)
 	}()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {

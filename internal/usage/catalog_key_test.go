@@ -10,11 +10,10 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// A Claude account's model list fetches models.dev again every 45 minutes
-// (catalog.Asked), most often to the same bytes. Keyed on models.json's
-// mtime, each fetch dropped the request index and the file of it on disk,
-// and the next usage query read every session file again: ~15 s of CPU
-// over a long history. Only a catalog that changed may drop them.
+// A catalog refresh can return the same models.dev bytes. Keying on
+// models.json's mtime dropped the request index and its file on disk, and
+// the next Usage query read every session file again: ~15 s of CPU over a
+// long history. Only a catalog that changed may drop them.
 func TestRequestStateKeptAcrossACatalogFetchedAgain(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))

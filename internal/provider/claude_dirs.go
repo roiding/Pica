@@ -3,9 +3,9 @@ package provider
 // A saved Claude account in use beside the one Claude Code is signed in to
 // runs Claude Code in a config directory of its own (CLAUDE_CONFIG_DIR): its
 // sign-in is put there once, from logins.json, and from then on Claude Code
-// keeps it, refreshing it as it does its own. magpie never refreshes a
-// Claude sign-in nor asks Anthropic anything with one; it only reads back
-// what Claude Code left, so logins.json follows.
+// keeps it, refreshing it as it does its own. Pica does not refresh the
+// Claude sign-in by itself or ask Anthropic anything with one; it only reads
+// back what Claude Code left, so logins.json follows.
 
 import (
 	"bytes"
@@ -657,8 +657,8 @@ func claudeStandIn(ls []savedLogin) string {
 // signed-out one, it says to sign in again, and its token says why it
 // can't be used (claudeSavedDir). Never one still Held: Claude Code's own
 // sign-in, which it may have left on disk after a logout, and which would
-// then be served as if signed in (TestClaudeSignedOut). "" with no such
-// account saved.
+// then be served as if signed in (TestClaudeAllSignedOutStaysListed). "" with
+// no such account saved.
 func claudeListed(ls []savedLogin) string {
 	if u := claudeStandIn(ls); u != "" {
 		return u

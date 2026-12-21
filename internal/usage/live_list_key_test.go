@@ -8,11 +8,11 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// A provider's list is saved again on every start and each 45 minutes,
-// changed only in when it was fetched. Keyed on the file's mtime, each save
-// dropped the request index's chunks (and the file of them on disk) and
-// the priced summaries, so every start read the whole session history
-// again. Only a list that changed may drop them.
+// A provider's list can be saved again unchanged after a refresh, with only
+// its fetch time changed. Keyed on the file's mtime, each save dropped the
+// request index's chunks (and the file of them on disk) and the priced
+// summaries, so every start read the whole session history again. Only a
+// list that changed may drop them.
 func TestRequestStateKeptAcrossAListFetchedAgain(t *testing.T) {
 	pageHome(t)
 	now := holdClock(t, time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local))

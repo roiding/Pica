@@ -1,12 +1,8 @@
 package provider
 
-// Accounts: agents the user has signed in to, offered as providers.
-//
-// Claude Code, Codex CLI (ChatGPT), and Copilot logins are subscriptions with
-// models behind them. magpie reads the credentials the agent itself keeps on
-// disk or in the macOS Keychain, so every other agent can use those models
-// through the gateway. Nothing is stored twice: sign out of the agent and the
-// provider is gone.
+// Accounts are local agent identities kept for plugin/provider compatibility
+// and native-client integrations. Pica serves subscription providers through
+// plugins; saved built-in account records are not general gateway providers.
 
 import (
 	"bytes"
@@ -1257,7 +1253,7 @@ func refreshFailed(status int, agent, msg string) error {
 	return fmt.Errorf("%s token refresh failed (HTTP %d)", agent, status)
 }
 
-// Accounts lists the signed-in agents as providers.
+// Accounts lists provider accounts supplied by enabled plugins.
 func Accounts() []Provider {
 	return pluginAccounts()
 }

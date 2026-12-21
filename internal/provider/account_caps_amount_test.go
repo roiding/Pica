@@ -67,45 +67,49 @@ func TestWindowAmountCapHeld(t *testing.T) {
 	}
 }
 
-// An amount and a share on one window replace each other; 0 lifts the
-// amount; a bad amount is refused; settings keep it in lower case.
+// A window amount and a share on one window replace each other; 0 lifts
+// the amount; a bad amount is refused; settings keep it in lower case.
 func TestSetWindowAmount(t *testing.T) {
-	signIn(t) // me@example.com on codex
-	if err := SetWindowCap("codex", "me@example.com", "Weekly", 40); err != nil {
+	isolate(t)
+	const id = "amount-cap-relay"
+	if err := Save(Provider{ID: id, Name: "Amount Cap Relay", Chat: "https://amount.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowAmount("codex", "ME@example.com", []string{"Weekly"}, 300); err != nil {
+	if err := SetWindowCap(id, "me@example.com", "Weekly", 40); err != nil {
 		t.Fatal(err)
 	}
-	c := AccountCapsOf("codex", "me@example.com")
+	if err := SetWindowAmount(id, "ME@example.com", []string{"Weekly"}, 300); err != nil {
+		t.Fatal(err)
+	}
+	c := AccountCapsOf(id, "me@example.com")
 	if c.Amounts["weekly"] != 300 || c.Windows != nil {
 		t.Fatalf("the amount beside the week's own share: %+v", c)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "weekly", 50); err != nil {
+	if err := SetWindowCap(id, "me@example.com", "weekly", 50); err != nil {
 		t.Fatal(err)
 	}
-	c = AccountCapsOf("codex", "me@example.com")
+	c = AccountCapsOf(id, "me@example.com")
 	if c.Amounts != nil || c.Windows["weekly"] != 50 {
 		t.Fatalf("a share set over the amount: %+v", c)
 	}
-	if err := SetWindowAmount("codex", "me@example.com", []string{"weekly"}, 12.5); err != nil {
+	if err := SetWindowAmount(id, "me@example.com", []string{"weekly"}, 12.5); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []float64{-1, math.NaN(), math.Inf(1)} {
-		if err := SetWindowAmount("codex", "me@example.com", []string{"weekly"}, bad); err == nil {
+		if err := SetWindowAmount(id, "me@example.com", []string{"weekly"}, bad); err == nil {
 			t.Errorf("%v taken", bad)
 		}
 	}
-	if err := SetWindowAmount("codex", "me@example.com", []string{" "}, 10); err == nil {
+	if err := SetWindowAmount(id, "me@example.com", []string{" "}, 10); err == nil {
 		t.Error("a window with no name taken")
 	}
-	if p, _ := Find("codex"); p.AccountWindowAmounts["me@example.com"]["weekly"] != 12.5 {
+	if p, _ := Find(id); p.AccountWindowAmounts["me@example.com"]["weekly"] != 12.5 {
 		t.Fatalf("saved as %+v", p.AccountWindowAmounts)
 	}
-	if err := SetWindowAmount("codex", "me@example.com", []string{"weekly"}, 0); err != nil {
+	if err := SetWindowAmount(id, "me@example.com", []string{"weekly"}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find("codex"); p.AccountWindowAmounts != nil || p.AccountWindowCaps != nil {
+	if p, _ := Find(id); p.AccountWindowAmounts != nil || p.AccountWindowCaps != nil {
 		t.Fatalf("lifted, still %+v %+v", p.AccountWindowAmounts, p.AccountWindowCaps)
 	}
 	got := normalWindowAmounts(map[string]map[string]float64{"ME@Example.com": {" Weekly ": 5, "five": 0, "inf": math.Inf(1), "nan": math.NaN()}, "": {"x": 1}})

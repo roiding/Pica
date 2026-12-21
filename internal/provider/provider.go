@@ -1217,12 +1217,11 @@ func store(f file) error {
 	return nil
 }
 
-// All lists the configured providers in the order they were added, then
-// the signed-in agents. An entry in the file with no URL is only the
-// model picks for one of those accounts. A request that holds the catalog
-// (Hold) builds it once: each build reads every agent's sign-in, a keychain
-// item or a CLI's among them, and Codex's /models asked for it seven times
-// over, past the 5 s Codex waits for the list (#746).
+// All lists configured providers in their saved order, then plugin-only
+// accounts supplied by enabled plugins. An entry with no URL in providers.json is
+// only model picks for one of those accounts. A request holding the catalog
+// (Hold) builds the list once, and later readers reuse that build until an
+// input changes.
 func All() []Provider {
 	shared := sharedAll()
 	out := make([]Provider, len(shared))
@@ -1233,7 +1232,7 @@ func All() []Provider {
 }
 
 // sharedAll is All without its copies, only for reading: the providers a
-// request holds, less the accounts discovery off leaves out. Find, a
+// request holds, less plugin accounts discovery off leaves out. Find, a
 // model's price and a value resolved each copied every provider, every
 // account's keys and headers, to read one (~15 MB in 2 minutes of an
 // idle magpie with its window open).

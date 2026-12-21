@@ -1068,9 +1068,9 @@ func syncLock(ctx context.Context, onlyIfMissing bool) error {
 	}
 	// written whole through a rename: a reader never sees it half
 	// written, and a failed write keeps the last good copy. The same
-	// bytes again are only dated now: a Claude account's list asks for a
-	// fetch every 45 minutes (Asked), and each one forgot the parsed
-	// catalog and rewrote every agent's list for nothing changed.
+	// bytes again are only dated now: a repeated fetch used to forget the
+	// parsed catalog and rewrite every agent's list even when nothing
+	// changed.
 	changed, err := keepFetched(CachePath(), b)
 	if err != nil {
 		return err

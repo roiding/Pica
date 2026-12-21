@@ -1053,10 +1053,10 @@ func statKey(path string) string {
 }
 
 // liveListKey names a provider's fetched model list by what it holds
-// (catalog.LiveKey), not its mtime: the list is saved again, unchanged
-// but for its fetch time, on every start and every 45 minutes, and each
-// save dropped every chunk and summary built on it. A list that can't be
-// read is named by its stat, as before.
+// (catalog.LiveKey), not its mtime: a refresh can save the same list with
+// only its fetch time changed, and each save used to drop every chunk and
+// summary built on it. A list that can't be read is named by its stat, as
+// before.
 func liveListKey(id string) string {
 	p := catalog.LivePath(id)
 	if k, ok := catalog.LiveKey(id); ok {

@@ -1,10 +1,23 @@
 package middleware
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/yetone/magpie/internal/gwmw"
 )
+
+func TestScopeValuesAcceptsTypedAndJSONLists(t *testing.T) {
+	want := []string{"art", "voice"}
+	for name, raw := range map[string]any{
+		"typed": []string{" Art ", "", "VOICE"},
+		"json":  []any{" Art ", "", "VOICE", false},
+	} {
+		if got := scopeValues(raw); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}
 
 func TestScopeOptionsWatchOneAttempt(t *testing.T) {
 	s := scopeFromOptions(map[string]any{"scope": map[string]any{

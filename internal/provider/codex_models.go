@@ -616,9 +616,9 @@ func levelRank(e string) int {
 
 // codexSavedListAge is how old a saved account's list is before it is
 // asked for again, and codexSavedAtOnce how many of those one fetch of the
-// active account's list asks. The active account's list is asked every
-// accountListAge (KeepAccountsListed) as Codex asks its own; asking every
-// switched-on saved account's beside it each hour was a burst of N
+// active account's list asks. The active account's list is asked when Codex
+// asks its own. Asking every switched-on saved account's list beside it each
+// hour was a burst of N
 // /codex/models calls from one address for accounts no Codex was using
 // (the audit after owl's deactivated accounts, 10-30). A plan's models
 // change seldom: once a day, one account a look, so they drift apart.

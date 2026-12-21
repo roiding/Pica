@@ -1,25 +1,25 @@
 // Account discovery off (#1535, MaxHaiCom): with Settings → Privacy's
-// "Subscription accounts" off or MAGPIE_NO_ACCOUNTS=1, a legacy Pica build
-// reads no agent's sign-in — no
+// "Subscription accounts" off or MAGPIE_NO_ACCOUNTS=1, Pica reads no agent's
+// sign-in — no
 // ~/.claude/.credentials.json, ~/.codex/auth.json, Copilot, Cursor, Kiro,
 // Devin or other credential file, no Keychain or Secret Service item, and
-// no agent CLI asked who is signed in — and serves no subscription. API-key
-// providers work as before.
+// no agent CLI asked who is signed in. Plugin accounts are left out, except
+// for the keyless public-plugin path; API-key providers work as before.
 //
-// The gates sit at every source (the readers below Accounts, Logins,
-// usage, renewal, warm-up, session identities) and every sink that would
-// write a sign-in (switching, forgetting, sign-in, imports, moves onto
-// plugins), so a route that skips Accounts still reads nothing. What magpie
-// kept of its own (logins.json, plugin-auth.json) is left as it is, unread
+// The gates sit at every source (readers of native sign-ins, Accounts,
+// Logins, usage, renewal, warm-up, session identities) and every sink that
+// would write a sign-in (switching, forgetting, sign-in, imports, moves onto
+// plugins), so a route that skips Accounts still reads nothing. What Pica
+// keeps of its own (logins.json, plugin-auth.json) is left as it is, unread
 // and unwritten, and comes back when discovery is turned on again.
 // Middleware plugins and Pi extensions in the plugin host are not
 // subscriptions and run as before, and neither is a public plugin, one
 // whose every way in is keyless (publicPlugin): it holds no account of
 // the user's, so it is listed, signed in and served (lileo0668).
 //
-// Pica no longer signs in to built-in subscription accounts. The gates
-// below keep the built-in clients' saved accounts readable while retired
-// subscriptions are served only by their plugins.
+// Pica no longer discovers built-in subscription accounts as general
+// providers. Narrow native-client reads remain where their own integrations
+// need them; retired subscription providers are served by their plugins.
 
 package provider
 
@@ -37,8 +37,8 @@ var errAccountDiscoveryOff = errors.New("subscription accounts are off in Pica (
 func discoveryOff() bool { return settings.AccountDiscoveryOff() }
 
 // readAccountFile is os.ReadFile for an agent's credential file,
-// refused while discovery is off. It is kept for old-data readers; no
-// public Pica path reads built-in subscription accounts any more.
+// refused while discovery is off. It is kept for compatibility readers and
+// does not discover built-in subscriptions as general provider accounts.
 func readAccountFile(path string) ([]byte, error) {
 	if discoveryOff() {
 		return nil, errAccountDiscoveryOff

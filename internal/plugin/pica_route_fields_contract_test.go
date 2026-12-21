@@ -31,7 +31,11 @@ export const RouteFieldsPlugin = async () => {
       methods: [{
         type: "api",
         label: "API key",
-        async authorize(inputs) { return {type: "api", key: inputs.key, routeFields: {"": {secret: inputs.secret, shape: {tier: 3}}}} },
+        async authorize(inputs) { return {type: "api", key: inputs.key, routeFields: {
+          "": {secret: inputs.secret, shape: {tier: 3}},
+          "api-one": {accountModel: inputs.secret},
+          opaque: {account: true},
+        }} },
       }],
     },
     config(cfg) {
@@ -102,8 +106,14 @@ func TestPicaRouteFieldsHostToProvider(t *testing.T) {
 	if !reflect.DeepEqual(p.Models[0].RouteFields, wantModel) {
 		t.Fatalf("model routeFields = %#v, want %#v", p.Models[0].RouteFields, wantModel)
 	}
-	wantAccountOne := map[string]map[string]any{"": {"secret": "account-one", "shape": map[string]any{"tier": float64(3)}}}
-	wantAccountTwo := map[string]map[string]any{"": {"secret": "account-two", "shape": map[string]any{"tier": float64(3)}}}
+	wantAccountOne := map[string]map[string]any{
+		"":        {"secret": "account-one", "shape": map[string]any{"tier": float64(3)}, "opaque": map[string]any{"account": true}},
+		"api-one": {"accountModel": "account-one"},
+	}
+	wantAccountTwo := map[string]map[string]any{
+		"":        {"secret": "account-two", "shape": map[string]any{"tier": float64(3)}, "opaque": map[string]any{"account": true}},
+		"api-one": {"accountModel": "account-two"},
+	}
 	if len(p.Accounts) != 2 {
 		t.Fatalf("accounts = %+v", p.Accounts)
 	}
@@ -213,5 +223,213 @@ export const OldPlugin = async () => {
 	}
 	if _, has := models[0].(map[string]any)["routeFields"]; has {
 		t.Fatalf("old plugin's model JSON gained routeFields: %s", b)
+	}
+}
+
+func TestPicaRouteFieldsOpaqueObjectsStayFields(t *testing.T) {
+	sandbox(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-opaque-route-fields",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const source = `
+export const OpaquePlugin = async () => {
+  const fields = {"": {policy: {tier: 3}, limits: {rps: 2}, region: "cn"}}
+  return {
+    auth: {provider: "fakeco", methods: []},
+    config(cfg) {
+      cfg.provider.fakeco = {
+        name: "FakeCo",
+        api: "https://example.test",
+        routeFields: fields,
+        models: {"fake-1": {name: "Fake 1", id: "api-one"}},
+      }
+    },
+    models() {
+      return {"fake-1": {name: "Fake 1", id: "api-one", routeFields: fields}}
+    },
+  }
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := Add(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := Providers(ctx)
+	if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+		t.Fatalf("Providers = %+v, %v", ps, err)
+	}
+	want := map[string]any{"policy": map[string]any{"tier": float64(3)}, "limits": map[string]any{"rps": float64(2)}, "region": "cn"}
+	if got := ps[0].RouteFields[""]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("provider routeFields = %#v, want %#v", ps[0].RouteFields, want)
+	}
+	if got := ps[0].Models[0].RouteFields[""]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("model routeFields = %#v, want %#v", ps[0].Models[0].RouteFields, want)
+	}
+	for name := range ps[0].RouteFields {
+		if name != "" {
+			t.Fatalf("an opaque field was read as a model key: %q in %#v", name, ps[0].RouteFields)
+		}
+	}
+}
+
+func TestPicaRouteFieldsCommonAliases(t *testing.T) {
+	for _, alias := range []string{"common", "provider"} {
+		t.Run(alias, func(t *testing.T) {
+			sandbox(t)
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-route-fields-alias",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			source := `
+export const AliasPlugin = async () => ({
+  auth: {provider: "fakeco", methods: []},
+  config(cfg) {
+    cfg.provider.fakeco = {
+      name: "FakeCo",
+      api: "https://example.test",
+      routeFields: {"` + alias + `": {providerTier: 3}},
+      models: {"fake-1": {name: "Fake 1", id: "api-one"}},
+    }
+  },
+  models() {
+    return {"fake-1": {name: "Fake 1", id: "api-one", routeFields: {model: {modelTier: 4}}}}
+  },
+})
+`
+			if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if _, err := Add(ctx, dir); err != nil {
+				t.Fatal(err)
+			}
+			ps, err := Providers(ctx)
+			if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+				t.Fatalf("Providers = %+v, %v", ps, err)
+			}
+			wantProvider := map[string]map[string]any{"": {"providerTier": float64(3)}}
+			if !reflect.DeepEqual(ps[0].RouteFields, wantProvider) {
+				t.Fatalf("provider routeFields = %#v, want %#v", ps[0].RouteFields, wantProvider)
+			}
+			wantModel := map[string]map[string]any{"": {"modelTier": float64(4)}}
+			if !reflect.DeepEqual(ps[0].Models[0].RouteFields, wantModel) {
+				t.Fatalf("model routeFields = %#v, want %#v", ps[0].Models[0].RouteFields, wantModel)
+			}
+		})
+	}
+	t.Run("precedence", func(t *testing.T) {
+		sandbox(t)
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{
+  "name": "pica-route-fields-alias-precedence",
+  "version": "1.0.0",
+  "type": "module",
+  "magpie": {"provider": "./index.js"}
+}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		const source = `
+export const AliasPrecedencePlugin = async () => ({
+  auth: {provider: "fakeco", methods: []},
+  config(cfg) {
+    cfg.provider.fakeco = {
+      name: "FakeCo",
+      api: "https://example.test",
+      routeFields: {
+        common: {winner: "provider common"},
+        provider: {winner: "provider provider"},
+      },
+      models: {"fake-1": {name: "Fake 1", id: "api-one", routeFields: {
+        common: {winner: "model common"},
+        provider: {winner: "model provider"},
+        model: {winner: "model model"},
+      }}},
+    }
+  },
+})
+`
+		if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if _, err := Add(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+		ps, err := Providers(ctx)
+		if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+			t.Fatalf("Providers = %+v, %v", ps, err)
+		}
+		wantProvider := map[string]map[string]any{"": {"winner": "provider common"}}
+		if !reflect.DeepEqual(ps[0].RouteFields, wantProvider) {
+			t.Fatalf("provider routeFields = %#v, want %#v", ps[0].RouteFields, wantProvider)
+		}
+		wantModel := map[string]map[string]any{"": {"winner": "model common"}}
+		if !reflect.DeepEqual(ps[0].Models[0].RouteFields, wantModel) {
+			t.Fatalf("model routeFields = %#v, want %#v", ps[0].Models[0].RouteFields, wantModel)
+		}
+	})
+}
+
+func TestPicaModelsHookRouteFieldsMissingAndEmpty(t *testing.T) {
+	for name, declared := range map[string]bool{"missing": false, "empty": true} {
+		t.Run(name, func(t *testing.T) {
+			sandbox(t)
+			dir := picaRouteFieldsFixture(t)
+			path := filepath.Join(dir, "index.js")
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := ""
+			if declared {
+				fields = `routeFields: {},`
+			}
+			source := string(b) + `
+export const FieldsHook = async () => ({
+  models() { return {"fake-1": {name: "Fake 1", id: "api-one", former: ["old-one"], ` + fields + `}} },
+})
+`
+			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if _, err := Add(ctx, dir); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := APIKey(ctx, "fakeco", 0, map[string]string{"key": "k", "secret": "s"}, "k", NewAccount); err != nil {
+				t.Fatal(err)
+			}
+			ps, err := Providers(ctx)
+			if err != nil || len(ps) != 1 || len(ps[0].Models) != 1 {
+				t.Fatalf("Providers = %+v, %v", ps, err)
+			}
+			got := ps[0].Models[0].RouteFields
+			_, has := got[""]
+			if declared {
+				if len(got) != 0 || has {
+					t.Fatalf("hook's empty routeFields kept config fields: %#v", got)
+				}
+			} else if !has || len(got[""]) == 0 {
+				t.Fatalf("hook without routeFields lost config fields: %#v", got)
+			}
+		})
 	}
 }

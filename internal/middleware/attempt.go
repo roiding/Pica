@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/MoeForge/moejs"
+
 	"github.com/yetone/magpie/internal/gwmw"
 )
 
@@ -15,13 +17,11 @@ func (r *Run) Attempt(body []byte, to gwmw.To, attempt gwmw.Attempt, target gwmw
 		return gwmw.Repair{}
 	}
 	defer r.letGo()
-	b, _ := json.Marshal(to)
 	a, _ := json.Marshal(struct {
 		Status   int    `json:"status"`
 		Response []byte `json:"response,omitempty"`
 		Error    []byte `json:"error,omitempty"`
 	}{Status: attempt.Status, Response: attempt.Body, Error: attempt.Error})
-	tb, _ := json.Marshal(target)
 	for i, m := range r.set.list {
 		if !m.hasAttempt || r.out[i] {
 			continue
@@ -29,24 +29,14 @@ func (r *Run) Attempt(body []byte, to gwmw.To, attempt gwmw.Attempt, target gwmw
 		if !m.scope.watch(target) {
 			continue
 		}
-		in, ctx, err := r.acquire(i)
+		ctx, err := r.candidateCtx(i, to, target)
 		if err == nil {
+			in := r.insts[i]
 			realm := in.rt.Realm()
-			providerV, err := in.rt.ParseJSON(b)
+			var attemptV moejs.Value
+			attemptV, err = in.rt.ParseJSON(a)
 			if err == nil {
-				err = realm.SetV(ctx, realm.KeyFromGoString("provider"), providerV)
-			}
-			if err == nil {
-				attemptV, err := in.rt.ParseJSON(a)
-				if err == nil {
-					err = realm.SetV(ctx, realm.KeyFromGoString("attempt"), attemptV)
-				}
-			}
-			if err == nil {
-				targetV, err := in.rt.ParseJSON(tb)
-				if err == nil {
-					err = realm.SetV(ctx, realm.KeyFromGoString("target"), targetV)
-				}
+				err = realm.SetV(ctx, realm.KeyFromGoString("attempt"), attemptV)
 			}
 		}
 		if err != nil {

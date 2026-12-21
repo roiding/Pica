@@ -8,18 +8,37 @@ import (
 	"time"
 )
 
+const decimalCapID = "decimal-cap-relay"
+
+func decimalCapProvider(t *testing.T) Provider {
+	t.Helper()
+	p, err := Find(decimalCapID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *p
+}
+
+func decimalCapFixture(t *testing.T) {
+	t.Helper()
+	isolate(t)
+	if err := Save(Provider{ID: decimalCapID, Name: "Decimal Cap Relay", Chat: "https://cap.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A cap takes one decimal place (dzxx on Discord asked for 99.5 and
 // 99.9): an account capped at 99.9% of its windows is used at 99.5% and
 // held at 99.9%, not at 99%.
 func TestDecimalCapHeldAtItsShare(t *testing.T) {
-	signIn(t) // me@example.com on codex
-	if err := SetAccountCap("codex", "me@example.com", 99.9); err != nil {
+	decimalCapFixture(t)
+	if err := SetAccountCap(decimalCapID, "me@example.com", 99.9); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "5 hours", 99.5); err != nil {
+	if err := SetWindowCap(decimalCapID, "me@example.com", "5 hours", 99.5); err != nil {
 		t.Fatal(err)
 	}
-	c := AccountCapsOf("codex", "me@example.com")
+	c := AccountCapsOf(decimalCapID, "me@example.com")
 	if c.All != 99.9 {
 		t.Fatalf("the account's cap read as %v", c.All)
 	}
@@ -47,26 +66,26 @@ func TestDecimalCapHeldAtItsShare(t *testing.T) {
 	if h := read(99.5, 10).CapHeld("gpt-6", c, now); h == nil || h.Cap != 99.5 {
 		t.Fatalf("the five hours at 99.5%% of its 99.5%%: %+v", h)
 	}
-	if p, _ := Find("codex"); p.AccountCap("ME@example.com") != 99.9 {
+	if p, _ := Find(decimalCapID); p.AccountCap("ME@example.com") != 99.9 {
 		t.Fatalf("AccountCap: %v", p.AccountCap("me@example.com"))
 	}
-	all, wins := mustFind(t).CapShares()
+	all, wins := decimalCapProvider(t).CapShares()
 	if all["me@example.com"] != 99.9 || wins["me@example.com"]["5 hours"] != 99.5 {
 		t.Fatalf("CapShares: %v %v", all, wins)
 	}
 	// 0.1 is a cap, not none
-	if err := SetAccountCap("codex", "me@example.com", 0.1); err != nil {
+	if err := SetAccountCap(decimalCapID, "me@example.com", 0.1); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.All != 0.1 {
+	if c := AccountCapsOf(decimalCapID, "me@example.com"); c.All != 0.1 {
 		t.Fatalf("0.1 read as %v", c.All)
 	}
 	for _, bad := range []float64{0.05, 99.95, 100, 150, -1, 12.34} {
-		if err := SetAccountCap("codex", "me@example.com", bad); err == nil {
+		if err := SetAccountCap(decimalCapID, "me@example.com", bad); err == nil {
 			t.Errorf("%v taken", bad)
 		}
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.All != 0.1 {
+	if c := AccountCapsOf(decimalCapID, "me@example.com"); c.All != 0.1 {
 		t.Fatalf("a refused cap changed it: %v", c.All)
 	}
 	for in, want := range map[float64]string{70: "70", 99.9: "99.9", 0.1: "0.1", 5: "5"} {
@@ -76,17 +95,8 @@ func TestDecimalCapHeldAtItsShare(t *testing.T) {
 	}
 }
 
-func mustFind(t *testing.T) Provider {
-	t.Helper()
-	p, err := Find("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return *p
-}
-
-// olderBuild is providers.json as a magpie from before decimal caps reads
-// it: whole percents only, and none of the keys beside them.
+// olderBuild is providers.json as an older build reads it: whole percents
+// only, and none of the keys beside them.
 type olderBuild struct {
 	Providers []struct {
 		ID                string                    `json:"id"`
@@ -95,14 +105,14 @@ type olderBuild struct {
 	} `json:"providers"`
 }
 
-func codexIn(t *testing.T, f olderBuild) (map[string]int, map[string]map[string]int) {
+func capProviderIn(t *testing.T, f olderBuild) (map[string]int, map[string]map[string]int) {
 	t.Helper()
 	for _, p := range f.Providers {
-		if p.ID == "codex" {
+		if p.ID == decimalCapID {
 			return p.AccountCaps, p.AccountWindowCaps
 		}
 	}
-	t.Fatal("no codex in providers.json")
+	t.Fatalf("no %s in providers.json", decimalCapID)
 	return nil, nil
 }
 
@@ -111,11 +121,11 @@ func codexIn(t *testing.T, f olderBuild) (map[string]int, map[string]map[string]
 // its whole percent below it where an older build reads it, so that build
 // still parses the file and holds the account at 99%, never with no cap.
 func TestDecimalCapOlderBuildsRead(t *testing.T) {
-	signIn(t)
-	if err := SetAccountCap("codex", "me@example.com", 70); err != nil {
+	decimalCapFixture(t)
+	if err := SetAccountCap(decimalCapID, "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "Weekly", 40); err != nil {
+	if err := SetWindowCap(decimalCapID, "me@example.com", "Weekly", 40); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(Path())
@@ -129,17 +139,17 @@ func TestDecimalCapOlderBuildsRead(t *testing.T) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
-	if caps, wins := codexIn(t, f); caps["me@example.com"] != 70 || wins["me@example.com"]["weekly"] != 40 {
+	if caps, wins := capProviderIn(t, f); caps["me@example.com"] != 70 || wins["me@example.com"]["weekly"] != 40 {
 		t.Fatalf("whole caps saved as %v %v", caps, wins)
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.All != 70 || c.Window("weekly") != 40 {
+	if c := AccountCapsOf(decimalCapID, "me@example.com"); c.All != 70 || c.Window("weekly") != 40 {
 		t.Fatalf("whole caps read back as %+v", c)
 	}
 
-	if err := SetAccountCap("codex", "me@example.com", 99.9); err != nil {
+	if err := SetAccountCap(decimalCapID, "me@example.com", 99.9); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "Weekly", 0.5); err != nil {
+	if err := SetWindowCap(decimalCapID, "me@example.com", "Weekly", 0.5); err != nil {
 		t.Fatal(err)
 	}
 	if b, err = os.ReadFile(Path()); err != nil {
@@ -149,17 +159,17 @@ func TestDecimalCapOlderBuildsRead(t *testing.T) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatalf("an older build can't read a file with a decimal cap: %v", err)
 	}
-	if caps, wins := codexIn(t, f); caps["me@example.com"] != 99 || wins["me@example.com"]["weekly"] != 1 {
+	if caps, wins := capProviderIn(t, f); caps["me@example.com"] != 99 || wins["me@example.com"]["weekly"] != 1 {
 		t.Fatalf("an older build reads %v %v", caps, wins)
 	}
 	// back to a whole cap: the decimal is gone, from the file too
-	if err := SetAccountCap("codex", "me@example.com", 80); err != nil {
+	if err := SetAccountCap(decimalCapID, "me@example.com", 80); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "Weekly", 100); err != nil {
+	if err := SetWindowCap(decimalCapID, "me@example.com", "Weekly", 100); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.All != 80 || c.Window("weekly") != 100 {
+	if c := AccountCapsOf(decimalCapID, "me@example.com"); c.All != 80 || c.Window("weekly") != 100 {
 		t.Fatalf("whole again: %+v", c)
 	}
 	if b, _ = os.ReadFile(Path()); strings.Contains(string(b), "Permille") {
@@ -171,14 +181,14 @@ func TestDecimalCapOlderBuildsRead(t *testing.T) {
 // tenths beside it as they were: they no longer agree with the whole
 // percent, so the whole percent is the cap, and the next save drops them.
 func TestDecimalCapStaleTenthsIgnored(t *testing.T) {
-	signIn(t)
-	if err := SetAccountCap("codex", "me@example.com", 99.9); err != nil {
+	decimalCapFixture(t)
+	if err := SetAccountCap(decimalCapID, "me@example.com", 99.9); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "Weekly", 40.5); err != nil {
+	if err := SetWindowCap(decimalCapID, "me@example.com", "Weekly", 40.5); err != nil {
 		t.Fatal(err)
 	}
-	p := mustFind(t)
+	p := decimalCapProvider(t)
 	// as an older build saves it: its own whole caps, the rest kept
 	p.AccountCaps = map[string]int{"me@example.com": 80}
 	p.AccountWindowCaps = map[string]map[string]int{"me@example.com": {"weekly": 30}}

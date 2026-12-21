@@ -9,13 +9,13 @@ import (
 	"github.com/yetone/magpie/internal/filememo"
 )
 
-// A list fetched again as it was (an account's, each 45 minutes) moves only
-// when it was fetched: the agents aren't told (Changed), as each time they
-// were every agent's lists were built and compared again for nothing. A
-// list that differs in anything else — a model, a part, what it was asked
-// as — tells them. The held catalog isn't dropped either (Forget moves the
-// stamp dsh's rounds build magpie's models again by); the file's next
-// read, under a request's hold too, is the new one.
+// A list fetched again unchanged moves only when it was fetched: the agents
+// aren't told (Changed), as each time they were every agent's lists were
+// built and compared again for nothing. A list that differs in anything
+// else — a model, a part, what it was asked as — tells them. The held
+// catalog isn't dropped either (Forget moves the stamp dsh's rounds build
+// magpie's models again by); the file's next read, under a request's hold
+// too, is the new one.
 func TestLiveSavedAgainSameTellsNoAgent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

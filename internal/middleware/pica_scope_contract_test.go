@@ -29,13 +29,48 @@ func runBody(t *testing.T) (*Run, func()) {
 	return r, r.End
 }
 
+func TestPicaScopeMatchesKnownRequestDimensions(t *testing.T) {
+	entry := scopeEntry(t, `export function onRequest(body) { body.matched = true; return body; }`,
+		map[string]any{"agents": []any{"codex"}, "keys": []any{"k1"}, "protocols": []any{"chat"}})
+	use(t, entry)
+	for name, request := range map[string]Info{
+		"matching":       {Agent: "codex", Key: "k1", Protocol: "chat"},
+		"other client":   {Agent: "claude", Key: "k1", Protocol: "chat"},
+		"other key":      {Agent: "codex", Key: "k2", Protocol: "chat"},
+		"other protocol": {Agent: "codex", Key: "k1", Protocol: "anthropic"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := Begin(request)
+			if r == nil {
+				t.Fatal("no middleware run")
+			}
+			defer r.End()
+			body, rejected := r.Request([]byte(`{}`))
+			if rejected != nil {
+				t.Fatalf("request rejected: %v", rejected)
+			}
+			if got := strings.Contains(string(body), `"matched":true`); got != (name == "matching") {
+				t.Fatalf("request body = %s", body)
+			}
+		})
+	}
+}
+
 // A provider/model scope cannot be judged before routing. Its onRequest
-// waits for a candidate and then sees the candidate's target; an empty
-// target must not be mistaken for a match.
+// waits for a candidate and then sees that candidate's provider and target;
+// an empty target must not be mistaken for a match.
 func TestPicaScopeDefersProviderRequest(t *testing.T) {
 	entry := scopeEntry(t, `
 export function onRequest(body, ctx) {
+  body.provider = ctx.provider.id;
   body.hit = ctx.target.provider + "/" + ctx.target.model;
+  body.legacy = ctx.target.Provider;
+  body.legacyGroup = ctx.target.Group;
+  body.legacyModel = ctx.target.Model;
+  body.legacyAgent = ctx.target.Agent;
+  body.legacyKey = ctx.target.Key;
+  body.legacyProtocol = ctx.target.Protocol;
+  body.legacyExtra = ctx.target.Extra;
   return body;
 }`, map[string]any{"providers": []any{"art"}, "models": []any{"m1"}})
 	use(t, entry)
@@ -46,13 +81,23 @@ export function onRequest(body, ctx) {
 	if rejected != nil || strings.Contains(string(before), `"hit"`) {
 		t.Fatalf("scoped onRequest ran before routing: %s %v", before, rejected)
 	}
-	in := gwmw.Target{Provider: "art", Model: "m1"}
+	in := gwmw.Target{Provider: "art", Group: "g", Model: "m1", Agent: "codex", Key: "k1", Protocol: "chat", Extra: map[string]any{"tier": float64(3)}}
 	after, rejected := r.Candidate(before, gwmw.To{ID: "art", Model: "m1"}, in)
-	if rejected != nil || !strings.Contains(string(after), `"hit":"art/m1"`) {
-		t.Fatalf("scoped onRequest didn't run on its candidate: %s %v", after, rejected)
+	if rejected != nil {
+		t.Fatalf("candidate reject %+v", rejected)
+	}
+	for _, want := range []string{
+		`"hit":"art/m1"`, `"provider":"art"`,
+		`"legacy":"art"`, `"legacyGroup":"g"`, `"legacyModel":"m1"`,
+		`"legacyAgent":"codex"`, `"legacyKey":"k1"`, `"legacyProtocol":"chat"`,
+		`"legacyExtra":{"tier":3}`,
+	} {
+		if !strings.Contains(string(after), want) {
+			t.Fatalf("candidate body %s lacks %s", after, want)
+		}
 	}
 	other, rejected := r.Candidate(before, gwmw.To{ID: "other", Model: "m1"}, gwmw.Target{Provider: "other", Model: "m1"})
-	if rejected != nil || strings.Contains(string(other), `"hit"`) {
+	if rejected != nil || strings.Contains(string(other), `"hit"`) || strings.Contains(string(other), `"provider"`) {
 		t.Fatalf("scoped onRequest ran on another candidate: %s %v", other, rejected)
 	}
 }

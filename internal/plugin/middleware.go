@@ -57,10 +57,16 @@ func Middleware(target string) (file string, only bool) {
 // declaration is an old plugin: it keeps the original hooks and data.
 func MiddlewareExtension(target, name string) bool {
 	st, err := statAt(target, target)
-	if err != nil || st.IsDir() {
+	if err != nil {
 		return false
 	}
-	b, err := readAt(target, filepath.Join(target, "package.json"))
+	manifest := target
+	if st.IsDir() {
+		manifest = filepath.Join(target, "package.json")
+	} else {
+		manifest = filepath.Join(filepath.Dir(target), "package.json")
+	}
+	b, err := readAt(target, manifest)
 	if err != nil {
 		return false
 	}

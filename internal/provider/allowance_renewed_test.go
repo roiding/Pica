@@ -73,12 +73,12 @@ func readAllowancesAgain(t *testing.T, agent string) map[string]Allowance {
 	return usedCache.m[agent]
 }
 
-// A Claude account out of a window is told renewed (OnRenewed, as
-// "claude", the agent its usage is read under, and the account) once a
-// reading routing goes by finds that window started again: a new /usage,
-// or its reset passed in what Claude Code last told of it. Not on its
-// first reading, nor while the window stays full, nor twice for one
-// renewal.
+// Claude Code's own /usage and what it said when an answer was refused
+// are retained native reads, though built-in Claude sign-in and its
+// background renewal are gone. A user-asked reading tells the gateway
+// that such an account renewed once: on a new /usage window, or when the
+// reset Claude Code last told has passed. Not on a first reading, nor
+// while the window stays full, nor twice for one renewal.
 func TestClaudeAccountToldRenewed(t *testing.T) {
 	home := claudeHome(t)
 	claudeSignIn(t, home, time.Now().Add(time.Hour))
@@ -110,7 +110,6 @@ func TestClaudeAccountToldRenewed(t *testing.T) {
 			}
 		}
 	}
-	// usage is what Claude Code's /usage prints, run as the user asked
 	usage := func(text string) map[string]Allowance {
 		t.Helper()
 		out.Store(text)
@@ -128,7 +127,6 @@ func TestClaudeAccountToldRenewed(t *testing.T) {
 		}
 		return m
 	}
-	// a session's reset as /usage prints it, within its five hours
 	session := func(in time.Duration) string {
 		return time.Now().UTC().Add(in).Format("Jan 2 at 3:04pm") + " (UTC)"
 	}
@@ -146,8 +144,6 @@ func TestClaudeAccountToldRenewed(t *testing.T) {
 	usage("Current session: 9% used · resets " + session(4*time.Hour+30*time.Minute) + "\nCurrent week (all models): 42% used · resets " + soon(3) + " at 2pm (UTC)\n")
 	tellsSo("used a little more", 1)
 
-	// what Claude Code told as it answered: refused, out of its five
-	// hours till back; then back is gone by, with nothing more told of it
 	kept := func(back time.Time) {
 		claudeUsage.Lock()
 		e := claudeUsage.m[key]

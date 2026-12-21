@@ -407,8 +407,8 @@ func TestMiniMaxVideoTakesALastFrame(t *testing.T) {
 	if !strings.Contains(bodies[0], `"role":"first_frame"`) || !strings.Contains(bodies[0], `"role":"last_frame"`) {
 		t.Fatalf("create body %s", bodies[0])
 	}
-	code, obj, raw, _ = request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3","prompt":"x","input_reference":"data:image/png;base64,cG5n","reference_images":["data:image/png;base64,cG5n"]}`)
-	if code != http.StatusBadRequest || !strings.Contains(errorOf(obj), "not both") {
+	code, mixed, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3","prompt":"x","input_reference":"data:image/png;base64,cG5n","reference_images":["data:image/png;base64,cG5n"]}`)
+	if code != http.StatusBadRequest || !strings.Contains(errorOf(mixed), "not both") {
 		t.Fatalf("mixed: %d %s", code, raw)
 	}
 	if paths, _, _ := up.seen(); len(paths) != 1 {

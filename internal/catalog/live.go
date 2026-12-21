@@ -141,13 +141,11 @@ func xaiFilms(base, id string) bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "api.x.ai") && strings.HasPrefix(strings.ToLower(id), "grok-imagine-video")
 }
 
-// LiveKey names the list saved for provider by what it holds, not by
-// when it was fetched: each account's list is fetched again every 45
-// minutes and on every start, and saved again with only its fetch time
-// moved (saveLive). Usage keyed its whole index on the file's mtime, so
-// each of those saves dropped it, and every start and every refresh read
-// the whole session history again (~1.5 GB allocated, seconds of CPU).
-// "missing" when there is no list; ok is false when it can't be read.
+// LiveKey names the list saved for a provider by what it holds, not by
+// when it was fetched. A refresh can save the same list with only its
+// fetch time moved (saveLive); Usage keyed its whole index on the file's
+// mtime, so each such save dropped it and caused another full history
+// read. "missing" when there is no list; ok is false when it can't be read.
 func LiveKey(provider string) (key string, ok bool) {
 	f, err := readLive(provider)
 	if errors.Is(err, os.ErrNotExist) {
@@ -601,8 +599,7 @@ func saveLive(provider, base, asked string, models []Model, sides map[string][]M
 		return err
 	}
 	if same {
-		// the list as it was, fetched again (an account's each 45
-		// minutes, KeepAccountsListed): only when it was fetched is other.
+		// the list as it was, fetched again: only when it was fetched is other.
 		// Its next read looks at the file, and nothing else is told:
 		// Touched had every agent's lists built and compared again, and
 		// Forget moved the stamp dsh's rounds build magpie's models by,

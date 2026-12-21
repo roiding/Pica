@@ -1,10 +1,15 @@
 # Provider and plugin ownership
 
-Pica keeps the Magpie plugin ecosystem. Subscriptions are served by
-third-party plugins, not by built-in official subscription implementations. The
+Pica keeps the Magpie plugin ecosystem. Plugin-backed subscriptions are served
+by third-party plugins, not by built-in official subscription implementations.
+Narrow native-client reads remain where required, including Codex's sign-in
+plan and Codex Desktop's model catalogue with its own refresh loop. The
 checked entries in [`UPSTREAM.md`](../../UPSTREAM.md) are the contract:
-built-in official subscription accounts, automatic local sign-in scanning,
-built-in subscription renewal, and automatic migration loops are removed.
+general built-in official subscription providers, automatic discovery of
+client sign-ins as provider accounts, built-in subscription renewal, and
+automatic migration loops are removed. The deleted built-in account-list
+relist loop does not remove the plugin providers' and models' own relist
+path.
 
 This page describes the current ownership boundary. The source of truth is
 [`internal/plugin`](../../internal/plugin/) for the plugin runtime,
@@ -17,7 +22,7 @@ packages live in [magpie-community/plugins](https://github.com/magpie-community/
 
 | Concern | Current owner |
 | --- | --- |
-| Sign-in, refresh, models, usage, check-in, upstream errors | Third-party plugin |
+| Plugin-backed subscription lifecycle and upstream errors | Third-party plugin |
 | Upstream requests | Plugin `fetch` through the plugin host |
 | Routing, protocol conversion, gateway keys, accounting | Pica gateway and provider integration |
 | Plugin storage and process lifecycle | Pica plugin host |
@@ -157,9 +162,10 @@ tests:
   retained backup, migration-notice, or configuration reader.
 
 They do not make the retired built-in subscription services current. Pica does
-not automatically scan local client logins, run built-in subscription refresh,
-run an hourly retirement migration loop, or restore a removed vendor check-in
-as a production path.
+not automatically discover local client sign-ins as provider accounts, run
+built-in subscription refresh, run an hourly retirement migration loop, or
+restore a removed vendor check-in as a production path. Narrow native-client
+reads remain outside that provider-discovery path.
 
 ## Validation
 

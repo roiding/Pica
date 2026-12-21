@@ -502,6 +502,12 @@ func (m *heldMiddleware) Request(b []byte) ([]byte, *gwmw.Reject) {
 	return b, nil
 }
 
+func (m *heldMiddleware) Candidate(b []byte, _ gwmw.To, _ gwmw.Target) ([]byte, *gwmw.Reject) {
+	return b, nil
+}
+
+func (m *heldMiddleware) Bind(gwmw.Target) {}
+
 func (m *heldMiddleware) Wrap(w http.ResponseWriter) (http.ResponseWriter, func()) {
 	return w, func() {}
 }

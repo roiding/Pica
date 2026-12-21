@@ -1165,6 +1165,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		bg.Go("provider.KeepPluginsSignedIn", func() { provider.KeepPluginsSignedIn(ctx) })
 		// and fetches the lists of the providers the user asked to keep fresh (#2135)
 		bg.Go("provider.KeepListsFresh", func() { provider.KeepListsFresh(ctx) })
+		// and keeps OpenRouter's decision-model list fresh without
+		// polling any retired built-in account's model list
+		bg.Go("provider.KeepDecisionListsFresh", func() { provider.KeepDecisionListsFresh(ctx) })
 		// and follows a Remote magpie's list as it changes there (KaCli)
 		bg.Go("provider.KeepRemoteListsFollowed", func() { provider.KeepRemoteListsFollowed(ctx) })
 		// and reads the group rate of each key of a relay given a top-up rate (@YIXIE233 on X)

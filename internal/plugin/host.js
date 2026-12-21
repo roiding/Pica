@@ -1474,63 +1474,78 @@ function accountKey(provider, account) {
   return accountsOf(readAuth(), provider)[0] ?? provider
 }
 
-// routeFieldsOf is the provider plugin's extra routing values as magpie
-// keeps them: model id → field → value, plus "" for the provider's own.
-function isFieldMap(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false
-  const entries = Object.entries(value)
-  return entries.every(([, v]) => v && typeof v === "object" && !Array.isArray(v))
+function isFieldRecord(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value)
 }
 
 function mergeRouteFields(out, from) {
-  if (!from || typeof from !== "object" || Array.isArray(from)) return
+  if (!isFieldRecord(from)) return
   for (const [name, value] of Object.entries(from)) {
-    if (name !== "" && name !== "common" && name !== "provider" && name !== "model") out[name] = value
+    if (value !== undefined) out[name] = value
   }
 }
 
-function routeFieldsOf(provider, fields) {
-  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return {}
-  const named = {}
-  if (isFieldMap(fields)) {
-    for (const [key, value] of Object.entries(fields)) mergeRouteFields(named[key] ??= {}, value)
-    return named
+function routeFieldCommon(fields, modelLevel) {
+  for (const name of modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]) {
+    if (isFieldRecord(fields[name])) return fields[name]
   }
-  const alias = isFieldMap(fields[""]) ? fields[""] : isFieldMap(fields.common) ? fields.common : isFieldMap(fields.provider) ? fields.provider : undefined
+  return undefined
+}
+
+function routeFieldModels(models) {
+  const names = new Set()
+  for (const model of Object.values(models ?? {})) {
+    const ids = [model?.id, model?.api?.id, model?.apiId, ...(Array.isArray(model?.former) ? model.former : [])]
+    for (const id of ids) if (typeof id === "string" && id !== "") names.add(id)
+  }
+  return names
+}
+
+function routeFieldsOf(fields, modelIDs, modelLevel = false) {
+  if (!isFieldRecord(fields)) return {}
+  const named = {}
   const common = {}
+  const knownModels = modelIDs instanceof Set ? modelIDs : new Set(modelIDs ?? [])
+  const aliases = modelLevel ? ["", "common", "provider", "model"] : ["", "common", "provider"]
+  const alias = routeFieldCommon(fields, modelLevel)
   for (const [name, value] of Object.entries(fields)) {
-    if (name === "" || name === "common" || name === "provider") continue
-    if (name === "model") {
-      if (isFieldMap(value)) mergeRouteFields(named[""] ??= {}, value)
-      else if (value !== undefined) common[name] = value
+    if (aliases.includes(name) && isFieldRecord(value)) {
       continue
     }
-    if (isFieldMap(value)) {
-      if (!alias || !isFieldMap(alias[name])) mergeRouteFields(named[name] ??= {}, value)
+    if (knownModels.has(name) && isFieldRecord(value)) {
+      mergeRouteFields(named[name] ??= {}, value)
     } else if (value !== undefined) {
       common[name] = value
     }
   }
-  for (const [name, value] of Object.entries(alias ?? {})) {
-    if (!isFieldMap(value)) common[name] = value
-  }
+  if (alias) mergeRouteFields(common, alias)
   return Object.keys(common).length ? { "": common, ...named } : named
 }
 
-function accountRouteFieldsOf(key) {
-  const fields = readAuth()[key]?.routeFields
-  return fields && typeof fields === "object" && !Array.isArray(fields) ? routeFieldsOf(key.split("#")[0], fields) : {}
+function routeFieldsForModel(fields, model) {
+  if (!isFieldRecord(fields)) return undefined
+  const modelIDs = new Set([model?.id, model?.api?.id, model?.apiId, ...(Array.isArray(model?.former) ? model.former : [])])
+  const routeFields = routeFieldsOf(fields, modelIDs, true)
+  return Object.keys(routeFields).length ? routeFields : undefined
 }
 
-function routeFieldsForModel(fields, id, apiId, former) {
-  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return undefined
-  const out = routeFieldsOf(id, fields)
-  const names = [id, apiId, ...(Array.isArray(former) ? former : [])].filter((x) => typeof x === "string" && x !== "")
-  for (const name of names) {
-    const part = fields[name] ?? fields[id]?.[name]
-    if (isFieldMap(part)) mergeRouteFields(out[name] ??= {}, part)
-  }
-  return Object.keys(out).length ? out : undefined
+function listedRouteFields(model, was, id, apiId, former) {
+  const has = Object.prototype.hasOwnProperty.call(model, "routeFields")
+  const fields = has ? model.routeFields : was?.routeFields
+  if (!has && !isFieldRecord(fields)) return undefined
+  const catalog = id ?? model.id ?? was?.id
+  const api = apiId ?? model.api?.id ?? model.apiId ?? was?.api?.id ?? was?.apiId
+  const shape = routeFieldsForModel(fields, {
+    id: catalog,
+    api: { id: api },
+    former: former ?? model.former ?? was?.former,
+  })
+  return Object.keys(shape ?? {}).length ? shape : undefined
+}
+
+function accountRouteFieldsOf(key, modelIDs) {
+  const fields = readAuth()[key]?.routeFields
+  return isFieldRecord(fields) ? routeFieldsOf(fields, modelIDs) : {}
 }
 
 // freshKey is where a new sign-in to provider goes: its own id while that
@@ -2620,13 +2635,13 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
     // request as the agent sent it (its bytes, path, query and headers),
     // which magpie then relays without a change of its own
     passthrough: cfg?.passthrough === true,
-    ...(cfg?.routeFields && typeof cfg.routeFields === "object" ? { routeFields: routeFieldsOf(id, cfg.routeFields) } : {}),
     models: {},
   }
   if (md) for (const m of Object.values(md.models ?? {})) out.models[m.id] = fromModelsDev(md, m)
   for (const [key, m] of Object.entries(cfg?.models ?? {})) {
     const was = out.models[m.id ?? key]
     const npm = m.provider?.npm ?? cfg.npm ?? was?.api.npm ?? md?.npm ?? "@ai-sdk/openai-compatible"
+    const routeFields = listedRouteFields(m, was, key, m.id ?? was?.api.id ?? key, m.former ?? was?.former)
     out.models[key] = {
       ...(was ?? {}),
       id: key,
@@ -2666,9 +2681,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
       ...(Array.isArray(m.former) ? { former: m.former } : was?.former !== undefined ? { former: was.former } : {}),
       // and its own routing values, told to a strategy that asks for
       // them and to no other plugin
-      ...(m.routeFields && typeof m.routeFields === "object" ? { routeFields: routeFieldsForModel(id, m.routeFields, m.id ?? was?.api.id ?? key, m.former ?? was?.former) } : was?.routeFields !== undefined ? { routeFields: was.routeFields } : {}),
+      ...(routeFields ? { routeFields } : {}),
     }
   }
+  if (isFieldRecord(cfg?.routeFields)) out.routeFields = routeFieldsOf(cfg.routeFields, routeFieldModels(out.models))
   const server = auths().get(id)?.spec
   if (quiet) out.fellBack = true
   for (const h of quiet ? [] : hooks) {
@@ -2703,8 +2719,7 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
     try {
       const given = JSON.parse(JSON.stringify(out))
       const l = { tried: false, lastOk: false }
-      const askFields = routeFieldsOf(id, given.routeFields)
-      const ask = () => listing.run(l, () => inScope(id, k, () => ph.models(given, { auth: authCopy(k), routeFields: askFields, signal: ctl.signal, ...(refresh ? { refresh: true } : {}) })))
+      const ask = () => listing.run(l, () => inScope(id, k, () => ph.models(given, { auth: authCopy(k), ...(given.routeFields ? { routeFields: given.routeFields } : {}), signal: ctl.signal, ...(refresh ? { refresh: true } : {}) })))
       const next = limit > 0 ? await inTime(ask, Math.max(limit - (Date.now() - began), 0), "the plugin's model list", ctl) : await ask()
       // a hook that asked its vendor, got no list and gave back the one it
       // was given fell back: magpie keeps the list it had, as a built-in
@@ -2720,9 +2735,14 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
       // still answering (DistantGuy on Discord).
       const why = next?.[Symbol.for("magpie.fellBackWhy")]
       if (out.fellBack) out.listError = (typeof why === "string" && why.trim()) || l.said || "the plugin couldn't get its vendor's list"
-      out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
-      const route = routeFieldsOf(id, given.routeFields)
-      if (Object.keys(route).length) out.routeFields = { ...(out.routeFields ?? {}), ...route }
+      out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => {
+        const was = out.models[k]
+        const model = hooked({ ...m, id: k, providerID: id })
+        const routeFields = listedRouteFields(model, was)
+        if (routeFields) model.routeFields = routeFields
+        else delete model.routeFields
+        return [k, model]
+      }))
       refusedLists.delete(k)
       listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
     } catch (e) {
@@ -3265,7 +3285,8 @@ function rowOf(id, a, keys, stored, p, own) {
   for (const q of own) for (const [k, m] of Object.entries(q?.models ?? {})) models[k] ??= m
   const ids = (q) => Object.values(q.models).filter((m) => m.status !== "deprecated").map((m) => m.id)
   const first = stored[keys[0]]
-  const routeFields = p.routeFields && typeof p.routeFields === "object" && !Array.isArray(p.routeFields) ? routeFieldsOf(id, p.routeFields) : {}
+  const routeFields = isFieldRecord(p.routeFields) ? p.routeFields : {}
+  const routeFieldIDs = routeFieldModels(models)
   // the provider's list is its accounts' union, so it fell back only when
   // no account told a list of its own: a lapsed account kept first beside
   // a live one doesn't say the provider fell back, and its list goes on
@@ -3321,7 +3342,7 @@ function rowOf(id, a, keys, stored, p, own) {
       type: stored[k]?.type ?? "",
       accountId: whoOf(stored[k]),
       hint: hintOf(stored[k]),
-      ...(Object.keys(accountRouteFieldsOf(k)).length ? { routeFields: accountRouteFieldsOf(k) } : {}),
+      ...(Object.keys(accountRouteFieldsOf(k, routeFieldIDs)).length ? { routeFields: accountRouteFieldsOf(k, routeFieldIDs) } : {}),
       models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
       fellBack: i === 0 ? !!p.fellBack : !!(own[i - 1]?.fellBack || own[i - 1]?.failed),
       listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
@@ -3385,7 +3406,7 @@ function rowOf(id, a, keys, stored, p, own) {
         // has as variants (agy-tui's claude-opus-5-5-low): a pick or a
         // setting naming one is this model's
         former: Array.isArray(m.former) ? m.former.filter((x) => typeof x === "string" && x !== "" && x !== m.id) : [],
-        routeFields: m.routeFields && typeof m.routeFields === "object" ? routeFieldsForModel(id, m.routeFields, m.api?.id ?? m.id, m.former) : undefined,
+        routeFields: m.routeFields,
         ...(peak ? { peak } : {}),
       }}),
   }

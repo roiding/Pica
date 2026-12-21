@@ -7,16 +7,20 @@ import (
 	"testing"
 )
 
-// TestAccountSettingsKept: what the user sets on a signed-in account's
-// provider is written by Save and read back by Find, every setting alike.
+// TestAccountSettingsKept: what the user sets on a provider is written by
+// Save and read back by Find, every setting alike.
 // Save and withPicks kept two lists, and a setting on one alone was lost
 // (#4738: `magpie provider set codex additional-tools=on` was on neither,
 // so the setting seemed taken and nothing changed; an account's extraBody
 // and reply headers were read back but never written; its rests were
 // written but never read back, so the next Save cleared them).
 func TestAccountSettingsKept(t *testing.T) {
-	signIn(t)
-	for _, id := range []string{"codex", "copilot"} {
+	isolate(t)
+	id := "settings-relay"
+	if err := Save(Provider{ID: id, Name: "Settings Relay", Chat: "https://settings.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	{
 		p, err := Find(id)
 		if err != nil {
 			t.Fatal(err)
@@ -38,7 +42,7 @@ func TestAccountSettingsKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Account == nil {
-			t.Fatalf("%s: no longer the signed-in account: %+v", id, got)
+			t.Fatalf("%s: no longer the account provider: %+v", id, got)
 		}
 		if !got.AdditionalTools {
 			t.Errorf("%s: additional-tools not kept", id)

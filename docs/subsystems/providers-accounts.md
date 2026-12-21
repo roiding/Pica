@@ -2,10 +2,12 @@
 
 Pica's provider path is for API relays and third-party provider plugins. The
 checked entries in [`UPSTREAM.md`](../../UPSTREAM.md) are the product contract:
-built-in official subscription accounts, automatic local sign-in scanning,
-built-in subscription renewal and automatic migration are removed. Community
-plugins own subscriptions and perform their own sign-in, refresh, usage reads,
-daily check-in, and upstream requests.
+general built-in official subscription providers, automatic discovery of
+client sign-ins as provider accounts, built-in subscription renewal and
+automatic migration are removed. Narrow native-client reads remain where
+needed, including Codex's sign-in plan and Codex Desktop's model catalogue.
+Community plugins own plugin-backed subscriptions and perform their own
+sign-in, refresh, usage reads, daily check-in, and upstream requests.
 
 This page describes the current provider/account boundary. Source packages are
 [`internal/provider`](../../internal/provider/),
@@ -27,11 +29,15 @@ runtime details belong in [Provider and plugin ownership](provider-plugins.md).
 
 `internal/provider` holds provider entries, routing groups, quotas, budgets,
 and account selection. It no longer serves the retired built-in subscription
-implementations; files and functions left for old account records are
-compatibility paths, not the production request path. A plugin that reuses a
-retired built-in's provider id is addressed by that id: list, switch, forget,
-renew and quota commands reach the plugin's account, while the removed
-built-in sign-in itself refuses the id.
+implementations through the gateway. The package still has narrow native
+client integrations, such as Codex's sign-in plan lookup and Codex Desktop's
+own model catalogue, including the desktop catalogue refresh loop. These do
+not restore general discovery of official subscription accounts or the
+deleted built-in account-list relist loop. Plugin providers and models still
+have their own relist path. A plugin that reuses a retired built-in's provider
+id is addressed by that id: list, switch, forget, renew and quota commands
+reach the plugin's account, while the removed built-in sign-in itself refuses
+the id.
 
 The account CLI follows the same boundary. `pica accounts [<plugin>]` lists,
 `pica accounts add <plugin>` signs in through plugin login,
@@ -87,10 +93,12 @@ The plugin protocol and validation rules are described in
 
 ## Accounts and sign-in
 
-Pica does not scan local client stores for built-in official subscriptions and
-does not run the retired built-in subscription adapters or background migration
-loops. A user who wants a subscription installs the community plugin that serves
-it and signs in through that plugin. For accounts already imported from Magpie,
+Pica does not automatically discover local client sign-ins as general provider
+accounts and does not run the retired built-in subscription adapters or
+background migration loops. Narrow native-client paths may still read their
+own sign-in state, such as Codex's plan lookup. A user who wants a subscription
+provider installs the community plugin that serves it and signs in through that
+plugin. For accounts already imported from Magpie,
 Pica keeps an explicit user-triggered move into the matching community plugin;
 that transfer does not restore a built-in subscription adapter. Plugin sign-ins
 are plugin state, not built-in subscription accounts.
@@ -160,4 +168,10 @@ implementations.
 Tests, builds, vet, formatting checks, and browser suites run only through the
 exact-SHA remote runners in [`../testing.md`](../testing.md). A compatibility
 test is valid when it protects a retained migration or backup path; a test for
-a removed product path is not a Pica contract.
+a removed product path is not a Pica contract. The retained native and plugin
+account boundaries are covered by `TestCodexSignInPlanContract`,
+`TestCodexDesktopCatalog`, `TestKeepCodexDeskFreshAsksWhenDue`,
+`TestCodexAutoReviewOnAFreePlan`, `TestProviderAccountVisibilitySettings`,
+`TestChatGPTUsageReadsPastADeadIdleConnection`,
+`TestChatGPTUsageReadsPastADeadConnectionThroughLoginUsage`, and
+`TestUsageUnreadWithWithdrawnAntigravityPlugin`.

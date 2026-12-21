@@ -9,6 +9,8 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
+const providerID = "cursor-plugin"
+
 // fakeOutside stands in for the plugin host: one plugin that lists its
 // calls (Cursor's, as auth.calls gives them) with one account, and the
 // since each reading asked from.
@@ -16,7 +18,6 @@ func fakeOutside(t *testing.T, now time.Time, calls func(since time.Time) ([]plu
 	t.Helper()
 	// A plugin provider id, not a removed built-in subscription id: Pica
 	// keeps plugin reports, not the official client's own account.
-	providerID := "cursor-plugin"
 	was := outsideIO
 	t.Cleanup(func() { outsideIO = was })
 	var asked []time.Time

@@ -15,17 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/netproxy"
 )
 
-// 蛋仔 on Discord (12-14): with many ChatGPT accounts on Usage, a few of
-// them said "As of … — couldn't be read just now" and "Couldn't reach
-// ChatGPT" while the others read, a refresh cleared it, and it came back
-// a while later. Every account's read goes to one host over HTTP/1.1
-// (codexBackend), whose transport keeps two idle connections to it; HTTP/1.1
-// has no ping to find one whose path died while it sat idle (a proxy's
-// way out, a NAT forgetting the flow), so the next reads handed one waited
-// out their whole 20 seconds and failed, and nothing tried again. A dead
-// connection, or one dropped as it was dialled, is now tried once more on
-// a connection of its own.
-
 type usageConnKey struct{}
 
 // chatgptConnFake is /wham/usage behind a path that goes wrong per
@@ -98,18 +87,39 @@ func (f *chatgptConnFake) counts() (conns, reqs int) {
 	return f.conns, f.reqs
 }
 
-// The reporter's case: many accounts read at once, read again a minute
-// later, the connections kept from the first read gone dead. Every
-// account reads, none says it couldn't, and none waits out its 20s.
-func TestChatGPTUsageReadsPastADeadConnection(t *testing.T) {
+// A connection left idle by one read can die before the next. HTTP/1.1
+// has no ping to find it, so the next read hands the dead connection its
+// request and waits; accountGet tries that read once more on a fresh
+// connection instead of reporting the account as unreachable (蛋仔 on
+// Discord, 12-14).
+func TestChatGPTUsageReadsPastADeadIdleConnection(t *testing.T) {
+	isolate(t)
+	f := chatgptUsageFake(t, func(nth int) bool { return nth > 0 }, func(int) bool { return false })
+
+	read := func() {
+		t.Helper()
+		plan, ws, _, _, _, _, err := codexWindowsLeftRenewing(context.Background(), "tok", "acct", nil)
+		if err != nil || plan != "plus" || len(ws) != 1 || ws[0].Used != 12 {
+			t.Fatalf("plan %q windows %+v err %v", plan, ws, err)
+		}
+	}
+
+	read() // leaves an idle HTTP/1.1 connection in the pool
+	read() // the pooled connection is dead; the retry dials a fresh one
+	if conns, reqs := f.counts(); conns != 2 || reqs != 3 {
+		t.Fatalf("%d connections, %d requests: want first read, dead reused request, and one fresh retry", conns, reqs)
+	}
+}
+
+func TestChatGPTUsageReadsPastADeadConnectionThroughLoginUsage(t *testing.T) {
 	home := signIn(t)
 	rememberLogins(true)
 	users := []string{"me@example.com"}
 	for i := range 7 {
-		u := fmt.Sprintf("plus%d@example.com", i)
-		codexSignIn(t, home, u, "r-"+u)
+		user := fmt.Sprintf("plus%d@example.com", i)
+		codexSignIn(t, home, user, "r-"+user)
 		rememberLogins(true)
-		users = append(users, u)
+		users = append(users, user)
 	}
 	f := chatgptUsageFake(t, func(nth int) bool { return nth > 0 }, func(int) bool { return false })
 	old := subscriptionTimeout
@@ -121,13 +131,13 @@ func TestChatGPTUsageReadsPastADeadConnection(t *testing.T) {
 		loginUsageCache.m = nil
 		loginUsageCache.Unlock()
 		start := time.Now()
-		u := LoginUsage(context.Background(), "codex")
+		usage := LoginUsage(context.Background(), "codex")
 		took := time.Since(start)
 		var failed []string
 		for _, user := range users {
-			q := u[user]
-			if q.Error != "" || q.ReadError != "" || len(q.Windows) != 1 || q.Windows[0].Used != 12 {
-				failed = append(failed, fmt.Sprintf("%s: error %q read error %q windows %+v", user, q.Error, q.ReadError, q.Windows))
+			quota := usage[user]
+			if quota.Error != "" || quota.ReadError != "" || len(quota.Windows) != 1 || quota.Windows[0].Used != 12 {
+				failed = append(failed, fmt.Sprintf("%s: error %q read error %q windows %+v", user, quota.Error, quota.ReadError, quota.Windows))
 			}
 		}
 		if len(failed) > 0 {
@@ -137,8 +147,8 @@ func TestChatGPTUsageReadsPastADeadConnection(t *testing.T) {
 			t.Fatalf("round %d took %s, the read's whole time", round+1, took)
 		}
 	}
-	if conns, reqs := f.counts(); conns < len(users) {
-		t.Fatalf("%d connections for %d requests", conns, reqs)
+	if conns, _ := f.counts(); conns < len(users) {
+		t.Fatalf("%d connections for %d requests", conns, len(users))
 	}
 }
 

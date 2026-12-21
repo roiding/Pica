@@ -79,7 +79,7 @@ func Begin(info Info) *Run {
 		return nil
 	}
 	b, _ := json.Marshal(info)
-	return &Run{set: s, info: b, insts: make([]*inst, len(s.list)), ctxs: make([]moejs.Value, len(s.list)), out: make([]bool, len(s.list))}
+	return &Run{set: s, info: b, insts: make([]*inst, len(s.list)), ctxs: make([]moejs.Value, len(s.list)), out: make([]bool, len(s.list)), target: gwmw.Target{Agent: info.Agent, Key: info.Key, Protocol: info.Protocol}}
 }
 
 // End gives the runtimes back.
@@ -208,19 +208,46 @@ func (r *Run) candidateCtx(i int, to gwmw.To, target gwmw.Target) (moejs.Value, 
 		return ctx, err
 	}
 	b, _ := json.Marshal(to)
-	tb, _ := json.Marshal(target)
+	tb := targetForHook(target)
 	realm := in.rt.Realm()
 	providerV, err := in.rt.ParseJSON(b)
 	if err == nil {
 		err = realm.SetV(ctx, realm.KeyFromGoString("provider"), providerV)
 	}
 	if err == nil {
-		targetV, err := in.rt.ParseJSON(tb)
+		var targetV moejs.Value
+		targetV, err = in.rt.ParseJSON(tb)
 		if err == nil {
 			err = realm.SetV(ctx, realm.KeyFromGoString("target"), targetV)
 		}
 	}
 	return ctx, err
+}
+
+func targetForHook(target gwmw.Target) []byte {
+	b, _ := json.Marshal(struct {
+		Provider       string         `json:"provider"`
+		Group          string         `json:"group"`
+		Model          string         `json:"model"`
+		Agent          string         `json:"agent"`
+		Key            string         `json:"key"`
+		Protocol       string         `json:"protocol"`
+		Extra          map[string]any `json:"extra,omitempty"`
+		LegacyProvider string         `json:"Provider"`
+		LegacyGroup    string         `json:"Group"`
+		LegacyModel    string         `json:"Model"`
+		LegacyAgent    string         `json:"Agent"`
+		LegacyKey      string         `json:"Key"`
+		LegacyProtocol string         `json:"Protocol"`
+		LegacyExtra    map[string]any `json:"Extra"`
+	}{
+		Provider: target.Provider, Group: target.Group, Model: target.Model,
+		Agent: target.Agent, Key: target.Key, Protocol: target.Protocol,
+		Extra: target.Extra, LegacyProvider: target.Provider, LegacyGroup: target.Group,
+		LegacyModel: target.Model, LegacyAgent: target.Agent, LegacyKey: target.Key,
+		LegacyProtocol: target.Protocol, LegacyExtra: target.Extra,
+	})
+	return b
 }
 
 // Candidate runs the scoped onRequest hooks once a candidate is known.

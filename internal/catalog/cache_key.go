@@ -14,10 +14,9 @@ import (
 // CacheKey names the catalog kept on disk, models.dev's provider catalog
 // and the lab catalog and v2 embedding and decision models beside it (a price one of
 // them gives re-prices the ledger's calls), by what the files hold, not
-// by when they were written. A Claude account's model list fetches the catalog again
-// every 45 minutes (Asked), and usage keyed its whole index on the file's
-// mtime: each fetch, the same bytes, had the next usage query read every
-// session file again, ~15 s of CPU over a long history.
+// by when they were written. Catalog refreshes can write the same bytes
+// with a new mtime; using that mtime as the Usage key made the next query
+// read every session file again, ~15 s of CPU over a long history.
 func CacheKey() string {
 	return fileKey(CachePath()) + "|" + fileKey(LabsPath()) + "|" + fileKey(v2Source())
 }
@@ -46,8 +45,8 @@ type keyedFile struct {
 // fileKey is a hash of path's bytes, "missing" when there is no file, and
 // its stat when it can't be read: an unknown read is a change each time
 // the file is written, as it was before. A file written within
-// fileKeySettled (or dated ahead) is hashed again at each ask; the
-// catalog is fetched at most every ~45 minutes, so that is seconds of it.
+// fileKeySettled (or dated ahead) is hashed again at each ask; the files
+// are read occasionally and hashing them costs seconds on a large catalog.
 func fileKey(path string) string {
 	now := time.Now() // before the stat: settled is judged on what was read
 	forget := func() {

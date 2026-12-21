@@ -11,12 +11,10 @@ import (
 	"time"
 )
 
-// A Claude account's list fetches the catalog again every 45 minutes
-// (Asked), most often to the same bytes. Each fetch forgot the parsed
-// catalog, told every agent to rewrite its list (Changed) and, as usage
-// keyed its index on the file's mtime, had the next usage query read the
-// whole session history again. The same bytes are only dated now; bytes
-// that changed, in either file, are kept and told as before.
+// A catalog refresh can return the same bytes. Re-reading identical data
+// must not invalidate the parsed catalog, tell every agent to rewrite its
+// list, or make Usage read the whole session history again. Changed bytes
+// in either file are kept and told as before.
 func TestSameCatalogFetchedAgainChangesNothing(t *testing.T) {
 	freshCache(t)
 	var mu sync.Mutex

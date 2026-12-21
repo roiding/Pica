@@ -90,9 +90,19 @@ func scopeFromOptions(options map[string]any) scope {
 func scopeValues(raw any) []string {
 	list, ok := raw.([]any)
 	if !ok {
-		if text, ok := raw.(string); ok {
-			list = []any{text}
-		} else {
+		switch values := raw.(type) {
+		case []string:
+			out := make([]string, 0, len(values))
+			for _, text := range values {
+				text = strings.ToLower(strings.TrimSpace(text))
+				if text != "" {
+					out = append(out, text)
+				}
+			}
+			return out
+		case string:
+			list = []any{values}
+		default:
 			return nil
 		}
 	}

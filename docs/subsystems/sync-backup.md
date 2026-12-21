@@ -627,7 +627,10 @@ clock.
   relinking. A path can be identified from its `package.json` even when the
   package has no repository: the exact npm package and version are used
   first, a Git repository second, and no guess is made from a tag or a
-  branch. The entries' on/off, options, automatic-update choice and
+  branch. An npm entry already pinned to an exact version keeps that pin
+  even if the backup's recorded installed version differs; an npm tag uses
+  the exact version recorded in the backup (`TestInstallSourcesExactVersionRules`).
+  The entries' on/off, options, automatic-update choice and
   exact version, the config the plugins are handed and the `Prefer`
   provider bindings are all carried. `AddPluginState` installs a plugin
   that isn't here, using the exact npm package and version first and the

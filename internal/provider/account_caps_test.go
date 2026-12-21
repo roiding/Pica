@@ -170,21 +170,25 @@ func TestWindowCapHeld(t *testing.T) {
 // share every window. A window's own is kept in lower case, and 0 has the
 // window follow the account's cap again.
 func TestSetWindowCap(t *testing.T) {
-	signIn(t) // me@example.com on codex
-	if err := SetAccountCap("codex", "me@example.com", 70); err != nil {
+	isolate(t)
+	const id = "window-cap-relay"
+	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	c := AccountCapsOf("codex", "me@example.com")
+	if err := SetAccountCap(id, "me@example.com", 70); err != nil {
+		t.Fatal(err)
+	}
+	c := AccountCapsOf(id, "me@example.com")
 	if c.All != 70 || c.Windows != nil {
 		t.Fatalf("an old cap read as %+v", c)
 	}
 	if s, _ := c.Of("Weekly"); s != 70 {
 		t.Fatalf("the week with the account's cap: %v", s)
 	}
-	if err := SetWindowCap("codex", "ME@example.com", "Weekly", 40); err != nil {
+	if err := SetWindowCap(id, "ME@example.com", "Weekly", 40); err != nil {
 		t.Fatal(err)
 	}
-	c = AccountCapsOf("codex", "me@example.com")
+	c = AccountCapsOf(id, "me@example.com")
 	if s, _ := c.Of("weekly"); s != 40 || c.All != 70 {
 		t.Fatalf("the week's own: %+v", c)
 	}
@@ -192,20 +196,20 @@ func TestSetWindowCap(t *testing.T) {
 		t.Fatalf("the five hours not following the account's cap: %v", s)
 	}
 	for _, bad := range []float64{-1, 101, 0.05, 99.95, 100.5} {
-		if err := SetWindowCap("codex", "me@example.com", "Weekly", bad); err == nil {
+		if err := SetWindowCap(id, "me@example.com", "Weekly", bad); err == nil {
 			t.Errorf("%v taken", bad)
 		}
 	}
-	if err := SetWindowCap("codex", "me@example.com", "", 40); err == nil {
+	if err := SetWindowCap(id, "me@example.com", "", 40); err == nil {
 		t.Error("a window with no name taken")
 	}
-	if err := SetWindowCap("codex", "me@example.com", "weekly", 0); err != nil {
+	if err := SetWindowCap(id, "me@example.com", "weekly", 0); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.Windows != nil {
+	if c := AccountCapsOf(id, "me@example.com"); c.Windows != nil {
 		t.Fatalf("cleared, still %+v", c)
 	}
-	if p, _ := Find("codex"); p.AccountWindowCaps != nil || p.AccountCap("me@example.com") != 70 {
+	if p, _ := Find(id); p.AccountWindowCaps != nil || p.AccountCap("me@example.com") != 70 {
 		t.Fatalf("saved as %+v", p.AccountWindowCaps)
 	}
 }
@@ -253,15 +257,17 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 	}
 }
 
-// Codex signed in to an account past its usage cap is signed in to the
-// next one with room, and kept off it while it is at the cap, though it is
-// below where the switch list goes back (90%): lifted, it goes back.
+// A saved account at its usage cap is switched to the next one with room,
+// kept off the capped one until its cap is lifted, and then switched back:
+// a cap is a local control, not a spent vendor window. Codex's saved
+// sign-ins are the retained native path; the same switch serves plugin
+// accounts, whose id is neutral to it.
 func TestCodexSwitchedAtCap(t *testing.T) {
 	home := signIn(t) // me@example.com, acct-1
 	rememberLogins(true)
-	codexSignIn(t, home, "new@example.com", "r-new") // signed in to now
+	codexSignIn(t, home, "spare@example.test", "r-spare")
 	rememberLogins(true)
-	used := map[string]float64{"acct-new@example.com": 75, "acct-1": 20}
+	used := map[string]float64{"acct-spare@example.test": 75, "acct-1": 20}
 	reset := time.Now().Add(3 * time.Hour).Unix()
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"plan_type": "plus", "rate_limit": map[string]any{
@@ -285,39 +291,29 @@ func TestCodexSwitchedAtCap(t *testing.T) {
 	if err := SetLoginOn("codex", "me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	// 75% and no cap: it stays
 	if to := switched(); to != "" {
 		t.Fatalf("switched to %s at 75%% with no cap", to)
 	}
-	if err := SetAccountCap("codex", "New@Example.com", 70); err != nil {
+	if err := SetAccountCap("codex", "SPARE@Example.test", 70); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf("codex", "new@example.com"); c != 70 {
+	if c := AccountCapOf("codex", "spare@example.test"); c != 70 {
 		t.Fatalf("cap kept as %v", c)
 	}
 	if to := switched(); to != "me@example.com" {
 		t.Fatalf("at its cap, switched to %q", to)
 	}
-	// below 90%, but at its cap: not back yet
 	if to := switched(); to != "" {
 		t.Fatalf("went back to %s while it is at its cap", to)
 	}
-	// the cap lifted, it has room: back
-	if err := SetAccountCap("codex", "new@example.com", 0); err != nil {
+	if err := SetAccountCap("codex", "spare@example.test", 0); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf("codex", "new@example.com"); c != 0 {
+	if c := AccountCapOf("codex", "spare@example.test"); c != 0 {
 		t.Fatalf("cap lifted, kept as %v", c)
 	}
-	if to := switched(); to != "new@example.com" {
+	if to := switched(); to != "spare@example.test" {
 		t.Fatalf("cap lifted, switched to %q", to)
-	}
-	// a cap out of 1–99 isn't taken
-	if err := SetAccountCap("codex", "me@example.com", 100); err == nil {
-		t.Fatal("a 100% cap taken")
-	}
-	if err := SetAccountCap("codex", "nobody@example.com", 50); err == nil {
-		t.Fatal("a cap set on an account it hasn't")
 	}
 }
 
@@ -374,11 +370,15 @@ func TestPoolWindowCapHeld(t *testing.T) {
 // A family's meter (Antigravity's Gemini 3.1 Pro, High and Low) sets each
 // of its models' windows at once.
 func TestSetWindowCaps(t *testing.T) {
-	signIn(t) // me@example.com on codex
-	if err := SetWindowCaps("codex", "me@example.com", []string{"Gemini 3.1 Pro (High)", "gemini 3.1 pro (low)"}, 60); err != nil {
+	isolate(t)
+	const id = "window-caps-relay"
+	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Key: "k", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	c := AccountCapsOf("codex", "me@example.com")
+	if err := SetWindowCaps(id, "me@example.com", []string{"Gemini 3.1 Pro (High)", "gemini 3.1 pro (low)"}, 60); err != nil {
+		t.Fatal(err)
+	}
+	c := AccountCapsOf(id, "me@example.com")
 	if a, _ := c.Of("gemini 3.1 pro (high)"); a != 60 {
 		t.Fatalf("high: %+v", c)
 	}
@@ -386,14 +386,14 @@ func TestSetWindowCaps(t *testing.T) {
 		t.Fatalf("low: %+v", c)
 	}
 	for _, bad := range [][]string{nil, {"x", " "}} {
-		if err := SetWindowCaps("codex", "me@example.com", bad, 60); err == nil {
+		if err := SetWindowCaps(id, "me@example.com", bad, 60); err == nil {
 			t.Errorf("%q taken", bad)
 		}
 	}
-	if err := SetWindowCaps("codex", "me@example.com", []string{"gemini 3.1 pro (high)", "gemini 3.1 pro (low)"}, 0); err != nil {
+	if err := SetWindowCaps(id, "me@example.com", []string{"gemini 3.1 pro (high)", "gemini 3.1 pro (low)"}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapsOf("codex", "me@example.com"); c.Windows != nil {
+	if c := AccountCapsOf(id, "me@example.com"); c.Windows != nil {
 		t.Fatalf("cleared, still %+v", c)
 	}
 }

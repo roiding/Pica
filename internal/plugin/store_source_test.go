@@ -37,14 +37,44 @@ func TestInstallSourcesPrefersExactNPMThenGit(t *testing.T) {
 			want: []string{"github:me/plugin"},
 		},
 		{
-			name: "an npm entry is installed at the version it has now",
+			name: "a Git entry keeps its own spec",
+			e:    Entry{Spec: "github:me/plugin#main", Version: "2.3.4"},
+			want: []string{"github:me/plugin#main"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := InstallSources(tc.e); !slices.Equal(got, tc.want) {
+				t.Fatalf("InstallSources(%+v) = %v, want %v", tc.e, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestInstallSourcesExactVersionRules(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		e    Entry
+		want []string
+	}{
+		{
+			name: "a tag spec uses the backed-up exact version",
 			e:    Entry{Spec: "@me/plugin@latest", Version: "2.3.4"},
 			want: []string{"@me/plugin@2.3.4"},
 		},
 		{
-			name: "a Git entry keeps its own spec",
-			e:    Entry{Spec: "github:me/plugin#main", Version: "2.3.4"},
-			want: []string{"github:me/plugin#main"},
+			name: "a tag spec uses a backed-up exact pin",
+			e:    Entry{Spec: "@me/plugin@next", Version: "2.3.4"},
+			want: []string{"@me/plugin@2.3.4"},
+		},
+		{
+			name: "a user's exact pin wins over a tag backup",
+			e:    Entry{Spec: "@me/plugin@2.3.4", Version: "latest"},
+			want: []string{"@me/plugin@2.3.4"},
+		},
+		{
+			name: "a user's exact pin wins over a conflicting backup",
+			e:    Entry{Spec: "@me/plugin@2.3.4", Version: "2.3.5"},
+			want: []string{"@me/plugin@2.3.4"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

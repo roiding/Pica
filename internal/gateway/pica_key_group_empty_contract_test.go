@@ -95,7 +95,7 @@ func TestPicaKeyGroupEmptyLeaksNothing(t *testing.T) {
 		{"GET", "/v1/magpie/quotas?kept=1", ""},
 	}
 	for key, secret := range secrets {
-		requests := append([]req{}, lists...)
+		requests := append([]emptyReq{}, lists...)
 		for _, model := range []string{
 			"group/gone", "group/off", "gone", "group/veiled",
 			"pica-hidden/pica-secret-model", "pica-off/pica-offmodel", "pica-secret-model",
