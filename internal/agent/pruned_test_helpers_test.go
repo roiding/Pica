@@ -1,10 +1,12 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -74,6 +76,60 @@ func antigravityWSLMode(t *testing.T, probe string) (state, cfg string) {
 	t.Setenv("ANTIGRAVITY_WSL_DISTRO", "")
 	fakeAgyRelay(t, "")
 	return state, filepath.Join(root, "home", "me", ".gemini", "config", "config.json")
+}
+
+type ombEngine struct {
+	Driver      string            `json:"driver"`
+	DisplayName string            `json:"displayName"`
+	Access      string            `json:"access"`
+	Environment map[string]string `json:"environment"`
+	Config      struct {
+		CLI            string   `json:"cli"`
+		ConfigDir      string   `json:"configDir"`
+		RequireAPIKey  bool     `json:"requireApiKey"`
+		EndpointModels []string `json:"endpointModels"`
+	} `json:"config"`
+}
+
+func ombFormat(t *testing.T, raw []byte) ombEngine {
+	t.Helper()
+	var engine ombEngine
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&engine); err != nil {
+		t.Fatalf("not OpenMausBot's engine: %v\n%s", err, raw)
+	}
+	if !regexp.MustCompile(`^[\w.-]+$`).MatchString(magpieID) {
+		t.Errorf("instance id %q", magpieID)
+	}
+	if engine.Driver != "claudeAgent" || engine.Access != "custom" || !engine.Config.RequireAPIKey || !filepath.IsAbs(engine.Config.ConfigDir) {
+		t.Errorf("envelope: %s", raw)
+	}
+	if len(engine.Config.EndpointModels) == 0 {
+		t.Errorf("no models: %s", raw)
+	}
+	for _, model := range engine.Config.EndpointModels {
+		if !regexp.MustCompile(`(?i)^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$`).MatchString(model) {
+			t.Errorf("a model OpenMausBot refuses the engine for: %q", model)
+		}
+	}
+	for _, key := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"} {
+		if engine.Environment[key] == "" {
+			t.Errorf("%s not set: %s", key, raw)
+		}
+	}
+	return engine
+}
+
+func ombRead(t *testing.T, path string) map[string]json.RawMessage {
+	t.Helper()
+	var file struct {
+		Instances map[string]json.RawMessage `json:"instances"`
+	}
+	if err := json.Unmarshal([]byte(readFile(path)), &file); err != nil {
+		t.Fatalf("%v\n%s", err, readFile(path))
+	}
+	return file.Instances
 }
 
 type fakeMem struct {
