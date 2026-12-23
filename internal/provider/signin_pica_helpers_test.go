@@ -49,6 +49,29 @@ func resetLoginUsage(t *testing.T) {
 
 const signInDeadline = 90 * time.Second
 
+func claudeAuthFixture(t *testing.T, lapse string) (Provider, savedLogin) {
+	t.Helper()
+	testHome := claudeHome(t)
+	noAnthropic(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	claudeSignIn(t, testHome, time.Now().Add(time.Hour))
+	writeFile(t, filepath.Join(testHome, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"emailAddress": "own@example.com"}})
+	side := savedLogin{Agent: "claude", User: "side@example.com", On: true, Plan: "max", Seen: time.Now().Add(-time.Hour), Lapsed: lapse,
+		Auth: mustJSONRaw(t, map[string]any{"claudeAiOauth": map[string]any{
+			"accessToken": "old-access", "refreshToken": "old-refresh", "expiresAt": time.Now().Add(time.Hour).UnixMilli(), "subscriptionType": "max",
+		}})}
+	writeFile(t, loginsPath(), []savedLogin{side})
+	forgetAccountCaches()
+	p, ok := find(All(), "claude")
+	if !ok {
+		t.Fatal("own Claude account missing")
+	}
+	if p.Account.User != "own@example.com" || p.Account.Unnamed() {
+		t.Fatalf("own account named by its profile: %q unnamed %v", p.Account.User, p.Account.Unnamed())
+	}
+	return p, side
+}
+
 func noAnthropic(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
