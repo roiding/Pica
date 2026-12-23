@@ -36,6 +36,17 @@ func setProxies(t *testing.T, id, proxy string, accountProxies map[string]string
 	}
 }
 
+func resetLoginUsage(t *testing.T) {
+	t.Helper()
+	clear := func() {
+		loginUsageCache.Lock()
+		loginUsageCache.m, loginUsageCache.pending = nil, nil
+		loginUsageCache.Unlock()
+	}
+	clear()
+	t.Cleanup(clear)
+}
+
 func noAnthropic(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
