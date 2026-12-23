@@ -47,6 +47,8 @@ func resetLoginUsage(t *testing.T) {
 	t.Cleanup(clear)
 }
 
+const signInDeadline = 90 * time.Second
+
 func noAnthropic(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
