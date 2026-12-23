@@ -153,32 +153,32 @@ func TestCtxModeSwitchesEachAgentWithItsOwnCommand(t *testing.T) {
 			t.Errorf("%s before any switch: on=%v err=%q", a.ID, a.On, a.Err)
 		}
 	}
-	for _, id := range []string{"claude", "codex", "gemini", "qwen", "zcode", "opencode"} {
-		if !slices.Contains(ids, id) {
-			t.Errorf("%s isn't offered: %v", id, ids)
-		}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"claude", "codex", "gemini", "opencode", "pi"}) {
+		t.Errorf("context-mode targets: %v", ids)
 	}
-	if slices.Contains(ids, "copilot") {
-		t.Errorf("Copilot CLI is offered, but context-mode has no way to take it from Copilot CLI alone: %v", ids)
+	if len(*ran) != 0 {
+		t.Fatalf("opening context-mode ran installation commands: %q", *ran)
+	}
+	for _, id := range []string{"qwen", "zcode", "copilot", "omp#work"} {
+		if _, err := SetCtxMode(id, true); err == nil || len(*ran) != 0 {
+			t.Errorf("enabled an unsupported client %s: %v, %q", id, err, *ran)
+		}
 	}
 
 	want := map[string][]string{
 		"claude":   {"claude plugin marketplace add mksglu/context-mode", "claude plugin install context-mode@context-mode"},
 		"codex":    {"codex plugin marketplace add mksglu/context-mode", "codex plugin add context-mode@context-mode"},
 		"gemini":   {"gemini extensions install https://github.com/mksglu/context-mode --consent"},
-		"qwen":     {"qwen extensions install https://github.com/mksglu/context-mode:context-mode --consent"},
-		"zcode":    {"zcode plugins marketplace add mksglu/context-mode", "zcode plugins install context-mode@context-mode"},
 		"opencode": {"opencode plugin add context-mode"},
 	}
 	off := map[string][]string{
 		"claude":   {"claude plugin uninstall context-mode@context-mode"},
 		"codex":    {"codex plugin remove context-mode@context-mode"},
 		"gemini":   {"gemini extensions uninstall context-mode"},
-		"qwen":     {"qwen extensions uninstall context-mode"},
-		"zcode":    {"zcode plugins uninstall context-mode@context-mode"},
 		"opencode": {"opencode plugin remove context-mode"},
 	}
-	for _, id := range []string{"claude", "codex", "gemini", "qwen", "zcode", "opencode"} {
+	for _, id := range []string{"claude", "codex", "gemini", "opencode"} {
 		*ran = nil
 		v, err := SetCtxMode(id, true)
 		if err != nil {

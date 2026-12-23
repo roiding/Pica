@@ -66,7 +66,7 @@ func TestUninstallScriptLeavesExeToIt(t *testing.T) {
 func TestUninstallRefusesWhileMagpieRuns(t *testing.T) {
 	ran := fakeUninstall(t, gateway.Served{Running: true, Pid: 4242, Serves: "app"}, daemon.Status{})
 	err := uninstallCmd([]string{"--yes"})
-	if err == nil || !strings.Contains(err.Error(), "magpie's app is running (pid 4242)") || *ran != 0 {
+	if err == nil || !strings.Contains(err.Error(), "pica's app is running (pid 4242)") || *ran != 0 {
 		t.Fatalf("err %v, ran %d", err, *ran)
 	}
 	// the background service itself is stopped and removed by uninstalling

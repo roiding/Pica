@@ -16,8 +16,9 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// A providers-only upload must not turn the remote's redacted settings and
-// library into instructions to clear another computer's private credentials.
+// A providers-only upload carries providers and their keys without changing
+// the remote's settings or library credentials. A computer that leaves the
+// library out keeps its local library and never exports it.
 func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 	for _, libraryOff := range []bool{false, true} {
 		t.Run(fmt.Sprintf("libraryOff=%v", libraryOff), func(t *testing.T) {
@@ -47,17 +48,6 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 					t.Fatal(err)
 				}
 				return got
-			}
-			puts := func() int {
-				f.mu.Lock()
-				defer f.mu.Unlock()
-				n := 0
-				for _, request := range f.log {
-					if strings.HasPrefix(request, "PUT") {
-						n++
-					}
-				}
-				return n
 			}
 			private := func(name string) {
 				t.Helper()
@@ -89,18 +79,17 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 			}
 			now()
 			initial := remote()
-			if initial.Keys || initial.Library == nil || len(initial.Library.MCP) != 1 || initial.Library.MCP[0].Env["GITHUB_TOKEN"] != "" || initial.Settings.GitHubToken != "" {
-				t.Fatal("the initial remote was not keyless")
+			if !initial.Keys || initial.Library == nil || len(initial.Library.MCP) != 1 || initial.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp" || initial.Settings.GitHubToken != "fixture-a-github" || initial.Providers[0].Key != "fixture-a-provider" {
+				t.Fatalf("the initial remote did not carry the sealed credentials: %+v", initial)
+			}
+			if raw := string(onServer(f, backupFile)); strings.Contains(raw, "fixture-a-provider") {
+				t.Fatal("the provider key reached the server in the clear")
 			}
 
 			use(b)
 			private("b")
 			say("Private instructions.")
-			if err := provider.Save(provider.Provider{ID: "relay", Name: "Local", Chat: "https://relay.example.com/v1", Key: "fixture-b-provider"}); err != nil {
-				t.Fatal(err)
-			}
 			keyed := cfg
-			keyed.Keys = true
 			if libraryOff {
 				off := false
 				keyed.Library = &off
@@ -109,10 +98,19 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 				t.Fatal(err)
 			}
 			now()
-			before := puts()
-			now()
-			if puts() != before || settings.Load().GitHubToken != "fixture-b-github" {
-				t.Fatal("joining the keyless remote uploaded a change or erased a local credential")
+			if settings.Load().GitHubToken != "fixture-a-github" {
+				t.Fatalf("joining did not bring the synced settings token: %q", settings.Load().GitHubToken)
+			}
+			lib, err := library.Collect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantText, wantToken := "Initial shared instructions.", "fixture-a-mcp"
+			if libraryOff {
+				wantText, wantToken = "Private instructions.", "fixture-b-mcp"
+			}
+			if lib.Texts["default"] != wantText || lib.MCP[0].Env["GITHUB_TOKEN"] != wantToken {
+				t.Fatalf("b after joining: text=%q token=%q, want %q %q", lib.Texts["default"], lib.MCP[0].Env["GITHUB_TOKEN"], wantText, wantToken)
 			}
 			p, err := provider.Find("relay")
 			if err != nil {
@@ -124,30 +122,18 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 			}
 			now()
 			got := remote()
-			if puts() != before+1 || got.Providers[0].Name != p.Name || got.Providers[0].Key != "fixture-b-provider" {
-				t.Fatal("the providers-only change was not uploaded once")
+			if got.Providers[0].Name != p.Name || got.Providers[0].Key != "fixture-a-provider" {
+				t.Fatal("the providers-only change did not keep the synced provider key")
 			}
-			t.Logf("after providers-only upload: Keys=%v, remote MCP token present=%v, remote GitHub token present=%v", got.Keys,
-				got.Library.MCP[0].Env["GITHUB_TOKEN"] != "", got.Settings.GitHubToken != "")
-			if !got.Keys || !reflect.DeepEqual(got.Library, initial.Library) || !reflect.DeepEqual(got.Settings, initial.Settings) {
-				t.Error("a keyed providers upload left the whole-bundle bit an older reader needs, or changed unselected parts")
+			if got.Settings.GitHubToken != "fixture-a-github" || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp" {
+				t.Fatal("the providers-only upload changed the remote settings or library credentials")
 			}
-			// Join immediately after that upload, before any settings upload
-			// has written an explicit settingsKeys marker. A different theme
-			// ensures the redacted settings are actually applied on this peer.
-			use(newComputer(t))
-			private("d")
-			different := settings.Load()
-			different.Theme = "light"
-			if err := settings.Save(different); err != nil {
+			plain, err := json.Marshal(got)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := Configure(cfg); err != nil {
-				t.Fatal(err)
-			}
-			now()
-			if got := settings.Load(); got.Theme != "dark" || got.GitHubToken != "fixture-d-github" {
-				t.Error("joining immediately after a providers-only upload cleared D's private GitHub token")
+			if strings.Contains(string(plain), "fixture-b-mcp") {
+				t.Fatal("a computer with the library left out exported its local library")
 			}
 
 			use(a)
@@ -159,24 +145,24 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 				t.Fatal(err)
 			}
 			now()
-			if puts() != before+2 || remote().Providers[0].Key != "fixture-b-provider" {
-				t.Fatal("a keyless upload lost the server's provider key or did not upload the other parts once")
+			if remote().Providers[0].Key != "fixture-a-provider" {
+				t.Fatal("a later settings/library upload lost the synced provider key")
 			}
 			use(b)
 			now()
-			if got := settings.Load(); got.Theme != "light" || got.GitHubToken != "fixture-b-github" {
-				t.Error("a later settings download cleared B's private GitHub token")
+			if got := settings.Load(); got.Theme != "light" || got.GitHubToken != "fixture-a-github" {
+				t.Errorf("a later settings download lost the synced GitHub token: %+v", got)
 			}
-			lib, err := library.Collect()
-			if err != nil || lib.MCP[0].Env["GITHUB_TOKEN"] != "fixture-b-mcp" {
-				t.Error("a later library download cleared B's private MCP token", err)
+			lib, err = library.Collect()
+			if err != nil {
+				t.Fatal(err)
 			}
-			wantText := "Updated shared instructions."
 			if libraryOff {
-				wantText = "Private instructions."
-			}
-			if lib.Texts["default"] != wantText {
-				t.Error("the library did not honor the selected sync parts")
+				if lib.Texts["default"] != "Private instructions." || lib.MCP[0].Env["GITHUB_TOKEN"] != "fixture-b-mcp" {
+					t.Error("a later sync changed B's library while B left it out", err)
+				}
+			} else if lib.Texts["default"] != "Updated shared instructions." || lib.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp" {
+				t.Error("a later library download lost the synced MCP token", err)
 			}
 
 			use(c)
@@ -186,15 +172,22 @@ func TestProviderKeysPreserveOtherSecretsSync(t *testing.T) {
 			}
 			now()
 			lib, err = library.Collect()
-			if err != nil || lib.Texts["default"] != "Updated shared instructions." || lib.MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-mcp" {
-				t.Error("joining after the providers upload cleared C's private MCP token", err)
+			if err != nil || lib.Texts["default"] != "Updated shared instructions." || lib.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp" {
+				t.Error("joining did not bring the shared library credentials", err)
 			}
-			if got := settings.Load(); got.Theme != "light" || got.GitHubToken != "fixture-c-github" {
-				t.Error("joining after the providers upload cleared C's private GitHub token")
+			if got := settings.Load(); got.Theme != "light" || got.GitHubToken != "fixture-a-github" {
+				t.Error("joining did not bring the shared settings credentials")
 			}
-			now()
-			if puts() != before+2 {
-				t.Error("a downloaded or unchanged part was uploaded again")
+			if ps, _ := provider.Stored(); len(ps) != 1 || ps[0].Key != "fixture-a-provider" {
+				t.Error("joining did not bring the shared provider key")
+			}
+			got = remote()
+			plain, err = json.Marshal(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(plain), "fixture-c-mcp") || strings.Contains(string(plain), "fixture-c-github") {
+				t.Error("the joining computer uploaded its local credentials")
 			}
 		})
 	}

@@ -84,11 +84,11 @@ func TestSyncEmptyFirstKeepsLaterSetups(t *testing.T) {
 	now(t)
 	check(t, "a after joining", "k1")
 
-	// what a has went up: b gets it (without the key, which stays a's),
-	// and a keeps it when b's sync comes back
+	// what a has went up: b gets it with its key, as every sync carries
+	// keys, and a keeps it when b's sync comes back
 	b.use(t)
 	now(t)
-	check(t, "b after a joined", "")
+	check(t, "b after a joined", "k1")
 	a.use(t)
 	now(t)
 	check(t, "a after b's sync came back", "k1")

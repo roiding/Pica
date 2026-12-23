@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,7 +25,9 @@ func TestStaleLatestIsNotUpToDate(t *testing.T) {
 	var asks atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asks.Add(1)
-		json.NewEncoder(w).Encode(update.Release{Version: newest.Load().(string)})
+		json.NewEncoder(w).Encode(update.Release{Version: newest.Load().(string), Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

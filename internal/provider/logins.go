@@ -37,7 +37,6 @@ import (
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lastgood"
 	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/steady"
 )
@@ -285,9 +284,6 @@ var loginsCopied atomic.Int64
 // a copy of the whole list for each was 61 MB of what twenty window polls
 // allocated.
 func sharedLogins() []savedLogin {
-	if settings.AccountDiscoveryOff() {
-		return nil
-	}
 	// an account whose timed stop is over is on again for every reader
 	// at once, before the next write keeps it so (KeepTimedOffWoken)
 	ls, _ := wakeDue(rawLogins(), offClock())
@@ -341,9 +337,6 @@ func writeLogins(ls []savedLogin) error { return writeLoginsTold(ls, true) }
 // idle magpie built every catalog again each seenEvery, ~42 MB for dsh's
 // round alone. A reader still finds the file's new time and size.
 func writeLoginsTold(ls []savedLogin, tell bool) error {
-	if settings.AccountDiscoveryOff() {
-		return errAccountDiscoveryOff
-	}
 	// every account gets its stable id before it is written (#905): the
 	// one it has, or the stand-in made of its name, there to stay
 	for i := range ls {
@@ -1265,10 +1258,11 @@ func (p Provider) SignedOut() bool {
 	if p.Account == nil {
 		return false
 	}
-	ls := Logins(p.Account.Agent)
-	if _, ok := PluginOf(p.ID); ok && p.IsPlugin() {
-		ls = Logins(p.ID)
+	agent := p.Account.Agent
+	if p.IsPlugin() {
+		agent = p.ID
 	}
+	ls := Logins(agent)
 	n := 0
 	for _, l := range ls {
 		if !l.On && !l.Active {
@@ -1299,35 +1293,30 @@ var loginsRuns atomic.Int64
 
 func loginsNow(agent string) []Login {
 	loginsRuns.Add(1)
-	if settings.AccountDiscoveryOff() {
-		return nil
-	}
 	if !serveAccountID(agent) {
 		return nil
 	}
 	if pp, ok := pluginOfAgent(agent); ok {
 		return pluginLoginList(pp)
 	}
-	var side []Login
-	// a plugin's accounts go by its provider's id (a moved built-in's by
-	// the built-in's), the one in use first marked, as its own page lists
-	// them. Built-in subscription ids are read only through their plugin.
-	byPlugin := map[string][]Login{}
-	for _, pp := range plugin.Cached() {
-		if !serveAccountID(PluginID(pp.ID)) {
-			continue
-		}
-		for _, l := range pluginLoginList(pp) {
-			l.Agent = PluginID(pp.ID)
-			byPlugin[pp.ID] = append(byPlugin[pp.ID], l)
-		}
-	}
-	for _, pp := range plugin.Cached() {
-		side = append(side, byPlugin[pp.ID]...)
-		delete(byPlugin, pp.ID)
-	}
 	if agent == "" {
-		return side
+		var accounts []Login
+		seen := map[string]bool{}
+		for _, pp := range heldPlugins() {
+			if seen[pp.ID] {
+				continue
+			}
+			seen[pp.ID] = true
+			id := PluginID(pp.ID)
+			for _, login := range pluginLoginList(pp) {
+				login.Agent = id
+				accounts = append(accounts, login)
+			}
+		}
+		return accounts
+	}
+	if settings.AccountDiscoveryOff() || !slices.Contains(loginAgents, agent) {
+		return nil
 	}
 	rememberLogins(false)
 	loginsMu.Lock()
@@ -1428,7 +1417,7 @@ func loginsNow(agent string) []Login {
 		}
 		out = append(out, lg)
 	}
-	return append(out, side...)
+	return out
 }
 
 // InUseLogin is the account of an agent's the gateway goes to first: the
@@ -1549,7 +1538,7 @@ func loginRoom(agent string) func(user string) (known, spent bool) {
 // sign-in of a Claude Code on the gateway (claudeOnGateway); a switch the
 // user makes there asks only while it keeps its own claude.ai sign-in.
 func SwitchLogin(agent, user string) error {
-	if settings.AccountDiscoveryOff() {
+	if settings.AccountDiscoveryOff() && !isPluginAgent(agent) {
 		return errAccountDiscoveryOff
 	}
 	if !serveAccountID(agent) {
@@ -1849,7 +1838,7 @@ func putClaudeLogin(l savedLogin) error {
 // Code's last one that it can be signed in to is kept, and the removal
 // refused (SignedInError, Only): magpie never signs Claude Code out.
 func ForgetLogin(agent, user string) error {
-	if settings.AccountDiscoveryOff() {
+	if settings.AccountDiscoveryOff() && !isPluginAgent(agent) {
 		return errAccountDiscoveryOff
 	}
 	if !serveAccountID(agent) {

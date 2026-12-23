@@ -166,7 +166,7 @@ func TestAgyTUIUsageReadWhenAsked(t *testing.T) {
 	if !UsageReadWhenAsked(card) || UsageReadWhenAsked(PluginID("antigravity")) {
 		t.Fatal("UsageReadWhenAsked doesn't tell agy-tui's card")
 	}
-	if why := UsageUnread("plugin:" + agyTUIID); !strings.Contains(why, "magpie quota refresh agy-tui") {
+	if why := UsageUnread("plugin:" + agyTUIID); !strings.Contains(why, "pica quota refresh agy-tui") {
 		t.Fatalf("UsageUnread for agy-tui: %q", why)
 	}
 }

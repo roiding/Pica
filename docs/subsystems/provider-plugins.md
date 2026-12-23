@@ -2,9 +2,10 @@
 
 Pica keeps the Magpie plugin ecosystem. Plugin-backed subscriptions are served
 by third-party plugins, not by built-in official subscription implementations.
-Narrow native-client reads remain where required, including Codex's sign-in
-plan and Codex Desktop's model catalogue with its own refresh loop. The
-checked entries in [`UPSTREAM.md`](../../UPSTREAM.md) are the contract:
+Narrow native-client reads remain where required, including Gemini CLI's own
+Code Assist account, Codex's sign-in plan and Codex Desktop's model catalogue
+with its own refresh loop. The
+removals listed in [`UPSTREAM.md`](../../UPSTREAM.md) set the boundaries:
 general built-in official subscription providers, automatic discovery of
 client sign-ins as provider accounts, built-in subscription renewal, and
 automatic migration loops are removed. The deleted built-in account-list
@@ -146,7 +147,8 @@ possible, otherwise from its Git repository. If neither can be confirmed, Pica
 keeps the plugin name and configuration and asks the user to relink it. A
 plugin already installed takes the backed-up on/off and options while keeping
 its files; an unpinned npm copy also takes the backed-up auto-update choice.
-Plugin sign-ins stay local and are not copied by a backup.
+Eligible plugin sign-ins travel separately in the sealed backup. Rotating
+and device-bound sign-ins have the restrictions in [Sync and backup](sync-backup.md#sign-ins).
 
 A plugin already installed keeps its current files and version spec. A new
 plugin reinstalled from a backup uses the exact saved npm version and remains

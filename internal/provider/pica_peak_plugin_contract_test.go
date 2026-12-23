@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func TestPicaPluginPeakNoHardcodedFallback(t *testing.T) {
 		t.Fatalf("plugin maker price without metadata = %+v, %v; want flat 0.15", pr, ok)
 	}
 	// Explicit plugin metadata composes with the maker's base price.
-	if pr, ok := priceOf(settings.Settings{}, cc, true, "deepseek-flash", time.Time{}); !ok || pr.In(peak).Input != 0.45 {
+	if pr, ok := priceOf(settings.Settings{}, cc, true, "deepseek-flash", time.Time{}); !ok || math.Abs(pr.In(peak).Input-0.45) > 1e-9 {
 		t.Fatalf("plugin maker price with metadata = %+v, %v; want 0.45 at peak", pr, ok)
 	}
 	// Non-plugin providers keep their built-in rule.

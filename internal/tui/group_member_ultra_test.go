@@ -13,13 +13,11 @@ import (
 // group (Group.Ultra), and a line that reads Fast alone mislabels it.
 // ggbdpq's test, from the patch posted on #6881.
 func TestGroupMemberUltraShown(t *testing.T) {
-	h := home(t)
-	fakeCodex(t, h)
-	// the group of the report: a Codex GPT-6-Astra member set Ultrafast
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-astra"}}); err != nil {
+	home(t)
+	if err := provider.Save(provider.Provider{ID: "pa", Name: "Pa", Key: "k", Models: []string{"gpt-6-astra"}}); err != nil {
 		t.Fatal(err)
 	}
-	id := "codex/gpt-6-astra"
+	id := "pa/gpt-6-astra"
 	if err := provider.SaveGroup(provider.Group{ID: "gpt-6-astra-ultrafast", Name: "GPT-6-Astra-Ultrafast", Members: []string{id}, Fast: []string{id}, Ultra: []string{id}}); err != nil {
 		t.Fatal(err)
 	}

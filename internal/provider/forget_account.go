@@ -34,7 +34,7 @@ func ForgetSelectedLogins(agent string, users []string) ([]LoginRemoval, error) 
 	if strings.TrimSpace(agent) == "" || len(users) == 0 {
 		return nil, errors.New("pick accounts from one subscription")
 	}
-	if settings.AccountDiscoveryOff() {
+	if settings.AccountDiscoveryOff() && !isPluginAgent(agent) {
 		return nil, errAccountDiscoveryOff
 	}
 	seen := map[string]bool{}

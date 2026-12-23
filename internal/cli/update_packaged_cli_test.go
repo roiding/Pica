@@ -21,8 +21,8 @@ func TestUpdatePackagedSaysTheManager(t *testing.T) {
 		if r.URL.Path == "/asset" {
 			t.Errorf("a packaged binary downloaded the release")
 		}
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: "https://github.com/yetone/magpie-releases/releases/tag/v0.1.11",
-			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: update.ReleasePage("0.1.11"),
+			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: strings.Repeat("0", 64)}}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

@@ -22,7 +22,7 @@ func TestUsageNamesPinnedAccount(t *testing.T) {
 				t.Fatalf("%s %s: %d %s", path, who, code, body)
 			}
 			r := lastUsage(t)
-			if r.ProviderAccount != who || r.Account() != who || r.Provider != "codex" {
+			if r.ProviderAccount != who || r.Account() != who || r.Provider != "pool" {
 				t.Fatalf("%s pinned to %s: recorded %q (provider %q)", path, who, r.ProviderAccount, r.Provider)
 			}
 			if tr := s.trace.routes[len(s.trace.routes)-1]; len(tr.Order) != 1 || tr.Order[0].Who != r.ProviderAccount {
@@ -37,7 +37,7 @@ func TestUsageNamesPinnedAccount(t *testing.T) {
 	if !strings.Contains(string(b), `"providerAccount":"spare@example.com"`) {
 		t.Fatalf("no providerAccount in the ledger: %s", b)
 	}
-	for _, secret := range []string{"chatgpt-token", "r-acct", "access_token", "h.ey"} {
+	for _, secret := range []string{"chatgpt-token", "acct-1", "acct-2", "r-acct", "access_token", "h.ey"} {
 		if strings.Contains(string(b), secret) {
 			t.Fatalf("%q in the ledger: %s", secret, b)
 		}
@@ -47,15 +47,16 @@ func TestUsageNamesPinnedAccount(t *testing.T) {
 // After a failover the account that took over is the one recorded, the
 // refused try kept as the first account's.
 func TestUsageNamesAccountThatTookOver(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	fresh(t)
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	s := New()
-	if code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`); code != 200 {
+	if code, body := poolPost(t, s); code != 200 {
 		t.Fatalf("status %d: %s", code, body)
+	}
+	if strings.Join(tried, ",") != "acct-1,acct-2" {
+		t.Fatalf("account attempts: %v", tried)
 	}
 	recs := usage.Load(time.Time{})
 	if len(recs) != 2 {

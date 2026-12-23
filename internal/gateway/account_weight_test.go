@@ -12,20 +12,19 @@ import (
 // one): me@example.com weighing 3 takes three of every four requests and
 // spare@example.com, with none set, the fourth.
 func TestAccountWeightSharesRequests(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
-	if err := provider.SetRouting("codex", provider.Weighted); err != nil {
+	b := poolBackend(t, "spare@example.com")
+	if err := provider.SetRouting("pool", provider.Weighted); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAffinity("codex", provider.AffinityOff); err != nil {
+	if err := provider.SetAffinity("pool", provider.AffinityOff); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAccountWeight("codex", "Me@Example.com", 3); err != nil {
+	if err := provider.SetAccountWeight("pool", "Me@Example.com", 3); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
 	for range 8 {
-		if code, body := resetPost(t, srv); code != 200 || !strings.Contains(body, "pong") {
+		if code, body := poolPost(t, srv); code != 200 || !strings.Contains(body, "pong") {
 			t.Fatalf("%d %s", code, body)
 		}
 	}

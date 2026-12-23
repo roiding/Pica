@@ -162,10 +162,7 @@ func TestCommandImportArgs(t *testing.T) {
 		"fix": "Fix issue $1 in $2, not $0 or \\$2.",
 		"all": "Do $ARGUMENTS and $1.",
 		"gem": "Run $ARGUMENTS now.",
-		"qw":  "Q $ARGUMENTS",
-		"qm":  "Q $ARGUMENTS md",
 		"oc":  "OC $ARGUMENTS",
-		"dr":  "Droid $ARGUMENTS",
 		"sub": "Pi ${@:2} and $1",
 	}
 	p := probeCommands(t)
@@ -210,7 +207,7 @@ func TestCommandImportByName(t *testing.T) {
 	files := commandAgents(t, h, "rv")
 	write(t, files["claude"], "---\ndescription: Review\n---\nReview $ARGUMENTS.\n")
 	write(t, files["pi"], "---\ndescription: Review\n---\n\nReview $@.\n")
-	write(t, files["droid"], "Something else.\n")
+	write(t, files["opencode"], "Something else.\n")
 	write(t, filepath.Join(h, ".claude/commands/lib.md"), "Library's\n")
 	write(t, filepath.Join(h, ".claude/commands/own.md"), "Not the library's\n")
 	write(t, filepath.Join(h, ".claude/commands/Bad.md"), "x\n")
@@ -221,7 +218,7 @@ func TestCommandImportByName(t *testing.T) {
 	p := probeCommands(t)
 	rv := candidate(p, "rv")
 	if len(rv) != 2 || !slices.Equal(rv[0].Agents, []string{"claude", "pi"}) || rv[0].Files["pi"] != files["pi"] ||
-		!slices.Equal(rv[1].Agents, []string{"droid"}) || !rv[0].Clash || !rv[1].Clash {
+		!slices.Equal(rv[1].Agents, []string{"opencode"}) || !rv[0].Clash || !rv[1].Clash {
 		t.Fatalf("rv: %+v", rv)
 	}
 	if c := candidate(p, "lib"); len(c) != 1 || c[0].State != "same" {
@@ -254,7 +251,7 @@ func TestCommandImportByName(t *testing.T) {
 	if c := l.command("lib"); c == nil || !slices.Equal(c.Agents, []string{"claude", "opencode"}) {
 		t.Errorf("lib: %+v", c)
 	}
-	if read(t, files["droid"]) != "Something else.\n" || read(t, filepath.Join(h, ".claude/commands/own.md")) != "Not the library's\n" {
+	if read(t, files["opencode"]) != "Something else.\n" || read(t, filepath.Join(h, ".claude/commands/own.md")) != "Not the library's\n" {
 		t.Error("a file not imported was written over")
 	}
 	if read(t, files["pi"]) != "---\ndescription: Review\n---\n\nReview $@.\n" || read(t, filepath.Join(h, ".claude/commands/lib.md")) != "Library's\n" {

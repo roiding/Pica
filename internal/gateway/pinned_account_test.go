@@ -1,36 +1,116 @@
 package gateway
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// twoAccounts stands in for the ChatGPT backend with Codex signed in to
-// me@example.com (acct-1) and spare@example.com (acct-2) on beside it;
-// each answers with its own account id, and the requests are noted.
+func installAccountPool(t *testing.T, base string, users ...string) {
+	t.Helper()
+	installPoolEndpoints(t, base, "", users...)
+}
+
+func installPoolEndpoints(t *testing.T, base, secondBase string, users ...string) {
+	t.Helper()
+	bun, err := exec.LookPath("bun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
+	file := filepath.Join(t.TempDir(), "pool.js")
+	src := `const base = ` + strconv.Quote(base) + `
+const secondBase = ` + strconv.Quote(secondBase) + `
+const endpoint = account => account === "acct-2" && secondBase || base
+export const Pool = async () => ({
+  config: async cfg => {
+    cfg.provider ??= {}
+    const ids = ["gpt-5.5", "gpt-5.4-mini", "codex-auto-review", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra"]
+    cfg.provider.pool = { name: "Pool", api: base, npm: "@ai-sdk/openai", models: Object.fromEntries(ids.map(id => [id, { name: id }])) }
+  },
+  auth: {
+    provider: "pool",
+    methods: [{ type: "api", label: "API key" }],
+    usage: secondBase ? async getAuth => {
+      const account = (await getAuth()).key
+      const response = await fetch(endpoint(account) + "/wham/usage", {headers: {"chatgpt-account-id": account}})
+      return response.json()
+    } : undefined,
+    loader: async getAuth => ({
+      baseURL: endpoint((await getAuth()).key),
+      apiKey: "fixture",
+      async fetch(url, init) {
+        const headers = new Headers(init.headers)
+        headers.set("chatgpt-account-id", (await getAuth()).key)
+        return fetch(url, { ...init, headers })
+      }
+    })
+  }
+})`
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := plugin.Add(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	for index, user := range users {
+		importPoolAccount(t, ctx, user, "acct-"+strconv.Itoa(index+1))
+	}
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	plugin.WaitListed(ctx)
+	pool, err := provider.Find("pool")
+	if err != nil || !pool.IsPlugin() || len(pool.AccountsOn()) != len(users) {
+		t.Fatalf("pool plugin: %+v, %v; want %d accounts", pool, err, len(users))
+	}
+	if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func importPoolAccount(t *testing.T, ctx context.Context, user, key string) {
+	t.Helper()
+	if _, err := plugin.Import(ctx, "pool", map[string]any{"type": "api", "accountId": user, "key": key}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func twoAccounts(t *testing.T) *[]http.Header {
 	t.Helper()
-	codexSignedIn(t, "spare@example.com")
+	return namedPool(t, "spare@example.com")
+}
+
+func namedPool(t *testing.T, second string) *[]http.Header {
+	t.Helper()
+	fresh(t)
 	var heads []http.Header
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.ReadAll(r.Body)
 		heads = append(heads, r.Header.Clone())
+		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(
 			`data: {"type":"response.created","response":{"id":"r1","model":"gpt-5.5"}}`,
 			`data: {"type":"response.output_text.delta","delta":"from `+r.Header.Get("chatgpt-account-id")+`"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`))
 	}))
 	t.Cleanup(up.Close)
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
+	installAccountPool(t, up.URL+"/v1", "me@example.com", second)
 	return &heads
 }
 
@@ -51,10 +131,10 @@ func pinnedPost(t *testing.T, s *Server, path, model, account string) (int, stri
 	return rec.Code, rec.Body.String()
 }
 
-var pinPaths = map[string]string{"/v1/responses": "codex/gpt-5.5", CodexPath + "/responses": "gpt-5.5"}
+var pinPaths = map[string]string{"/v1/responses": "pool/gpt-5.5", CodexPath + "/responses": "pool/gpt-5.5"}
 
 // X-Magpie-Account names the account that answers, over the one routing
-// would pick first (acct-1, Codex's own), on magpie's endpoint and on
+// would pick first (acct-1), on magpie's endpoint and on
 // Codex's; the header isn't sent on, and the trace says it was pinned.
 func TestAccountPinned(t *testing.T) {
 	heads := twoAccounts(t)
@@ -78,7 +158,7 @@ func TestAccountPinned(t *testing.T) {
 	}
 	// the first account, by its user, is pinned as well
 	*heads = nil
-	if code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", "me@example.com"); code != 200 || !strings.Contains(body, "from acct-1") {
+	if code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", "me@example.com"); code != 200 || !strings.Contains(body, "from acct-1") {
 		t.Fatalf("own account: %d %s", code, body)
 	}
 }
@@ -86,17 +166,17 @@ func TestAccountPinned(t *testing.T) {
 func TestPinnedAccountLocalModelList(t *testing.T) {
 	heads := twoAccounts(t)
 	const who = "spare@example.com"
-	if err := provider.SetAccountModels("codex", who, []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", who, []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
 	for _, on := range []bool{true, false} {
 		if !on {
-			if err := provider.SetLoginOn("codex", who, false); err != nil {
+			if err := provider.SetLoginOn("pool", who, false); err != nil {
 				t.Fatal(err)
 			}
 		}
-		code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", who)
+		code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", who)
 		if code != http.StatusBadRequest || !strings.Contains(body, who) || !strings.Contains(body, "gpt-5.5") || !strings.Contains(body, "account-models") || strings.Contains(body, "plan doesn't list") {
 			t.Errorf("account on=%t: %d %s", on, code, body)
 		}
@@ -126,13 +206,13 @@ func TestAccountPinnedUnknown(t *testing.T) {
 func TestAccountPinnedResting(t *testing.T) {
 	heads := twoAccounts(t)
 	restingUntil.Lock()
-	restingUntil.m["codex@me@example.com"] = time.Now().Add(time.Hour)
-	restingUntil.note["codex@me@example.com"] = Rest{Why: failQuota}
+	restingUntil.m["pool@me@example.com"] = time.Now().Add(time.Hour)
+	restingUntil.note["pool@me@example.com"] = Rest{Why: failQuota}
 	restingUntil.Unlock()
 	t.Cleanup(func() {
 		restingUntil.Lock()
-		delete(restingUntil.m, "codex@me@example.com")
-		delete(restingUntil.note, "codex@me@example.com")
+		delete(restingUntil.m, "pool@me@example.com")
+		delete(restingUntil.note, "pool@me@example.com")
 		restingUntil.Unlock()
 	})
 	s := New()
@@ -147,7 +227,7 @@ func TestAccountPinnedResting(t *testing.T) {
 	}
 	// unpinned, the other one answers
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"codex/gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer magpie")
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "from acct-2") {
@@ -160,8 +240,7 @@ func TestAccountPinnedResting(t *testing.T) {
 // pinned as its user, on magpie's endpoint and on Codex's, and the trace
 // names it decoded.
 func TestAccountPinnedPercentEncoded(t *testing.T) {
-	heads := twoAccounts(t)
-	codexSignedIn(t, "北冥")
+	heads := namedPool(t, "北冥")
 	s := New()
 	for path, model := range pinPaths {
 		*heads = nil
@@ -177,7 +256,7 @@ func TestAccountPinnedPercentEncoded(t *testing.T) {
 		}
 	}
 	// one it doesn't have is named decoded in the error
-	code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", url.PathEscape("南海"))
+	code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", url.PathEscape("南海"))
 	if code != 404 || !strings.Contains(body, "南海") || !strings.Contains(body, "北冥") {
 		t.Fatalf("unknown: %d %s", code, body)
 	}

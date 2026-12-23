@@ -84,16 +84,12 @@ func TestAgentFastPick(t *testing.T) {
 	if err != nil || !strings.Contains(out, "pica codex fast <provider/model> [on|off|ultra]") {
 		t.Fatalf("magpie codex --help: %v\n%s", err, out)
 	}
-	// where the two words alone are Aside's fast field, help asks for
-	// the last word
-	out, err = printed(t, func() error { return run([]string{"aside", "--help"}) })
-	if err != nil || !strings.Contains(out, "pica aside fast <provider/model> on|off|ultra ") {
-		t.Fatalf("magpie aside --help: %v\n%s", err, out)
-	}
-	// Aside's own field called fast (its fast role's model) is still
-	// asked as a field
+	before = homeFiles(t)
 	out, err = printed(t, func() error { return run([]string{"aside", "fast"}) })
-	if err != nil || !strings.HasPrefix(out, "Aside fast ") {
-		t.Fatalf("magpie aside fast: %v %q, want the field", err, out)
+	if err == nil || !strings.Contains(err.Error(), `unknown agent "aside"`) || out != "" {
+		t.Fatalf("pica aside fast: %v %q, want an unknown agent", err, out)
+	}
+	if diff := filesChanged(before, homeFiles(t)); diff != "" {
+		t.Fatalf("an unsupported agent wrote:\n%s", diff)
 	}
 }

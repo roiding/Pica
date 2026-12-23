@@ -8,15 +8,12 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// A middleware's onAccount passing the first of two Codex accounts over
+// A middleware's onAccount passing the first of two plugin accounts over
 // (bm_rabbit's MOD_Probe): the request goes to the second, the first is
 // never sent it, and nothing is held against the first, which the next
 // request is asked of again.
 func TestOnAccountSkipMovesToNextAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	fresh(t)
 	var tried []string
 	chatgptRefusing(t, &tried, func(w http.ResponseWriter) { t.Error("acct-1 refused stand-in reached") })
 	onMiddleware(t, `
@@ -25,15 +22,16 @@ export function onAccount(account, ctx) {
   ctx.state.passed = account.ref;
   return {skip: true};
 }`)
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	s := New()
-	code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+	code, body := poolPost(t, s)
 	if code != 200 || !strings.Contains(body, "pong") {
 		t.Fatalf("status %d: %s", code, body)
 	}
 	if strings.Join(tried, ",") != "acct-2" {
 		t.Fatalf("tried %v, not the second account alone", tried)
 	}
-	if r, ok := restOf("codex@me@example.com"); ok {
+	if r, ok := restOf("pool@me@example.com"); ok {
 		t.Fatalf("the account passed over rests: %+v", r)
 	}
 	restingUntil.Lock()
@@ -45,7 +43,7 @@ export function onAccount(account, ctx) {
 	// the next request passes the first over again, by its ref: still
 	// nothing against it, and the turn goes on to the second as before
 	tried = nil
-	if code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`); code != 200 || strings.Join(tried, ",") != "acct-2" {
+	if code, body := poolPost(t, s); code != 200 || strings.Join(tried, ",") != "acct-2" {
 		t.Fatalf("second request: %d %s tried %v", code, body, tried)
 	}
 }
@@ -53,21 +51,19 @@ export function onAccount(account, ctx) {
 // Every account passed over: the agent is told none is ready, as with no
 // account to ask, and none is sent the request (no fail-open) or rests.
 func TestOnAccountSkipEveryAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	fresh(t)
 	var tried []string
 	chatgptRefusing(t, &tried, func(w http.ResponseWriter) {})
 	onMiddleware(t, `export function onAccount() { return {skip: true}; }`)
-	code, body := codexAskOn(New(), `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
+	code, body := poolPost(t, New())
 	if code != 404 || !strings.Contains(body, "gpt-5.5's models is ready") {
 		t.Fatalf("status %d: %s", code, body)
 	}
 	if len(tried) != 0 {
 		t.Fatalf("sent to %v though every account was passed over", tried)
 	}
-	for _, id := range []string{"codex@me@example.com", "codex@spare@example.com"} {
+	for _, id := range []string{"pool@me@example.com", "pool@spare@example.com"} {
 		if r, ok := restOf(id); ok {
 			t.Fatalf("%s rests: %+v", id, r)
 		}

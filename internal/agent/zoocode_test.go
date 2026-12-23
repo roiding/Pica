@@ -11,7 +11,6 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 func TestZooCodeReasoningCapabilities(t *testing.T) {
@@ -249,8 +248,8 @@ func TestZooCodeProfiles(t *testing.T) {
 	}
 }
 
-// listed only with the extension installed; its requests name it
-func TestZooCodeDetectAndUA(t *testing.T) {
+// listed only with the extension installed
+func TestZooCodeDetected(t *testing.T) {
 	home := syncHome(t)
 	dir := filepath.Join(home, "vscode", "User")
 	writeFile(t, filepath.Join(dir, "settings.json"), "{}\n")
@@ -262,8 +261,5 @@ func TestZooCodeDetectAndUA(t *testing.T) {
 	writeFile(t, filepath.Join(exts, "zoocodeorganization.zoo-code-3.90.0", "package.json"), "{}")
 	if !zooCodeAt(dir, exts).Detected() {
 		t.Fatal("not detected with Zoo Code installed")
-	}
-	if got := usage.AgentOf("ZooCode/3.90.0"); got != "zoo-code" {
-		t.Fatalf("AgentOf = %q", got)
 	}
 }

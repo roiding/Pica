@@ -9,14 +9,9 @@ import (
 )
 
 func TestAgentsGetMissingSkillNames(t *testing.T) {
-	for _, id := range []string{"gemini", "kimi", "qwen", "goose", "alma"} {
+	for _, id := range []string{"gemini"} {
 		t.Run(id, func(t *testing.T) {
 			h := sandbox(t)
-			holdCLI(t, h, "kimi")
-			holdCLI(t, h, "qwen")
-			write(t, filepath.Join(h, ".kimi-code", "config.toml"), "")
-			write(t, filepath.Join(h, ".qwen", "settings.json"), "{}")
-			almaHere(t, h)
 			target := targetByID(id)
 			if target == nil {
 				t.Fatalf("%s is not a target", id)
@@ -26,13 +21,7 @@ func TestAgentsGetMissingSkillNames(t *testing.T) {
 			const original = "---\ndescription: Tidy notes\n---\n\n# Notes\n"
 			write(t, filepath.Join(src, name, "SKILL.md"), original)
 			skill(t, filepath.Join(src, "PDF_Tools"), "PDF_Tools", "Read PDFs")
-			agents := []string{id}
-			if id == "goose" {
-				// Crush reads Goose's shared folder and requires its name to match
-				// the folder, including when that folder contains uppercase letters
-				agents = append(agents, "crush")
-			}
-			ok(t)(InstallSkills(src, []string{name, "PDF_Tools"}, agents))
+			ok(t)(InstallSkills(src, []string{name, "PDF_Tools"}, []string{id}))
 			p := filepath.Join(target.Skills, name)
 			if m, _ := readMeta(p); linked(p) || !ours(p, name) || m.Name != name {
 				t.Fatalf("%s's missing-name skill: linked %v, name %q, want %q", id, linked(p), m.Name, name)

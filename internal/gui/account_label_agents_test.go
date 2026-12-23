@@ -28,7 +28,7 @@ func TestAccountLabelsBuildTheAgentsOnce(t *testing.T) {
 	if name, icon := accountLabel(p); name != codex.Name || icon != codex.Icon {
 		t.Fatalf("not held: %q %q, want %q %q", name, icon, codex.Name, codex.Icon)
 	}
-	all := testing.AllocsPerRun(3, func() { agent.All() })
+	all := testing.AllocsPerRun(3, func() { agent.Supported() })
 
 	// as a GET /api/* is served (held)
 	defer provider.Hold()()

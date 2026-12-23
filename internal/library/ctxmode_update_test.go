@@ -28,12 +28,10 @@ func TestCtxModeUpdatesEachAgentWithItsOwnCommand(t *testing.T) {
 		"claude":   {"claude plugin marketplace update context-mode", "claude plugin update context-mode@context-mode"},
 		"codex":    {"codex plugin marketplace upgrade context-mode"},
 		"gemini":   {"gemini extensions update context-mode <<y"},
-		"qwen":     {"qwen extensions update context-mode <<y"},
-		"zcode":    {"zcode plugins update context-mode@context-mode"},
 		"opencode": {"opencode plugin update context-mode"},
 	}
-	before := map[string]string{"claude": "2.2.7", "codex": "2.2.12", "gemini": "2.2.12", "qwen": "2.2.12"}
-	for _, id := range []string{"claude", "codex", "gemini", "qwen", "zcode", "opencode"} {
+	before := map[string]string{"claude": "2.2.7", "codex": "2.2.12", "gemini": "2.2.12"}
+	for _, id := range []string{"claude", "codex", "gemini", "opencode"} {
 		v, err := SetCtxMode(id, true)
 		if err != nil {
 			t.Fatalf("on for %s: %v", id, err)
@@ -50,7 +48,7 @@ func TestCtxModeUpdatesEachAgentWithItsOwnCommand(t *testing.T) {
 		}
 		a, _ := ctxAgentOf(v, id)
 		after := "2.2.17"
-		if id == "zcode" || id == "opencode" {
+		if id == "opencode" {
 			after = "" // asked of their command, which says nothing of it
 		}
 		if !a.On || a.Version != after {
@@ -204,24 +202,12 @@ func TestCtxModePiUpdate(t *testing.T) {
 	}
 }
 
-// omp updates context-mode with `omp plugin upgrade context-mode`, a
-// profile's as that profile.
-func TestCtxModeOmpUpdate(t *testing.T) {
-	def, work := ompHome(t)
-	ompPlugins(t, def)
-	runs := ompFake(t)
-	if _, err := InstallOmpPlugin("omp#work", ctxName); err != nil {
-		t.Fatal(err)
-	}
-	if v := ctxOmpVersion(&agent.Agent{ID: "omp#work"}); v != "1.0.0" {
-		t.Errorf("version %q, want 1.0.0 (%s)", v, work)
-	}
-	*runs = nil
-	if err := ctxOmpUpdate(&agent.Agent{ID: "omp#work"}); err != nil {
-		t.Fatal(err)
-	}
-	if want := [][]string{{"/fake/omp", "omp#work", "upgrade", ctxName}}; !slices.EqualFunc(*runs, want, slices.Equal) {
-		t.Errorf("runs %q, want %q", *runs, want)
+func TestCtxModeRefusesRetiredClientUpdate(t *testing.T) {
+	_, runs := ctxHome(t, "24.15.0", func(string, []string) (string, error) { return "", nil })
+	for _, id := range []string{"omp#work", "qwen", "zcode"} {
+		if _, err := UpdateCtxMode(id); err == nil || len(*runs) != 0 {
+			t.Errorf("update for retired %s: %v, %q", id, err, *runs)
+		}
 	}
 }
 

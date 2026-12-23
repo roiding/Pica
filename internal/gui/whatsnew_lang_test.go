@@ -82,7 +82,9 @@ func TestUpdateNotesInPageLang(t *testing.T) {
 		mu.Lock()
 		asked = append(asked, r.URL.Query().Get("lang"))
 		mu.Unlock()
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.605", Notes: notesBoth})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.605", Notes: notesBoth, Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

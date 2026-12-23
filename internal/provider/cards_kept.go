@@ -65,7 +65,7 @@ func pluginCardFace(pp plugin.Provider) cardFace {
 func cardLogins() []Login {
 	seen := map[string]bool{}
 	var out []Login
-	for _, pp := range plugin.Cached() {
+	for _, pp := range heldPlugins() {
 		ls := pluginUsageLogins(pp)
 		for _, l := range ls {
 			if k := l.Agent + "/" + strings.ToLower(l.User); l.User != "" && !seen[k] {

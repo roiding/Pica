@@ -149,19 +149,27 @@ func TestEnvRefsLeftOut(t *testing.T) {
 	}
 }
 
-// Through SaveServer: the library keeps ${NAME}, Claude Code and Codex get
-// it in their syntax, Antigravity is left out with the reason, the page is
-// told which agent reads none, and a sync rewrites nothing.
+func literalPiMCP(t *testing.T) (string, *mcpFile) {
+	t.Helper()
+	home := sandbox(t)
+	write(t, filepath.Join(home, ".pi/agent/settings.json"), `{"packages":["npm:pi-mcp-extension"]}`)
+	target := targetByID("pi")
+	if target == nil || target.MCP == nil || !target.MCP.Literal || target.MCP.Path != filepath.Join(home, ".pi/agent/mcp.json") {
+		t.Fatalf("missing Pi MCP extension target: %+v", target)
+	}
+	return home, target.MCP
+}
+
 func TestEnvRefsLibrary(t *testing.T) {
-	h, _ := antigravity(t)
+	h, piFile := literalPiMCP(t)
 	s := Server{Name: "docs", Transport: "http", URL: "https://example.com/mcp",
 		Headers: map[string]string{"Authorization": "Bearer ${DOCS_TOKEN}", "X-Static": "literal"},
-		Agents:  []string{"claude", "codex", "agy"}}
+		Agents:  []string{"claude", "codex", "pi"}}
 	r, err := SaveServer("", s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Problems) != 1 || r.Problems[0].Agent != "agy" || r.Problems[0].Error != errNoEnvRef.Error() {
+	if len(r.Problems) != 1 || r.Problems[0].Agent != "pi" || r.Problems[0].Error != errNoEnvRef.Error() {
 		t.Errorf("problems: %+v", r.Problems)
 	}
 	l, err := load()
@@ -179,16 +187,15 @@ func TestEnvRefsLibrary(t *testing.T) {
 	if !strings.Contains(codex, `bearer_token_env_var = "DOCS_TOKEN"`) || strings.Contains(codex, "${") || !strings.Contains(codex, "literal") {
 		t.Errorf("codex:\n%s", codex)
 	}
-	agy := targetByID("agy").MCP.Path
-	if b, err := os.ReadFile(agy); err == nil && strings.Contains(string(b), "docs") {
-		t.Errorf("agy was given it:\n%s", b)
+	if contents := read(t, piFile.Path); strings.Contains(contents, "docs") || strings.Contains(contents, "DOCS_TOKEN") {
+		t.Errorf("Pi's literal extension was given the server:\n%s", contents)
 	}
 	v, err := Read(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range v.Agents {
-		if want := a.ID == "agy"; (a.ID == "agy" || a.ID == "claude" || a.ID == "codex") && a.NoEnvRefs != want {
+		if want := a.ID == "pi"; (a.ID == "pi" || a.ID == "claude" || a.ID == "codex") && a.NoEnvRefs != want {
 			t.Errorf("%s: noEnvRefs %v", a.ID, a.NoEnvRefs)
 		}
 	}
@@ -396,7 +403,7 @@ func TestDshRefRoundTrip(t *testing.T) {
 // file is given it all the same (#1250). One kept direct is each agent's
 // own entry, and is refused as before.
 func TestEnvRefsThroughHub(t *testing.T) {
-	antigravity(t)
+	_, piFile := literalPiMCP(t)
 	t.Setenv("DOCS_TOKEN", "routertestsecretvalue")
 	headers := make(chan string, 8)
 	handler := mcpHandler(t, false, new(http.Header))
@@ -416,17 +423,16 @@ func TestEnvRefsThroughHub(t *testing.T) {
 	s := Server{Name: "docs", Transport: "http", URL: srv.URL,
 		Headers: map[string]string{"Authorization": "Bearer ${DOCS_TOKEN}"}}
 	ok(t)(SaveServer("", s))
-	// agy reads no ${NAME}: its own entry for the server can't be written
-	if err := targetByID("agy").MCP.supports(&s); !errors.Is(err, errNoEnvRef) {
-		t.Fatalf("agy took the server itself: %v", err)
+	if err := piFile.supports(&s); !errors.Is(err, errNoEnvRef) {
+		t.Fatalf("Pi's extension took the server itself: %v", err)
 	}
 	// the router carries it, so Turn all on gives it rather than leaving it out
-	ok(t)(EveryServerAgents([]string{"agy"}, true))
-	if l, err := load(); err != nil || !slices.Contains(l.server("docs").Agents, "agy") {
-		t.Fatalf("Turn all on left agy out: %v", err)
+	ok(t)(EveryServerAgents([]string{"pi"}, true))
+	if l, err := load(); err != nil || !slices.Contains(l.server("docs").Agents, "pi") {
+		t.Fatalf("Turn all on left Pi out: %v", err)
 	}
-	if got := hubNames((theHub{}).Tools(t.Context(), "agy")); !slices.Equal(got, []string{"docs/a", "docs/b"}) {
-		t.Fatalf("agy's router tools: %v", got)
+	if got := hubNames((theHub{}).Tools(t.Context(), "pi")); !slices.Equal(got, []string{"docs/a", "docs/b"}) {
+		t.Fatalf("Pi's router tools: %v", got)
 	}
 	select {
 	case got := <-headers:
@@ -436,20 +442,19 @@ func TestEnvRefsThroughHub(t *testing.T) {
 	default:
 		t.Fatal("the router did not reach the server")
 	}
-	entry := read(t, targetByID("agy").MCP.Path)
-	if !strings.Contains(entry, "/mcp/magpie/hub/agy") || strings.Contains(entry, "DOCS_TOKEN") || strings.Contains(entry, "routertestsecretvalue") {
-		t.Fatal("agy did not get only the router entry")
+	entry := read(t, piFile.Path)
+	if !strings.Contains(entry, "/mcp/magpie/hub/pi") || strings.Contains(entry, "DOCS_TOKEN") || strings.Contains(entry, "routertestsecretvalue") {
+		t.Fatal("Pi did not get only the router entry")
 	}
 	l, err := load()
 	if err != nil || l.server("docs").Headers["Authorization"] != "Bearer ${DOCS_TOKEN}" {
 		t.Fatal("dialing rewrote the library's reference")
 	}
-	// kept direct it is agy's own entry again, so Turn all on leaves it out
 	ok(t)(ServerAgents("docs", nil))
 	ok(t)(ServerHub("docs", true))
-	ok(t)(EveryServerAgents([]string{"agy"}, true))
-	if l, _ := load(); slices.Contains(l.server("docs").Agents, "agy") {
-		t.Errorf("a direct server was given to agy: %v", l.server("docs").Agents)
+	ok(t)(EveryServerAgents([]string{"pi"}, true))
+	if l, _ := load(); slices.Contains(l.server("docs").Agents, "pi") {
+		t.Errorf("a direct server was given to Pi: %v", l.server("docs").Agents)
 	}
 }
 

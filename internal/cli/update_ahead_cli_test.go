@@ -11,19 +11,14 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// `pica update` on a version newer than its channel's (realfxw on X:
-// 0.1.4445 on Daily, whose pick was 0.1.4395) said it was up to date, and
-// nothing came until Daily passed it. It now says it is newer than the
-// channel's, and how to update now. On the channel's own version it is up
-// to date as before.
+// Pica publishes one release stream, so a feed behind the installed build
+// is still named instead of claiming it is up to date.
 func TestUpdateAheadOfChannelSaysSo(t *testing.T) {
 	groupsHome(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		v := "0.1.4472"
-		if r.URL.Query().Get("channel") == "daily" {
-			v = "0.1.4395"
-		}
-		json.NewEncoder(w).Encode(update.Release{Version: v})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.4395", Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

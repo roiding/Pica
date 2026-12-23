@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -167,115 +166,42 @@ func ids(ts []*Target) []string {
 func TestTargets(t *testing.T) {
 	sandbox(t)
 	got := ids(Targets())
-	for _, id := range []string{"claude", "codex", "gemini", "opencode", "mimocode", "deveco", "pi", "goose", "cursor", "copilot", "crush", "dsh"} {
-		if !slices.Contains(got, id) {
-			t.Errorf("%s not a target: %v", id, got)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"claude", "codex", "dsh", "gemini", "opencode", "pi"}) {
+		t.Fatalf("unexpected Library targets: %v", got)
+	}
+}
+
+func TestRetiredLibraryTargetsUntouched(t *testing.T) {
+	h := sandbox(t)
+	retired := []string{"crush", "alma", "goose", "cursor", "copilot", "mimocode", "deveco", "agy"}
+	agyHere(t, h)
+	for _, id := range retired {
+		for _, kind := range []string{"instructions", "skills", "mcp"} {
+			if resolved, err := Takes(id, kind); err == nil || resolved != "" {
+				t.Errorf("Takes(%q, %q) = %q, %v", id, kind, resolved, err)
+			}
 		}
 	}
-}
-
-// On Windows Crush's crush.json is in %LOCALAPPDATA%\crush, but its CRUSH.md
-// is read from ~/.config/crush, as everywhere else; one beside crush.json is
-// never read.
-func TestCrushInstructionsWhereCrushReadsThem(t *testing.T) {
-	h := sandbox(t)
-	app := filepath.Join(h, "AppData", "Local")
-	t.Setenv("LOCALAPPDATA", app)
-	write(t, filepath.Join(app, "crush", "crush.json"), "")
-	shared := "Use tabs."
-	ok(t)(SaveInstructions(InstructionsChange{Shared: &shared, Agents: []string{"crush"}}))
-	if s := read(t, filepath.Join(h, ".config", "crush", "CRUSH.md")); s != blockBegin+"\nUse tabs.\n"+blockEnd+"\n" {
-		t.Errorf("~/.config/crush/CRUSH.md:\n%q", s)
-	}
-	if _, err := os.Stat(filepath.Join(app, "crush", "CRUSH.md")); !os.IsNotExist(err) {
-		t.Error("a CRUSH.md Crush doesn't read was written beside crush.json")
-	}
-}
-
-// Alma takes skills, in ~/.config/alma/skills (#824), MCP servers, in
-// ~/.config/alma/mcp.json (#1292), and instructions, in
-// ~/.config/alma/USER.md, which its main chat reads into its system
-// prompt (#2315).
-func TestTakesAlma(t *testing.T) {
-	sandbox(t)
-	for _, kind := range []string{"instructions", "skills", "mcp"} {
-		if id, err := Takes("alma", kind); err != nil || id != "alma" {
-			t.Errorf("%s: %q %v", kind, id, err)
-		}
-	}
-}
-
-// almaHere makes Alma's data folder, which is what has it detected, and
-// returns its USER.md.
-func almaHere(t *testing.T, h string) string {
-	t.Helper()
-	t.Setenv("APPDATA", filepath.Join(h, "AppData", "Roaming"))
-	cfg, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.MkdirAll(filepath.Join(cfg, "alma"), 0o755)
-	return filepath.Join(h, ".config", "alma", "USER.md")
-}
-
-// almaFront is how Alma reads its owner from USER.md (getOwnerInfo in
-// 0.4.164's out/main/index.js): the YAML front matter, from the file's
-// first line, unanchored otherwise.
-var almaFront = regexp.MustCompile(`^---\n([\s\S]*?)\n---`)
-
-// Jie211's USER.md, as Alma's own setup writes one, keeps its front matter
-// first and its profile whole when Alma is given the shared instructions:
-// magpie's part goes after it, and turning Alma off leaves the file as it
-// was (#2315).
-func TestAlmaInstructionsKeepTheProfile(t *testing.T) {
-	h := sandbox(t)
-	user := almaHere(t, h)
-	if tg := targetByID("alma"); tg == nil || tg.Instructions != user || !tg.Profile {
-		t.Fatalf("alma: %+v", tg)
-	}
-	mine := "---\nname: \"Jie\"\ntelegram_id: \"123456789\"\ndiscord_id: \"\"\n---\n# About My Human\n- Name: Jie\n- Language: 中文\n"
+	user := filepath.Join(h, ".config/alma/USER.md")
+	const mine = "---\nname: Jie\n---\n# About My Human\n"
 	write(t, user, mine)
-	shared := "交流用中文，代码注释和文档默认用英文。"
-	ok(t)(SaveInstructions(InstructionsChange{Shared: &shared, Agents: []string{"alma"}}))
-	got := read(t, user)
-	if want := mine + "\n" + blockBegin + "\n" + shared + "\n" + blockEnd + "\n"; got != want {
-		t.Errorf("USER.md:\n%q\nwant\n%q", got, want)
-	}
-	if m := almaFront.FindStringSubmatch(got); m == nil || !strings.Contains(m[1], `telegram_id: "123456789"`) {
-		t.Errorf("Alma no longer reads its owner from USER.md:\n%s", got)
-	}
-	ok(t)(SaveInstructions(InstructionsChange{Agents: []string{}}))
-	if got := read(t, user); got != mine {
-		t.Errorf("USER.md after Alma is off:\n%q", got)
-	}
-}
-
-// Alma with no USER.md gets one with magpie's part alone, taken away again
-// when Alma is turned off.
-func TestAlmaInstructionsWithoutUserMD(t *testing.T) {
-	h := sandbox(t)
-	user := almaHere(t, h)
+	clients := append(retired, "claude")
 	shared := "Reply in English."
-	ok(t)(SaveInstructions(InstructionsChange{Shared: &shared, Agents: []string{"alma"}}))
-	if got := read(t, user); got != blockBegin+"\n"+shared+"\n"+blockEnd+"\n" {
-		t.Errorf("USER.md:\n%q", got)
+	ok(t)(SaveInstructions(InstructionsChange{Shared: &shared, Agents: clients}))
+	ok(t)(SaveServer("", Server{Name: "docs", Transport: "stdio", Command: "docs-mcp", Agents: clients}))
+	ok(t)(CreateSkill("review", "Review", clients))
+	ok(t)(Sync())
+	for _, path := range []string{".config/crush/CRUSH.md", ".cursor/mcp.json", ".gemini/config/mcp_config.json", ".copilot/mcp-config.json", ".config/alma/skills/review"} {
+		if _, err := os.Lstat(filepath.Join(h, path)); !os.IsNotExist(err) {
+			t.Errorf("unexpected write to %s: %v", path, err)
+		}
 	}
-	ok(t)(SaveInstructions(InstructionsChange{Agents: []string{}}))
-	if _, err := os.Stat(user); !os.IsNotExist(err) {
-		t.Errorf("USER.md left behind: %v", err)
+	if !strings.Contains(read(t, filepath.Join(h, ".claude/CLAUDE.md")), shared) || !strings.Contains(read(t, filepath.Join(h, ".claude.json")), "docs-mcp") || !ours(filepath.Join(h, ".claude/skills/review"), "review") {
+		t.Fatal("retired records prevented delivery to Claude Code")
 	}
-}
-
-// Moving Alma's own lines into the shared text would take its owner's
-// profile out of USER.md, and the telegram_id Alma knows its owner by,
-// into every agent's file: it is refused and nothing changes (#2315).
-func TestAlmaProfileIsNotImported(t *testing.T) {
-	h := sandbox(t)
-	user := almaHere(t, h)
-	mine := "---\nname: \"Jie\"\ntelegram_id: \"123456789\"\n---\n# About My Human\n- Name: Jie\n"
-	write(t, user, mine)
-	if _, err := ImportInstructions("alma"); err == nil || !strings.Contains(err.Error(), "profile") {
-		t.Errorf("import: %v", err)
+	if _, err := ImportInstructions("alma"); err == nil {
+		t.Fatal("imported a retired client's profile")
 	}
 	if got := read(t, user); got != mine {
 		t.Errorf("USER.md:\n%q", got)
@@ -284,11 +210,11 @@ func TestAlmaProfileIsNotImported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Shared != "" {
+	if v.Shared != shared {
 		t.Errorf("shared text: %q", v.Shared)
 	}
 	i := slices.IndexFunc(v.Agents, func(a AgentInstructions) bool { return a.Agent == "alma" })
-	if i < 0 || !v.Agents[i].Profile || v.Agents[i].On {
+	if i >= 0 {
 		t.Errorf("alma on the page: %+v", v.Agents)
 	}
 }
@@ -304,7 +230,7 @@ func TestTakesSaysWhereInstead(t *testing.T) {
 		t.Errorf("claude-desktop instructions: %v", err)
 	}
 	for _, kind := range []string{"instructions", "mcp", "skills"} {
-		if _, err := Takes("openchamber", kind); err == nil || !strings.Contains(err.Error(), "give them to opencode") {
+		if _, err := Takes("openchamber", kind); err == nil || !strings.Contains(err.Error(), "unknown agent") {
 			t.Errorf("openchamber %s: %v", kind, err)
 		}
 	}
@@ -316,7 +242,9 @@ func TestServerEveryFormat(t *testing.T) {
 	h := sandbox(t)
 	write(t, filepath.Join(h, ".claude.json"), `{"numStartups": 3, "mcpServers": {"mine": {"command": "x"}}}`)
 	write(t, filepath.Join(h, ".codex/config.toml"), "model = \"gpt-5\"\n\n[mcp_servers.mine]\ncommand = \"x\"\n\n[profiles.a]\nmodel = \"o3\"\n")
-	write(t, filepath.Join(h, ".config/goose/config.yaml"), "GOOSE_MODEL: x\nextensions:\n  developer:\n    enabled: true\n    type: builtin\n    name: developer\n")
+	goose := filepath.Join(h, ".config/goose/config.yaml")
+	const original = "GOOSE_MODEL: x\nextensions:\n  developer:\n    enabled: true\n    type: builtin\n    name: developer\n"
+	write(t, goose, original)
 	write(t, filepath.Join(h, ".config/opencode/opencode.json"), "{\n  // mine\n  \"theme\": \"x\"\n}\n")
 	before := map[string]string{}
 	for _, tg := range Targets() {
@@ -369,21 +297,21 @@ func TestServerEveryFormat(t *testing.T) {
 			t.Errorf("%s still has them:\n%s", tg.Agent.ID, read(t, tg.MCP.Path))
 		}
 	}
-	for _, id := range []string{"codex", "goose"} {
-		tg := targetByID(id)
-		if a, b := strings.TrimSpace(before[id]), strings.TrimSpace(read(t, tg.MCP.Path)); a != b {
-			t.Errorf("%s isn't as it was:\n%s\n---\n%s", id, a, b)
-		}
+	if current := read(t, filepath.Join(h, ".codex/config.toml")); strings.TrimSpace(current) != strings.TrimSpace(before["codex"]) {
+		t.Errorf("Codex config changed after removal:\n%s", current)
+	}
+	if current := read(t, goose); current != original {
+		t.Errorf("non-target Goose config changed:\n%s", current)
 	}
 }
 
 func TestServerKeepsUsersKeys(t *testing.T) {
 	h := sandbox(t)
-	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Agents: []string{"codex", "copilot", "gemini"}}))
+	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Agents: []string{"codex", "pi", "gemini"}}))
 	cfg := filepath.Join(h, ".codex/config.toml")
 	write(t, cfg, strings.Replace(read(t, cfg), "command = ", "startup_timeout_sec = 30\ncommand = ", 1))
-	cp := filepath.Join(h, ".copilot/mcp-config.json")
-	write(t, cp, strings.Replace(read(t, cp), `"*"`, `"read"`, 1))
+	piPath := filepath.Join(h, ".pi/agent/mcp.json")
+	write(t, piPath, strings.Replace(read(t, piPath), `"command"`, `"exposure":"direct","command"`, 1))
 	gm := filepath.Join(h, ".gemini/settings.json")
 	var g map[string]any
 	json.Unmarshal(jsonc.ToJSON([]byte(read(t, gm))), &g)
@@ -391,12 +319,12 @@ func TestServerKeepsUsersKeys(t *testing.T) {
 	b, _ := json.Marshal(g)
 	write(t, gm, string(b))
 
-	ok(t)(SaveServer("fs", Server{Name: "fs", Transport: "stdio", Command: "uvx", Agents: []string{"codex", "copilot", "gemini"}}))
+	ok(t)(SaveServer("fs", Server{Name: "fs", Transport: "stdio", Command: "uvx", Agents: []string{"codex", "pi", "gemini"}}))
 	if s := read(t, cfg); !strings.Contains(s, "startup_timeout_sec = 30") || !strings.Contains(s, `"uvx"`) {
 		t.Errorf("codex:\n%s", s)
 	}
-	if s := read(t, cp); !strings.Contains(s, `"read"`) || !strings.Contains(s, `"uvx"`) {
-		t.Errorf("copilot:\n%s", s)
+	if s := read(t, piPath); !strings.Contains(s, `"direct"`) || !strings.Contains(s, `"uvx"`) {
+		t.Errorf("pi:\n%s", s)
 	}
 	if s := read(t, gm); !strings.Contains(s, `"trust":true`) || !strings.Contains(s, `"uvx"`) {
 		t.Errorf("gemini:\n%s", s)
@@ -629,15 +557,19 @@ func TestTOMLValueKeepsTypes(t *testing.T) {
 
 func TestServerRenameAndAgents(t *testing.T) {
 	h := sandbox(t)
-	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"claude", "cursor"}}))
-	ok(t)(SaveServer("a", Server{Name: "b", Transport: "stdio", Command: "x", Agents: []string{"claude", "cursor"}}))
+	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"claude", "pi"}}))
+	ok(t)(SaveServer("a", Server{Name: "b", Transport: "stdio", Command: "x", Agents: []string{"claude", "pi"}}))
 	c := read(t, filepath.Join(h, ".claude.json"))
 	if strings.Contains(c, `"a"`) || !strings.Contains(c, `"b"`) {
 		t.Errorf("rename:\n%s", c)
 	}
+	piPath := filepath.Join(h, ".pi/agent/mcp.json")
+	if !strings.Contains(read(t, piPath), `"b"`) {
+		t.Fatal("Pi did not receive the renamed server")
+	}
 	ok(t)(ServerAgents("b", []string{"claude"}))
-	if s := read(t, filepath.Join(h, ".cursor/mcp.json")); strings.Contains(s, `"b"`) {
-		t.Errorf("cursor still has it:\n%s", s)
+	if s := read(t, piPath); strings.Contains(s, `"b"`) {
+		t.Errorf("Pi still has it:\n%s", s)
 	}
 	if _, err := SaveServer("", Server{Name: "b", Transport: "stdio", Command: "y"}); err == nil {
 		t.Error("a second server by the same name")
@@ -647,11 +579,9 @@ func TestServerRenameAndAgents(t *testing.T) {
 	}
 }
 
-// Codex and Goose can't reach a server over SSE: they're told so, the
-// others get it.
 func TestServerSSE(t *testing.T) {
 	sandbox(t)
-	r, err := SaveServer("", Server{Name: "s", Transport: "sse", URL: "http://localhost:9/sse", Agents: []string{"claude", "codex", "goose"}})
+	r, err := SaveServer("", Server{Name: "s", Transport: "sse", URL: "http://localhost:9/sse", Agents: []string{"claude", "codex", "pi", "dsh"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +590,7 @@ func TestServerSSE(t *testing.T) {
 		who = append(who, p.Agent)
 	}
 	slices.Sort(who)
-	if !slices.Equal(who, []string{"codex", "goose"}) {
+	if !slices.Equal(who, []string{"codex", "dsh", "pi"}) {
 		t.Errorf("problems: %+v", r.Problems)
 	}
 	got, _ := targetByID("claude").MCP.read()
@@ -672,7 +602,7 @@ func TestServerSSE(t *testing.T) {
 func TestImportServer(t *testing.T) {
 	h := sandbox(t)
 	write(t, filepath.Join(h, ".claude.json"), `{"mcpServers": {"gh": {"type": "stdio", "command": "gh-mcp", "args": ["serve"]}}}`)
-	write(t, filepath.Join(h, ".cursor/mcp.json"), `{"mcpServers": {"gh": {"command": "gh-mcp", "args": ["serve"]}}}`)
+	write(t, filepath.Join(h, ".pi/agent/mcp.json"), `{"mcpServers": {"gh": {"command": "gh-mcp", "args": ["serve"]}}}`)
 	write(t, filepath.Join(h, ".gemini/settings.json"), `{"mcpServers": {"gh": {"command": "other"}}}`)
 	v, err := Read(nil)
 	if err != nil {
@@ -682,7 +612,7 @@ func TestImportServer(t *testing.T) {
 		t.Fatalf("found: %+v", v.FoundServers)
 	}
 	f := v.FoundServers[0]
-	if !slices.Equal(f.Server.Agents, []string{"claude", "cursor"}) || !slices.Equal(f.Others, []string{"gemini"}) {
+	if !slices.Equal(f.Server.Agents, []string{"claude", "pi"}) || !slices.Equal(f.Others, []string{"gemini"}) {
 		t.Errorf("found: %+v", f)
 	}
 	ok(t)(ImportServer("gh"))
@@ -694,8 +624,8 @@ func TestImportServer(t *testing.T) {
 	if s := read(t, filepath.Join(h, ".gemini/settings.json")); !strings.Contains(s, "other") {
 		t.Errorf("gemini's own went:\n%s", s)
 	}
-	if s := read(t, filepath.Join(h, ".cursor/mcp.json")); strings.Contains(s, "gh-mcp") {
-		t.Errorf("cursor kept it:\n%s", s)
+	if s := read(t, filepath.Join(h, ".pi/agent/mcp.json")); strings.Contains(s, "gh-mcp") {
+		t.Errorf("Pi kept it:\n%s", s)
 	}
 }
 
@@ -888,16 +818,16 @@ func TestSkillConflictAndImport(t *testing.T) {
 	}
 
 	// the user's own by a name the library has: not overwritten
-	skill(t, filepath.Join(h, ".cursor/skills/notes"), "notes", "Cursor's")
-	r, err := SkillAgents("notes", []string{"claude", "cursor"})
+	skill(t, filepath.Join(h, ".pi/agent/skills/notes"), "notes", "Pi's")
+	r, err := SkillAgents("notes", []string{"claude", "pi"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Problems) != 1 || r.Problems[0].Agent != "cursor" {
+	if len(r.Problems) != 1 || r.Problems[0].Agent != "pi" {
 		t.Errorf("problems: %+v", r.Problems)
 	}
-	if !strings.Contains(read(t, filepath.Join(h, ".cursor/skills/notes/SKILL.md")), "Cursor's") {
-		t.Error("cursor's own was overwritten")
+	if !strings.Contains(read(t, filepath.Join(h, ".pi/agent/skills/notes/SKILL.md")), "Pi's") {
+		t.Error("Pi's own was overwritten")
 	}
 }
 

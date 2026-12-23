@@ -19,6 +19,11 @@ import (
 // real settings writes run without a plugin host or a vendor.
 func pluginAccountSettingsFixture(t *testing.T, secondName string) *provider.Provider {
 	t.Helper()
+	return pluginAccountsNamed(t, "", secondName)
+}
+
+func pluginAccountsNamed(t *testing.T, firstName, secondName string) *provider.Provider {
+	t.Helper()
 	home := t.TempDir()
 	testenv.SetHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
@@ -42,7 +47,7 @@ func pluginAccountSettingsFixture(t *testing.T, secondName string) *provider.Pro
 		"plugins": []map[string]string{{"spec": spec}},
 	})
 	write(plugin.AuthPath(), map[string]any{
-		"account-fixture": map[string]string{"type": "api", "key": strings.Repeat("x", 12) + "57c6"},
+		"account-fixture": map[string]string{"type": "api", "key": strings.Repeat("x", 12) + "57c6", "accountId": firstName},
 		"account-fixture#second": map[string]string{
 			"type": "api", "key": strings.Repeat("y", 12) + "e0fb", "accountId": secondName,
 		},

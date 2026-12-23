@@ -51,7 +51,7 @@ const strings = [
   "update it there",
   "That magpie is too old to be updated from here: update it on that computer once.",
   "Updating it from here takes a gateway key with full access there; this provider's key is read-only or held.",
-  "It runs in a container: pull the image of {v} (docker pull {image}) and recreate the container from it.",
+  "It runs in a container: download release {v} ({image}) and recreate the container from it.",
   "{manager} installed it there: update it with {manager}.",
   "{manager} installed it there: update it with {cmd}",
   "It was built from source: update it the way it was built.",
@@ -61,7 +61,7 @@ const strings = [
 
 const rows = [
   remote("home", "Home", { remoteUpdate: { say: "updating to {v}", tip: strings[2], v: "v0.1.200" } }),
-  remote("nas", "NAS", { remoteUpdate: { say: "can't update itself", tip: strings[8], v: "v0.1.200", image: "ghcr.io/yetone/magpie:0.1.200" } }),
+  remote("nas", "NAS", { remoteUpdate: { say: "can't update itself", tip: strings[8], v: "v0.1.200", image: "https://github.com/roiding/Pica/releases/tag/v0.1.200" } }),
   remote("arch", "Arch", { remoteUpdate: { say: "can't update itself", tip: strings[10], manager: "pacman", cmd: "yay -S magpie-bin" } }),
   remote("lab", "Lab", { remoteUpdate: { say: "automatic updates off", tip: strings[4] } }),
   remote("old", "Old", { remoteUpdate: { say: "update it there", tip: strings[6] } }),
@@ -90,7 +90,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const tip = await rup(name).getAttribute("title");
           assert.ok(tip.length > 20, `${name}'s tip says why: ${tip}`);
         }
-        assert.match(await rup("NAS").getAttribute("title"), /docker pull ghcr\.io\/yetone\/magpie:0\.1\.200[)）]/);
+        assert.match(await rup("NAS").getAttribute("title"), /download release v0\.1\.200 \(https:\/\/github\.com\/roiding\/Pica\/releases\/tag\/v0\.1\.200[)）]/);
         assert.match(await rup("Arch").getAttribute("title"), /yay -S magpie-bin/);
         assert.match(await rup("Arch").getAttribute("title"), /pacman/);
         assert.match(await rup("Home").getAttribute("title"), /v0\.1\.200/);

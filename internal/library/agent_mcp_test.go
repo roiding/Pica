@@ -2,21 +2,32 @@ package library
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	toml "github.com/pelletier/go-toml/v2"
 )
 
-// EUPH on Discord: MCP servers couldn't be given to agents that have a
-// user-wide MCP file of their own. Each is written as the agent's own
-// `mcp add` writes it (or its loader reads it), read back, found when the
-// user put it there, and taken out again leaving the user's servers and
-// keys: omp's mcp.json (type), Kimi Code's mcp.json old and new
-// (transport), Devin's mcp_config.json (transport on each), Grok Build's
-// config.toml [mcp_servers.<name>] (no SSE).
+func plugMCPFixture(t *testing.T, home, file, format string) string {
+	t.Helper()
+	id := "reader-" + format
+	rel, err := filepath.Rel(home, file)
+	if err != nil || !filepath.IsLocal(rel) {
+		t.Fatalf("MCP file outside sandbox: %s (%v)", file, err)
+	}
+	root := "~/" + filepath.ToSlash(filepath.Dir(rel))
+	plugAgents(t, home, fmt.Sprintf(`export const agent = {
+  id: %q, name: %q, dir: %q, config: %q, model: "model",
+  library: { mcp: %q, mcpFormat: %q, skills: %q }
+};`, id, id, root, root+"/client.json", "~/"+filepath.ToSlash(rel), format, root+"/skills"))
+	write(t, filepath.Join(filepath.Dir(file), "client.json"), "{}")
+	return id
+}
+
 func TestAgentMCPFiles(t *testing.T) {
 	type entry = map[string]any
 	for _, c := range []struct {
@@ -231,9 +242,32 @@ func TestAgentMCPFiles(t *testing.T) {
 			}
 			p := filepath.Join(h, c.file)
 			write(t, p, c.user)
-			// omp, Cline and CodeBuddy have an install command, so with the
-			// MCP file alone each is gone (#2177): its CLI beside the folder
 			holdCLI(t, h, map[string]string{"omp": "omp", "cline": "cline", "codebuddy": "codebuddy"}[c.id])
+			if tg := targetByID(c.id); tg != nil {
+				t.Fatalf("retired client detected: %+v", tg)
+			}
+			if id, err := Takes(c.id, "mcp"); err == nil || id != "" {
+				t.Fatalf("retired client accepted: %s, %v", id, err)
+			}
+			ok(t)(SaveServer("", Server{Name: "stale", Transport: "stdio", Command: "stale-mcp", Agents: []string{c.id}}))
+			ok(t)(Sync())
+			if got := read(t, p); got != c.user {
+				t.Fatalf("retired client's file changed:\n%s", got)
+			}
+			ok(t)(RemoveServer("stale"))
+			format := c.id
+			switch c.id {
+			case "qoder", "qoder-cn":
+				format = "omp"
+			case "grok-app":
+				format = "grok"
+			case "droid", "minimax-code", "codebuddy", "workbuddy", "qwen", "juggler":
+				if got := read(t, p); got != c.user {
+					t.Fatalf("removing stale entry changed client's file:\n%s", got)
+				}
+				return
+			}
+			c.id = plugMCPFixture(t, h, p, format)
 			parse := func() map[string]entry {
 				t.Helper()
 				var doc map[string]any
@@ -272,7 +306,7 @@ func TestAgentMCPFiles(t *testing.T) {
 			}
 			var found bool
 			for _, f := range foundServers(l) {
-				found = found || f.Server.Name == "mine" && f.Server.Command == "uvx" && strings.Contains(strings.Join(f.Server.Agents, ","), c.id)
+				found = found || f.Server.Name == "mine" && f.Server.Command == "uvx" && slices.Contains(f.Server.Agents, c.id)
 			}
 			if !found {
 				t.Errorf("the user's server isn't found: %+v", foundServers(l))

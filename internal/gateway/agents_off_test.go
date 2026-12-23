@@ -69,12 +69,16 @@ func TestAgentsOffModelsList(t *testing.T) {
 	}
 }
 
-// Codex's own ChatGPT models turned off for agents leave the backend's
-// /models answer, as one taken out of Codex's own list does.
-func TestCodexModelListAgentsOff(t *testing.T) {
+func TestCodexAgentsOffOnlyHidesGatewayModels(t *testing.T) {
 	codexSignedIn(t)
 	forgetCodexLists(t)
 	provider.ForgetAccounts()
+	if _, err := provider.Find("codex"); err == nil {
+		t.Fatal("Codex's native sign-in was discovered as a gateway provider")
+	}
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.invalid/v1", Key: "k", Models: []string{"gpt-5.5", "gpt-6"}}); err != nil {
+		t.Fatal(err)
+	}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"v1"`)
 		io.WriteString(w, `{"models":[{"slug":"gpt-5.5","priority":1},{"slug":"gpt-6","priority":2}]}`)
@@ -91,23 +95,26 @@ func TestCodexModelListAgentsOff(t *testing.T) {
 		var got struct {
 			Models []map[string]any `json:"models"`
 		}
-		json.Unmarshal(rec.Body.Bytes(), &got)
-		var native []string
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+			t.Fatalf("model list: %d %s", rec.Code, rec.Body.String())
+		}
+		var slugs []string
 		for _, m := range got.Models {
-			if slug, _ := m["slug"].(string); strings.HasPrefix(slug, "gpt-") {
-				native = append(native, slug)
+			if slug, _ := m["slug"].(string); strings.HasPrefix(slug, "gpt-") || strings.HasPrefix(slug, "relay/") {
+				slugs = append(slugs, slug)
 			}
 		}
-		return native
+		slices.Sort(slugs)
+		return slugs
 	}
-	if native := list(); !slices.Equal(native, []string{"gpt-5.5", "gpt-6"}) {
-		t.Fatalf("before: %v", native)
+	if slugs := list(); !slices.Equal(slugs, []string{"gpt-5.5", "gpt-6", "relay/gpt-5.5", "relay/gpt-6"}) {
+		t.Fatalf("before: %v", slugs)
 	}
-	if err := provider.SetAgentsOff([]string{"codex/gpt-6"}, true); err != nil {
+	if err := provider.SetAgentsOff([]string{"codex/gpt-6", "relay/gpt-6"}, true); err != nil {
 		t.Fatal(err)
 	}
 	forgetCodexLists(t)
-	if native := list(); !slices.Equal(native, []string{"gpt-5.5"}) {
-		t.Errorf("turned off for agents: %v", native)
+	if slugs := list(); !slices.Equal(slugs, []string{"gpt-5.5", "gpt-6", "relay/gpt-5.5"}) {
+		t.Errorf("turned off for agents: %v", slugs)
 	}
 }

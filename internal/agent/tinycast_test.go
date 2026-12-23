@@ -12,7 +12,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // tinycastUser is Tinycast's aiConnections as its Settings › AI ›
@@ -437,12 +436,9 @@ func TestTinycastDefaultsIsolated(t *testing.T) {
 	}
 }
 
-// Tinycast's requests are counted as its own: by the address magpie gives
-// it, and by its User-Agent.
+// Tinycast's requests are counted as its own by the address magpie gives
+// it.
 func TestTinycastNamedInUsage(t *testing.T) {
-	if !usage.IsAgent("tinycast") || usage.AgentName("tinycast") != "Tinycast" {
-		t.Errorf("tinycast known %v as %q", usage.IsAgent("tinycast"), usage.AgentName("tinycast"))
-	}
 	if !strings.Contains(tinycastConnectionFor("http://127.0.0.1:3425").BaseURL, gateway.AgentPath+"tinycast/") {
 		t.Error("the address doesn't name Tinycast")
 	}

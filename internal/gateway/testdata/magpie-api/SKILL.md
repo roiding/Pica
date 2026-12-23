@@ -14,7 +14,7 @@ is left of each. Read these endpoints instead of calling vendors yourself.
 - If Pica wired you, your own requests already go to it: the base URL of
   the provider Pica added to your config (for Claude Code,
   `ANTHROPIC_BASE_URL` in your environment). Use it without a trailing `/v1`.
-- Else `magpie status --json` prints its `url`; else try
+- Else `pica status --json` prints its `url`; else try
   `http://127.0.0.1:4425`. `GET /api/hello` answers `{"name":"magpie",…}`.
 - Send the key your own requests to Pica carry (for Claude Code,
   `$ANTHROPIC_AUTH_TOKEN`) as `Authorization: Bearer <key>` (or

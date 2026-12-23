@@ -54,7 +54,7 @@ func TestSupportedIsTheSixClients(t *testing.T) {
 	for _, a := range All() {
 		all[a.ID] = true
 	}
-	for _, id := range []string{"crush", "hermes", "kilo", "cline", "goose", "amp"} {
+	for _, id := range []string{"crush", "hermes", "cline", "goose"} {
 		if !all[id] {
 			t.Errorf("All() lost the %q adapter migration records read", id)
 		}

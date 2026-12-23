@@ -86,7 +86,9 @@ func TestUpdateNotesAskTheFeedAgain(t *testing.T) {
 	feedAsked := 0
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		feedAsked++
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.1024", Notes: "- twenty-four"})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.1024", Notes: "- twenty-four", Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer feed.Close()
 	notes := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +146,9 @@ func TestUpdateNotesAskTheFeedAgain(t *testing.T) {
 func TestUpdateRecheckTakesNotesLate(t *testing.T) {
 	notes := "## Features\n- twenty-four"
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.1224", Notes: notes})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.1224", Notes: notes, Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer feed.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", feed.URL)

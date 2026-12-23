@@ -21,11 +21,11 @@ func TestRemoteHoldNarrowsAKey(t *testing.T) {
 	heads := twoAccounts(t)
 	s := New()
 	keys, secrets := newCaller(t, "B", "B held")
-	me, err := provider.ResolveAccount("codex", "me@example.com")
+	me, err := provider.ResolveAccount("pool", "me@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	spare, err := provider.ResolveAccount("codex", "spare@example.com")
+	spare, err := provider.ResolveAccount("pool", "spare@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestRemoteHoldNarrowsAKey(t *testing.T) {
 		t.Helper()
 		*heads = nil
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"codex/gpt-5.5","stream":true,"input":"ping"}`))
+		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer "+secret)
 		if held != "" {
 			req.Header.Set(provider.RemoteHeldHeader, held)
@@ -64,7 +64,7 @@ func TestRemoteHoldNarrowsAKey(t *testing.T) {
 		t.Fatalf("me kept out: %d %s", code, body)
 	}
 	// A's key held to me: B naming spare widens nothing
-	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"codex/me@example.com"}}); err != nil {
+	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"pool/me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if code, body, _ := post(secrets[1], spare); code != 403 || len(*heads) != 0 {

@@ -114,9 +114,12 @@ func TestPartsUnsetCountEveryField(t *testing.T) {
 	changed := settings.Defaults()
 	changed.Theme = "dark"
 	counted := map[string]sample{
-		"Providers":     {"providers", func(b *backup.Bundle) { b.Providers = []provider.Provider{{ID: "relay", Name: "Relay"}} }},
-		"Groups":        {"providers", func(b *backup.Bundle) { b.Groups = []provider.Group{{ID: "fast", Name: "Fast"}} }},
-		"Plugins":       {"providers", func(b *backup.Bundle) { b.Plugins = &[]plugin.Entry{{Spec: "opencode-x-auth"}} }},
+		"Providers": {"providers", func(b *backup.Bundle) { b.Providers = []provider.Provider{{ID: "relay", Name: "Relay"}} }},
+		"Groups":    {"providers", func(b *backup.Bundle) { b.Groups = []provider.Group{{ID: "fast", Name: "Fast"}} }},
+		"Plugins":   {"providers", func(b *backup.Bundle) { b.Plugins = &[]plugin.Entry{{Spec: "opencode-x-auth"}} }},
+		"PluginState": {"providers", func(b *backup.Bundle) {
+			b.PluginState = &plugin.State{Plugins: []plugin.Entry{{Spec: "opencode-x-auth"}}}
+		}},
 		"Proxies":       {"providers", func(b *backup.Bundle) { b.Proxies = &[]settings.NamedProxy{{ID: "home", Name: "Home"}} }},
 		"Settings":      {"settings", func(b *backup.Bundle) { b.Settings = &changed }},
 		"GatewayKeys":   {"settings", func(b *backup.Bundle) { b.GatewayKeys = &[]access.Key{{ID: "k1", Name: "CI", Secret: "sk-1"}} }},

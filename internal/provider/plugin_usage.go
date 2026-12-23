@@ -149,10 +149,10 @@ func UsageUnread(agent string) string {
 			// the account agy is on by itself where agy has `agy usage`
 			// (agy_auto_read.go); each account when the user asks
 			// (agy_asked.go)
-			why = "usage read when you ask (magpie quota refresh agy-cli [<account>]), and for the account agy is on every 10 minutes with agy " + agyUsageCmdMin + " or later"
+			why = "usage read when you ask (pica quota refresh agy-cli [<account>]), and for the account agy is on every 10 minutes with agy " + agyUsageCmdMin + " or later"
 		case agyTUIID:
 			// read when the user asks, each account (agyTUICardFetches)
-			why = "usage read only when you ask: magpie quota refresh agy-tui <account>"
+			why = "usage read only when you ask: pica quota refresh agy-tui <account>"
 		}
 		if pp.ID == agyCLIID && agyAutoSwitching() {
 			why += "; Switch by itself reads the account agy is on, and app.log says why it didn't switch"

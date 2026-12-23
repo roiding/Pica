@@ -24,6 +24,7 @@ func TestUpdateDownloadSaysStepAndSpeed(t *testing.T) {
 	t.Setenv("USERPROFILE", h)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
+	autoDownloads(t)
 
 	const chunk, chunks = 8 << 10, 40
 	body := make([]byte, chunk*chunks)
@@ -140,6 +141,7 @@ func TestUpdateSlowDownloadOutlastsTheCheckBound(t *testing.T) {
 	t.Setenv("USERPROFILE", h)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
+	autoDownloads(t)
 	old := checkWait
 	const bound = 2 * time.Second
 	checkWait = bound

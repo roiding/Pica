@@ -23,6 +23,7 @@ import (
 // (TestRestartPutsInTheClickedDownload).
 func TestUpdateStagedGivesWayToNewer(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
@@ -101,6 +102,7 @@ func TestUpdateStagedGivesWayToNewer(t *testing.T) {
 // the clock fetches nothing more (iiiiiimone on X).
 func TestUpdateClockFetchesNewerThanWaiting(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
@@ -215,6 +217,7 @@ func TestUpdateFetchDue(t *testing.T) {
 // give way (KaCli on Discord: "刚下载完一个版本就又有新版本了").
 func TestUpdateCheckDuringDownloadKeepsIt(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
@@ -255,7 +258,11 @@ func TestUpdateCheckDuringDownloadKeepsIt(t *testing.T) {
 	defer os.Remove(exe + ".new")
 
 	go u.checkByClock()
-	<-started
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("download never started: %+v", u.json())
+	}
 	if j := u.json(); j.State != "downloading" {
 		t.Fatalf("first download: %+v", j)
 	}

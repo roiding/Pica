@@ -175,6 +175,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		HideRequestText:         true,
 		ShowRequestText:         true,
 		RequestArchiveMaxMB:     64,
+		RequestDebug:            true,
 		QuotaLeft:               true,
 		NoSavings:               true,
 		UsageOrder:              []string{"kimi", "codex"},

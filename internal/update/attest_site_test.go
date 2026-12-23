@@ -16,12 +16,10 @@ import (
 
 // The fixture is a legacy release's attestations.jsonl on 2026-11-13,
 // byte for byte: one bundle whose statement names all 17 files of the
-// release. It stands in for the old bundle host a test points attestSite
-// at; Pica's own releases never ask that host.
+// release. It stands in for a bundle host named by an old feed entry.
 const (
 	siteTag    = "v0.1.3986"
 	siteDigest = "55036e99a685f7ffa844124a4f5ded0a2dc8bc93edeb6b3b5449eb520d8ff1ed" // magpie-cli-android-arm64
-	legacySite = "https://magpie.ai/files"
 )
 
 func siteFixture(t *testing.T) []byte {
@@ -33,10 +31,10 @@ func siteFixture(t *testing.T) []byte {
 	return b
 }
 
-// siteAsset is a signed legacy file whose address is on the old bundle
-// host, as an old feed gives it.
+// siteAsset is a signed legacy file whose address is on Site, as an old
+// feed gives it.
 func siteAsset(digest string) Asset {
-	return Asset{URL: legacySite + "/files/" + siteTag + "/magpie-cli-android-arm64", SHA256: digest, attest: true}
+	return Asset{URL: Site + "/files/" + siteTag + "/magpie-cli-android-arm64", SHA256: digest, attest: true}
 }
 
 // siteServer stands in for the legacy /files/<tag>/attestations.jsonl
@@ -129,7 +127,7 @@ func TestAttestationSiteMissGoesToGitHub(t *testing.T) {
 	defer gone.Close()
 	for name, h := range map[string]http.HandlerFunc{
 		"pruned, 302 to GitHub": func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, gone.URL+"/yetone/magpie-releases/releases/download/"+siteTag+"/attestations.jsonl", http.StatusFound)
+			http.Redirect(w, r, gone.URL+"/"+releaseRepo+"/releases/download/"+siteTag+"/attestations.jsonl", http.StatusFound)
 		},
 		"404":          func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
 		"502":          func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(502) },
@@ -262,10 +260,9 @@ func TestAttestationSiteOnlyForTheSitesFiles(t *testing.T) {
 		t.Fatalf("site asked %d, GitHub %d", *site, *gh)
 	}
 	for u, want := range map[string]string{
-		legacySite + "/files/v0.1.3986/magpie-darwin-arm64.zip":          attestSite + "/files/v0.1.3986/attestations.jsonl",
-		legacySite + "/files/v0.1.3986":                                  "",
-		legacySite + "/dl/v0.1.3986/f":                                   "",
-		Site + "/files/v0.1.3986/magpie-darwin-arm64.zip":                "",
+		Site + "/files/v0.1.3986/magpie-darwin-arm64.zip":                attestSite + "/files/v0.1.3986/attestations.jsonl",
+		Site + "/files/v0.1.3986":                                        "",
+		Site + "/dl/v0.1.3986/f":                                         "",
 		githubWeb + "/" + releaseRepo + "/releases/download/v0.1.3986/f": "",
 		"https://example.com/files/v0.1.3986/f":                          "",
 	} {

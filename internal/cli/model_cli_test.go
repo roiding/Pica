@@ -408,19 +408,19 @@ func TestModelUsageAlignsEveryDescription(t *testing.T) {
 		if line == "" {
 			break // the end of the commands; what follows is prose of its own
 		}
-		if !strings.HasPrefix(line, "  magpie ") {
+		if !strings.HasPrefix(line, "  pica model ") {
 			at := len(line) - len(strings.TrimLeft(line, " "))
 			if col >= 0 && at != col {
 				t.Errorf("a line a description runs on to starts at column %d, want %d: %q", at, col, line)
 			}
 			continue
 		}
-		rest := line[len("  magpie"):]
+		rest := line[len("  pica model"):]
 		at := strings.Index(rest, "  ")
 		if at < 0 {
 			continue // the command is too long for a description beside it
 		}
-		at += len("  magpie") + len(rest[at:]) - len(strings.TrimLeft(rest[at:], " "))
+		at += len("  pica model") + len(rest[at:]) - len(strings.TrimLeft(rest[at:], " "))
 		if col < 0 {
 			col = at
 		} else if at != col {
@@ -1071,12 +1071,12 @@ func usageColumn(rows []string) int {
 		if !strings.HasPrefix(l, "  pica model ") {
 			continue
 		}
-		rest := l[len("  magpie"):]
+		rest := l[len("  pica model"):]
 		at := strings.Index(rest, "  ")
 		if at < 0 {
 			continue // the command is too long for a description beside it
 		}
-		return len("  magpie") + at + len(rest[at:]) - len(strings.TrimLeft(rest[at:], " "))
+		return len("  pica model") + at + len(rest[at:]) - len(strings.TrimLeft(rest[at:], " "))
 	}
 	return -1
 }
@@ -1085,7 +1085,7 @@ func usageColumn(rows []string) int {
 // text beside it, or, where the command fills the column, the lines under it
 // the description runs on to.
 func usageDescription(rows []string, i, col int) string {
-	rest := rows[i][len("  magpie"):]
+	rest := rows[i][len("  pica model"):]
 	if at := strings.Index(rest, "  "); at >= 0 {
 		return strings.TrimSpace(rest[at:])
 	}

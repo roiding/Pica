@@ -16,8 +16,8 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// Adding gateway keys to a keyless backup must not make a later library
-// download treat its redacted MCP tokens as credentials to clear here.
+// A gateway-key change uploads only the settings part, so the library's
+// synced credentials stay intact across that upload and later downloads.
 func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 	f, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
@@ -73,18 +73,28 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 
 	use(a)
 	say("Initial instructions.")
-	server("")
+	server("fixture-a-mcp-token")
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	now()
 	initial := remote()
-	if initial.Keys || initial.Library == nil || len(initial.Library.MCP) != 1 || initial.Library.MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("the initial keyless library was not redacted")
+	if !initial.Keys || initial.Library == nil || len(initial.Library.MCP) != 1 || initial.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" {
+		t.Fatalf("the initial encrypted library did not carry its token: %+v", initial)
+	}
+	if raw := string(onServer(f, backupFile)); strings.Contains(raw, "fixture-a-mcp-token") {
+		t.Fatal("the library token reached the server in the clear")
 	}
 
 	use(b)
-	server("fixture-local-mcp-token")
+	if err := Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	now()
+	here, err := library.Collect()
+	if err != nil || here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" || here.Texts["default"] != "Initial instructions." {
+		t.Fatal("joining the encrypted library did not bring its token and instructions", err)
+	}
 	old, err := access.Update("add-key", access.Change{Name: "Laptop"})
 	if err != nil {
 		t.Fatal(err)
@@ -99,10 +109,6 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	here, err := library.Collect()
-	if err != nil || here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-local-mcp-token" || here.Texts["default"] != "Initial instructions." {
-		t.Fatal("joining the keyless library did not retain the local MCP token", err)
-	}
 	before := puts()
 	now()
 	if puts() != before {
@@ -123,7 +129,9 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 	if err != nil || puts() != before+1 || got.GatewayKeys == nil || !reflect.DeepEqual(*got.GatewayKeys, keys) {
 		t.Fatal("the independent gateway-key rotation was not uploaded once", err)
 	}
-	t.Logf("after gateway-key-only upload: Keys=%v, library token present=%v", got.Keys, got.Library.MCP[0].Env["GITHUB_TOKEN"] != "")
+	if got.Library == nil || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" {
+		t.Fatal("the gateway-key-only upload changed the synced library token")
+	}
 
 	use(a)
 	now()
@@ -141,8 +149,8 @@ func TestGatewayKeysPreserveLibrarySecretsSync(t *testing.T) {
 	if err != nil || here.Texts["default"] != "Updated instructions." {
 		t.Fatal("computer B did not receive the updated instructions", err)
 	}
-	if here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-local-mcp-token" {
-		t.Error("a gateway-key-only upload caused a later library download to clear computer B's MCP token")
+	if here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" {
+		t.Error("a later library download lost the synced MCP token")
 	}
 	now()
 	if puts() != before+2 {
@@ -202,8 +210,8 @@ func TestGatewayKeysWithLibraryOffSync(t *testing.T) {
 	}
 	now()
 	original := remote()
-	if original.Keys || original.Library.MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("computer A uploaded a private token with Keys:false")
+	if !original.Keys || original.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" {
+		t.Fatal("computer A's first upload did not carry the sealed library token")
 	}
 	use(b)
 	say("Private instructions.")
@@ -240,8 +248,8 @@ func TestGatewayKeysWithLibraryOffSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Keys || strings.Contains(string(plain), "fixture-b-private-") || strings.Contains(string(plain), "fixture-private-server-") {
-		t.Error("a settings-only upload authorized or exposed excluded library secrets")
+	if !got.Keys || strings.Contains(string(plain), "fixture-b-private-") || strings.Contains(string(plain), "fixture-private-server-") {
+		t.Error("a settings-only upload did not carry keys or exposed excluded library secrets")
 	}
 	if got.GatewayKeys == nil || len(*got.GatewayKeys) != 1 || (*got.GatewayKeys)[0].Secret != next {
 		t.Fatal("the gateway-key-only upload was not stored")
@@ -253,18 +261,24 @@ func TestGatewayKeysWithLibraryOffSync(t *testing.T) {
 	}
 	say("Updated shared instructions.")
 	now()
+	use(b)
+	now()
+	here, err := library.Collect()
+	if err != nil || here.Texts["default"] != "Private instructions." || here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-b-private-mcp-token" {
+		t.Fatal("the computer that left the library out did not keep its own library", err)
+	}
 	use(c)
 	server("fixture-c-private-mcp-token")
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	now()
-	here, err := library.Collect()
+	here, err = library.Collect()
 	if err != nil || here.Texts["default"] != "Updated shared instructions." {
 		t.Fatal("the later client did not receive the shared library", err)
 	}
-	if here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-private-mcp-token" {
-		t.Error("uploading gateway keys with Library:false cleared the later client's MCP token")
+	if here.MCP[0].Env["GITHUB_TOKEN"] != "fixture-a-mcp-token" {
+		t.Error("the later client did not receive the shared library token")
 	}
 	if _, ok := access.Authenticate(next); !ok {
 		t.Error("the later client did not receive settings credentials")

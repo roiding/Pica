@@ -60,7 +60,7 @@ func TestUpdateDownloadShowsProgress(t *testing.T) {
 					if c.sized {
 						a.Size = int64(len(body))
 					}
-					json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: "https://github.com/yetone/magpie-releases/releases/tag/v0.1.11",
+					json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: update.ReleasePage("0.1.11"),
 						Assets: map[string]update.Asset{update.BinaryAsset(): a}})
 				}
 			}))

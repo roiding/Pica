@@ -45,6 +45,7 @@ func holdUpdateClock(t *testing.T) func(time.Duration) {
 // restart doesn't start the day over: the last download is kept on disk.
 func TestUpdateDownloadsOnceADay(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)

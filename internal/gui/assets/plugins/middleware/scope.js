@@ -45,7 +45,7 @@
       groups: groupList.map((x) => ({ id: x.id, name: x.name || x.id, icon: x.icon })).concat((gs.groups || []).map((x) => ({ id: x.id || (x.ref || "").replace(/^group\//, ""), name: x.name || x.id, icon: "generic" }))),
       models: (p.providers || []).flatMap((x) => (x.models || []).map((m) => ({ id: m.id, name: m.name || m.id, icon: x.icon }))).concat((gs.models || []).map((m) => ({ id: m.id, name: m.name || m.id, icon: m.icon }))),
       agents: (typeof state === "object" && state ? state.agents || [] : []).map((a) => ({ id: a.id, name: a.name || a.id, icon: a.icon })).concat(typeof SUBS === "undefined" ? [] : SUBS.map((s) => ({ id: s.agent, name: t(s.name), icon: s.icon }))),
-      keys: (state?.mwKeys || []).concat((gs.gatewayKeys || []).map((x) => ({ id: x.id, name: x.name || x.masked || x.id, icon: "generic" }))),
+      keys: (state?.mwKeys || []).concat((gs.gatewayKeys || []).map((x) => ({ id: x.id, name: keyShown(x), icon: "generic" }))),
       protocols: PROTOCOLS.map(([id, name, note]) => ({ id, name: t(name), note: t(note), icon: "generic" })),
     };
   };
@@ -66,7 +66,7 @@
       } else {
         state.mwKeys = (data?.keys || [])
           .filter((k) => typeof k.id === "string" && k.id)
-          .map((k) => ({ id: k.id, name: k.name || k.masked || k.id, icon: "generic" }));
+          .map((k) => ({ id: k.id, name: keyShown(k), icon: "generic" }));
       }
       draw();
     } catch {}

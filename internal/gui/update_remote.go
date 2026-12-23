@@ -169,7 +169,7 @@ func remoteUpdateNote(id string, now time.Time) *remoteUpdateJSON {
 	default:
 		switch u.Why {
 		case "container":
-			j.Tip = "It runs in a container: pull the image of {v} (docker pull {image}) and recreate the container from it."
+			j.Tip = "It runs in a container: download release {v} ({image}) and recreate the container from it."
 			j.Image = update.Image(u.Version)
 		case "package":
 			j.Tip = "{manager} installed it there: update it with {manager}."

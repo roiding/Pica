@@ -21,6 +21,7 @@ import (
 // as before.
 func TestUpdateInContainerAsksTheWebhook(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	const path, token = "/api/deploy/s3cr3t-path", "s3cr3t-token"
 	asked := make(chan string, 8)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +40,7 @@ func TestUpdateInContainerAsksTheWebhook(t *testing.T) {
 	inContainer = func() bool { return true }
 
 	u := freshUpdater(t, false)
-	u.state, u.latest, u.stuck, u.asked = "available", &update.Release{Version: "0.1.5001", URL: "https://github.com/yetone/magpie/releases/tag/v0.1.5001"}, "container", time.Now()
+	u.state, u.latest, u.stuck, u.asked = "available", &update.Release{Version: "0.1.5001", URL: update.ReleasePage("0.1.5001")}, "container", time.Now()
 	j := u.json()
 	if j.Hook == nil || j.Hook.Host != host || j.Hook.State != "" || j.Stuck != "" || j.URL != "" {
 		t.Fatalf("with a webhook: %+v (hook %+v)", j, j.Hook)

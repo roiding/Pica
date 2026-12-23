@@ -798,7 +798,7 @@ func run(args []string) error {
 			return fmt.Errorf("remove magpie in %s", a.Name)
 		}
 		if !a.Wired() {
-			fmt.Printf("%s is already disconnected from magpie\n", a.Name)
+			fmt.Printf("%s is already disconnected from pica\n", a.Name)
 			return nil
 		}
 		return disconnect(a)
@@ -906,7 +906,7 @@ func set(a *agent.Agent, key, value string) error {
 	// sonnet put Claude Code back on its DeepSeek endpoint, which refused
 	// Sonnet, and only "✓ Claude Code model sonnet" was printed)
 	if wired && now != "" && !a.Wired() {
-		fmt.Println(muted.Render(fmt.Sprintf("  disconnected from pica: %s is %s's own, sent to the endpoint it had before magpie; magpie %s <model> with one of magpie's models connects it again", now, a.Name, a.ID)))
+		fmt.Println(muted.Render(fmt.Sprintf("  disconnected from pica: %s is %s's own, sent to the endpoint it had before Pica; pica %s <model> with one of Pica's models connects it again", now, a.Name, a.ID)))
 	}
 	// a setting in the agent's own file (Codex's account name, Desktop's
 	// display name) is read at its next start, as the Agents page says;
@@ -924,7 +924,7 @@ func set(a *agent.Agent, key, value string) error {
 	if id := agent.MenuOfHere(a); id != "" {
 		if b, err := agent.FindIn(agent.Supported(), id); err == nil {
 			if said := agent.MenuNotOnSaid(a, []*agent.Agent{b}); said != "" {
-				fmt.Println(muted.Render("  " + said + " (magpie " + id + " <model> connects it)"))
+				fmt.Println(muted.Render("  " + said + " (pica " + id + " <model> connects it)"))
 			}
 		}
 	}
@@ -945,15 +945,15 @@ func modelAlias(a *agent.Agent, w string) bool {
 func fieldAsValue(a *agent.Agent, f, g *agent.Field, value string) error {
 	for _, name := range []string{f.Key + " " + value, f.Key + "_" + value} {
 		if h := a.Field(name); h != nil {
-			return fmt.Errorf("%q is one field of %s's: magpie %s %s shows it", h.Label, a.Name, a.ID, h.Key)
+			return fmt.Errorf("%q is one field of %s's: pica %s %s shows it", h.Label, a.Name, a.ID, h.Key)
 		}
 	}
 	if g.Options != nil {
 		if o := g.Options(a.Values()); len(o) == 1 && o[0].Value == "on" {
-			return fmt.Errorf("%q is a switch of %s's, not a value for its %s: magpie %s %s on", value, a.Name, f.Label, a.ID, g.Key)
+			return fmt.Errorf("%q is a switch of %s's, not a value for its %s: pica %s %s on", value, a.Name, f.Label, a.ID, g.Key)
 		}
 	}
-	return fmt.Errorf("%q is a field of %s's, not a value for its %s: magpie %s %s shows it", value, a.Name, f.Label, a.ID, g.Key)
+	return fmt.Errorf("%q is a field of %s's, not a value for its %s: pica %s %s shows it", value, a.Name, f.Label, a.ID, g.Key)
 }
 
 // showField is `magpie <agent> <field>`: what the field is set to, as set
@@ -989,7 +989,7 @@ func disconnect(a *agent.Agent) error {
 		}
 		fmt.Println(green.Render("✓"), bold.Render(a.Name), muted.Render(f.Label), shown)
 	}
-	fmt.Println(muted.Render("  disconnected from magpie, back to what it had before"))
+	fmt.Println(muted.Render("  disconnected from pica, back to what it had before"))
 	if a.Notice != nil {
 		if n := a.Notice(); n != "" {
 			fmt.Println(muted.Render("  ↻ " + n))
@@ -1018,7 +1018,7 @@ func goneDefault(id string, g agent.Gone, err error) error {
 		fmt.Println(green.Render("✓"), bold.Render(id), muted.Render(p+": magpie was out of it already"))
 	}
 	if len(g.Put) > 0 {
-		fmt.Println(muted.Render("  its plugin is gone; disconnected from magpie, back to what it had before"))
+		fmt.Println(muted.Render("  its plugin is gone; disconnected from pica, back to what it had before"))
 	}
 	if g.PluginOff != "" {
 		fmt.Println(green.Render("✓"), bold.Render(g.PluginOff), muted.Render("is not on pica: its plugin is off, and magpie put back what it had when the plugin was turned off"))

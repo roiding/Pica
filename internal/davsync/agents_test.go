@@ -18,12 +18,10 @@ import (
 )
 
 // An agent on one computer alone is ticked on another syncing the same
-// library (立夏 on Discord: Codex and magpie on Windows, Hermes Agent and
-// magpie on Linux, which follows the server): the Library on A lists B's
-// Hermes, named for B; a skill and a server ticked for it on A reach it on
-// B at B's next sync, and unticked go from it; A writes nothing for it. A
-// server kept to A (Local) is never given it, and with the library no
-// longer synced A lists it no more.
+// library: the Library on A lists B's Gemini CLI, named for B; a skill and
+// a server ticked for it on A reach it on B at B's next sync, and unticked
+// go from it; A writes nothing for it. A server kept to A (Local) is never
+// given it, and with the library no longer synced A lists it no more.
 func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	agentsSkipped = false
 	t.Cleanup(func() { agentsSkipped = true })
@@ -65,36 +63,36 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hermesOf := func() library.AgentView {
+	geminiOf := func() library.AgentView {
 		t.Helper()
 		v, err := library.Read(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, a := range v.Agents {
-			if a.ID == "hermes" {
+			if a.ID == "gemini" {
 				return a
 			}
 		}
 		return library.AgentView{}
 	}
-	hermesHas := func(c computer) bool {
-		_, err := os.Lstat(filepath.Join(appdir.HermesHomeIn(string(c)), "skills", "pdf"))
+	geminiHas := func(c computer) bool {
+		_, err := os.Lstat(filepath.Join(string(c), ".gemini", "skills", "pdf"))
 		return err == nil
 	}
-	hermesConfig := func(c computer) string {
-		b, _ := os.ReadFile(filepath.Join(appdir.HermesHomeIn(string(c)), "config.yaml"))
+	geminiConfig := func(c computer) string {
+		b, _ := os.ReadFile(filepath.Join(string(c), ".gemini", "settings.json"))
 		return string(b)
 	}
 
-	// B has Hermes, and syncs first
+	// B has Gemini CLI, and syncs first
 	use(b, "linux-box")
-	testenv.Program(t, filepath.Join(string(b), "bin", "hermes"), "#!/bin/sh\n")
-	os.WriteFile(filepath.Join(string(b), "bin", "hermes.exe"), nil, 0o644)
-	os.MkdirAll(appdir.HermesHome(), 0o755)
-	os.WriteFile(filepath.Join(appdir.HermesHome(), "config.yaml"), []byte("model:\n  default: x\n"), 0o644)
-	if h := hermesOf(); h.ID == "" || h.Elsewhere != nil {
-		t.Fatalf("Hermes isn't B's own on B: %+v", h)
+	testenv.Program(t, filepath.Join(string(b), "bin", "gemini"), "#!/bin/sh\n")
+	os.WriteFile(filepath.Join(string(b), "bin", "gemini.exe"), nil, 0o644)
+	os.MkdirAll(filepath.Join(string(b), ".gemini"), 0o755)
+	os.WriteFile(filepath.Join(string(b), ".gemini", "settings.json"), []byte("{}\n"), 0o644)
+	if h := geminiOf(); h.ID == "" || h.Elsewhere != nil {
+		t.Fatalf("Gemini isn't B's own on B: %+v", h)
 	}
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
@@ -109,34 +107,34 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	ok(library.InstallSkills(filepath.Join(string(a), "src"), []string{"pdf"}, []string{"claude"}))
 	ok(library.SaveServer("", library.Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "@mcp/fs"}, Agents: []string{"claude"}}))
 	ok(library.SaveServer("", library.Server{Name: "mine", Transport: "stdio", Command: "npx", Args: []string{"-y", "@mcp/mine"}, Local: true}))
-	if h := hermesOf(); h.ID != "" {
-		t.Fatalf("A lists Hermes before syncing: %+v", h)
+	if h := geminiOf(); h.ID != "" {
+		t.Fatalf("A lists Gemini before syncing: %+v", h)
 	}
 	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	now()
-	h := hermesOf()
+	h := geminiOf()
 	if !slices.Equal(h.Elsewhere, []string{"linux-box"}) || h.Skills == "" || h.MCP == "" || h.Gone || h.Remote {
-		t.Fatalf("A doesn't list B's Hermes as B's: %+v", h)
+		t.Fatalf("A doesn't list B's Gemini as B's: %+v", h)
 	}
-	if id, err := library.Takes("hermes", "skills"); err != nil || id != "hermes" {
-		t.Fatalf("A can't tick a skill for B's Hermes: %q %v", id, err)
+	if id, err := library.Takes("gemini", "skills"); err != nil || id != "gemini" {
+		t.Fatalf("A can't tick a skill for B's Gemini: %q %v", id, err)
 	}
 
 	// ticked on A: nothing written there
-	ok(library.SkillAgents("pdf", []string{"claude", "hermes"}))
-	ok(library.EveryServerAgents([]string{"hermes"}, true))
-	if _, err := os.Stat(appdir.HermesHome()); !os.IsNotExist(err) {
-		t.Fatalf("A wrote a Hermes folder for B's Hermes: %v", err)
+	ok(library.SkillAgents("pdf", []string{"claude", "gemini"}))
+	ok(library.EveryServerAgents([]string{"gemini"}, true))
+	if _, err := os.Stat(filepath.Join(string(a), ".gemini")); !os.IsNotExist(err) {
+		t.Fatalf("A wrote a Gemini folder for B's Gemini: %v", err)
 	}
 	v, err := library.Read(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range v.Servers {
-		if on := slices.Contains(s.Agents, "hermes"); on != (s.Name == "fs") {
-			t.Fatalf("%s given B's Hermes: %v", s.Name, on)
+		if on := slices.Contains(s.Agents, "gemini"); on != (s.Name == "fs") {
+			t.Fatalf("%s given B's Gemini: %v", s.Name, on)
 		}
 	}
 	now()
@@ -144,10 +142,10 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	// B's next sync gives it them
 	use(b, "linux-box")
 	now()
-	if !hermesHas(b) || !strings.Contains(hermesConfig(b), "@mcp/fs") {
-		t.Fatalf("B's Hermes wasn't given what A ticked: skill %v, config %q", hermesHas(b), hermesConfig(b))
+	if !geminiHas(b) || !strings.Contains(geminiConfig(b), "@mcp/fs") {
+		t.Fatalf("B's Gemini wasn't given what A ticked: skill %v, config %q", geminiHas(b), geminiConfig(b))
 	}
-	if strings.Contains(hermesConfig(b), "@mcp/mine") {
+	if strings.Contains(geminiConfig(b), "@mcp/mine") {
 		t.Fatal("A's own server reached B")
 	}
 
@@ -157,12 +155,12 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	now()
 	use(b, "linux-box")
 	now()
-	if hermesHas(b) {
-		t.Fatal("unticked on A, B's Hermes still has the skill")
+	if geminiHas(b) {
+		t.Fatal("unticked on A, B's Gemini still has the skill")
 	}
 
 	// a part either computer leaves out of the sync is never given
-	// across, so B's Hermes isn't offered it (GenevaVelm7852's switches)
+	// across, so B's Gemini isn't offered it (GenevaVelm7852's switches)
 	no := false
 	use(a, "windows-box")
 	noMCP := cfg
@@ -171,19 +169,19 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	if h := hermesOf(); h.MCP != "" || h.Skills == "" {
-		t.Fatalf("MCP left out on A, B's Hermes is offered: mcp %q, skills %q", h.MCP, h.Skills)
+	if h := geminiOf(); h.MCP != "" || h.Skills == "" {
+		t.Fatalf("MCP left out on A, B's Gemini is offered: mcp %q, skills %q", h.MCP, h.Skills)
 	}
-	// what the page's every-server switch sends: B's Hermes isn't given
+	// what the page's every-server switch sends: B's Gemini isn't given
 	// a server (Takes is #2282's: an agent not here at all passes it)
 	ok(library.SaveServer("", library.Server{Name: "web", Transport: "stdio", Command: "npx", Args: []string{"-y", "@mcp/web"}}))
-	ok(library.EveryServerAgents([]string{"hermes"}, true))
+	ok(library.EveryServerAgents([]string{"gemini"}, true))
 	if v, err := library.Read(nil); err != nil {
 		t.Fatal(err)
 	} else {
 		for _, s := range v.Servers {
-			if s.Name == "web" && slices.Contains(s.Agents, "hermes") {
-				t.Fatal("MCP left out on A, a server is ticked for B's Hermes")
+			if s.Name == "web" && slices.Contains(s.Agents, "gemini") {
+				t.Fatal("MCP left out on A, a server is ticked for B's Gemini")
 			}
 		}
 	}
@@ -191,8 +189,8 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	if h := hermesOf(); h.MCP == "" {
-		t.Fatal("MCP synced on A again, B's Hermes isn't offered it")
+	if h := geminiOf(); h.MCP == "" {
+		t.Fatal("MCP synced on A again, B's Gemini isn't offered it")
 	}
 	use(b, "linux-box")
 	noSkills := cfg
@@ -206,8 +204,8 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 	if err := SyncNow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if h := hermesOf(); h.Skills != "" || h.MCP == "" {
-		t.Fatalf("skills left out on B, A offers them to B's Hermes: skills %q, mcp %q", h.Skills, h.MCP)
+	if h := geminiOf(); h.Skills != "" || h.MCP == "" {
+		t.Fatalf("skills left out on B, A offers them to B's Gemini: skills %q, mcp %q", h.Skills, h.MCP)
 	}
 
 	// the library no longer synced: A lists B's agents no more
@@ -217,7 +215,7 @@ func TestAgentOnAnotherComputerThroughSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	if h := hermesOf(); h.ID != "" {
-		t.Fatalf("the library not synced, A still lists B's Hermes: %+v", h)
+	if h := geminiOf(); h.ID != "" {
+		t.Fatalf("the library not synced, A still lists B's Gemini: %+v", h)
 	}
 }

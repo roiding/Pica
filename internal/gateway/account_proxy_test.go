@@ -20,7 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// chatgptAt stands in for the ChatGPT backend, or for a proxy in front of
+// chatgptAt stands in for a plugin backend, or for a proxy in front of
 // it: it notes each request's path and account (chatgpt-account-id), and
 // answers a turn for acct-1 and acct-2 with their allowance used up, so a
 // turn moves on through every account, and acct-3's with "pong".
@@ -39,17 +39,19 @@ func (c *chatgptAt) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/responses"):
 		if acct != "acct-3" {
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(429)
 			io.WriteString(w, `{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","plan_type":"plus","resets_in_seconds":7200}}`)
 			return
 		}
+		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(
 			`data: {"type":"response.created","response":{"id":"r1","model":"gpt-5.5"}}`,
 			`data: {"type":"response.output_text.delta","delta":"pong via `+c.name+`"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`))
 	case strings.HasSuffix(r.URL.Path, "/wham/usage"):
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":10,"limit_window_seconds":18000,"reset_after_seconds":600}}}`)
+		io.WriteString(w, `{"plan":"plus","windows":[{"name":"5 hours","used":10}]}`)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"models":[]}`)
@@ -75,94 +77,75 @@ func (c *chatgptAt) reset() {
 	c.mu.Unlock()
 }
 
-// Each of a subscription's accounts goes through its own proxy (gakki:
-// 是否可以为不同的codex账号设置不同的代理): of three Codex accounts, one
-// through the proxy it names, one direct though Codex and Settings both
-// name one, and one, following Codex's, through Codex's — a turn that
-// moves over all three, and each account's usage, alike. An account set
-// back to following goes through Codex's proxy, and with Codex's cleared,
-// through the global one; ftp:// is refused.
 func TestAccountProxy(t *testing.T) {
-	codexSignedIn(t, "spare@example.com", "third@example.com")
+	fresh(t)
 	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
 		t.Setenv(k, "")
 	}
-	own, codexs, global, vendor := &chatgptAt{name: "own"}, &chatgptAt{name: "codex's"}, &chatgptAt{name: "global"}, &chatgptAt{name: "vendor"}
+	own, shared, global, vendor := &chatgptAt{name: "own"}, &chatgptAt{name: "shared"}, &chatgptAt{name: "global"}, &chatgptAt{name: "vendor"}
 	var servers []*httptest.Server
-	for _, h := range []http.Handler{own, codexs, global, vendor} {
+	for _, h := range []http.Handler{own, shared, global, vendor} {
 		s := httptest.NewServer(h)
 		t.Cleanup(s.Close)
 		servers = append(servers, s)
 	}
-	ownProxy, codexProxy, globalProxy, backend := servers[0], servers[1], servers[2], servers[3]
-	all := []*chatgptAt{own, codexs, global, vendor}
+	ownProxy, sharedProxy, globalProxy, backend := servers[0], servers[1], servers[2], servers[3]
+	all := []*chatgptAt{own, shared, global, vendor}
 	resetAll := func() {
 		for _, x := range all {
 			x.reset()
 		}
 	}
 
-	// the backend at a name no proxy stands in front of (loopback never
-	// goes through one): dialled directly, chatgpt.test is the vendor
-	var d net.Dialer
-	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if host, _, _ := net.SplitHostPort(addr); strings.HasSuffix(host, ".test") {
-			addr = backend.Listener.Addr().String()
-		}
-		return d.DialContext(ctx, network, addr)
-	}
-	transport := func() *http.Transport {
-		return &http.Transport{Proxy: netproxy.Func, DialContext: dial, ResponseHeaderTimeout: 10 * time.Second}
-	}
-	defaultTransport := http.DefaultClient.Transport
-	http.DefaultClient.Transport = netproxy.Dispatch(transport())
-	t.Cleanup(func() { http.DefaultClient.Transport = defaultTransport })
-	was := provider.CodexBase
-	provider.CodexBase = "http://chatgpt.test/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-
 	st := settings.Load()
 	st.Proxy = globalProxy.URL
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	p, err := provider.Find("codex")
-	if err != nil {
-		t.Fatal(err)
+	installPoolEndpoints(t, "http://vendor.invalid/v1", backend.URL+"/v1", "me@example.com", "spare@example.com", "third@example.com")
+	findPool := func() *provider.Provider {
+		t.Helper()
+		pool, err := provider.Find("pool")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pool
 	}
+	p := findPool()
 	bad := *p
 	bad.AccountProxies = map[string]string{"spare@example.com": "ftp://10.0.0.1:21"}
 	if err := provider.Save(bad); err == nil {
 		t.Fatal("an account's ftp:// proxy was taken")
 	}
-	p.Proxy = codexProxy.URL
+	p.Proxy = sharedProxy.URL
 	p.AccountProxies = map[string]string{"Me@Example.com": " " + ownProxy.URL + " ", "spare@example.com": "direct", "third@example.com": ""}
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ = provider.Find("codex"); p.Proxy != codexProxy.URL || len(p.AccountProxies) != 2 ||
+	if p = findPool(); p.Proxy != sharedProxy.URL || len(p.AccountProxies) != 2 ||
 		p.AccountProxies["me@example.com"] != ownProxy.URL || p.AccountProxies["spare@example.com"] != "direct" {
 		t.Fatalf("kept %q %v", p.Proxy, p.AccountProxies)
 	}
-	b, _ := os.ReadFile(provider.Path())
+	b, err := os.ReadFile(provider.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(string(b), `"accountProxies"`) || strings.Contains(string(b), "third@example.com") {
 		t.Fatalf("providers.json: %s", b)
 	}
 
-	// a turn over the three: acct-1 through its own proxy, acct-2 direct
-	// to the backend, acct-3 through Codex's
-	s := New()
-	s.client = &http.Client{Transport: netproxy.Dispatch(transport())}
-	turn := func() (int, string) {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
-		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		req.Header.Set("chatgpt-account-id", "acct-1")
-		s.Handler().ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
+	for _, account := range p.AccountsOn() {
+		user := account.Account.User
+		want := map[string]string{"me@example.com": ownProxy.URL, "spare@example.com": "direct", "third@example.com": sharedProxy.URL}[user]
+		if got := netproxy.Choice(account.Via(t.Context())); got != want {
+			t.Fatalf("%s's request proxy %q, want %q", user, got, want)
+		}
+		if got := netproxy.Choice(provider.ViaLogin(t.Context(), "pool", user)); got != want {
+			t.Fatalf("%s's usage proxy %q, want %q", user, got, want)
+		}
 	}
-	code, body := turn()
-	if code != 200 || !strings.Contains(body, "pong via codex's") {
+	code, body := poolPost(t, New())
+	if code != 200 || !strings.Contains(body, "pong via shared") {
 		t.Fatalf("turn: %d %s", code, body)
 	}
 	want := func(what, suffix string, by map[*chatgptAt][]string) {
@@ -173,40 +156,42 @@ func TestAccountProxy(t *testing.T) {
 			}
 		}
 	}
-	want("turn", "/responses", map[*chatgptAt][]string{own: {"acct-1"}, vendor: {"acct-2"}, codexs: {"acct-3"}})
+	want("turn", "/responses", map[*chatgptAt][]string{own: {"acct-1"}, vendor: {"acct-2"}, shared: {"acct-3"}})
 
 	// each account's usage goes the same ways
 	usage := func() {
 		t.Helper()
 		resetAll()
 		for _, u := range []string{"me@example.com", "spare@example.com", "third@example.com"} {
-			provider.StaleAllowance("codex", u)
+			provider.StaleAllowance("plugin:pool", u)
 		}
-		for u, q := range provider.LoginUsage(context.Background(), "codex") {
-			if q.Error != "" {
-				t.Fatalf("%s's usage: %s", u, q.Error)
+		readings := provider.LoginUsage(t.Context(), "plugin:pool")
+		if len(readings) != 3 {
+			t.Fatalf("usage: got %v, want three accounts", readings)
+		}
+		for user, quota := range readings {
+			if quota.Error != "" || quota.Plan != "plus" {
+				t.Fatalf("%s's usage: %+v", user, quota)
 			}
 		}
 	}
 	usage()
-	want("usage", "/wham/usage", map[*chatgptAt][]string{own: {"acct-1"}, vendor: {"acct-2"}, codexs: {"acct-3"}})
+	want("usage", "/wham/usage", map[*chatgptAt][]string{own: {"acct-1"}, vendor: {"acct-2"}, shared: {"acct-3"}})
 
-	// acct-1 back to following Codex's proxy; then Codex's cleared, the
-	// accounts following it follow the global one
-	p, _ = provider.Find("codex")
+	p = findPool()
 	delete(p.AccountProxies, "me@example.com")
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
 	usage()
-	want("acct-1 following Codex's", "/wham/usage", map[*chatgptAt][]string{vendor: {"acct-2"}, codexs: sorted("acct-1", "acct-3")})
-	p, _ = provider.Find("codex")
+	want("acct-1 following provider", "/wham/usage", map[*chatgptAt][]string{vendor: {"acct-2"}, shared: sorted("acct-1", "acct-3")})
+	p = findPool()
 	p.Proxy = ""
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
 	usage()
-	want("Codex following the global", "/wham/usage", map[*chatgptAt][]string{vendor: {"acct-2"}, global: sorted("acct-1", "acct-3")})
+	want("provider following global", "/wham/usage", map[*chatgptAt][]string{vendor: {"acct-2"}, global: sorted("acct-1", "acct-3")})
 }
 
 func sorted(s ...string) []string { slices.Sort(s); return s }

@@ -25,8 +25,8 @@ func TestGroupShareAndImportCLI(t *testing.T) {
 		t.Fatalf("the text carries a key or address: %s", out)
 	}
 
-	if out, err = stdoutOf(t, func() error { return groupCmd([]string{"group", "import", out}) }); err != nil || !strings.Contains(out, "added") {
-		t.Fatalf("import: %v %q", err, out)
+	if imported, err := stdoutOf(t, func() error { return groupCmd([]string{"group", "import", out}) }); err != nil || !strings.Contains(imported, "added") {
+		t.Fatalf("import: %v %q", err, imported)
 	}
 	if g, _, ok := provider.FindGroup("group/fast-2"); !ok || strings.Join(g.Members, ",") != "a/m,b/gpt-5.5" {
 		t.Fatalf("the imported group: %+v", g)

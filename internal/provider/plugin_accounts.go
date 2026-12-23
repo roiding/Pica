@@ -125,7 +125,7 @@ func pluginOwnNames(pp plugin.Provider) (own map[string]bool, named map[string]s
 			own[k] = true
 		}
 	}
-	if len(own) > 0 {
+	if len(own) > 0 && !discoveryOff() {
 		if u := pluginOwnUser(pp.ID); u != "" {
 			for k := range own {
 				named[k] = u
@@ -223,7 +223,7 @@ func pluginLogins(pp plugin.Provider) []pluginLogin {
 	}
 	own, named := pluginOwnNames(pp)
 	mark := ""
-	if len(own) > 0 {
+	if len(own) > 0 && !discoveryOff() {
 		mark = ownMark(pp.ID)
 	}
 	labels := pluginLabels(pp, named)
@@ -304,7 +304,7 @@ func pluginSide(pp plugin.Provider) []sideLogin {
 func pluginOfAgent(agent string) (plugin.Provider, bool) {
 	if strings.HasPrefix(agent, "plugin:") {
 		id := strings.TrimPrefix(agent, "plugin:")
-		for _, pp := range plugin.Cached() {
+		for _, pp := range heldPlugins() {
 			if pp.ID == id {
 				return pp, true
 			}
@@ -312,6 +312,13 @@ func pluginOfAgent(agent string) (plugin.Provider, bool) {
 		return plugin.Provider{}, false
 	}
 	return PluginOf(agent)
+}
+
+// isPluginAgent says agent names a plugin provider's accounts, by its
+// magpie id or the plugin:<id> key logins.json used before.
+func isPluginAgent(agent string) bool {
+	_, ok := pluginOfAgent(agent)
+	return ok
 }
 
 func pluginLoginList(pp plugin.Provider) []Login { return loginsOf(pluginSide(pp)) }

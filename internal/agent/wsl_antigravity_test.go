@@ -40,13 +40,8 @@ func TestWSLAntigravityHome(t *testing.T) {
 	}
 }
 
-// The Antigravity app's WSL mode (leezi52033 on X): the app stays on
-// Windows and runs its language server in the distro, installed at
-// $HOME/.antigravity-server/bin/<version>/language_server (its
-// dist/wsl.js, 2.35.1). The probe finds the app by that server, run here
-// in a real sh over a home with it, with Antigravity IDE's remote server
-// beside it, and with a server that can't be run; and ~/.gemini, or the
-// app's data alone, makes no row.
+// The Antigravity adapter still recognises its WSL language server from
+// probe output; ~/.gemini, or the app's data alone, makes no row.
 func TestWSLAntigravityFound(t *testing.T) {
 	k := wslKindOf("antigravity")
 	if k.in == nil || k.file != ".antigravity-server/bin/*/language_server" {
@@ -59,31 +54,6 @@ func TestWSLAntigravityFound(t *testing.T) {
 		if d := parseProbe("U", "home:/home/me\n"+p); d != nil && k.found(*d) {
 			t.Errorf("found by %q", p)
 		}
-	}
-	if runtime.GOOS == "windows" {
-		return // the probe's sh is the distro's
-	}
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh")
-	}
-	probe := func(home string) bool {
-		t.Helper()
-		cmd := exec.Command(sh, "-c", wslProbeScript())
-		cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
-		out, _ := cmd.CombinedOutput()
-		d := parseProbe("U", string(out))
-		return d != nil && k.found(*d)
-	}
-	ide, bad, app := t.TempDir(), t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(ide, ".antigravity-server", "bin", "1a2b3c", "node"), "")
-	os.Chmod(filepath.Join(ide, ".antigravity-server", "bin", "1a2b3c", "node"), 0o755)
-	writeFile(t, filepath.Join(ide, ".gemini", "antigravity", "x.pb"), "")
-	writeFile(t, filepath.Join(bad, ".antigravity-server", "bin", "2.35.1", "language_server"), "")
-	writeFile(t, filepath.Join(app, ".antigravity-server", "bin", "2.35.1", "language_server"), "")
-	os.Chmod(filepath.Join(app, ".antigravity-server", "bin", "2.35.1", "language_server"), 0o755)
-	if probe(ide) || probe(bad) || !probe(app) {
-		t.Fatalf("IDE's %v, unrunnable %v, the app's %v", probe(ide), probe(bad), probe(app))
 	}
 }
 

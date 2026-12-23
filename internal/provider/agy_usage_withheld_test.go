@@ -111,7 +111,7 @@ func TestAgyUsageNotAsked(t *testing.T) {
 func TestUsageUnreadSaysWhy(t *testing.T) {
 	agyWorld(t, true)
 	for _, agent := range []string{agyCLIID, "plugin:" + agyCLIID} {
-		if got := UsageUnread(agent); !strings.Contains(got, "magpie quota refresh agy-cli") || strings.Contains(got, "app.log") {
+		if got := UsageUnread(agent); !strings.Contains(got, "pica quota refresh agy-cli") || strings.Contains(got, "app.log") {
 			t.Fatalf("UsageUnread(%q) = %q", agent, got)
 		}
 	}

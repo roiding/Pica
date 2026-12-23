@@ -164,14 +164,14 @@ func TestServerAnswerSaid(t *testing.T) {
 		// a Nextcloud's address given without /remote.php/dav: its web
 		// app sends the read to its sign-in page
 		"nextcloud login": {answer{to: "/login?redirect_url=/dav/magpie", ctype: "text/html; charset=UTF-8", body: page("Nextcloud", `<form method="post" name="login">`)},
-			[]string{"web page", `"Nextcloud"`, "redirect to 127.0.0.1", "/login", "WebDAV address"}, "page", false},
+			[]string{"web page", `"Nextcloud"`, "redirect to 127.0.0.1", "/login", "坚果云 WebDAV"}, "page", false},
 		// Cloudflare Access in front of a tunnel
 		"cloudflare access": {answer{to: "/cdn-cgi/access/login/dav.example.com?kid=abc", ctype: "text/html", body: page("Sign in ・ Cloudflare Access", "")},
 			[]string{"Cloudflare Access", "redirect to"}, "page", false},
 		// Alist's and OpenList's web app answers any path that isn't
 		// /dav/ with its page
 		"alist web app": {answer{status: 200, ctype: "text/html", body: page("AList", `<div id="root"></div>`)},
-			[]string{`"AList"`, "WebDAV address"}, "page", false},
+			[]string{`"AList"`, "坚果云 WebDAV"}, "page", false},
 		// rclone serve webdav (and a Synology's web station) list a
 		// folder as a page
 		"directory listing": {answer{status: 200, ctype: "text/html; charset=utf-8", body: []byte("<html><head><title>Directory listing of /magpie/magpie.magpie-backup/</title></head><body><a href=\"../\">../</a></body></html>")},

@@ -19,7 +19,7 @@ import (
 func TestBringInAndGiveSeveralAsOneByOne(t *testing.T) {
 	skills := []string{"grilling", "Tidy_Notes", "orca-cli"}
 	servers := []string{"gh", "notes"}
-	agents := []string{"codex", "opencode", "dsh", "goose"}
+	agents := []string{"codex", "opencode", "dsh", "pi"}
 	home := func(t *testing.T) string {
 		h := sandbox(t)
 		for _, n := range skills {
@@ -83,7 +83,7 @@ func TestBringInAndGiveSeveralAsOneByOne(t *testing.T) {
 		}
 	}
 	// and each agent really has them, in its own way
-	for _, p := range []string{".codex/config.toml", ".config/opencode/opencode.json", ".config/goose/config.yaml"} {
+	for _, p := range []string{".codex/config.toml", ".config/opencode/opencode.json", ".pi/agent/mcp.json"} {
 		for _, s := range servers {
 			if !strings.Contains(together[p], s) {
 				t.Errorf("%s hasn't %s:\n%s", p, s, together[p])
@@ -134,7 +134,7 @@ func homeFiles(t *testing.T, h string) map[string]string {
 func TestImportServers(t *testing.T) {
 	h := sandbox(t)
 	write(t, filepath.Join(h, ".claude.json"), `{"mcpServers": {"gh": {"type": "stdio", "command": "gh-mcp"}, "notes": {"type": "stdio", "command": "notes-mcp"}}}`)
-	write(t, filepath.Join(h, ".cursor/mcp.json"), `{"mcpServers": {"gh": {"command": "gh-mcp"}}}`)
+	write(t, filepath.Join(h, ".pi/agent/mcp.json"), `{"mcpServers": {"gh": {"command": "gh-mcp"}}}`)
 
 	r, err := ImportServers([]string{"gh", "notes", "gh", "gone"})
 	if err != nil {
@@ -154,7 +154,7 @@ func TestImportServers(t *testing.T) {
 	for _, s := range v.Servers {
 		want := []string{"claude"}
 		if s.Name == "gh" {
-			want = []string{"claude", "cursor"}
+			want = []string{"claude", "pi"}
 		}
 		if !slices.Equal(s.Agents, want) {
 			t.Errorf("%s: %v, want %v", s.Name, s.Agents, want)

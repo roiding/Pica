@@ -130,6 +130,9 @@ func (p Provider) warmPlugin(ctx context.Context) {
 // routing groups, when it is id-plugin — but for a built-in moved
 // onto the plugin, whose id the plugin has now.
 func PluginID(id string) string {
+	if PluginServes(id) {
+		return id
+	}
 	if slices.Contains(accountIDs, id) || Preset(id) != nil || id == "magpie" || id == autoID || id == strings.TrimSuffix(GroupPrefix, "/") || customIDs()[id] {
 		return id + "-plugin"
 	}
@@ -201,7 +204,6 @@ func (p Provider) RoutingFields(model string, names []string) map[string]any {
 	if matched != nil {
 		modelIDs = append(modelIDs, matched.ID, matched.APIID)
 		modelIDs = append(modelIDs, matched.Former...)
-		modelIDs = append(modelIDs, matched.Also...)
 	}
 	apply := func(fields map[string]map[string]any) {
 		merge(fields[""])
@@ -326,6 +328,18 @@ func PluginOf(id string) (plugin.Provider, bool) {
 		if PluginID(pp.ID) == id {
 			return pp, true
 		}
+	}
+	return plugin.Provider{}, false
+}
+
+// pluginProvider is the plugin serving p: the cached one, else the one p's
+// account carries for a provider built without the cache.
+func (p Provider) pluginProvider() (plugin.Provider, bool) {
+	if cur, ok := PluginOf(p.ID); ok {
+		return cur, true
+	}
+	if p.IsPlugin() {
+		return *p.Account.plugin, true
 	}
 	return plugin.Provider{}, false
 }
@@ -823,8 +837,16 @@ func pluginProviderServing(pp plugin.Provider, l pluginLogin, keys []string) Pro
 	a.sign = func(ctx context.Context, req *http.Request, body []byte) error { return nil }
 	a.transport = func(req *http.Request) (*http.Response, error) { return pluginFetch(pp, acct.Key, req) }
 	p := Provider{ID: id, Name: name, Icon: PluginIcon(pp), Website: pp.Website, Account: a}
-	if c, ok := movedCards[pp.ID]; ok {
-		p.Name, p.Icon, p.Website = c.name, c.icon, c.site
+	if c, ok := movedCards[pp.ID]; ok && PluginServes(pp.ID) {
+		p.Name, p.Icon, p.Website = c.name, c.icon, c.site // as the built-in was
+		m, _ := MigrationOf(pp.ID)
+		a.moved, a.wasHost = true, m.Host
+		if a.wasHost == "" { // moved before the move kept it
+			a.wasHost = builtinHost(pp.ID)
+		}
+		if n, ok := movedNames[pp.ID]; ok {
+			p.Name = n
+		}
 	}
 	for _, m := range pp.Models {
 		for _, proto := range pluginProtocols(pp.ID, m) {

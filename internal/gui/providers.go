@@ -825,7 +825,7 @@ type accountJSON struct {
 // of them again for it: with the owner's config 58 MB of the 1.4 GB a
 // magpie allocated over 20 window polls.
 func agentNamed(q string) (*agent.Agent, error) {
-	return agent.FindIn(agent.Supported(), q)
+	return agent.FindIn(heldAgents(), q)
 }
 
 // heldAgents is agent.Supported, built once while a request holds it: the
@@ -4515,23 +4515,13 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		st.Moved, st.Added, st.Had, st.Removed = moved, added, had, removed
 		writeJSON(rw, st)
 	})
-	// Adding a subscription: magpie opens the vendor's sign-in in the
-	// browser and the window follows it until the account is in.
 	mux.HandleFunc("POST /api/signin", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Agent, Site string // Site: ZCode's "zai" or "bigmodel"
-			// Proxy is the one picked to sign in through, kept as the
-			// account's (#1663); none picked, the one its requests go through
-			Proxy *string
-			User  string // the account signed in to again
-			// LinkOnly keeps this sign-in to its link: the page is not opened
-			// here, to be copied to a browser on another computer
-			LinkOnly bool
-			// Away: the page is magpie web on another computer, which
-			// opens the page itself (remotePage in app.js). Either way the
-			// browser isn't this computer's: Claude's sign-in gives its
-			// code page, which that computer can show (YaCo on Discord)
-			Away bool
+			Agent, Site string
+			Proxy       *string
+			User        string
+			LinkOnly    bool
+			Away        bool
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
@@ -4542,8 +4532,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			fail(rw, err)
 			return
 		}
-		// one that installs a CLI first has no URL yet: the window opens it
-		// once there is one
 		writeJSON(rw, openSignIn(w, st, in.LinkOnly))
 	})
 	mux.HandleFunc("GET /api/signin/{id}", func(rw http.ResponseWriter, r *http.Request) {

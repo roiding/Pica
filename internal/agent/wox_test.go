@@ -15,7 +15,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // woxUser is the AIProviders value of a Wox whose user added OpenAI and
@@ -97,9 +96,6 @@ func TestWoxProvider(t *testing.T) {
 		return x.ID == "wox" && x.Name == "Wox" && x.Icon == "wox" && x.ListsModels
 	}) {
 		t.Fatal("Wox is not among the agents")
-	}
-	if got := usage.AgentOf("Wox"); got != "wox" {
-		t.Fatalf("Wox's User-Agent read as %q", got)
 	}
 	a := wox(home)
 	dir := filepath.Join(home, ".wox", "wox-user")

@@ -24,6 +24,7 @@ import (
 // page that doesn't send the channel keeps it.
 func TestUpdateChannelSwitch(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
 	var downloads atomic.Int32
@@ -184,6 +185,7 @@ func TestWhatsNewKeyedByChannel(t *testing.T) {
 // stayed on 0.1.10. The version found stands, download and all.
 func TestUpdateFeedBehindKeepsDownload(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
 	var downloads atomic.Int32
@@ -264,7 +266,9 @@ func TestStableUpToDateNamesNewest(t *testing.T) {
 		case "daily":
 			v = "0.1.12"
 		}
-		json.NewEncoder(w).Encode(update.Release{Version: v})
+		json.NewEncoder(w).Encode(update.Release{Version: v, Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
@@ -335,7 +339,9 @@ func TestUpdateAheadOfChannel(t *testing.T) {
 		if r.URL.Query().Get("channel") == "daily" {
 			v = "0.1.4395"
 		}
-		json.NewEncoder(w).Encode(update.Release{Version: v, Notes: "- x"})
+		json.NewEncoder(w).Encode(update.Release{Version: v, Notes: "- x", Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

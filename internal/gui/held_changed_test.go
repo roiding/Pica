@@ -31,7 +31,6 @@ func TestHeldDropsOnlyForWrites(t *testing.T) {
 		{http.MethodDelete, "/api/provider", true, true},
 		{http.MethodPost, "/api/page-away", false, false},
 		{http.MethodPost, "/api/egress/check", false, false},
-		{http.MethodPost, "/api/page", false, false},
 	} {
 		before, asked := filememo.Gen(), provider.LastAsked()
 		time.Sleep(time.Microsecond)

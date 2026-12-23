@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // popAgentUser is PopAgent 1.0.10's providers' document as its Providers
@@ -282,12 +281,9 @@ func TestPopAgentDefaultsIsolated(t *testing.T) {
 	}
 }
 
-// PopAgent's requests are counted as its own: by the address magpie gives
-// it, and by its User-Agent.
+// PopAgent's requests are counted as its own by the address magpie gives
+// it.
 func TestPopAgentNamedInUsage(t *testing.T) {
-	if !usage.IsAgent("popagent") || usage.AgentName("popagent") != "PopAgent" {
-		t.Errorf("popagent known %v as %q", usage.IsAgent("popagent"), usage.AgentName("popagent"))
-	}
 	if !strings.Contains(popAgentInstanceFor("http://127.0.0.1:3425").BaseURL, gateway.AgentPath+"popagent/") {
 		t.Error("the address doesn't name PopAgent")
 	}

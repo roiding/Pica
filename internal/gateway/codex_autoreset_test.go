@@ -73,6 +73,7 @@ func newResetBackend(t *testing.T, accounts ...string) *resetBackend {
 				io.WriteString(w, `{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","plan_type":"plus","resets_in_seconds":7200}}`)
 				return
 			}
+			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, sse(
 				`data: {"type":"response.created","response":{"id":"r1","model":"gpt-5.5"}}`,
 				`data: {"type":"response.output_text.delta","delta":"pong"}`,

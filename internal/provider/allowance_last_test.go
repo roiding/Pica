@@ -11,8 +11,9 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-const lastAllowanceAgent = "plugin:lastco"
-const lastAllowanceID = "lastco-plugin"
+const lastAllowanceAgent = "lastco"
+const lastAllowanceLogin = "plugin:lastco"
+const lastAllowanceID = "lastco"
 
 // lastAllowanceFixture is an active plugin account whose usage can be
 // read, as the accounts routing asks for are now served. The stand-in
@@ -38,7 +39,7 @@ func lastAllowanceFixture(t *testing.T) {
 	writePluginAuth(t, map[string]any{"lastco": map[string]any{
 		"type": "oauth", "refresh": "r-last", "access": "a-last", "expires": 9e15,
 	}})
-	saveLogins(t, savedLogin{Agent: lastAllowanceAgent, User: "a@last", Home: "lastco", On: true})
+	saveLogins(t, savedLogin{Agent: lastAllowanceLogin, User: "a@last", Home: "lastco", On: true})
 }
 
 func clearLastAllowanceCaches(t *testing.T) {

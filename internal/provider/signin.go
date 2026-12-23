@@ -263,7 +263,7 @@ func StartSignInWith(agent string, o SignInOptions) (SignInState, error) {
 	}
 	// Pica has no built-in subscription sign-in. An installed plugin uses
 	// its own plugin login flow, even when it took over a built-in id.
-	if !serveAccountID(agent) {
+	if agent != "gemini" || PluginServes(agent) || !serveAccountID(agent) {
 		return SignInState{}, fmt.Errorf("%s runs on its plugin: sign in through the plugin (pica plugin login %s)", agent, agent)
 	}
 	s := &signInFlow{verifier: randomToken(48), state: randomToken(24), done: make(chan struct{}), site: site, away: o.Away}

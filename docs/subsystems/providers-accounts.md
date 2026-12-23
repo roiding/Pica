@@ -1,11 +1,12 @@
 # Providers and accounts
 
 Pica's provider path is for API relays and third-party provider plugins. The
-checked entries in [`UPSTREAM.md`](../../UPSTREAM.md) are the product contract:
+removals listed in [`UPSTREAM.md`](../../UPSTREAM.md) set its boundaries:
 general built-in official subscription providers, automatic discovery of
 client sign-ins as provider accounts, built-in subscription renewal and
-automatic migration are removed. Narrow native-client reads remain where
-needed, including Codex's sign-in plan and Codex Desktop's model catalogue.
+automatic migration are removed. Gemini CLI's own Code Assist account remains
+a narrow native-client exception, alongside Codex's sign-in plan and Codex
+Desktop's model catalogue.
 Community plugins own plugin-backed subscriptions and perform their own
 sign-in, refresh, usage reads, daily check-in, and upstream requests.
 
@@ -95,10 +96,13 @@ The plugin protocol and validation rules are described in
 
 Pica does not automatically discover local client sign-ins as general provider
 accounts and does not run the retired built-in subscription adapters or
-background migration loops. Narrow native-client paths may still read their
-own sign-in state, such as Codex's plan lookup. A user who wants a subscription
-provider installs the community plugin that serves it and signs in through that
-plugin. For accounts already imported from Magpie,
+background migration loops. Gemini CLI's account is scoped to that client and
+is not general client-account discovery. Other built-in subscription sign-in
+requests are rejected by the app and management API; plugin sign-in, status
+and cancellation remain separate. The legacy `noAccountDiscovery` setting and
+`MAGPIE_NO_ACCOUNTS`
+restrict native reads, not the accounts of enabled plugins. For accounts
+already imported from Magpie,
 Pica keeps an explicit user-triggered move into the matching community plugin;
 that transfer does not restore a built-in subscription adapter. Plugin sign-ins
 are plugin state, not built-in subscription accounts.

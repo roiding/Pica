@@ -130,19 +130,22 @@ func TestSyncSignIns(t *testing.T) {
 		t.Fatal("a sign-in removed on a stays on b")
 	}
 
-	// b turns sign-ins off: nothing is taken from a, and b's next sign-in
-	// doesn't go
+	// b's old SignIns:false setup is forced on: its next sign-in still
+	// reaches a, and nothing already signed in is lost
 	off := cfg
 	off.SignIns = false
 	if err := Configure(off); err != nil {
 		t.Fatal(err)
 	}
+	if loaded, ok := Load(); !ok || !loaded.SignIns {
+		t.Fatalf("Configure/Load kept SignIns off: %+v, %v", loaded, ok)
+	}
 	pluginAuth(t, "cursor", `{"type":"api","key":"cursor-b"}`)
 	now(t)
 	a.use(t)
 	now(t)
-	if h := here(t); strings.Contains(h, "cursor-b") || !strings.Contains(h, "kiro-2") || !strings.Contains(h, "gem-a-1") {
-		t.Fatalf("a's sign-ins after b turned them off:\n%s", h)
+	if h := here(t); !strings.Contains(h, "cursor-b") || !strings.Contains(h, "kiro-2") || !strings.Contains(h, "gem-a-1") {
+		t.Fatalf("a's sign-ins after b's forced-on sync:\n%s", h)
 	}
 }
 

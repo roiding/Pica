@@ -102,11 +102,10 @@ func TestHeapWritesTheRunningGatewaysProfile(t *testing.T) {
 		t.Fatal("the first profile changed")
 	}
 
-	// no name: magpie-heap-<date>-<time>.pb.gz here
 	if _, err := runOut(t, "heap"); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := filepath.Glob(filepath.Join(dir, "magpie-heap-*.pb.gz")); len(m) != 1 {
+	if m, _ := filepath.Glob(filepath.Join(dir, "pica-heap-*.pb.gz")); len(m) != 1 {
 		t.Fatalf("no default file: %v", m)
 	}
 }

@@ -5,15 +5,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // agy on magpie's plugin-backed Antigravity CLI uses every account that is
@@ -25,7 +22,6 @@ func TestAgyUsesEveryAntigravityAccount(t *testing.T) {
 	t.Setenv("FAKE_RESPONSES", "")
 	var mu sync.Mutex
 	var asked []string
-	fresh(t)
 	pid := besideFake(t, "agy-cli", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		mu.Lock()
@@ -44,36 +40,12 @@ func TestAgyUsesEveryAntigravityAccount(t *testing.T) {
 			`event: message_delta`+"\n"+`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}`,
 			`event: message_stop`+"\n"+`data: {"type":"message_stop"}`))
 	}))
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	antigravityHome := filepath.Join(home, ".config", "Antigravity")
-	if err := os.MkdirAll(antigravityHome, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	auth := func(account string) map[string]any {
-		return map[string]any{"access_token": "a-" + account, "refresh_token": "r-" + account,
-			"expiry_date": time.Now().Add(time.Hour).UnixMilli()}
-	}
-	files := map[string]any{
-		"k1": map[string]any{"a@example.com": auth("k1")},
-		"k2": map[string]any{"b@example.com": auth("k2")},
-	}
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(antigravityHome, name+".json"), mustJSON(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	provider.ForgetAccounts()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	for _, account := range []string{"k1", "k2"} {
-		if _, err := plugin.APIKey(ctx, "agy-cli", 0, nil, account, plugin.NewAccount); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := plugin.APIKey(ctx, "agy-cli", 0, nil, "k2", plugin.NewAccount); err != nil {
+		t.Fatal(err)
 	}
+	plugin.WaitListed(ctx)
 	s := New()
 	for range 2 {
 		rec := httptest.NewRecorder()

@@ -67,7 +67,7 @@ func TestKeepGatewayAsTheTerminalQuits(t *testing.T) {
 	// note says how to have it handed on where no desktop logs in, as
 	// with a package's entry on NixOS-WSL (#3756)
 	d = setup("linux", true, false, false, nil)
-	if msg := keepGateway(true); d.installed || d.bg || d.started || !strings.HasPrefix(msg, gone) || !strings.Contains(msg, "magpie autostart off") {
+	if msg := keepGateway(true); d.installed || d.bg || d.started || !strings.HasPrefix(msg, gone) || !strings.Contains(msg, "pica autostart off") {
 		t.Errorf("app at login: %+v %q", *d, msg)
 	}
 }

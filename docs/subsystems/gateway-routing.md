@@ -1,6 +1,6 @@
 # Gateway routing and fallback
 
-The gateway is magpie's local LLM endpoint (`127.0.0.1:3425` by default). It
+The gateway is Pica's local LLM endpoint (`127.0.0.1:4425` by default). It
 serves Chat Completions, Responses, Anthropic Messages and Gemini. It finds
 the provider, key or account and model for each request. When the upstream
 doesn't speak the agent's API, the gateway translates. When an upstream

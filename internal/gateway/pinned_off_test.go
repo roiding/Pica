@@ -125,17 +125,17 @@ func TestAccountPinnedOffKey(t *testing.T) {
 	}
 }
 
-// A signed-in account turned off is pinned as a key is: Codex's second
+// A signed-in account turned off is pinned as a key is: a plugin's second
 // account, off in magpie, by its user and by its listed pin.
 func TestAccountPinnedOffLogin(t *testing.T) {
 	heads := twoAccounts(t)
-	if err := provider.SetLoginOn("codex", "spare@example.com", false); err != nil {
+	if err := provider.SetLoginOn("pool", "spare@example.com", false); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
-	for _, pin := range []string{"spare@example.com", "codex/" + provider.LoginID("codex", "spare@example.com")} {
+	for _, pin := range []string{"spare@example.com", "pool/" + provider.LoginID("pool", "spare@example.com")} {
 		*heads = nil
-		code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", pin)
+		code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", pin)
 		if code != 200 || !strings.Contains(body, "from acct-2") {
 			t.Fatalf("pinned %q: %d %s", pin, code, body)
 		}
@@ -145,7 +145,7 @@ func TestAccountPinnedOffLogin(t *testing.T) {
 	}
 	*heads = nil
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"codex/gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer magpie")
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "from acct-1") {

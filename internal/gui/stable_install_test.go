@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,15 +15,12 @@ import (
 	"github.com/yetone/magpie/internal/update"
 )
 
-// A fresh install of Stable's version stays on Stable (fishmagic80 on X):
-// usemagpie.ai's Stable download, 0.1.11, put in where magpie never ran,
-// takes Settings' Update channel Stable before its first check, so that
-// check finds nothing newer and 0.1.12 isn't offered. The newest's
-// download, an install magpie ran in before, a version that is both
-// Stable's and the newest, and a feed that can't be read leave the
-// channel on every version.
+// Pica publishes one release stream, so a fresh install stays on every
+// version: its first check must not invent a separate Stable pick. A
+// feed that can't be read leaves the fresh-install check for the next
+// check; an install that ran before doesn't ask for an extra release.
 func TestFreshStableInstallStaysOnStable(t *testing.T) {
-	stableV, newest := "0.1.11", "0.1.12"
+	const newest = "0.1.12"
 	var down atomic.Bool
 	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +29,9 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 			http.Error(w, "down", 502)
 			return
 		}
-		v := newest
-		if r.URL.Query().Get("channel") == "stable" {
-			v = stableV
-		}
-		json.NewEncoder(w).Encode(update.Release{Version: v})
+		json.NewEncoder(w).Encode(update.Release{Version: newest, Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
@@ -45,7 +41,7 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 	defer func() { updates = o }()
 	defer freshInstall.Store(false)
 
-	// start is a first run of version in a new magpie folder, or (used)
+	// start is a first run of version in a new pica folder, or (used)
 	// one that held settings before this run; then the first check
 	run := func(t *testing.T, version string, used bool) updateJSON {
 		t.Helper()
@@ -68,25 +64,28 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 		return updates.json()
 	}
 
-	t.Run("the Stable download", func(t *testing.T) {
-		j := run(t, "0.1.11", false)
-		if got := settings.Load().UpdateChannel; got != settings.UpdateStable {
+	t.Run("a fresh install stays on every version", func(t *testing.T) {
+		j := run(t, newest, false)
+		if got := settings.Load().UpdateChannel; got != "" {
 			t.Fatalf("channel %q", got)
 		}
-		if j.State != "latest" || j.Latest == newest {
-			t.Fatalf("offered the newest: %+v", j)
+		if j.State != "latest" || j.Latest != newest {
+			t.Fatalf("the one stream: %+v", j)
 		}
 		if freshInstall.Load() {
 			t.Fatal("still asks at the next check")
 		}
 	})
-	t.Run("the newest's download", func(t *testing.T) {
-		run(t, "0.1.12", false)
+	t.Run("an older fresh install isn't relabelled Stable", func(t *testing.T) {
+		j := run(t, "0.1.11", false)
 		if got := settings.Load().UpdateChannel; got != "" {
 			t.Fatalf("channel %q", got)
 		}
+		if j.State != "available" || j.Latest != newest {
+			t.Fatalf("the one stream: %+v", j)
+		}
 	})
-	t.Run("magpie ran here before", func(t *testing.T) {
+	t.Run("pica ran here before", func(t *testing.T) {
 		before := asked.Load()
 		run(t, "0.1.11", true)
 		if got := settings.Load().UpdateChannel; got != "" {
@@ -94,14 +93,6 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 		}
 		if n := asked.Load() - before; n != 1 {
 			t.Fatalf("the feed was asked %d times, not once for the check itself", n)
-		}
-	})
-	t.Run("Stable's is the newest too", func(t *testing.T) {
-		stableV = newest
-		defer func() { stableV = "0.1.11" }()
-		run(t, newest, false)
-		if got := settings.Load().UpdateChannel; got != "" {
-			t.Fatalf("channel %q", got)
 		}
 	})
 	t.Run("the feed down is unknown, asked again", func(t *testing.T) {
@@ -115,8 +106,11 @@ func TestFreshStableInstallStaysOnStable(t *testing.T) {
 		}
 		down.Store(false)
 		updates.check()
-		if got := settings.Load().UpdateChannel; got != settings.UpdateStable {
+		if got := settings.Load().UpdateChannel; got != "" {
 			t.Fatalf("the next check: channel %q", got)
+		}
+		if freshInstall.Load() {
+			t.Fatal("the next successful check didn't settle it")
 		}
 	})
 }

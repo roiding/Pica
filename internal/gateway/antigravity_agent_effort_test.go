@@ -58,7 +58,7 @@ func TestAntigravityAgentEffort(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	t.Cleanup(func() { http.DefaultClient = old })
-	p, err := provider.Find("antigravity-plugin")
+	p, err := provider.Find("antigravity")
 	if err != nil {
 		t.Fatal(err)
 	}

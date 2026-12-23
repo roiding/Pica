@@ -1,18 +1,26 @@
 package gateway
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
+
+func poolBackend(t *testing.T, others ...string) *resetBackend {
+	t.Helper()
+	fresh(t)
+	backend := newResetBackend(t)
+	installAccountPool(t, provider.CodexBase, append([]string{"me@example.com"}, others...)...)
+	return backend
+}
+
+func poolPost(t *testing.T, server *Server) (int, string) {
+	t.Helper()
+	return pinnedPost(t, server, CodexPath+"/responses", "pool/gpt-5.5", "")
+}
 
 // capUsage stands in for the accounts' windows as last read: the five
 // hours of each, by user, at the share given.
@@ -37,17 +45,13 @@ func capUsage(t *testing.T, used map[string]float64) {
 // up: the request goes to the next account, though the first is first in
 // the order; with the cap lifted, the first takes it again.
 func TestAccountCapMovesOn(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t) // every account has room as far as ChatGPT goes
+	b := poolBackend(t, "spare@example.com")
 	capUsage(t, map[string]float64{"me@example.com": 75, "spare@example.com": 20})
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
-	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
-	code, body := resetPost(t, srv)
+	code, body := poolPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-2" {
 		t.Fatalf("capped: %d %s tried %s", code, body, tried)
 	}
@@ -64,13 +68,13 @@ func TestAccountCapMovesOn(t *testing.T) {
 		t.Fatalf("traced as capped: %v", left)
 	}
 
-	if err := provider.SetAccountCap("codex", "me@example.com", 0); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 0); err != nil {
 		t.Fatal(err)
 	}
 	b.mu.Lock()
 	b.tried = nil
 	b.mu.Unlock()
-	code, body = resetPost(t, New())
+	code, body = poolPost(t, New())
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("cap lifted: %d %s tried %s", code, body, tried)
 	}
@@ -81,16 +85,15 @@ func TestAccountCapMovesOn(t *testing.T) {
 // away, far_reset.go), told the cap was reached and what it is, and when
 // to try again; nothing is sent to the vendor.
 func TestAccountCapEveryAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
+	b := poolBackend(t, "spare@example.com")
 	capUsage(t, map[string]float64{"me@example.com": 75, "spare@example.com": 92})
 	for user, cap := range map[string]float64{"me@example.com": 70, "spare@example.com": 90} {
-		if err := provider.SetAccountCap("codex", user, cap); err != nil {
+		if err := provider.SetAccountCap("pool", user, cap); err != nil {
 			t.Fatal(err)
 		}
 	}
 	srv := New()
-	code, body := resetPost(t, srv)
+	code, body := poolPost(t, srv)
 	if tried, _ := b.seen(); code != 429 || tried != "" {
 		t.Fatalf("%d tried %q", code, tried)
 	}
@@ -104,24 +107,15 @@ func TestAccountCapEveryAccount(t *testing.T) {
 	}
 }
 
-// One Codex account signed in, at 80% of its week with a 70% cap and the
-// user's leave to spend its resets by themselves: the cap holds it, and no
-// reset is spent for it — the resets go by ChatGPT's own 100%. Relayed as
-// it came, it would have gone through to ChatGPT; with a cap it is routed,
-// and held.
-func TestAccountCapSpendsNoCodexReset(t *testing.T) {
-	codexSignedIn(t)
-	b := newResetBackend(t)
+func TestSinglePluginAccountCapSpendsNoCodexReset(t *testing.T) {
+	b := poolBackend(t)
 	b.week["acct-1"], b.held["acct-1"] = 80, 1
 	capUsage(t, map[string]float64{"me@example.com": 80})
-	if err := provider.SetCodexAutoReset("me@example.com", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
-	code, body := resetPost(t, srv)
+	code, body := poolPost(t, srv)
 	tried, spent := b.seen()
 	if code != 429 || !strings.Contains(body, "usage cap reached") || !strings.Contains(body, "70%") || tried != "" || spent != "" {
 		t.Fatalf("%d %s tried %q spent %q", code, body, tried, spent)
@@ -130,10 +124,10 @@ func TestAccountCapSpendsNoCodexReset(t *testing.T) {
 		t.Fatalf("resets traced %v", got)
 	}
 	// lifted, it answers, and still spends none: 80% isn't used up
-	if err := provider.SetAccountCap("codex", "me@example.com", 0); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 0); err != nil {
 		t.Fatal(err)
 	}
-	code, body = resetPost(t, srv)
+	code, body = poolPost(t, srv)
 	if tried, spent := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" || spent != "" {
 		t.Fatalf("cap lifted: %d %s tried %q spent %q", code, body, tried, spent)
 	}
@@ -165,17 +159,13 @@ func windowUsage(t *testing.T, used map[string][2]float64) {
 // and takes the request. The other account, with one cap for every window
 // as before, is held by that one alone.
 func TestWindowCapsHoldTheAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	b := poolBackend(t, "spare@example.com")
 	for w, c := range map[string]float64{"5 hours": 50, "Weekly": 40} {
-		if err := provider.SetWindowCap("codex", "me@example.com", w, c); err != nil {
+		if err := provider.SetWindowCap("pool", "me@example.com", w, c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := provider.SetAccountCap("codex", "spare@example.com", 10); err != nil {
+	if err := provider.SetAccountCap("pool", "spare@example.com", 10); err != nil {
 		t.Fatal(err)
 	}
 	try := func(used map[string][2]float64) (int, string, string, *Server) {
@@ -185,7 +175,7 @@ func TestWindowCapsHoldTheAccount(t *testing.T) {
 		b.tried = nil
 		b.mu.Unlock()
 		srv := New()
-		code, body := resetPost(t, srv)
+		code, body := poolPost(t, srv)
 		tried, _ := b.seen()
 		return code, body, tried, srv
 	}
@@ -226,77 +216,27 @@ func TestWindowCapsHoldTheAccount(t *testing.T) {
 	}
 }
 
-// Codex's auto-review on codex-auto-review is free on a ChatGPT sign-in,
-// counted in none of its windows (#1593, hywang1230): an account past its
-// usage cap still takes it, through Codex's own backend path and as
-// codex/codex-auto-review, while its turns on any other model stay held.
-func TestAccountCapLetsAutoReviewThrough(t *testing.T) {
-	codexSignedIn(t)
-	b := newResetBackend(t)
+func TestPluginAccountCapAlsoHoldsAutoReview(t *testing.T) {
+	b := poolBackend(t)
 	capUsage(t, map[string]float64{"me@example.com": 92})
-	if err := provider.SetAccountCap("codex", "me@example.com", 90); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 90); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
-	post := func(path, model string) (int, string) {
-		t.Helper()
-		b.mu.Lock()
-		b.tried = nil
-		b.mu.Unlock()
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", path, strings.NewReader(`{"model":"`+model+`","stream":true,"input":"review this"}`))
-		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		req.Header.Set("chatgpt-account-id", "acct-1")
-		srv.Handler().ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
-	}
-	for _, c := range []struct{ path, model string }{
-		{CodexPath + "/responses", "codex-auto-review"},
-		{"/v1/responses", "codex/codex-auto-review"},
-	} {
-		code, body := post(c.path, c.model)
-		if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
-			t.Errorf("%s %s: %d %s tried %q", c.path, c.model, code, body, tried)
+	for path := range pinPaths {
+		for _, model := range []string{"pool/codex-auto-review", "pool/gpt-5.5"} {
+			code, body := pinnedPost(t, srv, path, model, "")
+			if tried, _ := b.seen(); code != 429 || !strings.Contains(body, "usage cap reached") || tried != "" {
+				t.Errorf("%s %s: %d %s tried %q", path, model, code, body, tried)
+			}
 		}
 	}
-	for _, c := range []struct{ path, model string }{
-		{CodexPath + "/responses", "gpt-5.5"},
-		{"/v1/responses", "codex/gpt-5.5"},
-	} {
-		code, body := post(c.path, c.model)
-		if tried, _ := b.seen(); code != 429 || !strings.Contains(body, "usage cap reached") || tried != "" {
-			t.Errorf("%s %s: %d %s tried %q", c.path, c.model, code, body, tried)
-		}
-	}
-}
-
-// On a Free ChatGPT plan codex-auto-review is not free (cybercaius on
-// Discord), so the account's usage cap holds it as any call.
-func TestAccountCapHoldsAutoReviewOnAFreePlan(t *testing.T) {
-	codexSignedIn(t)
-	home, _ := os.UserHomeDir()
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":      claims(map[string]any{"email": "me@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "free"}}),
-		"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix(), "who": "acct-1"}),
-		"refresh_token": "r-acct-1", "account_id": "acct-1"}}), 0o600)
-	provider.ForgetAccounts()
-	b := newResetBackend(t)
-	capUsage(t, map[string]float64{"me@example.com": 92})
-	if err := provider.SetAccountCap("codex", "me@example.com", 90); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 0); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"codex-auto-review","stream":true,"input":"review this"}`))
-	req.Header.Set("Authorization", "Bearer chatgpt-token")
-	req.Header.Set("chatgpt-account-id", "acct-1")
-	srv.Handler().ServeHTTP(rec, req)
-	if tried, _ := b.seen(); rec.Code != 429 || !strings.Contains(rec.Body.String(), "usage cap reached") || tried != "" {
-		t.Errorf("free plan: %d %s tried %q", rec.Code, rec.Body.String(), tried)
+	code, body := pinnedPost(t, srv, "/v1/responses", "pool/codex-auto-review", "")
+	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
+		t.Fatalf("cap lifted: %d %s tried %q", code, body, tried)
 	}
 }
 
@@ -305,16 +245,12 @@ func TestAccountCapHoldsAutoReviewOnAFreePlan(t *testing.T) {
 // is held and the next one takes it, and with every account held the
 // client is told the cap as set, "99.9%", not "99%".
 func TestDecimalAccountCap(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
-	if err := provider.SetAccountCap("codex", "me@example.com", 99.9); err != nil {
+	b := poolBackend(t, "spare@example.com")
+	if err := provider.SetAccountCap("pool", "me@example.com", 99.9); err != nil {
 		t.Fatal(err)
 	}
 	capUsage(t, map[string]float64{"me@example.com": 99.5, "spare@example.com": 20})
-	code, body := resetPost(t, New())
+	code, body := poolPost(t, New())
 	if tried, _ := b.seen(); code != 200 || tried != "acct-1" {
 		t.Fatalf("99.5%% of a 99.9%% cap: %d %s tried %s", code, body, tried)
 	}
@@ -324,7 +260,7 @@ func TestDecimalAccountCap(t *testing.T) {
 	b.mu.Unlock()
 	capUsage(t, map[string]float64{"me@example.com": 99.95, "spare@example.com": 20})
 	srv := New()
-	code, body = resetPost(t, srv)
+	code, body = poolPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || tried != "acct-2" {
 		t.Fatalf("99.95%% of a 99.9%% cap: %d %s tried %s", code, body, tried)
 	}
@@ -343,11 +279,11 @@ func TestDecimalAccountCap(t *testing.T) {
 	b.mu.Lock()
 	b.tried = nil
 	b.mu.Unlock()
-	if err := provider.SetAccountCap("codex", "spare@example.com", 50); err != nil {
+	if err := provider.SetAccountCap("pool", "spare@example.com", 50); err != nil {
 		t.Fatal(err)
 	}
 	capUsage(t, map[string]float64{"me@example.com": 99.95, "spare@example.com": 60})
-	code, body = resetPost(t, New())
+	code, body = poolPost(t, New())
 	if tried, _ := b.seen(); code != 429 || tried != "" {
 		t.Fatalf("every account at its cap: %d tried %q", code, tried)
 	}

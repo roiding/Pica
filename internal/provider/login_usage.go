@@ -176,11 +176,11 @@ func loginUsageShown(ctx context.Context, agent string) map[string]SubscriptionQ
 	// agy's usage is read only when the user refreshes it: its rows show
 	// what was kept, and an account agy isn't on with none says only the
 	// one agy is on is read (agy_asked.go)
-	if pp, ok := pluginOfAgent(agent); ok && pp.ID == agyTUIID && !settings.AccountDiscoveryOff() {
+	if pp, ok := pluginOfAgent(agent); ok && pp.ID == agyTUIID {
 		// agy-tui's: each account's kept reading, or that a refresh reads it
 		return keptAgyTUIUsage(pluginAskableLogins(pp))
 	}
-	if pp, ok := pluginOfAgent(agent); ok && pp.ID == agyCLIID && !settings.AccountDiscoveryOff() {
+	if pp, ok := pluginOfAgent(agent); ok && pp.ID == agyCLIID {
 		ls := pluginAskableLogins(pp)
 		out := keptAgyUsage(pp, ls)
 		for _, l := range ls {
@@ -190,7 +190,7 @@ func loginUsageShown(ctx context.Context, agent string) map[string]SubscriptionQ
 		}
 		return out
 	}
-	if !settings.AccountDiscoveryOff() && leftAlone(agent) {
+	if leftAlone(agent) && (isPluginAgent(agent) || !settings.AccountDiscoveryOff()) {
 		if logins, ok := usageLogins(agent); ok {
 			return keptLoginUsage(logins)
 		}
@@ -239,7 +239,7 @@ func someLoginUsage(ctx context.Context, agent string, users ...string) map[stri
 // is in only, or over every account when only is nil.
 func loginUsageOf(ctx context.Context, agent string, only map[string]bool) (map[string]SubscriptionQuota, time.Time, map[string]readState) {
 	// nor of a provider switched off or removed (leftAlone)
-	if settings.AccountDiscoveryOff() || leftAlone(agent) {
+	if leftAlone(agent) || (settings.AccountDiscoveryOff() && !isPluginAgent(agent)) {
 		return nil, time.Time{}, nil
 	}
 	asked := time.Now()

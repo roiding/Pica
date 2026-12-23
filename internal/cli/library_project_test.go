@@ -251,7 +251,7 @@ func TestLibraryProjectInstructionsCmd(t *testing.T) {
 		t.Errorf("show:\n%s", out)
 	}
 	must("instructions", ".", "text", "Use", "pnpm", "here.")
-	part := "<!-- pica:begin · written by magpie from its Library -->\nUse pnpm here.\n<!-- pica:end -->\n"
+	part := "<!-- magpie:begin · written by magpie from its Library -->\nUse pnpm here.\n<!-- magpie:end -->\n"
 	if got := read("CLAUDE.md"); got != "Mine.\n\n"+part {
 		t.Errorf("CLAUDE.md = %q", got)
 	}
@@ -628,7 +628,7 @@ func TestLibraryProjectPluginCmd(t *testing.T) {
 			on[it.Name] = it.Source + ":" + strings.Join(it.Agents, ",")
 		}
 	}
-	if len(on) != 3 || on["fmt@acme"] != "claude:claude" || on["kit"] != "pica:claude" || on["lint@other"] != "claude:claude" {
+	if len(on) != 3 || on["fmt@acme"] != "claude:claude" || on["kit"] != "magpie:claude" || on["lint@other"] != "claude:claude" {
 		t.Errorf("list: %+v", listed.Items)
 	}
 	if out := must("plugin", "list", "."); !strings.Contains(out, "lint@acme") || !strings.Contains(out, "kit") {

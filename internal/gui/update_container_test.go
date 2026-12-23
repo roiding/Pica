@@ -11,11 +11,10 @@ import (
 
 // The Docker image runs /magpie as nonroot, in a folder it may not write
 // to and with no password prompt, so the page said "move it to a folder you
-// can write to" (/), which a container can't act on. In a container it says
-// to pull the new image, by the version's own tag: on the Daily channel
-// :latest held another release than the one out (fishmagic80 on X).
-// Outside one the folder is still named (#1277).
-func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
+// can write to" (/), which a container can't act on. In a container it points
+// at the release asset to rebuild the container from. Outside one the folder
+// is still named (#1277).
+func TestUpdateInContainerSaysDownloadRelease(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a folder this user may not write to")
 	}
@@ -35,7 +34,7 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 	inContainer = func() bool { return true }
 	u := &updater{state: "available", latest: &update.Release{Version: "0.1.4479"}, channel: "daily"}
 	u.placeExe(exe)
-	if j := u.json(); u.exe != "" || j.Stuck != "container" || j.StuckDir != "" || j.Image != "ghcr.io/yetone/magpie:0.1.4479" {
+	if j := u.json(); u.exe != "" || j.Stuck != "container" || j.StuckDir != "" || j.Image != update.Image("0.1.4479") {
 		t.Fatalf("in a container: exe %q, %+v", u.exe, j)
 	}
 

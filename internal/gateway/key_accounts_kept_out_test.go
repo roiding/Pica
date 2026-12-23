@@ -2,20 +2,17 @@ package gateway
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +21,7 @@ import (
 // after the key was saved is one it uses, and one kept out is never
 // asked, on every route that spends an account: chat, Anthropic's
 // messages, responses, count_tokens, /v1/models, images, videos, System
-// One, and a ChatGPT account's turn on magpie's endpoint and on Codex's.
+// One, and a plugin account's turn on magpie's endpoint and on Codex's.
 
 // keptOutUp stands in for a keyed provider on every route, noting the key
 // each request came with.
@@ -177,12 +174,12 @@ func TestGatewayKeyKeptOutAccountsKeyedRoutes(t *testing.T) {
 	}
 }
 
-// A ChatGPT account kept out is never asked, on magpie's endpoint and on
+// A plugin account kept out is never asked, on magpie's endpoint and on
 // Codex's, and one signed in after the key was saved serves.
-func TestGatewayKeyKeptOutCodexAccounts(t *testing.T) {
+func TestGatewayKeyKeptOutPluginAccounts(t *testing.T) {
 	heads := twoAccounts(t)
 	keys, secrets := newCaller(t, "Most")
-	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/!me@example.com"}}); err != nil {
+	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"pool/!me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
@@ -214,7 +211,7 @@ func TestGatewayKeyKeptOutCodexAccounts(t *testing.T) {
 		}
 	}
 	// both kept out: no account asked
-	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/!me@example.com", "codex/!spare@example.com"}}); err != nil {
+	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"pool/!me@example.com", "pool/!spare@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	for path, model := range pinPaths {
@@ -226,7 +223,11 @@ func TestGatewayKeyKeptOutCodexAccounts(t *testing.T) {
 		}
 	}
 	// a third account signed in after the key was saved serves
-	codexSignInLater(t, "third@example.com", "acct-3")
+	importPoolAccount(t, t.Context(), "third@example.com", "acct-3")
+	if _, err := plugin.Providers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	plugin.WaitListed(t.Context())
 	for path, model := range pinPaths {
 		if code, body := post(path, model); code != 200 || !strings.Contains(body, "from acct-3") {
 			t.Fatalf("%s: the account signed in later: %d %s", path, code, body)
@@ -235,34 +236,6 @@ func TestGatewayKeyKeptOutCodexAccounts(t *testing.T) {
 			t.Fatalf("%s: asked %v", path, got)
 		}
 	}
-}
-
-// codexSignInLater adds a ChatGPT account to magpie's saved sign-ins, as
-// signing in from magpie does, after codexSignedIn.
-func codexSignInLater(t *testing.T, email, acct string) {
-	t.Helper()
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	path := filepath.Join(filepath.Dir(provider.Path()), "logins.json")
-	var saved []map[string]any
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &saved); err != nil {
-		t.Fatal(err)
-	}
-	saved = append(saved, map[string]any{"agent": "codex", "user": email, "on": true, "seen": time.Now(),
-		"auth": map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-			"id_token":      claims(map[string]any{"email": email}),
-			"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix(), "who": acct}),
-			"refresh_token": "r-" + acct, "account_id": acct}}})
-	if err := os.WriteFile(path, mustJSON(saved), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	provider.ForgetAccounts()
 }
 
 // A key's quotas (#2216) are told for every account but the ones it keeps

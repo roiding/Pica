@@ -15,18 +15,16 @@ import (
 )
 
 // `pica update` in the Docker image (/magpie, run as nonroot) failed with
-// the rename's "permission denied"; it now says to pull the new image:
-// the found release's own tag, not :latest, which on the Daily or Stable
-// channel holds another release (fishmagic80 on X). Outside a container
-// it goes on to the download as before.
-func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
+// the rename's "permission denied"; it now names the release to download
+// and recreate the container from. Outside a container it goes on to the
+// download as before.
+func TestUpdateInContainerSaysDownloadRelease(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a folder this user may not write to")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// no checksum: a download is refused before anything is fetched or written
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: "https://github.com/yetone/magpie-releases/releases/tag/v0.1.11",
-			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: update.ReleasePage("0.1.11"),
+			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: strings.Repeat("0", 64)}}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
@@ -47,12 +45,12 @@ func TestUpdateInContainerSaysPullTheImage(t *testing.T) {
 
 	updateInContainer = func() bool { return true }
 	err := updateCmd([]string{"update"})
-	if err == nil || !strings.Contains(err.Error(), "the image of 0.1.11 (docker pull ghcr.io/yetone/pica:0.1.11)") {
+	if err == nil || !strings.Contains(err.Error(), "download release 0.1.11") || !strings.Contains(err.Error(), update.ReleasePage("0.1.11")) {
 		t.Fatalf("in a container: %v", err)
 	}
 
 	updateInContainer = func() bool { return false }
-	if err := updateCmd([]string{"update"}); err == nil || strings.Contains(err.Error(), "docker pull") {
+	if err := updateCmd([]string{"update"}); err == nil || strings.Contains(err.Error(), "download release") {
 		t.Fatalf("outside one: %v", err)
 	}
 }
@@ -67,8 +65,8 @@ func TestUpdateInContainerAsksTheWebhook(t *testing.T) {
 		t.Skip("needs a folder this user may not write to")
 	}
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: "https://github.com/yetone/magpie-releases/releases/tag/v0.1.11",
-			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: update.ReleasePage("0.1.11"),
+			Assets: map[string]update.Asset{update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: strings.Repeat("0", 64)}}})
 	}))
 	defer feed.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", feed.URL)

@@ -2767,10 +2767,10 @@ func claudeIn(at place) *Agent {
 					if v == "" {
 						return nil
 					}
-					return fmt.Errorf("pick a model through magpie for Claude Code first; %s can then have its own", tier)
+					return fmt.Errorf("pick a model through Pica for Claude Code first; %s can then have its own", tier)
 				}
 				if v != "" && !isMagpie(v) {
-					return fmt.Errorf("%s: %q is not a model magpie serves", tier, v)
+					return fmt.Errorf("%s: %q is not a model Pica serves", tier, v)
 				}
 				main, tiers := curTiers()
 				// its effort, if it has one, goes with it to the new model
@@ -2834,7 +2834,7 @@ func claudeIn(at place) *Agent {
 				return fmt.Errorf("pick a model through magpie for Claude Code first; its subagents can then have one of their own")
 			}
 			if v != "" && !isMagpie(v) {
-				return fmt.Errorf("subagents: %q is not a model magpie serves", v)
+				return fmt.Errorf("subagents: %q is not a model Pica serves", v)
 			}
 			m, e := subagentAt()
 			if m == "" {
@@ -2935,7 +2935,7 @@ func claudeIn(at place) *Agent {
 				return fmt.Errorf("pick a model through magpie for Claude Code first; its auto mode can then have a model of its own")
 			}
 			if v != "" && !isMagpie(v) {
-				return fmt.Errorf("auto mode: %q is not a model magpie serves", v)
+				return fmt.Errorf("auto mode: %q is not a model Pica serves", v)
 			}
 			if contains(claudeNoClassifier, claudeName(v)) {
 				return fmt.Errorf("auto mode: Claude Code doesn't run its classifier on %s, and would take its own pick instead", v)
@@ -2978,7 +2978,7 @@ func claudeIn(at place) *Agent {
 				return fmt.Errorf("pick a model through magpie for Claude Code first; its advisor can then have a model")
 			}
 			if v != "" && !isMagpie(strings.TrimSuffix(v, "[1m]")) {
-				return fmt.Errorf("advisor: %q is not a model magpie serves", v)
+				return fmt.Errorf("advisor: %q is not a model Pica serves", v)
 			}
 			if v == "" {
 				keys := []string{"advisorModel"}

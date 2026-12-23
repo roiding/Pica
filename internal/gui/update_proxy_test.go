@@ -36,7 +36,9 @@ func TestSettingsProxyRechecksAFailedUpdate(t *testing.T) {
 		if r.URL.Host == "feed.magpie.invalid" {
 			hits.Add(1)
 		}
-		json.NewEncoder(w).Encode(update.Release{Version: "9.9.9"})
+		json.NewEncoder(w).Encode(update.Release{Version: "9.9.9", Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer px.Close()
 	// direct, the feed is nowhere to be found

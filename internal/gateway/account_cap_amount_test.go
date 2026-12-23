@@ -14,13 +14,9 @@ import (
 // goes to the next account; under it, it is used; every account at its
 // cap is refused, named with the count and the amount.
 func TestWindowAmountHoldsTheAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	b := poolBackend(t, "spare@example.com")
 	for _, u := range []string{"me@example.com", "spare@example.com"} {
-		if err := provider.SetWindowAmount("codex", u, []string{"Daily credits"}, 300); err != nil {
+		if err := provider.SetWindowAmount("pool", u, []string{"Daily credits"}, 300); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -40,7 +36,7 @@ func TestWindowAmountHoldsTheAccount(t *testing.T) {
 		b.tried = nil
 		b.mu.Unlock()
 		srv := New()
-		code, body := resetPost(t, srv)
+		code, body := poolPost(t, srv)
 		tried, _ := b.seen()
 		return code, body, tried, srv
 	}

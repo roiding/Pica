@@ -42,6 +42,7 @@ var adminRoutes = []adminRoute{
 	{pattern: "POST /keys/{action}"},
 	{pattern: "POST /login/{action}"},
 	{pattern: "GET /login/usage"},
+	{pattern: "POST /signin"},
 	{pattern: "GET /signin/{id}"},
 	{pattern: "POST /signin/{id}/cancel"},
 	{pattern: "POST /signin/{id}/callback"},
@@ -156,9 +157,6 @@ func adminAPI() http.Handler {
 	})
 	mux.HandleFunc("POST /routing-groups/create", func(w http.ResponseWriter, r *http.Request) { adminGroupWrite(app, w, r, true) })
 	mux.HandleFunc("POST /routing-groups/update", func(w http.ResponseWriter, r *http.Request) { adminGroupWrite(app, w, r, false) })
-	// Signing in: the vendor's page and the code to type there are the
-	// answer, for the caller to open on a computer with a browser. Never
-	// opened here, and never given a password: the vendor's page takes it.
 	mux.HandleFunc("POST /signin", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Agent, Site string

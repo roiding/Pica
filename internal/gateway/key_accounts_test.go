@@ -37,14 +37,14 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	post := func(secret string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"codex/gpt-5.5","stream":true,"input":"ping"}`))
+		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer "+secret)
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	// the account the key names serves every request of its own; the other
 	// one is never tried, though the plan held both
-	setAccounts(t, keys[0].ID, "codex/me@example.com")
+	setAccounts(t, keys[0].ID, "pool/me@example.com")
 	for range 3 {
 		*heads = nil
 		code, body := post(secrets[0])
@@ -65,14 +65,14 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 		t.Fatalf("route left %+v", r.Left)
 	}
 	// the other account of the provider is the key's as well
-	setAccounts(t, keys[0].ID, "codex/spare@example.com")
+	setAccounts(t, keys[0].ID, "pool/spare@example.com")
 	*heads = nil
 	if code, body := post(secrets[0]); code != 200 || !strings.Contains(body, "from acct-2") {
 		t.Fatalf("held to spare: %d %s", code, body)
 	}
 	// a group the key names is its members' — through the accounts it may
 	// use only, not through the members by themselves
-	if err := provider.SaveGroup(provider.Group{Name: "Gpt", Members: []string{"codex/gpt-5.5"}, Routing: provider.Ordered}); err != nil {
+	if err := provider.SaveGroup(provider.Group{Name: "Gpt", Members: []string{"pool/gpt-5.5"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"group/gpt"}}); err != nil {
@@ -95,10 +95,10 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	// every candidate held out by the accounts is a 403 that names the
 	// key and its accounts — before the barred refusal the plan may also
 	// have: me is barred for the model, spare is not the key's
-	if err := provider.SetAccountModels("codex", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
-	setAccounts(t, keys[0].ID, "codex/me@example.com")
+	setAccounts(t, keys[0].ID, "pool/me@example.com")
 	*heads = nil
 	code, body := post(secrets[0])
 	var e struct {
@@ -106,11 +106,11 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	}
 	json.Unmarshal([]byte(body), &e)
 	if code != 403 || e.Error.Type != "permission_error" || !strings.Contains(e.Error.Message, `"Held"`) ||
-		!strings.Contains(e.Error.Message, "codex/me@example.com") ||
+		!strings.Contains(e.Error.Message, "pool/me@example.com") ||
 		// me is behind the model, barred by its own list: that list is
 		// named, and an account outside the key's said to serve it, never
 		// named: spare is not the key's to know of (#9749)
-		!strings.Contains(e.Error.Message, "me@example.com has its own list of models in magpie, which leaves out codex/gpt-5.5") ||
+		!strings.Contains(e.Error.Message, "me@example.com has its own list of models in magpie, which leaves out pool/gpt-5.5") ||
 		!strings.Contains(e.Error.Message, "An account outside them serves it") || strings.Contains(e.Error.Message, "spare@") {
 		t.Fatalf("every account held out: %d %s", code, body)
 	}
@@ -122,11 +122,11 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	}
 	// a cap holds before the key's accounts: me capped, spare not the
 	// key's, and the refusal is the cap's 429
-	if err := provider.SetAccountModels("codex", "me@example.com", nil); err != nil {
+	if err := provider.SetAccountModels("pool", "me@example.com", nil); err != nil {
 		t.Fatal(err)
 	}
 	capUsage(t, map[string]float64{"me@example.com": 75})
-	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
 	*heads = nil
@@ -134,15 +134,15 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	if code != 429 || !strings.Contains(body, "usage cap reached") || !strings.Contains(body, "me@example.com") {
 		t.Fatalf("a cap before the accounts: %d %s", code, body)
 	}
-	if err := provider.SetAccountCap("codex", "me@example.com", 0); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 0); err != nil {
 		t.Fatal(err)
 	}
 	// the barred refusal stands when the accounts held nothing out: both
 	// barred, one of them the key's
-	if err := provider.SetAccountModels("codex", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAccountModels("codex", "spare@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", "spare@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
 	*heads = nil
@@ -150,10 +150,10 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	if code != 403 || !strings.Contains(body, "own list of models") {
 		t.Fatalf("barred before the accounts held nothing: %d %s", code, body)
 	}
-	if err := provider.SetAccountModels("codex", "me@example.com", nil); err != nil {
+	if err := provider.SetAccountModels("pool", "me@example.com", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAccountModels("codex", "spare@example.com", nil); err != nil {
+	if err := provider.SetAccountModels("pool", "spare@example.com", nil); err != nil {
 		t.Fatal(err)
 	}
 	// a free key is served as before, and one let off its accounts again
@@ -171,15 +171,20 @@ func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 // account is set not to serve (#474) is another's, not its.
 func TestGatewayKeyAccountsListModels(t *testing.T) {
 	heads := twoAccounts(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.5", "gpt-5.4-mini"}}); err != nil {
+	pool, err := provider.Find("pool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Models = []string{"gpt-5.5", "gpt-5.4-mini"}
+	if err := provider.Save(*pool); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
 	keys, secrets := newCaller(t, "Held")
-	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/me@example.com"}}); err != nil {
+	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"pool/me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAccountModels("codex", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", "me@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
 	list := func(secret string) string {
@@ -194,7 +199,7 @@ func TestGatewayKeyAccountsListModels(t *testing.T) {
 		s.Handler().ServeHTTP(w, r)
 		return w.Body.String()
 	}
-	if got := list(secrets[0]); strings.Contains(got, `"codex/gpt-5.5"`) || !strings.Contains(got, `"codex/gpt-5.4-mini"`) {
+	if got := list(secrets[0]); strings.Contains(got, `"pool/gpt-5.5"`) || !strings.Contains(got, `"pool/gpt-5.4-mini"`) {
 		t.Fatalf("the key's models: %s", got)
 	}
 	// a provider with no account and no key (a local ollama) is one the
@@ -210,7 +215,7 @@ func TestGatewayKeyAccountsListModels(t *testing.T) {
 	if got := list(secrets[0]); strings.Contains(got, `"local/tiny"`) {
 		t.Fatalf("an account-only key lists another provider: %s", got)
 	}
-	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"codex/*", "local/*", "relay/*"}}); err != nil {
+	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"pool/*", "local/*", "relay/*"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(secrets[0]); !strings.Contains(got, `"local/tiny"`) {
@@ -224,7 +229,7 @@ func TestGatewayKeyAccountsListModels(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "http://127.0.0.1:2/v1", Key: "sk-r", Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/me@example.com", "relay/" + provider.KeyID("sk-r")}}); err != nil {
+	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"pool/me@example.com", "relay/" + provider.KeyID("sk-r")}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "http://127.0.0.1:2/v1", Models: []string{"m"}}); err != nil {
@@ -234,7 +239,7 @@ func TestGatewayKeyAccountsListModels(t *testing.T) {
 		t.Fatalf("a named provider without a key: %s", got)
 	}
 	// a keyless request sees both, and the accounts hold no model back
-	if got := list(""); !strings.Contains(got, `"codex/gpt-5.5"`) || !strings.Contains(got, `"codex/gpt-5.4-mini"`) {
+	if got := list(""); !strings.Contains(got, `"pool/gpt-5.5"`) || !strings.Contains(got, `"pool/gpt-5.4-mini"`) {
 		t.Fatalf("a keyless list: %s", got)
 	}
 	if len(*heads) != 0 {

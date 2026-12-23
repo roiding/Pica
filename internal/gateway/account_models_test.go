@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -82,12 +81,12 @@ func TestKeyModelsNarrowCandidates(t *testing.T) {
 func TestAccountModelsNeverChosen(t *testing.T) {
 	heads := twoAccounts(t)
 	s := New()
-	post := func() (int, string) { return pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", "") }
-	if err := provider.SetAccountModels("codex", "Me@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	post := func() (int, string) { return pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", "") }
+	if err := provider.SetAccountModels("pool", "Me@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, mode := range []string{"", provider.Ordered, provider.Rotate, provider.LeastUsed} {
-		if err := provider.SetRouting("codex", mode); err != nil {
+		if err := provider.SetRouting("pool", mode); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 3; i++ {
@@ -107,10 +106,10 @@ func TestAccountModelsNeverChosen(t *testing.T) {
 	}
 	// the model it is set to serve still goes to it first
 	*heads = nil
-	if code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.4-mini", ""); code != 200 || len(*heads) != 1 {
+	if code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.4-mini", ""); code != 200 || len(*heads) != 1 {
 		t.Fatalf("its own model: %d %s", code, body)
 	}
-	if err := provider.SetAccountModels("codex", "spare@example.com", []string{"gpt-5.4-mini"}); err != nil {
+	if err := provider.SetAccountModels("pool", "spare@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
 	*heads = nil
@@ -125,11 +124,11 @@ func TestAccountModelsNeverChosen(t *testing.T) {
 		t.Fatalf("all barred, not an error the client reads: %s", body)
 	}
 	for _, u := range []string{"me@example.com", "spare@example.com"} {
-		if err := provider.SetAccountModels("codex", u, nil); err != nil {
+		if err := provider.SetAccountModels("pool", u, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := provider.SetRouting("codex", provider.Rotate); err != nil {
+	if err := provider.SetRouting("pool", provider.Rotate); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
@@ -153,29 +152,27 @@ func TestAccountModelsNeverChosen(t *testing.T) {
 // offered, so a model seen and left out of every list stays barred.
 func TestAccountModelsNewModelNotBarred(t *testing.T) {
 	heads := twoAccounts(t)
-	// the ChatGPT account's list, as Codex keeps it, and models.dev's days
-	var own, rows []string
-	for i, m := range [][2]string{{"gpt-6.2-sol", "2026-11-17"}, {"gpt-6.2-astra", "2026-11-17"}, {"gpt-6.1-terra", "2026-10-26"}, {"gpt-6.1-sol", "2026-09-29"}, {"gpt-6-astra", "2026-09-04"}} {
-		own = append(own, fmt.Sprintf(`{"slug":%q,"visibility":"list","priority":%d}`, m[0], i+1))
+	var rows []string
+	for _, m := range [][2]string{{"gpt-6.2-sol", "2026-11-17"}, {"gpt-6.2-astra", "2026-11-17"}, {"gpt-6.1-terra", "2026-10-26"}, {"gpt-6.1-sol", "2026-09-29"}, {"gpt-6-astra", "2026-09-04"}} {
 		rows = append(rows, `"`+m[0]+`":{"id":"`+m[0]+`","name":"`+m[0]+`","release_date":"`+m[1]+`","tool_call":true,"reasoning":true,"modalities":{"input":["text"],"output":["text"]},"limit":{"context":400000,"output":128000},"cost":{"input":1,"output":2}}`)
 	}
-	os.MkdirAll(filepath.Join(os.Getenv("HOME"), ".codex"), 0o700)
-	os.WriteFile(filepath.Join(os.Getenv("HOME"), ".codex", "models_cache.json"), []byte(`{"etag":"\"v1\"","models":[`+strings.Join(own, ",")+`]}`), 0o600)
-	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
+	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(catalog.CachePath(), []byte(`{"openai":{"id":"openai","name":"OpenAI","models":{`+strings.Join(rows, ",")+`}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
 	s := New()
-	post := func(model string) (int, string) { return pinnedPost(t, s, "/v1/responses", "codex/"+model, "") }
+	post := func(model string) (int, string) { return pinnedPost(t, s, "/v1/responses", "pool/"+model, "") }
 	kept := []string{"gpt-6.1-terra", "gpt-6.1-sol"}
 	for _, u := range []string{"me@example.com", "spare@example.com"} {
-		if err := provider.SetAccountModels("codex", u, kept); err != nil {
+		if err := provider.SetAccountModels("pool", u, kept); err != nil {
 			t.Fatal(err)
 		}
 	}
-	p, err := provider.Find("codex")
+	p, err := provider.Find("pool")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +198,7 @@ func TestAccountModelsNewModelNotBarred(t *testing.T) {
 	}
 	// saved since, gpt-6.2-sol among what the picker offered: left out
 	for _, u := range []string{"me@example.com", "spare@example.com"} {
-		if err := provider.SetAccountModels("codex", u, kept); err != nil {
+		if err := provider.SetAccountModels("pool", u, kept); err != nil {
 			t.Fatal(err)
 		}
 	}

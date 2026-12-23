@@ -1,22 +1,3 @@
-// Account discovery off (#1535, MaxHaiCom): with Settings → Privacy's
-// "Subscription accounts" off or MAGPIE_NO_ACCOUNTS=1, Pica reads no agent's
-// sign-in — no
-// ~/.claude/.credentials.json, ~/.codex/auth.json, Copilot, Cursor, Kiro,
-// Devin or other credential file, no Keychain or Secret Service item, and
-// no agent CLI asked who is signed in. Plugin accounts are left out, except
-// for the keyless public-plugin path; API-key providers work as before.
-//
-// The gates sit at every source (readers of native sign-ins, Accounts,
-// Logins, usage, renewal, warm-up, session identities) and every sink that
-// would write a sign-in (switching, forgetting, sign-in, imports, moves onto
-// plugins), so a route that skips Accounts still reads nothing. What Pica
-// keeps of its own (logins.json, plugin-auth.json) is left as it is, unread
-// and unwritten, and comes back when discovery is turned on again.
-// Middleware plugins and Pi extensions in the plugin host are not
-// subscriptions and run as before, and neither is a public plugin, one
-// whose every way in is keyless (publicPlugin): it holds no account of
-// the user's, so it is listed, signed in and served (lileo0668).
-//
 // Pica no longer discovers built-in subscription accounts as general
 // providers. Narrow native-client reads remain where their own integrations
 // need them; retired subscription providers are served by their plugins.
@@ -31,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-var errAccountDiscoveryOff = errors.New("subscription accounts are off in Pica (Settings › Privacy)")
+var errAccountDiscoveryOff = errors.New("native subscription accounts are off in Pica; use a provider plugin")
 
 // discoveryOff is whether agents' sign-ins are left unread; see above.
 func discoveryOff() bool { return settings.AccountDiscoveryOff() }
@@ -66,8 +47,12 @@ func builtinAccountID(agent string) bool {
 // saved accounts remain readable; built-in sign-in still refuses the bare
 // id in StartSignInWith.
 func serveAccountID(agent string) bool {
-	if agent == "" || strings.HasPrefix(agent, "plugin:") {
+	if agent == "" {
 		return true
+	}
+	if strings.HasPrefix(agent, "plugin:") {
+		_, ok := pluginOfAgent(agent)
+		return ok
 	}
 	if _, plugin := pluginOfAgent(agent); plugin {
 		return true

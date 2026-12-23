@@ -45,78 +45,65 @@ func viaProxyGone(t *testing.T, id string) string {
 }
 
 // A provider that chooses a saved proxy ("@px1") works on the computer a
-// sync brings it to: the saved proxies come with the providers, their
-// passwords only when the providers' keys do, and a password set on the
-// computer a keyless sync brought one to stays there (#8634, ManTouMT).
+// sync brings it to: the saved proxies and their passwords come with the
+// providers, because every sync carries keys (#8634, ManTouMT).
 func TestSyncBringsSavedProxies(t *testing.T) {
-	for _, keys := range []bool{true, false} {
-		t.Run(map[bool]string{true: "keys", false: "keyless"}[keys], func(t *testing.T) {
-			fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
-			srv := httptest.NewServer(fake)
-			defer srv.Close()
-			useNutstoreServer(t, srv)
-			ctx := context.Background()
-			cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: keys}
-			a, b := newComputer(t), newComputer(t)
-			sync := func(c computer) {
-				t.Helper()
-				c.use(t)
-				if err := Now(ctx); err != nil {
-					t.Fatal(err)
-				}
-			}
+	fake := &fakeDAV{files: map[string][]byte{}, etags: map[string]string{}, dirs: map[string]bool{"/dav": true}}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	useNutstoreServer(t, srv)
+	ctx := context.Background()
+	cfg := Config{URL: nutstoreURL, User: "me", Password: "pw", Passphrase: "correct horse", Keys: false}
+	a, b := newComputer(t), newComputer(t)
+	sync := func(c computer) {
+		t.Helper()
+		c.use(t)
+		if err := Now(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-			a.use(t)
-			setProxies(t, []settings.NamedProxy{{ID: "px1", Name: "Home Proxy", URL: "http://127.0.0.1:7890", User: "alice", Pass: "secret-pass"}})
-			id, err := provider.Add(provider.Provider{Name: "My Relay", Chat: "https://api.example.invalid/v1", Key: "sk-test", Models: []string{"gpt-4o"}, Proxy: "@px1"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := Configure(cfg); err != nil {
-				t.Fatal(err)
-			}
-			sync(a)
+	a.use(t)
+	setProxies(t, []settings.NamedProxy{{ID: "px1", Name: "Home Proxy", URL: "http://127.0.0.1:7890", User: "alice", Pass: "secret-pass"}})
+	id, err := provider.Add(provider.Provider{Name: "My Relay", Chat: "https://api.example.invalid/v1", Key: "sk-test", Models: []string{"gpt-4o"}, Proxy: "@px1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sync(a)
 
-			b.use(t)
-			if err := Configure(cfg); err != nil {
-				t.Fatal(err)
-			}
-			sync(b)
-			px, ok := savedProxy("px1")
-			if !ok {
-				t.Fatalf("b has no saved proxy px1 after the sync: %+v", settings.Load().Proxies)
-			}
-			if px.URL != "http://127.0.0.1:7890" || px.User != "alice" || px.Name != "Home Proxy" {
-				t.Fatalf("b's px1 = %+v", px)
-			}
-			if keys != (px.Pass == "secret-pass") {
-				t.Fatalf("b's password %q with keys=%v", px.Pass, keys)
-			}
-			if gone := viaProxyGone(t, id); gone != "" {
-				t.Fatalf("b's provider names a proxy b lacks: %s", gone)
-			}
+	b.use(t)
+	if err := Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sync(b)
+	px, ok := savedProxy("px1")
+	if !ok {
+		t.Fatalf("b has no saved proxy px1 after the sync: %+v", settings.Load().Proxies)
+	}
+	if px.URL != "http://127.0.0.1:7890" || px.User != "alice" || px.Name != "Home Proxy" || px.Pass != "secret-pass" {
+		t.Fatalf("b's px1 = %+v", px)
+	}
+	if gone := viaProxyGone(t, id); gone != "" {
+		t.Fatalf("b's provider names a proxy b lacks: %s", gone)
+	}
 
-			// b sets its own password for a keyless one
-			if !keys {
-				px.Pass = "b-pass"
-				setProxies(t, []settings.NamedProxy{px})
-				sync(b)
-			}
-			// a moves the proxy: b follows, its own password kept
-			a.use(t)
-			pa, _ := savedProxy("px1")
-			pa.URL = "http://127.0.0.1:7891"
-			setProxies(t, []settings.NamedProxy{pa})
-			sync(a)
-			sync(b)
-			px, _ = savedProxy("px1")
-			if px.URL != "http://127.0.0.1:7891" {
-				t.Fatalf("b's px1 after a moved it = %+v", px)
-			}
-			if want := map[bool]string{true: "secret-pass", false: "b-pass"}[keys]; px.Pass != want {
-				t.Fatalf("b's password %q, want %q", px.Pass, want)
-			}
-		})
+	// a moves the proxy: b follows with its password, as every sync
+	// carries keys
+	a.use(t)
+	pa, _ := savedProxy("px1")
+	pa.URL = "http://127.0.0.1:7891"
+	setProxies(t, []settings.NamedProxy{pa})
+	sync(a)
+	sync(b)
+	px, _ = savedProxy("px1")
+	if px.URL != "http://127.0.0.1:7891" {
+		t.Fatalf("b's px1 after a moved it = %+v", px)
+	}
+	if px.Pass != "secret-pass" {
+		t.Fatalf("b's password %q, want secret-pass", px.Pass)
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // VS Code's chat: switched on, magpie's group joins the user's in
@@ -227,29 +226,9 @@ func TestVSCodeProfiles(t *testing.T) {
 	}
 }
 
-// its requests come with GitHubCopilotChat/<version>
-func TestVSCodeUA(t *testing.T) {
-	if got := usage.AgentOf("GitHubCopilotChat/0.69.0"); got != "vscode" {
-		t.Fatalf("%q", got)
-	}
-}
-
-// VS Code's Agents window runs Codex under the name vscode_agent_host,
-// its User-Agent and originator: its calls are VS Code's, not a row of
-// their own named vscode_agent_host (justruman on Discord). VS Code's
-// Copilot-proxied Codex and Claude names are not it.
-func TestVSCodeAgentHostUA(t *testing.T) {
-	for _, ua := range []string{"vscode_agent_host/0.163.0 (Mac OS 26.2.0; arm64) unknown (vscode_agent_host; 0.1.0)", "vscode_agent_host"} {
-		if got := usage.AgentOf(ua); got != "vscode" {
-			t.Errorf("%q: %q", ua, got)
-		}
-	}
-}
-
 // VS Code Insiders is its own row (wani on Discord): its User folder is
 // "Code - Insiders" beside VS Code's "Code", connected it writes only there,
-// and its models send a token of its own, since its chat's User-Agent is
-// Stable's; VS Code's files are left alone
+// and VS Code's files are left alone
 func TestVSCodeInsiders(t *testing.T) {
 	home := syncHome(t)
 	ins, err := Find("vscode-insiders")
@@ -286,13 +265,6 @@ func TestVSCodeInsiders(t *testing.T) {
 	}
 	if readFile(st.Path) != `{"chat.defaultModel": "gpt-5"}`+"\n" || isFile(filepath.Join(st.Dir, "chatLanguageModels.json")) || st.Wired() {
 		t.Fatalf("VS Code touched:\n%s", readFile(st.Path))
-	}
-	// its requests are its own, Stable's still Stable's
-	if got := usage.AgentOf("vscode-insiders"); got != "vscode-insiders" {
-		t.Fatalf("token: %q", got)
-	}
-	if got := usage.AgentOf("GitHubCopilotChat/0.69.0"); got != "vscode" {
-		t.Fatalf("UA: %q", got)
 	}
 	if err := ins.Disconnect(); err != nil {
 		t.Fatal(err)
@@ -335,9 +307,6 @@ func TestVSCodium(t *testing.T) {
 	}
 	if isFile(filepath.Join(vs.Dir, "chatLanguageModels.json")) || readFile(vs.Path) != `{"chat.defaultModel":"gpt-5"}`+"\n" || vs.Wired() {
 		t.Fatalf("VS Code touched:\n%s", readFile(vs.Path))
-	}
-	if got := usage.AgentOf("vscodium"); got != "vscodium" {
-		t.Fatalf("token: %q", got)
 	}
 	if err := c.Disconnect(); err != nil {
 		t.Fatal(err)
@@ -432,10 +401,6 @@ func TestVSCodiumCopilotChatOpenAICompatible(t *testing.T) {
 	if n := c.Notice(); !strings.Contains(n, "OpenAI Compatible") || !strings.Contains(n, "personal Copilot plan") {
 		t.Fatalf("notice: %q", n)
 	}
-	if got := usage.AgentOf("vscodium"); got != "vscodium" {
-		t.Fatalf("token: %q", got)
-	}
-
 	// the Custom Endpoint group an older magpie wrote: Sync, as at magpie's
 	// start, writes it for customoai
 	if err := edit.DelJSONItem(lm, vscodeGroupOf(vscodeOAI)); err != nil {

@@ -1255,7 +1255,16 @@ func refreshFailed(status int, agent, msg string) error {
 
 // Accounts lists provider accounts supplied by enabled plugins.
 func Accounts() []Provider {
-	return pluginAccounts()
+	accounts := pluginAccounts()
+	if p, ok := googleAccountOf("gemini"); ok {
+		accounts = append(accounts, p)
+	}
+	if antigravityBuiltinForTest.Load() > 0 {
+		if legacy, ok := googleAccountOf("antigravity"); ok {
+			accounts = append(accounts, legacy)
+		}
+	}
+	return accounts
 }
 
 func readJSON(path string, v any) bool {

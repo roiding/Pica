@@ -114,6 +114,23 @@ func downloadsOnClick(t *testing.T) {
 	}
 }
 
+// autoDownloads turns Settings' Download updates automatically on for the
+// test, restoring what the settings held before when it ends.
+func autoDownloads(t *testing.T) {
+	t.Helper()
+	was := settings.Load()
+	s := was
+	s.NoAutoDownload = false
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := settings.Save(was); err != nil {
+			t.Errorf("restoring settings: %v", err)
+		}
+	})
+}
+
 // settled waits for u's check or download to end.
 func settled(t *testing.T, u *updater) updateJSON {
 	t.Helper()
@@ -248,6 +265,7 @@ func TestRestartTakesTheNewestOut(t *testing.T) {
 	quick(t, busy, u)
 	waitRecheck = (*updater).recheck
 	f := newFreshFeed(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	u.checkByClock()
 	if j := u.json(); j.State != "ready" || j.Latest != "0.1.11" || f.downloads.Load() != 1 {
@@ -446,6 +464,7 @@ func TestRestartClickOutlastsASlowFeed(t *testing.T) {
 	quick(t, busy, u)
 	waitRecheck = (*updater).recheck
 	f := newFreshFeed(t)
+	autoDownloads(t)
 	oldTicks, oldTick := recheckTicks, recheckTick
 	recheckTicks, recheckTick = 3, time.Millisecond
 	t.Cleanup(func() { recheckTicks, recheckTick = oldTicks, oldTick })

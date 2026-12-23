@@ -21,6 +21,7 @@ func TestRestartGoesIntoTheReadyOne(t *testing.T) {
 	quick(t, busy, u)
 	waitRecheck = (*updater).recheck
 	f := newFreshFeed(t)
+	autoDownloads(t)
 	later := holdUpdateClock(t)
 	is := func(what, v string, downloads int32) {
 		t.Helper()

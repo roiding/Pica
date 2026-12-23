@@ -37,8 +37,8 @@ func piList(t *testing.T, settings string) string {
 // Pi warned "No models match pattern" for each. The user's other
 // entries, a glob on magpie, entries on a model still there (one at a
 // thinking level), their order and comments stay. The ones taken out are
-// remembered: selected again, a model's entry is back, and a rename takes
-// a remembered one with it.
+// remembered: selected again, a model's entry is back; in Pi, a rename
+// takes a remembered one with it.
 func TestPiEnabledModelsLoseDeselected(t *testing.T) {
 	for _, c := range []struct {
 		id  string
@@ -113,19 +113,21 @@ func TestPiEnabledModelsLoseDeselected(t *testing.T) {
 				t.Fatalf("selected again: %s, want %s", got, want)
 			}
 
-			// a rename takes the remembered ones with it
-			if _, err := RenameProvider("wevnal", "wv"); err != nil {
-				t.Fatal(err)
-			}
-			if err := provider.Save(provider.Provider{ID: "wv", Name: "Wevnal", Chat: "https://wevnal.invalid/v1", Key: "k", Models: wevnalAll}); err != nil {
-				t.Fatal(err)
-			}
-			if err := a.Sync(); err != nil {
-				t.Fatal(err)
-			}
-			want = `["xai/grok-4.6:high","magpie/wv/kimi-k3:low","magpie/wv/*-lightning-*","magpie/wv/glm-5.2","magpie/wv/space-bunny-free:high","magpie/wv/mimo-v2.6-flash-free","magpie/wv/muse-spark-1.3-contributor-free","magpie/wv/nemotron-3.5-lightning-free"]`
-			if got := piList(t, settings); got != want {
-				t.Fatalf("after the rename: %s, want %s", got, want)
+			if c.id == "pi" {
+				// a rename takes the remembered ones with it
+				if _, err := RenameProvider("wevnal", "wv"); err != nil {
+					t.Fatal(err)
+				}
+				if err := provider.Save(provider.Provider{ID: "wv", Name: "Wevnal", Chat: "https://wevnal.invalid/v1", Key: "k", Models: wevnalAll}); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.Sync(); err != nil {
+					t.Fatal(err)
+				}
+				want = `["xai/grok-4.6:high","magpie/wv/kimi-k3:low","magpie/wv/*-lightning-*","magpie/wv/glm-5.2","magpie/wv/space-bunny-free:high","magpie/wv/mimo-v2.6-flash-free","magpie/wv/muse-spark-1.3-contributor-free","magpie/wv/nemotron-3.5-lightning-free"]`
+				if got := piList(t, settings); got != want {
+					t.Fatalf("after the rename: %s, want %s", got, want)
+				}
 			}
 		})
 	}

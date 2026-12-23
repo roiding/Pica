@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
 )
 
@@ -716,14 +717,17 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 	// again (RefreshUsage), as long as a refresh of them all would be
 	ctx0, cancel := context.WithTimeout(context.WithoutCancel(ctx), subscriptionTimeout)
 	defer cancel()
-	via := func(string) context.Context { return ctx0 }
+	providers := load().Providers
+	proxies := map[string]string{}
 	hidden := map[string]bool{}
-	for _, p := range load().Providers {
-		hidden[p.ID] = p.Hidden || p.Off // switched off: not asked either
+	for _, configured := range providers {
+		proxies[configured.ID] = configured.Proxy
+		hidden[configured.ID] = configured.Hidden || configured.Off
 	}
+	via := func(id string) context.Context { return netproxy.With(ctx0, proxies[id]) }
 	if r, ok := refreshing(ctx); ok {
 		// one card read again: the others not asked
-		for _, p := range load().Providers {
+		for _, p := range providers {
 			hidden[p.ID] = hidden[p.ID] || p.ID != r.provider
 		}
 		for _, pp := range plugin.Cached() {

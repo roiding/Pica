@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/update"
@@ -41,9 +42,9 @@ func TestUpdateTakesTheMacTerminalBuild(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: "https://github.com/yetone/magpie-releases/releases/tag/v0.1.11",
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", URL: update.ReleasePage("0.1.11"),
 			Assets: map[string]update.Asset{
-				update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"}}})
+				update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: strings.Repeat("0", 64)}}})
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)

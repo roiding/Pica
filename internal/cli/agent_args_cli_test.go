@@ -303,7 +303,7 @@ func TestAgentDisconnect(t *testing.T) {
 	}
 	out, err = printed(t, func() error { return run([]string{"codex", "disconnect"}) })
 	b, readErr := os.ReadFile(path)
-	if err != nil || readErr != nil || !strings.Contains(out, "disconnected from magpie") || !strings.Contains(string(b), `model = "gpt-5.5"`) {
+	if err != nil || readErr != nil || !strings.Contains(out, "disconnected from pica") || !strings.Contains(string(b), `model = "gpt-5.5"`) {
 		t.Fatalf("disconnect: %v, read: %v\n%s\n%s", err, readErr, out, b)
 	}
 	if !slices.Equal(rewired, []string{"codex"}) {
@@ -316,7 +316,7 @@ func TestAgentDisconnect(t *testing.T) {
 	}
 	before = homeFiles(t)
 	out, err = printed(t, func() error { return run([]string{"cindy", "disconnect"}) })
-	if err == nil || !strings.Contains(err.Error(), "remove magpie in") || out != "" {
+	if err == nil || !strings.Contains(err.Error(), `unknown agent "cindy"`) || out != "" {
 		t.Fatalf("disconnect an import-only agent: %v %q", err, out)
 	}
 	if diff := filesChanged(before, homeFiles(t)); diff != "" {
@@ -353,7 +353,7 @@ func TestAgentDefaultInAnyCase(t *testing.T) {
 		path := codexOnAdvanced(t)
 		out, err := printed(t, func() error { return run([]string{"codex", word}) })
 		b, _ := os.ReadFile(path)
-		if err != nil || out != "✓ Codex model gpt-5.5\n  disconnected from magpie, back to what it had before\n" ||
+		if err != nil || out != "✓ Codex model gpt-5.5\n  disconnected from pica, back to what it had before\n" ||
 			!strings.Contains(string(b), "model = \"gpt-5.5\"\nmodel_reasoning_effort = \"high\"\n") || strings.Contains(string(b), "model_provider = ") {
 			t.Errorf("magpie codex %s: %v %q, want Codex back on gpt-5.5\n%s", word, err, out, b)
 		}

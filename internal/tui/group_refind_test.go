@@ -55,7 +55,7 @@ func TestRoutingPageGivesAFoundGroupBack(t *testing.T) {
 	m = press(t, at("auto-luna"), "u")
 	wantFlash(t, m, false, "press u again")
 	m = press(t, m, "u")
-	wantFlash(t, m, true, "My Luna is magpie's auto-discovered group again")
+	wantFlash(t, m, true, "My Luna is pica's auto-discovered group again")
 	if g := group(t, "auto-luna"); !g.Auto || !slices.Equal(g.Members, []string{"pa/luna", "pb/luna"}) {
 		t.Fatalf("not magpie's again: %+v", g)
 	}

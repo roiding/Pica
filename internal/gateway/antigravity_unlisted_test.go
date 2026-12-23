@@ -55,7 +55,10 @@ func unlistedArgon(t *testing.T, lists map[string]string, refuse func() (int, st
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	t.Cleanup(func() { http.DefaultClient = old })
-	p, _ := provider.Find("antigravity")
+	p, err := provider.Find("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.Fetch(t.Context()); err != nil {
 		t.Fatal(err)
 	}

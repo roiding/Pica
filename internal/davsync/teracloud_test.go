@@ -234,7 +234,7 @@ func TestSyncTeraCloudStillSeesOtherWrites(t *testing.T) {
 	const name = "/dav/magpie/magpie.magpie-backup"
 
 	// the remote alone: a write over a version another write replaced
-	d, err := newDAV(Config{URL: srv.URL + "/dav/", User: "me", Password: "pw"})
+	d, err := newDAV(Config{URL: nutstoreURL, User: "me", Password: "pw"})
 	if err != nil {
 		t.Fatal(err)
 	}

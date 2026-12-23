@@ -124,9 +124,9 @@ func (p Provider) pluginPeak(model string) *catalog.PeakSchedule {
 	if !p.IsPlugin() {
 		return nil
 	}
-	pp := *p.Account.plugin
-	if cur, ok := PluginOf(p.ID); ok {
-		pp = cur
+	pp, ok := p.pluginProvider()
+	if !ok {
+		return nil
 	}
 	m, ok := pluginModel(pp, model)
 	if !ok || m.Peak == nil {

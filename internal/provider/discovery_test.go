@@ -259,9 +259,9 @@ func TestAccountDiscoverySetting(t *testing.T) {
 	}
 }
 
-// A plugin that reuses a retired built-in id serves its accounts under
-// PluginID(id), and under the plugin:<id> key the login store used before.
-// The bare built-in id still has no built-in sign-in.
+// A plugin that reuses a retired built-in id serves its accounts under that
+// id, and under the plugin:<id> key the login store used before. The bare
+// built-in id still has no built-in sign-in.
 func TestPluginWithRetiredBuiltinIDServesItsAccounts(t *testing.T) {
 	claudeHome(t)
 	t.Setenv("MAGPIE_BUN", testenv.Bun(t))
@@ -289,11 +289,11 @@ func TestPluginWithRetiredBuiltinIDServesItsAccounts(t *testing.T) {
 	ForgetAccounts()
 
 	pluginID := PluginID(id)
-	if pluginID == id {
-		t.Fatalf("PluginID(%s) = %s, want the plugin id apart from the retired built-in id", id, pluginID)
+	if pluginID != id {
+		t.Fatalf("PluginID(%s) = %s, want the retired built-in id", id, pluginID)
 	}
-	if serveAccountID(id) {
-		t.Fatalf("bare retired id %s is served as a plugin account", id)
+	if !serveAccountID(id) {
+		t.Fatalf("retired id %s with its plugin installed is refused", id)
 	}
 	for _, builtIn := range []string{"claude", "codex", ChatGPTAPIID, "gemini"} {
 		if !serveAccountID(builtIn) {
@@ -303,17 +303,14 @@ func TestPluginWithRetiredBuiltinIDServesItsAccounts(t *testing.T) {
 	if !serveAccountID(pluginID) || !serveAccountID("plugin:"+id) {
 		t.Fatalf("plugin %s's accounts are refused: %s %v, plugin key %v", id, pluginID, serveAccountID(pluginID), serveAccountID("plugin:"+id))
 	}
-	if got := Logins(id); len(got) != 0 {
-		t.Fatalf("Logins(%s) = %+v, want none for the retired built-in", id, got)
-	}
-	if got := Logins(pluginID); len(got) != 1 || got[0].User != "zed@example.com" {
-		t.Fatalf("Logins(%s) = %+v, want the plugin account", pluginID, got)
+	if got := Logins(id); len(got) != 1 || got[0].User != "zed@example.com" {
+		t.Fatalf("Logins(%s) = %+v, want the plugin account", id, got)
 	}
 	if got := Logins("plugin:" + id); len(got) != 1 || got[0].User != "zed@example.com" {
 		t.Fatalf("Logins(plugin:%s) = %+v, want the plugin account", id, got)
 	}
-	if got := LoginUsage(ctx, pluginID); len(got) != 1 {
-		t.Fatalf("LoginUsage(%s) = %+v, want the plugin account's quota", pluginID, got)
+	if got := LoginUsage(ctx, id); len(got) != 1 {
+		t.Fatalf("LoginUsage(%s) = %+v, want the plugin account's quota", id, got)
 	}
 	if _, err := StartSignInWith(id, SignInOptions{}); err == nil || !strings.Contains(err.Error(), "runs on its plugin") {
 		t.Fatalf("built-in sign-in to retired %s: %v", id, err)

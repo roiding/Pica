@@ -187,13 +187,15 @@ func (a *Agent) applyLocked(key, v string, reapply bool) error {
 	// the CLI) connects it again
 	if a.Wired() {
 		forget(a.ID + disconnectedKey)
-		entry, err := ownershipEntry(a)
-		if err != nil {
-			return err
-		}
-		if entry.Owner == "pica" || !wasWired {
-			if err := a.markOwned(beforePica); err != nil {
+		if !f.owns(got) {
+			entry, err := ownershipEntry(a)
+			if err != nil {
 				return err
+			}
+			if entry.Owner == "pica" || !wasWired {
+				if err := a.markOwned(beforePica); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -1291,10 +1293,17 @@ func (a *Agent) disconnectLocked() (err error) {
 		if f.Own {
 			continue
 		}
-		if w := was[f.Key]; w != "" && after[f.Key] == "" && w != magpieID && !magpieValue(a, f, w, was) {
-			if err := f.Set(w); err != nil {
-				return fmt.Errorf("%s: %w", f.Label, err)
-			}
+		w := was[f.Key]
+		if w == "" || after[f.Key] != "" || w == magpieID || magpieValue(a, f, w, was) {
+			continue
+		}
+		// An OwnValue the user cleared while connected stays cleared; one
+		// Pica's Disconnect took off goes back to the user's previous pick.
+		if f.OwnValue != nil && f.OwnValue(w) && before[f.Key] == "" {
+			continue
+		}
+		if err := f.Set(w); err != nil {
+			return fmt.Errorf("%s: %w", f.Label, err)
 		}
 	}
 	if a.Restore != nil {

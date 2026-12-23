@@ -19,7 +19,7 @@ import (
 const modelUsage = `usage:
   pica model name <provider/model>             the name the model goes by
   pica model name <provider/model> <name>      name it so everywhere: in magpie, in the gateway's
-                                                 model list, and in the lists magpie writes into the agents
+                                               model list, and in the lists magpie writes into the agents
   pica model name <provider/model> --reset     give it back its own name
   pica model efforts <provider/model>          the reasoning levels it offers, and those it has
   pica model efforts <provider/model> <l>,<l>  offer only these of them, e.g. low,medium,high
@@ -27,21 +27,21 @@ const modelUsage = `usage:
   pica model efforts <provider/model> off      send it no reasoning field at all
   pica model price <provider/model>            what the model costs you, and what you said it costs
   pica model price <provider/model> <in>,<out>,<cache read>,<cache write>
-                                                 say what it costs, in USD per million tokens, all four parts as
-                                                 0.12,1.20,0.01,0.15; 0 is a model served for nothing, which is
-                                                 a price, not the absence of one; a fifth part is a 1-hour cache
-                                                 write's (not given: a Claude model's is 2× input, any other's the 4th)
+                                               say what it costs, in USD per million tokens, all four parts as
+                                               0.12,1.20,0.01,0.15; 0 is a model served for nothing, which is
+                                               a price, not the absence of one; a fifth part is a 1-hour cache
+                                               write's (not given: a Claude model's is 2× input, any other's the 4th)
   pica model price <provider/model> <in>,<out>,<cache read>,<cache write> --tier 272k <in>,<out>,<cr>,<cw>
-                                                 and what a request whose input, cached tokens included, is over
-                                                 272K costs, the whole request; --tier may be given again
+                                               and what a request whose input, cached tokens included, is over
+                                               272K costs, the whole request; --tier may be given again
   pica model price <provider/model> --reset    take your price off this model
   pica model price <model> <in>,<out>,<cache read>,<cache write>
-                                                 what the model costs from any provider you have not priced it
-                                                 for, kept as '*/<model>': for usage whose provider is gone, or
-                                                 a model models.dev doesn't price, e.g. gemini-3-pro-preview
+                                               what the model costs from any provider you have not priced it
+                                               for, kept as '*/<model>': for usage whose provider is gone, or
+                                               a model models.dev doesn't price, e.g. gemini-3-pro-preview
   pica model price <model> like                the models a maker prices, the one it most likely is first
   pica model price <model> like <model>        count it at that model's price, for one a relay renamed
-                                                 (gemini-4-neon-cc-format like gemini-4-neon); --reset undoes it
+                                               (gemini-4-neon-cc-format like gemini-4-neon); --reset undoes it
   pica model prices                            the models you priced
   pica model context <provider/model>          how long a request it takes, and what you said it takes
   pica model context <provider/model> <n>      say how long, as 200000 or 1m; '<provider>/*' is every model
@@ -51,98 +51,98 @@ const modelUsage = `usage:
   pica model output <provider/model> --reset   take your limit off this model
   pica model spec <provider/model>             its context window, max output, vision and reasoning levels
   pica model spec <provider/model> [--context <n>] [--output <n>] [--vision on|off] [--reasoning <levels>]
-                                                 say any of them at once, e.g. --reasoning low-high; auto as a
-                                                 value goes back to the vendor's list (pica model spec --help)
+                                               say any of them at once, e.g. --reasoning low-high; auto as a
+                                               value goes back to the vendor's list (pica model spec --help)
   pica model spec <provider/model> --reasoning-override <levels|auto>
-                                                 levels in place of the vendor's list; auto gives its list back
+                                               levels in place of the vendor's list; auto gives its list back
   pica model spec <provider/model> --reset     take every value you set off this model
   pica model specs                             the models you gave a spec
   pica model wire <provider/model>             the name the vendor is asked for, and the one you gave
   pica model wire <provider/model> <name>      ask for the model by this name, for a relay that serves it
   pica model wire '<provider>/*' <name>        ask for every model of that provider by this name; a * in
-                                                 it is the model, so vendor-c/* asks for model-3 as
-                                                 vendor-c/model-3. Quote it: a shell reads a bare * as a glob
+                                               it is the model, so vendor-c/* asks for model-3 as
+                                               vendor-c/model-3. Quote it: a shell reads a bare * as a glob
   pica model wire <provider/model> --reset     ask for it by the name magpie knows it by again, under an
-                                                 id of its own for a provider that has since been deleted,
-                                                 and says when there was no name of its own to take away
+                                               id of its own for a provider that has since been deleted,
+                                               and says when there was no name of its own to take away
   pica model wires                             the names your vendors are asked for models by
   pica model id <provider/model>               the id magpie lists the model by, and the provider's own
   pica model id <provider/model> <id>          list the model by this id at that provider, e.g.
-                                                 relay-a/deepseek-v4.1-flash-1017 deepseek-v4.1-flash: agents,
-                                                 /v1/models, routing groups, the groups magpie finds, gateway keys
-                                                 and Usage all use it, and relay-a is still asked for
-                                                 deepseek-v4.1-flash-1017. One id is one model of a provider: the
-                                                 latest model given an id has it, and a model of the provider's
-                                                 own with that id is not listed while another is. A provider of
-                                                 your own (a key) only
+                                               relay-a/deepseek-v4.1-flash-1017 deepseek-v4.1-flash: agents,
+                                               /v1/models, routing groups, the groups magpie finds, gateway keys
+                                               and Usage all use it, and relay-a is still asked for
+                                               deepseek-v4.1-flash-1017. One id is one model of a provider: the
+                                               latest model given an id has it, and a model of the provider's
+                                               own with that id is not listed while another is. A provider of
+                                               your own (a key) only
   pica model id <provider/model> --reset       list it by the provider's own id again
   pica model ids                               the models you list by an id of your own
   pica model api <provider/model>... <api>     ask the model(s) on one API of the provider's: chat,
-                                                 responses, anthropic, gemini, or auto (--reset) for the
-                                                 vendor's list and every URL it has (pica model api --help)
+                                               responses, anthropic, gemini, or auto (--reset) for the
+                                               vendor's list and every URL it has (pica model api --help)
   pica model tier <provider/model> [fast|ultrafast|usual]
-                                                 the speed it is sent at: Codex's Fast or Ultrafast, for every
-                                                 agent with no fast pick of its own (pica model tier --help)
+                                               the speed it is sent at: Codex's Fast or Ultrafast, for every
+                                               agent with no fast pick of its own (pica model tier --help)
   pica model apis [<provider>]                 the models you set an API for, or each of a provider's
   pica model names                             the models you named or narrowed
   pica model alias <model> <name>              count the model's usage under another model id in Usage,
-                                                 Sessions and the usage summaries, e.g. deepseek-v4.1-flash
-                                                 deepseek-flash: two ids of one model are one row. Each call is
-                                                 still priced by the id it was made under. Requests, routing and
-                                                 the agents' model lists never change. Ids match as the routing
-                                                 groups match them: a vendor/ prefix, case, "_" or a snapshot
-                                                 date make no difference
+                                               Sessions and the usage summaries, e.g. deepseek-v4.1-flash
+                                               deepseek-flash: two ids of one model are one row. Each call is
+                                               still priced by the id it was made under. Requests, routing and
+                                               the agents' model lists never change. Ids match as the routing
+                                               groups match them: a vendor/ prefix, case, "_" or a snapshot
+                                               date make no difference
   pica model alias <model>                     the name the model's usage is counted under
   pica model alias <model> --reset             count its usage under its own id again
   pica model aliases                           the models whose usage you count under another id
   pica model disable <model> [<model>...]      turn models off for every request through pica: each an id
-                                                 (provider/model or a bare model id) or a glob, * any run of
-                                                 characters and ? one, as '*fable*'. A disabled model leaves
-                                                 every list and routing group, and the gateway refuses it on
-                                                 every route (403). Quote a glob: a shell reads a bare *
+                                               (provider/model or a bare model id) or a glob, * any run of
+                                               characters and ? one, as '*fable*'. A disabled model leaves
+                                               every list and routing group, and the gateway refuses it on
+                                               every route (403). Quote a glob: a shell reads a bare *
   pica model enable <model> [<model>...]       take them off the disabled list, as written there
   pica model disabled                          the disabled list, and the models each one turns off now
   pica model suffix [on|own|off|id|first]      whether the agents' lists name each model with its provider
   pica model suffix <agent> [<mode>|every]     one agent's own, or every agent's again
-                                                 (or "routing group") after it: on, as by default, "Sol · OpenAI";
-                                                 own, a name you gave a model just as you wrote it, "Opus 5.5",
-                                                 the others as on; off, "Sol" alone — but two a list would name
-                                                 the same keep it; id, each by the id it is asked for by,
-                                                 "openai/sol", a name you gave as you wrote it; first, the
-                                                 provider before the name, "OpenAI · Sol", so a picker sorting
-                                                 by name keeps each provider's together
+                                               (or "routing group") after it: on, as by default, "Sol · OpenAI";
+                                               own, a name you gave a model just as you wrote it, "Opus 5.5",
+                                               the others as on; off, "Sol" alone — but two a list would name
+                                               the same keep it; id, each by the id it is asked for by,
+                                               "openai/sol", a name you gave as you wrote it; first, the
+                                               provider before the name, "OpenAI · Sol", so a picker sorting
+                                               by name keeps each provider's together
   pica model compact [on|off|window|<size>]    whether Codex, Claude Code and Grok Build compact a long
-                                                 conversation at 272K: on, as by default, for a model of a
-                                                 longer window (in Claude Code, a Claude model runs to its
-                                                 own); off, at the model's whole window, 1M for a [1m] one;
-                                                 window, at the window each model's list gives by default; a
-                                                 size such as 500k compacts there instead. The app's Long
-                                                 conversations, in Codex's, Claude Code's and Grok Build's
-                                                 settings on the Agents page,
-                                                 is the same switch; a provider's own Compact at (its
-                                                 editor) comes before it
+                                               conversation at 272K: on, as by default, for a model of a
+                                               longer window (in Claude Code, a Claude model runs to its
+                                               own); off, at the model's whole window, 1M for a [1m] one;
+                                               window, at the window each model's list gives by default; a
+                                               size such as 500k compacts there instead. The app's Long
+                                               conversations, in Codex's, Claude Code's and Grok Build's
+                                               settings on the Agents page,
+                                               is the same switch; a provider's own Compact at (its
+                                               editor) comes before it
   pica model compact-pct <agent> [<percent>|default]
-                                                 where in its window one agent compacts, such as 65: Codex,
-                                                 Claude Code, Grok Build or Qwen Code (claude, codex, grok,
-                                                 qwen); the window is the one Long conversations gives it.
-                                                 default leaves the agent's own; a value you set in the
-                                                 agent's own config stays
+                                               where in its window one agent compacts, such as 65: Codex,
+                                               Claude Code, Grok Build or Qwen Code (claude, codex, grok,
+                                               qwen); the window is the one Long conversations gives it.
+                                               default leaves the agent's own; a value you set in the
+                                               agent's own config stays
   pica model context-cap [<size>|off|all|own]  the longest context window any model is told, such as 200k:
-                                                 agents' lists and /v1/models say no more for every model
-                                                 that has no window of its own (pica model context); a
-                                                 shorter or unknown window stays as it is. off takes it away;
-                                                 all also holds a window you set for a model or its
-                                                 provider (the shorter is told), own leaves those alone
+                                               agents' lists and /v1/models say no more for every model
+                                               that has no window of its own (pica model context); a
+                                               shorter or unknown window stays as it is. off takes it away;
+                                               all also holds a window you set for a model or its
+                                               provider (the shorter is told), own leaves those alone
   pica model window <agent> [<model>=<size>…|off]
-                                                 the context window one agent is told for a model, apart from
-                                                 every other agent's (dsh compacts earlier than Codex at the
-                                                 same window): <model> is provider/model, group/<id>,
-                                                 provider/*, a bare model id or * (which only shortens);
-                                                 off takes them away. No pairs shows them
+                                               the context window one agent is told for a model, apart from
+                                               every other agent's (dsh compacts earlier than Codex at the
+                                               same window): <model> is provider/model, group/<id>,
+                                               provider/*, a bare model id or * (which only shortens);
+                                               off takes them away. No pairs shows them
   pica model compact <agent> [every|off|window|<size>]
-                                                 codex, claude or grok's own Long conversations: every
-                                                 follows the one above; off runs to the whole window;
-                                                 window to each model's default one; a size compacts there
+                                               codex, claude or grok's own Long conversations: every
+                                               follows the one above; off runs to the whole window;
+                                               window to each model's default one; a size compacts there
 
   Each is looked for in this order: this model, then <provider id>/*, then the provider's own
   list, then models.dev. --reset removes only the first, and says so when a <provider id>/* value

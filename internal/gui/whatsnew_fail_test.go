@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/update"
@@ -26,7 +27,9 @@ func TestWhatsNewTellsFailureFromNone(t *testing.T) {
 	}))
 	defer notes.Close()
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(update.Release{Version: "0.1.737"})
+		json.NewEncoder(w).Encode(update.Release{Version: "0.1.737", Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "https://example.invalid/asset", SHA256: strings.Repeat("0", 64)},
+		}})
 	}))
 	defer feed.Close()
 	t.Setenv("MAGPIE_NOTES_FEED", notes.URL)
@@ -37,7 +40,7 @@ func TestWhatsNewTellsFailureFromNone(t *testing.T) {
 	n := &whatsNew{}
 
 	j := n.get(context.Background(), true, "en")
-	if j.Error == "" || len(j.Releases) != 0 || j.URL != "https://github.com/yetone/magpie-releases/releases/tag/v0.1.737" {
+	if j.Error == "" || len(j.Releases) != 0 || j.URL != update.ReleasePage("0.1.737") {
 		t.Fatalf("site failing: %+v", j)
 	}
 	// asked again once the site answers: no notes, and no error

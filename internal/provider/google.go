@@ -42,6 +42,7 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/probelog"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // CodeAssist is Google's Code Assist API, which magpie only speaks
@@ -233,7 +234,7 @@ type googleLogin struct {
 // use first: none for one its plugin serves (Antigravity, retired), so
 // nothing here asks Google for its models, usage or requests.
 func googleLogins(agent string) []googleLogin {
-	if PluginServes(agent) {
+	if PluginServes(agent) || settings.AccountDiscoveryOff() {
 		return nil
 	}
 	return googleSavedLogins(agent)

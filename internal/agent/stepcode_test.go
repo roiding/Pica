@@ -20,7 +20,6 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 func stepcodeWriteTestFile(t *testing.T, path, content string) {
@@ -57,13 +56,6 @@ func TestStepCodeRegistered(t *testing.T) {
 	}
 	if byBin.ID != "stepcode" {
 		t.Fatalf("Find(\"step\").ID = %q, want \"stepcode\"", byBin.ID)
-	}
-	// StepCode 0.1.3's requests say "step (darwin 25.2.0; arm64)", read off
-	// a real turn through the gateway; they count as StepCode's
-	for _, ua := range []string{"step (darwin 25.2.0; arm64)", "step (linux 6.8.0; x64)"} {
-		if got := usage.AgentOf(ua); got != "stepcode" {
-			t.Fatalf("usage.AgentOf(%q) = %q, want stepcode", ua, got)
-		}
 	}
 }
 

@@ -9,8 +9,7 @@ import (
 
 // `magpie opencode a/m` wires OpenCode to magpie; `magpie opencode default`
 // puts back the model OpenCode was on before (#1900), as the Agents page's
-// Disconnect does. DevEco Code, OpenCode's fork with its own folder, the
-// same.
+// Disconnect does.
 func TestAgentOpenCodeDefaultPutsBackTheModel(t *testing.T) {
 	for _, c := range []struct{ id, file string }{
 		{"opencode", "opencode/opencode.json"},
@@ -34,6 +33,12 @@ func TestAgentOpenCodeDefaultPutsBackTheModel(t *testing.T) {
 			read := func() string {
 				b, _ := os.ReadFile(path)
 				return string(b)
+			}
+			if c.id == "deveco" {
+				if err := run([]string{c.id, "a/m"}); err == nil || !strings.Contains(err.Error(), `unknown agent "deveco"`) || read() != own {
+					t.Fatalf("unsupported fork: %v, config %q", err, read())
+				}
+				return
 			}
 			if err := run([]string{c.id, "a/m"}); err != nil {
 				t.Fatal(err)

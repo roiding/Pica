@@ -1,8 +1,10 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -205,7 +207,8 @@ func TestAdvisorServedForAVendorModel(t *testing.T) {
 		}
 		// the advisor is asked the conversation, with no tool to call
 		a := gjson.Parse(adv[0])
-		if !strings.Contains(adv[0], `"hi"`) || !strings.Contains(adv[0], advisorAsk) || a.Get("tool_choice").String() != "none" {
+		prompt := a.Get(`messages.#(role=="user").content`).String()
+		if !strings.HasPrefix(prompt, "hi") || !strings.HasSuffix(prompt, advisorAsk) || a.Get("tool_choice").String() != "none" {
 			t.Fatalf("stream=%t: advisor asked %s", stream, adv[0])
 		}
 		// and not the executor's instructions to call it, nor that it is
@@ -269,9 +272,14 @@ func TestAdvisorKeepsOrdinaryToolCalls(t *testing.T) {
 // request leaves room for Gemini's default thinking.
 func TestAdvisorCopilotGeminiGetsThinkingRoom(t *testing.T) {
 	u, apiURL := advisedSetupWithURL(t)
-	copilotAppAccounts(t, apiURL)
-
-	sendAdvised(t, New(), advisorTurn("v/glm-5.1", "copilot/gemini-4-hydrogen"), false)
+	if err := provider.Save(provider.Provider{ID: "cp", Name: "Copilot API", Key: "k", Chat: "http://api.githubcopilot.com/v1", Models: []string{"gemini-4-hydrogen"}}); err != nil {
+		t.Fatal(err)
+	}
+	server := New()
+	server.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, strings.TrimPrefix(apiURL, "http://"))
+	}}}
+	sendAdvised(t, server, advisorTurn("v/glm-5.1", "cp/gemini-4-hydrogen"), false)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if len(u.advisor) != 1 {

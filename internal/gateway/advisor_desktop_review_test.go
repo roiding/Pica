@@ -1,59 +1,17 @@
 package gateway
 
 import (
-	"encoding/json"
-	"io"
-	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tidwall/gjson"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// copilotAppAccounts signs Copilot's editor in at api, as the built-in
-// did, so an agent's own subscription exists beside the relay.
-func copilotAppAccounts(t *testing.T, apiURL string) {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	cfg := filepath.Join(home, ".config", "github-copilot")
-	if err := os.MkdirAll(cfg, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfg, "apps.json"), mustJSON(map[string]any{
-		"github.com:Iv1.x": map[string]any{"user": "hubot", "oauth_token": "gho_hubot_advisor"},
-	}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfg, "config.json"), []byte(`{"terminalHint":false}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "test-token", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": apiURL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	t.Cleanup(gh.Close)
-	oldToken, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldToken, oldUser })
-	provider.ForgetAccounts()
-}
-
-func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
+func TestAdvisorAutoStandInUsesRelayWithoutNativeSubscription(t *testing.T) {
 	relay, relayURL := advisedSetupWithURL(t)
 	was := usage.PluginAgents
 	usage.PluginAgents = func() []usage.Known { return []usage.Known{{ID: "copilot", Names: []string{"copilot"}}} }
@@ -61,68 +19,46 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: relayURL + "/v1", Models: []string{"gemini-4-hydrogen"}}); err != nil {
 		t.Fatal(err)
 	}
-	own := &advisedUpstream{}
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/models" {
-			own.ServeHTTP(w, r)
-			return
-		}
-		body, _ := io.ReadAll(r.Body)
-		own.mu.Lock()
-		own.advisor = append(own.advisor, string(body))
-		own.mu.Unlock()
-		if gjson.GetBytes(body, "stream").Bool() {
-			w.Header().Set("Content-Type", "text/event-stream")
-			io.WriteString(w, chatSSE("Check the tests first.", "", ""))
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/messages"):
-			io.WriteString(w, `{"id":"advice","type":"message","role":"assistant","model":"gemini-4-hydrogen","content":[{"type":"text","text":"Check the tests first."}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":5}}`)
-		case strings.HasSuffix(r.URL.Path, "/responses"):
-			io.WriteString(w, `{"id":"resp_advice","object":"response","model":"gemini-4-hydrogen","status":"completed","output":[{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Check the tests first."}]}],"usage":{"input_tokens":5,"output_tokens":5}}`)
-		default:
-			io.WriteString(w, `{"id":"advice","choices":[{"index":0,"message":{"role":"assistant","content":"Check the tests first."},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":5}}`)
-		}
-	}))
+	second := &advisedUpstream{}
+	api := httptest.NewServer(second)
 	t.Cleanup(api.Close)
-	if err := catalog.SaveLive("copilot", "https://api.githubcopilot.com", []catalog.Model{{ID: "gemini-4-hydrogen", APIs: []string{"chat"}}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "second", Name: "Second", Key: "k", Chat: api.URL + "/v1", Models: []string{"gemini-4-hydrogen"}}); err != nil {
 		t.Fatal(err)
 	}
-	copilotAppAccounts(t, api.URL)
+	if err := provider.SetAutoGroupSkip([]string{"second"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := provider.SetAutoGroups(false); err != nil {
 		t.Fatal(err)
 	}
-	p, err := provider.Find("copilot")
-	if err != nil || p.Account == nil || p.Account.Agent != "copilot" {
-		t.Fatalf("own subscription fixture: provider=%+v err=%v", p, err)
+	if _, err := provider.Find("copilot"); err == nil {
+		t.Fatal("the caller's plugin agent must not create a subscription")
 	}
 	probe := httptest.NewRequest("POST", "/v1/messages", nil)
 	probe.Header.Set("Authorization", "Bearer "+TokenFor("copilot"))
-	if got := agentOf(probe); got != p.Account.Agent {
-		t.Fatalf("caller fixture: agent=%q subscription agent=%q", got, p.Account.Agent)
+	if got := agentOf(probe); got != "copilot" {
+		t.Fatalf("caller fixture: agent=%q", got)
 	}
-	if got, ok := provider.AutoStandInFor("copilot", "auto/gemini-4-hydrogen"); !ok || got != "copilot/gemini-4-hydrogen" {
-		t.Fatalf("own auto-group fixture: stand-in=%q ok=%v", got, ok)
+	if got, ok := provider.AutoStandInFor("copilot", "auto/gemini-4-hydrogen"); !ok || got != "relay/gemini-4-hydrogen" {
+		t.Fatalf("auto-group fixture: stand-in=%q ok=%v", got, ok)
 	}
 	for _, tc := range []struct {
 		name, key, path, advisor, want string
 	}{
-		{"own caller", TokenFor("copilot"), "/v1/messages", "auto/gemini-4-hydrogen", "copilot"},
+		{"plugin caller", TokenFor("copilot"), "/v1/messages", "auto/gemini-4-hydrogen", "relay"},
 		{"another caller", TokenFor("claude"), "/v1/messages", "auto/gemini-4-hydrogen", "relay"},
 		{"explicit relay", TokenFor("copilot"), "/v1/messages", "relay/gemini-4-hydrogen", "relay"},
-		{"explicit subscription", TokenFor("claude"), "/v1/messages", "copilot/gemini-4-hydrogen", "copilot"},
-		{"held own allowed", advisorKey(t, "v/*", "copilot/gemini-4-hydrogen"), "/agent/copilot/v1/messages", "auto/gemini-4-hydrogen", "copilot"},
-		{"held only relay", advisorKey(t, "v/*", "relay/gemini-4-hydrogen"), "/agent/copilot/v1/messages", "auto/gemini-4-hydrogen", ""},
+		{"explicit second", TokenFor("claude"), "/v1/messages", "second/gemini-4-hydrogen", "second"},
+		{"held relay allowed", advisorKey(t, "v/*", "relay/gemini-4-hydrogen"), "/agent/copilot/v1/messages", "auto/gemini-4-hydrogen", "relay"},
+		{"held only second", advisorKey(t, "v/*", "second/gemini-4-hydrogen"), "/agent/copilot/v1/messages", "auto/gemini-4-hydrogen", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			relay.mu.Lock()
 			beforeRelay := len(relay.advisor)
 			relay.mu.Unlock()
-			own.mu.Lock()
-			beforeOwn := len(own.advisor)
-			own.mu.Unlock()
+			second.mu.Lock()
+			beforeSecond := len(second.advisor)
+			second.mu.Unlock()
 			body := strings.Replace(advisorTurn("v/glm-5.1", tc.advisor), `"stream":true`, `"stream":false`, 1)
 			r := httptest.NewRequest("POST", tc.path, strings.NewReader(body))
 			r.RemoteAddr = "127.0.0.1:5000"
@@ -139,20 +75,20 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 			relay.mu.Lock()
 			relayCalls := len(relay.advisor) - beforeRelay
 			relay.mu.Unlock()
-			own.mu.Lock()
-			ownCalls := len(own.advisor) - beforeOwn
-			own.mu.Unlock()
-			wantRelay, wantOwn, wantResult := 0, 0, "advisor_result"
+			second.mu.Lock()
+			secondCalls := len(second.advisor) - beforeSecond
+			second.mu.Unlock()
+			wantRelay, wantSecond, wantResult := 0, 0, "advisor_result"
 			switch tc.want {
 			case "relay":
 				wantRelay = 1
-			case "copilot":
-				wantOwn = 1
+			case "second":
+				wantSecond = 1
 			default:
 				wantResult = "advisor_tool_result_error"
 			}
-			if rec.Code != 200 || result != wantResult || relayCalls != wantRelay || ownCalls != wantOwn {
-				t.Errorf("status=%d result=%s relay calls=%d own calls=%d, want %s relay=%d own=%d: %s", rec.Code, result, relayCalls, ownCalls, wantResult, wantRelay, wantOwn, rec.Body.String())
+			if rec.Code != 200 || result != wantResult || relayCalls != wantRelay || secondCalls != wantSecond {
+				t.Errorf("status=%d result=%s relay calls=%d second calls=%d, want %s relay=%d second=%d: %s", rec.Code, result, relayCalls, secondCalls, wantResult, wantRelay, wantSecond, rec.Body.String())
 			}
 			if tc.path == "/v1/messages" {
 				req, err := bridgeRequest(r, provider.Anthropic, "Claude Code", []byte(body))

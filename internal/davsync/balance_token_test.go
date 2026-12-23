@@ -2,7 +2,6 @@ package davsync
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"testing"
 
@@ -64,85 +63,72 @@ func TestTakeBalanceToken(t *testing.T) {
 	}
 }
 
-// Exercise the encrypted remote and two separate computers. Keyless
-// uploads keep each computer's token, and any token already on the server.
+// Exercise the encrypted remote and two separate computers. Every sync
+// carries keys, balance tokens and access keys, even when an old setup's
+// Keys bit is false.
 func TestSyncBalanceToken(t *testing.T) {
-	for _, serverKeys := range []bool{false, true} {
-		t.Run(fmt.Sprintf("serverKeys=%v", serverKeys), func(t *testing.T) {
-			f, _, cfg := newFakeWebDAV(t)
-			cfg.Keys, cfg.Agents = serverKeys, false
-			a, b := newComputer(t), newComputer(t)
-			use := func(c computer) {
-				c.use(t)
-				t.Setenv("USERPROFILE", string(c))
-			}
-			now := func() {
-				t.Helper()
-				if err := Now(context.Background()); err != nil {
-					t.Fatal(err)
-				}
-			}
-			remote := func() backup.Bundle {
-				t.Helper()
-				got, err := backup.Open(onServer(f, backupFile), cfg.Passphrase)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return got
-			}
-			use(a)
-			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example.com/v1",
-				Key: "sk-a", BalanceToken: "balance-a", AccessKeyID: "AK-a", SecretAccessKey: "SK-a"}); err != nil {
-				t.Fatal(err)
-			}
-			if err := Configure(cfg); err != nil {
-				t.Fatal(err)
-			}
-			now()
-			wantKey, wantToken, wantSecret := "", "", ""
-			if serverKeys {
-				wantKey, wantToken, wantSecret = "sk-a", "balance-a", "SK-a"
-			}
-			if got := remote(); got.Keys != serverKeys || len(got.Providers) != 1 || got.Providers[0].Key != wantKey || got.Providers[0].BalanceToken != wantToken || got.Providers[0].SecretAccessKey != wantSecret {
-				t.Fatalf("first upload: %+v", got)
-			}
+	f, _, cfg := newFakeWebDAV(t)
+	cfg.Keys, cfg.Agents = false, false
+	a, b := newComputer(t), newComputer(t)
+	use := func(c computer) {
+		c.use(t)
+		t.Setenv("USERPROFILE", string(c))
+	}
+	now := func() {
+		t.Helper()
+		if err := Now(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote := func() backup.Bundle {
+		t.Helper()
+		got, err := backup.Open(onServer(f, backupFile), cfg.Passphrase)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	use(a)
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: "https://relay.example.com/v1",
+		Key: "sk-a", BalanceToken: "balance-a", AccessKeyID: "AK-a", SecretAccessKey: "SK-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	now()
+	if got := remote(); !got.Keys || len(got.Providers) != 1 || got.Providers[0].Key != "sk-a" || got.Providers[0].BalanceToken != "balance-a" || got.Providers[0].SecretAccessKey != "SK-a" {
+		t.Fatalf("first upload: %+v", got)
+	}
 
-			use(b)
-			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay b", Chat: "https://relay.example.com/v1",
-				Key: "sk-b", BalanceToken: "balance-b", AccessKeyID: "AK-b", SecretAccessKey: "SK-b"}); err != nil {
-				t.Fatal(err)
-			}
-			keyless := cfg
-			keyless.Keys = false
-			if err := Configure(keyless); err != nil {
-				t.Fatal(err)
-			}
-			now()
-			localKey, localToken, localSecret := "sk-b", "balance-b", "SK-b"
-			if serverKeys {
-				localKey, localToken, localSecret = "sk-a", "balance-a", "SK-a"
-			}
-			ps, _ := provider.Stored()
-			if len(ps) != 1 || ps[0].Key != localKey || ps[0].BalanceToken != localToken || ps[0].SecretAccessKey != localSecret {
-				t.Fatalf("b after download: %+v", ps)
-			}
-			p := ps[0]
-			p.Name, p.BalanceToken = "Renamed", "balance-b-new"
-			if err := provider.Save(p); err != nil {
-				t.Fatal(err)
-			}
-			now()
-			if got := remote(); got.Keys != serverKeys || len(got.Providers) != 1 || got.Providers[0].Name != "Renamed" || got.Providers[0].Key != wantKey || got.Providers[0].BalanceToken != wantToken || got.Providers[0].SecretAccessKey != wantSecret {
-				t.Fatalf("after b's keyless upload: %+v", got)
-			}
-			if ps, _ := provider.Stored(); len(ps) != 1 || ps[0].BalanceToken != "balance-b-new" {
-				t.Fatalf("upload changed b's token: %+v", ps)
-			}
-			use(a)
-			now()
-			if ps, _ := provider.Stored(); len(ps) != 1 || ps[0].Name != "Renamed" || ps[0].Key != "sk-a" || ps[0].BalanceToken != "balance-a" || ps[0].AccessKeyID != "AK-a" || ps[0].SecretAccessKey != "SK-a" {
-				t.Fatalf("a after download: %+v", ps)
-			}
-		})
+	use(b)
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay b", Chat: "https://relay.example.com/v1",
+		Key: "sk-b", BalanceToken: "balance-b", AccessKeyID: "AK-b", SecretAccessKey: "SK-b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	now()
+	ps, _ := provider.Stored()
+	if len(ps) != 1 || ps[0].Key != "sk-a" || ps[0].BalanceToken != "balance-a" || ps[0].SecretAccessKey != "SK-a" {
+		t.Fatalf("b after download: %+v", ps)
+	}
+	p := ps[0]
+	p.Name, p.BalanceToken = "Renamed", "balance-b-new"
+	if err := provider.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	now()
+	if got := remote(); !got.Keys || len(got.Providers) != 1 || got.Providers[0].Name != "Renamed" || got.Providers[0].Key != "sk-a" || got.Providers[0].BalanceToken != "balance-b-new" || got.Providers[0].SecretAccessKey != "SK-a" {
+		t.Fatalf("after b's upload: %+v", got)
+	}
+	if ps, _ := provider.Stored(); len(ps) != 1 || ps[0].BalanceToken != "balance-b-new" {
+		t.Fatalf("upload changed b's token: %+v", ps)
+	}
+	use(a)
+	now()
+	if ps, _ := provider.Stored(); len(ps) != 1 || ps[0].Name != "Renamed" || ps[0].Key != "sk-a" || ps[0].BalanceToken != "balance-b-new" || ps[0].AccessKeyID != "AK-a" || ps[0].SecretAccessKey != "SK-a" {
+		t.Fatalf("a after download: %+v", ps)
 	}
 }

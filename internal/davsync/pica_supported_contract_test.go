@@ -38,12 +38,15 @@ func TestPicaSyncUsesSupportedClientsOnly(t *testing.T) {
 		t.Fatalf("a saved adapter field must be shown by id: %+v", fields)
 	}
 
-	other := filepath.Join(h, ".config", "codex", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+	adapter := filepath.Join(h, ".config", "codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(adapter), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(adapter, []byte("model = \"adapter\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Codex needs a CLI to be a product agent here, as in the other sync
-	// fixtures; the adapter's folder is left in place on purpose.
+	// fixtures; the old adapter's folder is left in place on purpose.
 	bin := filepath.Join(h, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
@@ -56,6 +59,11 @@ func TestPicaSyncUsesSupportedClientsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
+	t.Setenv("CODEX_HOME", "")
+	other := filepath.Join(h, ".codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(other, []byte("model = \"gpt\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +72,9 @@ func TestPicaSyncUsesSupportedClientsOnly(t *testing.T) {
 	}
 	old := time.Now().Add(-2 * time.Hour)
 	if err := os.Chtimes(crushPath, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(adapter, old, old); err != nil {
 		t.Fatal(err)
 	}
 	want := time.Now().Add(-time.Hour)

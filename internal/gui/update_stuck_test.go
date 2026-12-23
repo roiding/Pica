@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/update"
@@ -21,7 +22,7 @@ func TestUpdateNotWritableSaysWhy(t *testing.T) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(update.Release{Version: "0.1.11", Assets: map[string]update.Asset{
-			update.BinaryAsset(): {URL: "http://" + r.Host + "/asset"},
+			update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: strings.Repeat("0", 64)},
 		}})
 	}))
 	defer srv.Close()

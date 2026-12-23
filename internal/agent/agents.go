@@ -1613,9 +1613,11 @@ func openCodeLike(at place, id, name, icon, bin, dir, auth string, ua []string, 
 	effort := ocEffort{path: path, file: file, offered: func(m string) []string {
 		return openCodeOffered(at, id, path, m, false)
 	}}
+	spelled := openCodeSpelled(path, at.v1)
+	own := func(v string) bool { return v != "" && !spelled(v) }
 	fields := []Field{
-		{Key: "model", Label: "model", Get: effort.model, Set: set("model"), Options: opts("model")},
-		{Key: "small", Label: "small", Get: func() string { return file().small() }, Set: set("small_model"), Options: opts("small")},
+		{Key: "model", Label: "model", OwnValue: own, Get: effort.model, Set: set("model"), Options: opts("model")},
+		{Key: "small", Label: "small", OwnValue: own, Get: func() string { return file().small() }, Set: set("small_model"), Options: opts("small")},
 	}
 	if id == "opencode" {
 		model := set("model")
@@ -1637,7 +1639,7 @@ func openCodeLike(at place, id, name, icon, bin, dir, auth string, ua []string, 
 		readDirs = []string{"browser"}
 	}
 	return &Agent{
-		ID: id, Name: name, Icon: icon, Aliases: aliases, Spelled: openCodeSpelled(path, at.v1),
+		ID: id, Name: name, Icon: icon, Aliases: aliases, Spelled: spelled,
 		UA:  ua,
 		Bin: bin, Dir: dir, Path: path,
 		readDirs: readDirs,
@@ -2093,6 +2095,7 @@ func piLikeKeyed(at place, id, name, dir string, key func() string) *Agent {
 		Fields: []Field{
 			{
 				Key: "model", Label: "model",
+				OwnValue: func(v string) bool { return v != "" && !prefixed(v) },
 				// what a new session starts on, which enabledModels decides
 				Get: startup,
 				Set: func(v string) error {

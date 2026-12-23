@@ -100,7 +100,7 @@ func TestAccountsListsEveryAccountAndKey(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	for _, secret := range []string{firstKey, secondKey, offKey, "r-acct-1", "r-acct-2"} {
+	for _, secret := range []string{firstKey, secondKey, offKey, "acct-1", "acct-2"} {
 		if strings.Contains(body, secret) {
 			t.Fatalf("a secret (%s) is told: %s", secret, body)
 		}
@@ -130,13 +130,13 @@ func TestAccountsListsEveryAccountAndKey(t *testing.T) {
 		}
 	}
 	for _, user := range []string{"me@example.com", "spare@example.com"} {
-		a := find("codex", provider.LoginID("codex", user))
-		if a.Kind != "account" || a.User != user || a.Label != user || !a.On || a.Pin != "codex/"+a.ID {
+		a := find("pool", provider.LoginID("pool", user))
+		if a.Kind != "account" || a.User != user || a.Label != user || !a.On || a.Pin != "pool/"+a.ID {
 			t.Errorf("account %s listed %+v", user, a)
 		}
 	}
 	// ?provider= keeps one provider's
-	if _, b := get(AccountsPath+"?provider=keyed", "127.0.0.1:5000"); strings.Contains(b, "codex") || !strings.Contains(b, "keyed") {
+	if _, b := get(AccountsPath+"?provider=keyed", "127.0.0.1:5000"); strings.Contains(b, "pool") || !strings.Contains(b, "keyed") {
 		t.Errorf("?provider=keyed: %s", b)
 	}
 	// another computer is told none of it without the shared gateway's key
@@ -209,8 +209,8 @@ func TestAccountPinnedByListedID(t *testing.T) {
 func TestAccountPinnedByLoginID(t *testing.T) {
 	heads := twoAccounts(t)
 	s := New()
-	pin := "codex/" + provider.LoginID("codex", "spare@example.com")
-	code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", pin)
+	pin := "pool/" + provider.LoginID("pool", "spare@example.com")
+	code, body := pinnedPost(t, s, "/v1/responses", "pool/gpt-5.5", pin)
 	if code != 200 || !strings.Contains(body, "from acct-2") {
 		t.Fatalf("%d %s", code, body)
 	}

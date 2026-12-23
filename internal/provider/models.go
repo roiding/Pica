@@ -3065,7 +3065,7 @@ func (p Provider) vendorListPrice(model string) (catalog.Price, bool) {
 // that no catalog has. Only where no catalog prices the model, as with
 // pluginFree, so no price a catalog gave changes.
 func (p Provider) pluginListPrice(model string) (catalog.Price, bool) {
-	pp, ok := PluginOf(p.ID)
+	pp, ok := p.pluginProvider()
 	if !ok {
 		return catalog.Price{}, false
 	}
@@ -3085,7 +3085,7 @@ func (p Provider) pluginListPrice(model string) (catalog.Price, bool) {
 // Only where no list price is known: a free model a catalog prices keeps
 // that price, as it did.
 func (p Provider) pluginFree(model string) bool {
-	pp, ok := PluginOf(p.ID)
+	pp, ok := p.pluginProvider()
 	if !ok {
 		return false
 	}

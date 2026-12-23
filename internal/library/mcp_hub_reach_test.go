@@ -2,20 +2,16 @@ package library
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"testing"
 )
 
-// A hub entry conflict leaves an environment-referencing server unreachable
-// to Antigravity, which cannot expand the reference itself. Direct servers it
-// supports stay selectable, and its own magpie entry is kept.
 func TestHubReachabilityRespectsEntryConflicts(t *testing.T) {
 	for _, conflict := range []string{"library name taken", "agent entry own"} {
 		t.Run(conflict, func(t *testing.T) {
-			_, cfg := antigravity(t)
+			_, piFile := literalPiMCP(t)
 			t.Cleanup(hubStopAll)
-			mcpPath := filepath.Join(cfg, "mcp_config.json")
+			mcpPath := piFile.Path
 			if conflict == "agent entry own" {
 				write(t, mcpPath, `{"mcpServers":{"magpie":{"command":"user-mcp","args":["--keep"]}}}`)
 			} else {
@@ -42,39 +38,39 @@ func TestHubReachabilityRespectsEntryConflicts(t *testing.T) {
 			}
 			found := false
 			for _, a := range view.Agents {
-				if a.ID == "agy" && a.Hub != map[string]string{"library name taken": hubTaken, "agent entry own": hubOwn}[conflict] {
+				if a.ID == "pi" && a.Hub != map[string]string{"library name taken": hubTaken, "agent entry own": hubOwn}[conflict] {
 					t.Errorf("%s conflict: view reports hub %q", conflict, a.Hub)
 				}
-				if a.ID == "agy" {
+				if a.ID == "pi" {
 					found = true
 				}
 			}
 			if !found {
-				t.Fatal("Antigravity is missing from the view")
+				t.Fatal("Pi is missing from the view")
 			}
 			r := reachNow(l)
-			if got := r.takes("agy", &ref); got {
-				t.Errorf("%s conflict: Antigravity can be given the reference server through a router entry that cannot be written", conflict)
+			if got := r.takes("pi", &ref); got {
+				t.Errorf("%s conflict: Pi can be given the reference server through a router entry that cannot be written", conflict)
 			}
-			if got := r.takes("agy", &direct); !got {
-				t.Errorf("%s conflict: Antigravity cannot be given a directly supported server", conflict)
+			if got := r.takes("pi", &direct); !got {
+				t.Errorf("%s conflict: Pi cannot be given a directly supported server", conflict)
 			}
 
-			if _, err := EveryServerAgents([]string{"agy"}, true); err != nil {
+			if _, err := EveryServerAgents([]string{"pi"}, true); err != nil {
 				t.Fatal(err)
 			}
 			l, err = load()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if slices.Contains(l.server("docs").Agents, "agy") {
+			if slices.Contains(l.server("docs").Agents, "pi") {
 				t.Errorf("%s conflict: Turn all on selected docs: %v", conflict, l.server("docs").Agents)
 			}
-			if !slices.Contains(l.server("local").Agents, "agy") {
+			if !slices.Contains(l.server("local").Agents, "pi") {
 				t.Errorf("%s conflict: Turn all on omitted the directly supported server: %v", conflict, l.server("local").Agents)
 			}
 
-			entries, err := targetByID("agy").MCP.entries()
+			entries, err := piFile.entries()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -88,12 +84,10 @@ func TestHubReachabilityRespectsEntryConflicts(t *testing.T) {
 	}
 }
 
-// Without either conflict, Antigravity gets the router entry, which keeps a
-// ${NAME} header out of its own MCP file while the router expands it.
 func TestHubReachabilityAllowsEnvRefThroughRouter(t *testing.T) {
-	_, cfg := antigravity(t)
+	_, piFile := literalPiMCP(t)
 	t.Cleanup(hubStopAll)
-	mcpPath := filepath.Join(cfg, "mcp_config.json")
+	mcpPath := piFile.Path
 	write(t, mcpPath, `{}`)
 	ok(t)(SetMCPHub(true))
 	ref := Server{Name: "docs", Transport: "http", URL: "https://example.com/mcp",
@@ -104,44 +98,44 @@ func TestHubReachabilityAllowsEnvRefThroughRouter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reachNow(l).takes("agy", &ref); !got {
-		t.Fatal("Antigravity cannot take a reference server through the available router")
+	if got := reachNow(l).takes("pi", &ref); !got {
+		t.Fatal("Pi cannot take a reference server through the available router")
 	}
-	if _, err := EveryServerAgents([]string{"agy"}, true); err != nil {
+	if _, err := EveryServerAgents([]string{"pi"}, true); err != nil {
 		t.Fatal(err)
 	}
 	l, err = load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(l.server("docs").Agents, "agy") {
+	if !slices.Contains(l.server("docs").Agents, "pi") {
 		t.Fatalf("Turn all on did not select docs: %v", l.server("docs").Agents)
 	}
-	entries, err := targetByID("agy").MCP.entries()
+	entries, err := piFile.entries()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := entries[HubEntry]; !ok {
-		t.Fatal("Antigravity did not receive the router entry")
+		t.Fatal("Pi did not receive the router entry")
 	}
 	if _, ok := entries["docs"]; ok {
-		t.Fatal("the reference server was written directly to Antigravity")
+		t.Fatal("the reference server was written directly to Pi")
 	}
 	b, err := json.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if slices.Contains([]byte(string(b)), byte('$')) {
-		t.Fatalf("${NAME} reached Antigravity's MCP file: %s", b)
+		t.Fatalf("${NAME} reached Pi's MCP file: %s", b)
 	}
 }
 
 // A router entry cannot be considered ready when the agent's MCP file cannot
 // be read, while a directly supported server remains reachable.
 func TestHubReachabilityRejectsUnreadableMCPFile(t *testing.T) {
-	_, cfg := antigravity(t)
+	_, piFile := literalPiMCP(t)
 	t.Cleanup(hubStopAll)
-	mcpPath := filepath.Join(cfg, "mcp_config.json")
+	mcpPath := piFile.Path
 	write(t, mcpPath, `{}`)
 	ok(t)(SetMCPHub(true))
 	ref := Server{Name: "docs", Transport: "http", URL: "https://example.com/mcp",
@@ -162,7 +156,7 @@ func TestHubReachabilityRejectsUnreadableMCPFile(t *testing.T) {
 	}
 	found := false
 	for _, a := range view.Agents {
-		if a.ID == "agy" {
+		if a.ID == "pi" {
 			found = true
 			if a.Hub != hubUnreadable {
 				t.Fatalf("unreadable MCP file: view reports hub %q, want %q", a.Hub, hubUnreadable)
@@ -170,12 +164,12 @@ func TestHubReachabilityRejectsUnreadableMCPFile(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("unreadable MCP file: Antigravity is missing from the view")
+		t.Fatal("unreadable MCP file: Pi is missing from the view")
 	}
-	if got := r.takes("agy", &ref); got {
-		t.Fatal("Antigravity can be given a router server when its MCP file cannot be read")
+	if got := r.takes("pi", &ref); got {
+		t.Fatal("Pi can be given a router server when its MCP file cannot be read")
 	}
-	if got := r.takes("agy", &direct); !got {
-		t.Fatal("Antigravity cannot be given a directly supported server after an MCP read failure")
+	if got := r.takes("pi", &direct); !got {
+		t.Fatal("Pi cannot be given a directly supported server after an MCP read failure")
 	}
 }

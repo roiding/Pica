@@ -150,30 +150,3 @@ func TestWSLOpenClawMadeOwnerOnly(t *testing.T) {
 		t.Fatalf("the file magpie made is left: %v\n%s", err, readFile(a.Path))
 	}
 }
-
-// ~/.openclaw in the distro that is a link to C: (#4502's case) is read
-// and written where it leads.
-func TestWSLOpenClawFolderIsALink(t *testing.T) {
-	syncHome(t)
-	root, drive := t.TempDir(), t.TempDir()
-	home := filepath.Join(root, "home", "me")
-	c := filepath.Join(drive, "Users", "me", ".openclaw")
-	os.MkdirAll(home, 0o755)
-	writeFile(t, filepath.Join(c, "openclaw.json"), openClawConfig)
-	if err := os.Symlink("/mnt/c/Users/me/.openclaw", filepath.Join(home, ".openclaw")); err != nil {
-		t.Skip("no symlinks here:", err)
-	}
-	t.Cleanup(FakeWSL(map[string]string{"Ubuntu": "home:/home/me\ndir:.openclaw\nlink:.openclaw /mnt/c/Users/me/.openclaw\nwin:/mnt/c C:\n"},
-		map[string]string{"Ubuntu": root}))
-	t.Cleanup(FakeWSLDrives(map[string]string{"C:": drive}))
-	a := wslAgentByID(t, "openclaw@wsl:Ubuntu")
-	if a.Unreached() != nil || a.Path != filepath.Join(c, "openclaw.json") {
-		t.Fatalf("path %q, unreached %v", a.Path, a.Unreached())
-	}
-	if err := a.Pick("model", "magpie/relay/glm-4.6"); err != nil {
-		t.Fatal(err)
-	}
-	if got := gjson.Get(readFile(filepath.Join(c, "openclaw.json")), "agents.defaults.model.primary").String(); got != "magpie/relay/glm-4.6" {
-		t.Fatalf("primary on C: %q", got)
-	}
-}

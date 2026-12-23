@@ -3,6 +3,7 @@ package davsync
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yetone/magpie/internal/appdir"
@@ -11,9 +12,9 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// The remote never held C's token. A's keyed library upload therefore cannot
-// recover it at merge time: C must preserve its own secret when applying it.
-func TestKeyedLibraryUploadPreservesKeylessLocalSecrets(t *testing.T) {
+// Every sync carries the library's credentials sealed with the bundle, so a
+// library edit on one computer preserves the token another computer synced.
+func TestLibraryUploadPreservesSyncedSecrets(t *testing.T) {
 	f, _, cfg := newFakeWebDAV(t)
 	cfg.Keys, cfg.Agents = false, false
 	a, c := newComputer(t), newComputer(t)
@@ -59,27 +60,28 @@ func TestKeyedLibraryUploadPreservesKeylessLocalSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	now()
-	if got := remote(); got.Keys || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("C must start a remote without its private token")
+	if got := remote(); !got.Keys || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-mcp" {
+		t.Fatalf("C's first upload did not carry the sealed library credentials: %+v", got)
+	}
+	if raw := string(onServer(f, backupFile)); strings.Contains(raw, "fixture-c-mcp") {
+		t.Fatal("C's private token reached the server in the clear")
 	}
 
 	use(a)
-	keyed := cfg
-	keyed.Keys = true
-	if err := Configure(keyed); err != nil {
+	if err := Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	now()
-	if collect().MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("A must receive a redaction, not C's private token")
+	if collect().MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-mcp" {
+		t.Fatal("A did not receive C's synced library token")
 	}
 	text := "Instructions edited by A."
 	if _, err := library.SaveInstructions(library.InstructionsChange{Shared: &text}); err != nil {
 		t.Fatal(err)
 	}
 	now()
-	if got := remote(); got.LibraryKeys == nil || !*got.LibraryKeys || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("A's keyed library upload must still contain the redacted token")
+	if got := remote(); got.LibraryKeys == nil || !*got.LibraryKeys || got.Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-mcp" {
+		t.Fatal("A's library upload lost the synced token")
 	}
 
 	use(c)
@@ -89,7 +91,7 @@ func TestKeyedLibraryUploadPreservesKeylessLocalSecrets(t *testing.T) {
 		t.Fatalf("C must receive A's instructions and keep its own token: text=%q, token=%q", got.Texts["default"], got.MCP[0].Env["GITHUB_TOKEN"])
 	}
 	now()
-	if remote().Library.MCP[0].Env["GITHUB_TOKEN"] != "" {
-		t.Fatal("C's keyless sync uploaded its private token")
+	if remote().Library.MCP[0].Env["GITHUB_TOKEN"] != "fixture-c-mcp" {
+		t.Fatal("C's sync lost its token")
 	}
 }
