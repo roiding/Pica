@@ -75,3 +75,37 @@ done
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
 }
+
+func claudeCaching(t *testing.T) {
+	t.Helper()
+	claudeMadeFirst(t, false)
+	reset := strconv.FormatInt(time.Now().Add(3*time.Hour).Unix(), 10)
+	script := `#!/bin/sh
+case "$1" in auth) exit 1;; esac
+creds="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"
+if [ "$2" = "/usage" ]; then
+  echo '{"type":"result","is_error":false,"result":"Current session: 10% used"}'
+  exit 0
+fi
+n=0
+while read -r line; do
+  case $line in *'"type":"control_request"'*)
+    id=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+    echo '{"type":"control_response","response":{"subtype":"success","request_id":"'$id'"}}'
+    continue ;;
+  esac
+  n=$((n+1))
+  tok=$(grep -o 'tok-[a-z]*' "$creds" | head -1)
+  usage='"input_tokens":5,"cache_read_input_tokens":20000,"cache_creation_input_tokens":300000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":300000}'
+  case $line in *SMALL*) usage='"input_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":300' ;; esac
+  echo '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.1,"resetsAt":` + reset + `}}'
+  echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m","model":"claude-opus-5-5","usage":{'"$usage"'}}}}'
+  echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"'$tok' pid '$$' turn '$n'"}}}'
+  echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}}'
+  echo '{"type":"stream_event","event":{"type":"message_stop"}}'
+  echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
+done
+`
+	bin := strings.Split(os.Getenv("PATH"), string(os.PathListSeparator))[0]
+	testenv.Program(t, filepath.Join(bin, "claude"), script)
+}
