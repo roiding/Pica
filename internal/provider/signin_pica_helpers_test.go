@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -20,6 +21,19 @@ func importStatuses(rs []ImportedAccount) string {
 		out = append(out, r.User+":"+r.Status)
 	}
 	return strings.Join(out, ",")
+}
+
+func setProxies(t *testing.T, id, proxy string, accountProxies map[string]string) {
+	t.Helper()
+	f, err := read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Providers = slices.DeleteFunc(f.Providers, func(p Provider) bool { return p.ID == id })
+	f.Providers = append(f.Providers, Provider{ID: id, Proxy: proxy, AccountProxies: accountProxies})
+	if err := store(f); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func noAnthropic(t *testing.T) {
@@ -62,8 +76,8 @@ func fakeCodexTokens(t *testing.T, hold chan struct{}) *atomic.Int32 {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id_token": fakeJWT(map[string]any{"email": "cx@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "plus", "chatgpt_account_id": "acct-cx"}}),
-			"access_token": fakeJWT(map[string]any{"exp": float64(time.Now().Add(time.Hour).Unix())}),
+			"id_token":      fakeJWT(map[string]any{"email": "cx@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "plus", "chatgpt_account_id": "acct-cx"}}),
+			"access_token":  fakeJWT(map[string]any{"exp": float64(time.Now().Add(time.Hour).Unix())}),
 			"refresh_token": "r-cx",
 		})
 	}))
