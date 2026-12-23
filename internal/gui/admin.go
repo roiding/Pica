@@ -157,23 +157,6 @@ func adminAPI() http.Handler {
 	})
 	mux.HandleFunc("POST /routing-groups/create", func(w http.ResponseWriter, r *http.Request) { adminGroupWrite(app, w, r, true) })
 	mux.HandleFunc("POST /routing-groups/update", func(w http.ResponseWriter, r *http.Request) { adminGroupWrite(app, w, r, false) })
-	mux.HandleFunc("POST /signin", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Agent, Site string
-			Proxy       *string
-			User        string
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			adminError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		st, err := provider.StartSignInWith(in.Agent, provider.SignInOptions{Site: in.Site, Proxy: in.Proxy, User: in.User})
-		if err != nil {
-			adminError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeJSON(w, st)
-	})
 	return mux
 }
 

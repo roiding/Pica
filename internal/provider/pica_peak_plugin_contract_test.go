@@ -2,6 +2,7 @@ package provider
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestPicaPluginExplicitPeakPricing(t *testing.T) {
 
 	in, out := 0.5, 1.0
 	user := settings.Settings{ModelPrices: map[string]settings.ModelPrice{
-		"peakco/peak-model": {Input: &in, Output: &out},
+		"peakco/peak-model": {Input: &in, Output: &out, CacheRead: new(float64), CacheWrite: new(float64)},
 	}}
 	if got := price(user, "peak-model").In(peak); got.Input != 1.5 || got.Output != 3 {
 		t.Fatalf("user price at peak = %+v", got)
@@ -111,6 +112,10 @@ func TestPicaPluginPeakNoHardcodedFallback(t *testing.T) {
 	pp := plugin.Provider{ID: "cachedpeak", Models: []plugin.Model{{
 		ID: "m", Cost: &plugin.Cost{Input: 1, Output: 2}, Peak: picaPeakSchedule(),
 	}}}
+	isolate(t)
+	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
+		"plugins": []map[string]any{{"spec": "@magpie-community/opencode-cachedpeak-auth"}},
+	})
 	plugin.UseCached([]plugin.Provider{pp})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	cached := PluginForTest("cachedpeak", "cachedpeak")

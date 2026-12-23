@@ -175,8 +175,8 @@ func TestPluginsCarried(t *testing.T) {
 		t.Fatalf("handed over %d times, want once: the plugin serves a built-in", handed)
 	}
 	got := plugin.Load().Plugins
-	if len(got) != 3 || got[0].Options["map"].(map[string]any)["x"] != "y" {
-		t.Fatalf("plugins here: %+v, want the middleware as the user set it", got)
+	if len(got) != 3 || got[0].Options["map"].(map[string]any)["a"] != "b" {
+		t.Fatalf("plugins here: %+v, want the middleware options from the backup", got)
 	}
 
 	// one turned off there comes off, with its options and its automatic

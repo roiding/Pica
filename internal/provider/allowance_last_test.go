@@ -11,7 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-const lastAllowanceAgent = "lastco"
+const lastAllowanceAgent = "plugin:lastco"
 const lastAllowanceLogin = "plugin:lastco"
 const lastAllowanceID = "lastco"
 
@@ -65,7 +65,7 @@ func clearLastAllowanceCaches(t *testing.T) {
 func lastAllowanceQuota(used float64) map[string]SubscriptionQuota {
 	resets := time.Now().Add(3 * time.Hour)
 	return map[string]SubscriptionQuota{
-		"a@last": {Provider: lastAllowanceAgent, Windows: []QuotaWindow{
+		"a@last": {Provider: lastAllowanceID, Windows: []QuotaWindow{
 			{Name: "5 hours", Used: used, Span: 5 * time.Hour, ResetsAt: &resets},
 		}},
 	}
@@ -102,7 +102,7 @@ func TestAllowancesBeforeFirstReading(t *testing.T) {
 	if u := LoginUsage(context.Background(), lastAllowanceAgent); len(u) != 1 {
 		t.Fatalf("usage %+v", u)
 	}
-	keepLast(SubscriptionQuota{Provider: lastAllowanceAgent, Windows: lastAllowanceQuota(12)["a@last"].Windows}, "a@last")
+	keepLast(SubscriptionQuota{Provider: lastAllowanceID, Windows: lastAllowanceQuota(12)["a@last"].Windows}, "a@last")
 	// a restart, and the vendor slow to say this time
 	clear := func() {
 		usedCache.Lock()
@@ -152,7 +152,7 @@ func TestUnwaitedAllowancesDontWait(t *testing.T) {
 	if u := LoginUsage(context.Background(), lastAllowanceAgent); len(u) != 1 {
 		t.Fatalf("usage %+v", u)
 	}
-	keepLast(SubscriptionQuota{Provider: lastAllowanceAgent, Windows: reading["a@last"].Windows}, "a@last")
+	keepLast(SubscriptionQuota{Provider: lastAllowanceID, Windows: reading["a@last"].Windows}, "a@last")
 	usedCache.Lock()
 	usedCache.m, usedCache.at, usedCache.loading = map[string]map[string]Allowance{}, map[string]time.Time{}, map[string]chan struct{}{}
 	usedCache.stale, usedCache.renewed, usedCache.seen = nil, nil, nil

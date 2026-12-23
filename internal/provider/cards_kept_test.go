@@ -3,12 +3,14 @@ package provider
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // cardOf is the card cs has of provider and user, nil when none.
@@ -137,6 +139,9 @@ func cardFixture(t *testing.T, id, name, user string) {
 		Usage: true, SignedIn: true,
 		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: user}},
 	}})
+	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
+		"plugins": []map[string]any{{"spec": "@magpie-community/opencode-" + id + "-auth@1.0.0"}},
+	})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	saveLogins(t, savedLogin{Agent: agent, User: user, Home: id, On: true})
 }

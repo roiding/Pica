@@ -150,6 +150,18 @@ func TestAccountOrderPluginAccounts(t *testing.T) {
 func TestAccountOrderRestoredWhenSwitchFailsAfterRanksSaved(t *testing.T) {
 	const id = "staticco"
 	accountFixture(t, id, "Static Co", "one@fake")
+	plugin.UseCached([]plugin.Provider{{
+		ID: id, Name: "Static Co", Spec: "@magpie-community/opencode-" + id + "-auth",
+		Usage: true, SignedIn: true,
+		Accounts: []plugin.Account{
+			{Key: "one", Type: "oauth", AccountID: "one@fake"},
+			{Key: "two", Type: "oauth", AccountID: "two@fake"},
+		},
+	}})
+	writePluginAuth(t, map[string]any{
+		"one": map[string]any{"type": "oauth", "refresh": "r-one"},
+		"two": map[string]any{"type": "oauth", "refresh": "r-two"},
+	})
 	saveLogins(t,
 		savedLogin{Agent: "plugin:" + id, User: "one@fake", On: true, Auth: []byte(`{"refresh":"r-one"}`)},
 		savedLogin{Agent: "plugin:" + id, User: "two@fake", On: true, Auth: []byte(`{"refresh":"r-two"}`)},

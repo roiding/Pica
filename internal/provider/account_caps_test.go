@@ -169,7 +169,7 @@ func TestWindowCapHeld(t *testing.T) {
 func TestSetWindowCap(t *testing.T) {
 	const id = "window-cap-relay"
 	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
+	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Key: "sk-window-cap", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetAccountCap(id, "me@example.com", 70); err != nil {
@@ -362,7 +362,7 @@ func TestPoolWindowCapHeld(t *testing.T) {
 func TestSetWindowCaps(t *testing.T) {
 	const id = "window-caps-relay"
 	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
+	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Key: "sk-window-caps", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetWindowCaps(id, "me@example.com", []string{"Gemini 3.1 Pro (High)", "gemini 3.1 pro (low)"}, 60); err != nil {

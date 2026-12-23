@@ -119,10 +119,11 @@ func TestPluginCheckinBudgetSpentIsNotOffline(t *testing.T) {
 	})
 	// a caller's own cancellation is not the budget's
 	synctest.Test(t, func(t *testing.T) {
-		round, cancel := context.WithTimeout(context.Background(), time.Minute)
+		round, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		ctx, stop := withCheckinBudget(round)
 		defer stop()
+		cancel()
 		<-ctx.Done()
 		if r := checkinBudgetFailed(round, ctx, ctx.Err()); !r.Offline {
 			t.Fatalf("the caller's deadline read as the budget's: %+v", r)

@@ -17,7 +17,7 @@ import (
 func TestAccountSettingsKept(t *testing.T) {
 	id := "settings-relay"
 	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Settings Relay", Chat: "https://settings.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
+	if err := Save(Provider{ID: id, Name: "Settings Relay", Chat: "https://settings.example/v1", Key: "sk-settings", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	{

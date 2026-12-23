@@ -22,7 +22,7 @@ func decimalCapProvider(t *testing.T) Provider {
 func decimalCapFixture(t *testing.T) {
 	t.Helper()
 	isolate(t)
-	if err := Save(Provider{ID: decimalCapID, Name: "Decimal Cap Relay", Chat: "https://cap.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
+	if err := Save(Provider{ID: decimalCapID, Name: "Decimal Cap Relay", Chat: "https://cap.example/v1", Key: "sk-decimal-cap", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 }

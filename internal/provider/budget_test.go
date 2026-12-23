@@ -40,10 +40,7 @@ func TestParseBudget(t *testing.T) {
 // the rate it was set at. A subscription has none: refused, and routing
 // reads none on one.
 func TestSetBudget(t *testing.T) {
-	isolate(t)
-	if err := Save(Provider{ID: "subscription-budget", Name: "Test Subscription", Chat: "https://subscription.example/v1", Account: &Account{User: "budget@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, "subscription-budget", "Test Subscription", "budget@example.com")
 	old := cnyPerUSD
 	cnyPerUSD = func() (float64, bool) { return 7.2, true }
 	t.Cleanup(func() { cnyPerUSD = old })

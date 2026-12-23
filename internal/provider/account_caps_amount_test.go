@@ -72,7 +72,7 @@ func TestWindowAmountCapHeld(t *testing.T) {
 func TestSetWindowAmount(t *testing.T) {
 	const id = "amount-cap-relay"
 	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Amount Cap Relay", Chat: "https://amount.example/v1", Account: &Account{User: "me@example.com"}}); err != nil {
+	if err := Save(Provider{ID: id, Name: "Amount Cap Relay", Chat: "https://amount.example/v1", Key: "sk-amount-cap", Account: &Account{User: "me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetWindowCap(id, "me@example.com", "Weekly", 40); err != nil {
