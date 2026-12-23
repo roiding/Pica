@@ -9,11 +9,11 @@ import (
 )
 
 type poolRead struct {
-	mu sync.Mutex
-	at map[string]time.Time
+	mu     sync.Mutex
+	at     map[string]time.Time
 	failed map[string]bool
-	asked []string
-	again func(string)
+	asked  []string
+	again  func(string)
 }
 
 func standInReads(t *testing.T) *poolRead {
@@ -38,7 +38,9 @@ func standInReads(t *testing.T) *poolRead {
 		}
 		return true
 	}
-	carefulTried.Lock(); carefulTried.at = nil; carefulTried.Unlock()
+	carefulTried.Lock()
+	carefulTried.at = nil
+	carefulTried.Unlock()
 	return r
 }
 
