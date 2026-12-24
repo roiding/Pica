@@ -65,3 +65,15 @@ func TestSetFastPick(t *testing.T) {
 		t.Fatalf("Ultrafast kept with fast off: %v", settings.Load().UltraPicks)
 	}
 }
+
+func TestUltraModelsLeavesNativeAccountsAloneWhenDiscoveryIsOff(t *testing.T) {
+	fastHome(t)
+	t.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	before := loginsRuns.Load()
+	if got := UltraModels(); len(got) != 0 {
+		t.Fatalf("Ultrafast tiers with native account discovery off: %v", got)
+	}
+	if got := loginsRuns.Load(); got != before {
+		t.Fatalf("read native accounts %d times with discovery off", got-before)
+	}
+}

@@ -98,10 +98,17 @@ func UltraOn(p Provider, model string, ultra map[string]bool) bool {
 	return p.Account.Agent == "codex" && CanFast(p, model) && ultra[own]
 }
 
-// UltraModels are the models one of Codex's accounts offers Ultrafast on.
+// UltraModels reads tiers already saved for Codex. Opening a model picker
+// must not discover client accounts or create a login store.
 func UltraModels() map[string]bool {
 	out := map[string]bool{}
-	for _, l := range Logins("codex") {
+	if discoveryOff() {
+		return out
+	}
+	for _, l := range sharedLogins() {
+		if l.Agent != "codex" || l.Hidden != "" {
+			continue
+		}
 		live, _, found := catalog.Live(accountModels("codex", l.User))
 		if !found {
 			continue
