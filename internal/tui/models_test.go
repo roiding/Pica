@@ -43,6 +43,8 @@ func fakeProvider(t *testing.T, h string) (down string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// FetchNew's backoff is process-wide, so this home needs its own state too.
+	provider.ForgetAccounts()
 	// a cold models.dev sync answered here: no test request leaves this
 	// process
 	client := http.DefaultClient
