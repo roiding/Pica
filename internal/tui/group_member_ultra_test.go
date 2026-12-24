@@ -14,7 +14,7 @@ import (
 // ggbdpq's test, from the patch posted on #6881.
 func TestGroupMemberUltraShown(t *testing.T) {
 	home(t)
-	if err := provider.Save(provider.Provider{ID: "pa", Name: "Pa", Key: "k", Models: []string{"gpt-6-astra"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "pa", Name: "Pa", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"gpt-6-astra"}}); err != nil {
 		t.Fatal(err)
 	}
 	id := "pa/gpt-6-astra"
