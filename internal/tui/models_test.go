@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/yetone/magpie/internal/agent"
@@ -15,7 +17,15 @@ func TestTUIModelsChangedUpdatesOpenPicker(t *testing.T) {
 		t.Run(view, func(t *testing.T) {
 			home(t)
 			const id = "sub"
-			const base = "http://127.0.0.1:1/v1"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/v1/models" {
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = w.Write([]byte("{\"object\":\"list\",\"data\":[{\"id\":\"old-model\",\"object\":\"model\"},{\"id\":\"gpt-6-luna\",\"object\":\"model\",\"display_name\":\"GPT-6 Luna\"}]}"))
+			}))
+			t.Cleanup(srv.Close)
+			base := srv.URL + "/v1"
 			if err := provider.Save(provider.Provider{
 				ID: id, Name: "Sub", Key: "k", Chat: base,
 			}); err != nil {
@@ -33,13 +43,11 @@ func TestTUIModelsChangedUpdatesOpenPicker(t *testing.T) {
 				t.Fatalf("no model on the cursor before the list changed\n%s", m.View())
 			}
 
-			if err := catalog.SaveLive(id, base, []catalog.Model{
-				{ID: "old-model", Name: "Old Model"},
-				{ID: "gpt-6-luna", Name: "GPT-6 Luna"},
-			}); err != nil {
-				t.Fatal(err)
+			next, _ := m.Update(refetchCmd(id)())
+			m = next.(model)
+			if !m.flashOK {
+				t.Fatalf("the provider refresh failed: %s", m.flash)
 			}
-			m.modelsChanged()
 			if got, _ := m.pk.choice(); got != selected || m.pk.input.Value() != "old-model" || m.mode != modePick {
 				t.Fatalf("the list change altered the open picker: choice %q, filter %q, mode %v", got, m.pk.input.Value(), m.mode)
 			}
