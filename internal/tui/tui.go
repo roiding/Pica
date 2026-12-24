@@ -397,7 +397,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case modelsMsg:
 		m.modelsChanged()
 		if msg.missing {
-			return m, tea.Tick(modelsRetry, func(time.Time) tea.Msg { return fetchModelsCmd() })
+			return m, tea.Tick(modelsRetry, func(time.Time) tea.Msg {
+				return fetchModelsCmd()()
+			})
 		}
 		return m, nil
 	case syncedMsg:
