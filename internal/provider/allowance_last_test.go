@@ -2,17 +2,12 @@ package provider
 
 import (
 	"context"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 const lastAllowanceAgent = "plugin:lastco"
-const lastAllowanceLogin = "plugin:lastco"
 const lastAllowanceID = "lastco"
 
 // lastAllowanceFixture is an active plugin account whose usage can be
@@ -20,26 +15,7 @@ const lastAllowanceID = "lastco"
 // keeps the test off the plugin host and the network.
 func lastAllowanceFixture(t *testing.T) {
 	t.Helper()
-	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	const spec = "@magpie-community/opencode-lastco-auth@1.2.3"
-	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
-		"plugins": []map[string]any{{"spec": spec}},
-	})
-	plugin.UseCached([]plugin.Provider{{
-		ID: lastAllowanceID, Name: "LastCo", Spec: spec,
-		Usage: true, SignedIn: true,
-		Accounts: []plugin.Account{{Key: "lastco", Type: "oauth", AccountID: "a@last"}},
-	}})
-	t.Cleanup(func() { plugin.UseCached(nil) })
-	writePluginAuth(t, map[string]any{"lastco": map[string]any{
-		"type": "oauth", "refresh": "r-last", "access": "a-last", "expires": 9e15,
-	}})
-	saveLogins(t, savedLogin{Agent: lastAllowanceLogin, User: "a@last", Home: "lastco", On: true})
+	accountFixture(t, lastAllowanceID, "LastCo", "a@last")
 }
 
 func clearLastAllowanceCaches(t *testing.T) {
@@ -120,7 +96,7 @@ func TestAllowancesBeforeFirstReading(t *testing.T) {
 	t.Cleanup(func() { close(hold) })
 	a := Allowances(lastAllowanceAgent)
 	usedCache.Lock()
-	done = usedCache.loading["lastco"]
+	done = usedCache.loading[lastAllowanceAgent]
 	usedCache.Unlock()
 	<-entered
 	if got, _ := a["a@last"].For("fake-1", time.Now()); got != 12 {
@@ -171,7 +147,7 @@ func TestUnwaitedAllowancesDontWait(t *testing.T) {
 	release()
 	release() // a second release changes nothing
 	usedCache.Lock()
-	done = usedCache.loading["lastco"]
+	done = usedCache.loading[lastAllowanceAgent]
 	usedCache.Unlock()
 	<-entered
 	if took > 10*time.Second {

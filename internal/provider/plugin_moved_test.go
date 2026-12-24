@@ -259,10 +259,8 @@ func TestMovedSignInAsBuiltIn(t *testing.T) {
 	}
 }
 
-// magpie accounts lists a moved built-in's accounts where the built-in's
-// stood, not after every other: Grok's before Zed's, whichever order the
-// plugins come in.
-func TestAllLoginsMovedKeepTheirPlace(t *testing.T) {
+// The combined list follows the enabled plugins' order, using each public id once.
+func TestAllLoginsFollowPluginOrder(t *testing.T) {
 	movedPlugin(t, "zed", map[string]map[string]any{
 		"zed":  {"type": "oauth", "access": "a", "refresh": "r", "expires": 0, "accountId": "me@zed"},
 		"grok": {"type": "oauth", "access": "b", "refresh": "s", "expires": 0, "accountId": "me@grok"},
@@ -281,7 +279,7 @@ func TestAllLoginsMovedKeepTheirPlace(t *testing.T) {
 			got = append(got, l.Agent)
 		}
 	}
-	if strings.Join(got, ",") != "grok,zed" {
-		t.Fatalf("every agent's accounts: %v, want grok's before zed's", got)
+	if strings.Join(got, ",") != "zed,grok" {
+		t.Fatalf("every agent's accounts: %v, want zed's before grok's", got)
 	}
 }

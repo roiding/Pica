@@ -221,7 +221,15 @@ func TestTimedOffUnreadTimeIsOn(t *testing.T) {
 // the next, takes it back at the time, and cannot be stopped when it is
 // the only account left in use.
 func TestTimedOffSideLogin(t *testing.T) {
-	p := offUntilFixture(t, "a@x.com", "b@x.com")
+	offUntilFixture(t, "a@x.com", "b@x.com")
+	current := func() *Provider {
+		t.Helper()
+		p, err := Find("offuntilco")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
 	now := time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)
 	holdOffClock(t, &now)
 	until := now.Add(24 * time.Hour)
@@ -233,7 +241,7 @@ func TestTimedOffSideLogin(t *testing.T) {
 	if len(ls) != 2 || ls[0].User != "b@x.com" || !ls[0].Active || ls[1].On || ls[1].OffUntil == nil || !ls[1].OffUntil.Equal(until) {
 		t.Fatalf("stopped: %+v", ls)
 	}
-	if got := usersOn(p); len(got) != 1 || got[0] != "b@x.com" {
+	if got := usersOn(current()); len(got) != 1 || got[0] != "b@x.com" {
 		t.Fatalf("routing accounts while a is stopped: %v", got)
 	}
 
@@ -243,7 +251,7 @@ func TestTimedOffSideLogin(t *testing.T) {
 	if len(ls) != 2 || ls[0].User != "b@x.com" || !ls[1].On || ls[1].OffUntil != nil {
 		t.Fatalf("after the day: %+v", ls)
 	}
-	if got := usersOn(p); len(got) != 2 || got[0] != "b@x.com" {
+	if got := usersOn(current()); len(got) != 2 || got[0] != "b@x.com" {
 		t.Fatalf("routing accounts after a is back: %v", got)
 	}
 

@@ -168,10 +168,7 @@ func TestWindowCapHeld(t *testing.T) {
 // window follow the account's cap again.
 func TestSetWindowCap(t *testing.T) {
 	const id = "window-cap-relay"
-	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Window Cap Relay", Chat: "https://window.example/v1", Key: "sk-window-cap", Account: &Account{User: "me@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, id, "Window Cap Relay", "me@example.com")
 	if err := SetAccountCap(id, "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
@@ -256,10 +253,9 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 
 // A saved account at its usage cap is switched to the next one with room,
 // kept off the capped one until its cap is lifted, and then switched back:
-// a cap is a local control, not a spent vendor window. Codex's saved
-// sign-ins are the retained native path; the same switch serves plugin
-// accounts, whose id is neutral to it.
-func TestCodexSwitchedAtCap(t *testing.T) {
+// A cap is a local control, not a spent vendor window. A capped plugin
+// account is passed over until its cap is lifted.
+func TestPluginSwitchedAtCap(t *testing.T) {
 	const id = "cap-switch"
 	accountFixture(t, id, "Cap Switch", "me@example.com")
 	saveLogins(t,
@@ -361,10 +357,7 @@ func TestPoolWindowCapHeld(t *testing.T) {
 // of its models' windows at once.
 func TestSetWindowCaps(t *testing.T) {
 	const id = "window-caps-relay"
-	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Window Caps Relay", Chat: "https://window.example/v1", Key: "sk-window-caps", Account: &Account{User: "me@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, id, "Window Caps Relay", "me@example.com")
 	if err := SetWindowCaps(id, "me@example.com", []string{"Gemini 3.1 Pro (High)", "gemini 3.1 pro (low)"}, 60); err != nil {
 		t.Fatal(err)
 	}

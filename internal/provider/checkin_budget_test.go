@@ -125,8 +125,8 @@ func TestPluginCheckinBudgetSpentIsNotOffline(t *testing.T) {
 		defer stop()
 		cancel()
 		<-ctx.Done()
-		if r := checkinBudgetFailed(round, ctx, ctx.Err()); !r.Offline {
-			t.Fatalf("the caller's deadline read as the budget's: %+v", r)
+		if r := checkinBudgetFailed(round, ctx, ctx.Err()); r.Offline || r.Msg != context.Canceled.Error() {
+			t.Fatalf("a canceled check-in should report the cancellation: %+v", r)
 		}
 	})
 }

@@ -389,19 +389,19 @@ func TestGroupFreeRule(t *testing.T) {
 		t.Fatal("or/y is not priced free: the fixture tests nothing")
 	}
 	for _, g := range []Group{
-		{Name: "WB Free", Members: []string{"free:workbuddy-plugin/*"}},
+		{Name: "WB Free", Members: []string{"free:workbuddy/*"}},
 		{Name: "All Free", Match: []string{"free:*"}},
-		{Name: "WB", Match: []string{"workbuddy-plugin/*"}},
+		{Name: "WB", Match: []string{"workbuddy/*"}},
 		{Name: "OR Free", Match: []string{"or/*:free"}},
 	} {
 		if err := SaveGroup(g); err != nil {
 			t.Fatalf("%s: %v", g.Name, err)
 		}
 	}
-	wbFree := []string{"workbuddy-plugin/hy4free", "workbuddy-plugin/hy3", "workbuddy-plugin/hy4flash-exp4"}
+	wbFree := []string{"workbuddy/hy4free", "workbuddy/hy3", "workbuddy/hy4flash-exp4"}
 	g, _, _ := FindGroup("group/wb-free")
-	if !slices.Equal(g.Match, []string{"free:workbuddy-plugin/*"}) || !slices.Equal(g.Members, wbFree) {
-		t.Fatalf("free:workbuddy-plugin/*: match %v members %v (served %v)", g.Match, g.Members, IDs())
+	if !slices.Equal(g.Match, []string{"free:workbuddy/*"}) || !slices.Equal(g.Members, wbFree) {
+		t.Fatalf("free:workbuddy/*: match %v members %v (served %v)", g.Match, g.Members, IDs())
 	}
 	if got := routedIDs(t, "group/wb-free"); !slices.Equal(got, wbFree) {
 		t.Fatalf("routed: %v", got)
@@ -414,7 +414,7 @@ func TestGroupFreeRule(t *testing.T) {
 	}
 	// the rules there before are as they were
 	if got := routedIDs(t, "group/wb"); len(got) != len(wb) {
-		t.Fatalf("workbuddy-plugin/*: %v", got)
+		t.Fatalf("workbuddy/*: %v", got)
 	}
 	if got := routedIDs(t, "group/or-free"); !slices.Equal(got, []string{"or/x:free"}) {
 		t.Fatalf("or/*:free: %v", got)
@@ -425,7 +425,7 @@ func TestGroupFreeRule(t *testing.T) {
 		{ID: "hy4flash-exp4", Name: "Hy4 Flash Exp4", Free: true},
 		{ID: "hy5", Name: "Hy5", Free: true},
 	})
-	if got := routedIDs(t, "group/wb-free"); !slices.Equal(got, []string{"workbuddy-plugin/hy4flash-exp4", "workbuddy-plugin/hy5"}) {
+	if got := routedIDs(t, "group/wb-free"); !slices.Equal(got, []string{"workbuddy/hy4flash-exp4", "workbuddy/hy5"}) {
 		t.Fatalf("after the catalog changed: %v", got)
 	}
 }

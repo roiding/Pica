@@ -2,9 +2,6 @@ package provider
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -127,34 +124,26 @@ func TestProviderUnreadableOffTimeIsOn(t *testing.T) {
 // a signed-in account's provider keeps its timed stop with its picks,
 // and comes back as one of the user's own does
 func TestAccountProviderTimedOffComesBack(t *testing.T) {
-	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	srv := httptest.NewServer(http.NotFoundHandler())
-	defer srv.Close()
-	codexListedAt(t, srv.URL)
-	codexSignedIn(t, home)
+	const id = "timed-test"
+	accountFixture(t, id, "Timed", "me@example.com")
 	now := time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)
 	holdOffClock(t, &now)
 
 	until := now.Add(24 * time.Hour)
-	if err := SetOffFor("codex", until); err != nil {
+	if err := SetOffFor(id, until); err != nil {
 		t.Fatal(err)
 	}
-	if off, at := offOf(t, "codex"); !off || at == nil || !at.Equal(until) {
+	if off, at := offOf(t, id); !off || at == nil || !at.Equal(until) {
 		t.Fatalf("stopped: off %v until %v", off, at)
 	}
 	now = until.Add(time.Minute)
-	if off, _ := offOf(t, "codex"); off {
+	if off, _ := offOf(t, id); off {
 		t.Fatal("still off past its time")
 	}
 	if !wakeTimedOffProviders() {
 		t.Fatal("the loop woke nothing")
 	}
-	if pk := ownStored().picks["codex"]; pk.Off || pk.OffUntil != "" {
+	if pk := ownStored().picks[id]; pk.Off || pk.OffUntil != "" {
 		t.Fatalf("written: off %v until %q", pk.Off, pk.OffUntil)
 	}
 }

@@ -255,12 +255,13 @@ func TestRateWindowModelFilterLeavesFlatSiblingUnscaled(t *testing.T) {
 // plugin provider is an account, and the editor's Save would otherwise
 // quietly drop what it shows, as it once did the account's PriceRate.
 func TestAccountSaveKeepsTheRateWindows(t *testing.T) {
-	signIn(t) // a codex account, so Save takes the account branch
+	const id = "rates-test"
+	accountFixture(t, id, "Rates", "me@example.com")
 	ws := []RateWindow{{Days: []int{1}, Start: "09:00", End: "18:00", Rate: 3}}
-	if err := Save(Provider{ID: "codex", RateWindows: ws}); err != nil {
+	if err := Save(Provider{ID: id, RateWindows: ws}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := Find("codex")
+	p, err := Find(id)
 	if err != nil {
 		t.Fatal(err)
 	}

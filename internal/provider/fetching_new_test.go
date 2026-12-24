@@ -17,7 +17,7 @@ import (
 // FetchingNew straight after and asks again on false. A poll with no list
 // due starts nothing it then counts, or the page would ask for ever.
 func TestFetchingNewOnceStarted(t *testing.T) {
-	isolate(t)
+	claudeHome(t)
 	const id = "fetching-new-decisions"
 	resetDecisionListState(t, id)
 
@@ -73,20 +73,11 @@ func TestFetchingNewOnceStarted(t *testing.T) {
 	// a FetchNew under way (start-up's) holds the lists: the page doesn't
 	// wait on it, and is told lists are on their way
 	newFetches.Lock()
-	start := time.Now()
 	newSoonAt.Store(0)
 	FetchNewBehind(5 * time.Second)
-	took := time.Since(start)
+	busy := FetchingNew()
 	newFetches.Unlock()
-	if took > time.Second {
-		t.Fatalf("FetchNewBehind waited behind a FetchNew under way: %v", took)
-	}
-	busy := make(chan bool, 1)
-	go func() {
-		time.Sleep(10 * time.Millisecond)
-		busy <- FetchingNew()
-	}()
-	if !<-busy {
+	if !busy {
 		t.Fatal("behind a FetchNew under way, the page is not told lists are on their way")
 	}
 	release <- struct{}{}

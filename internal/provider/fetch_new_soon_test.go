@@ -16,7 +16,7 @@ const soonDecisionID = "fetch-soon-decisions"
 // opening the panel asks without the page waiting. The panel keeps no more
 // than one fetch under way and starts none within newSoonEvery.
 func TestFetchNewRetriedSoon(t *testing.T) {
-	isolate(t)
+	claudeHome(t)
 	resetDecisionListState(t, soonDecisionID)
 
 	var asked atomic.Int32

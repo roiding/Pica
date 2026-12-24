@@ -3,14 +3,10 @@ package provider
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // cardOf is the card cs has of provider and user, nil when none.
@@ -23,12 +19,8 @@ func cardOf(cs []SubscriptionQuota, provider, user string) *SubscriptionQuota {
 	return nil
 }
 
-// #1313 (jorben): a magpie serving only other magpies has nobody on its
-// Usage page, while its Codex accounts' usage is read all the time behind
-// the requests (the account switching, CodexUsedUp). What another magpie
-// is told of its cards (CachedCards) is that reading, not "nothing read";
-// after a restart, before anything is read again, it is the reading kept
-// on disk, dated. Telling it asks nobody.
+// A plugin usage reading is shared with the peer card, and the same
+// reading is available with its timestamp after a restart (#1313).
 func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 	const id = "cards-bg"
 	cardFixture(t, id, "Cards Background", "me@example.com")
@@ -78,7 +70,7 @@ func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 		t.Fatalf("after a restart: %+v", q)
 	}
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("the plugin asked %d times, want 1 (the background read)", n)
+		t.Fatalf("the plugin asked %d times, want one background reading", n)
 	}
 }
 
@@ -118,7 +110,7 @@ func TestCachedCardsKeepALaterPageRead(t *testing.T) {
 // another magpie through CachedCards.
 func cardFixture(t *testing.T, id, name, user string) {
 	t.Helper()
-	isolate(t)
+	accountFixture(t, id, name, user)
 	forget := func() {
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
@@ -130,20 +122,6 @@ func cardFixture(t *testing.T, id, name, user string) {
 	}
 	forget()
 	t.Cleanup(forget)
-	agent := "plugin:" + id
-	writePluginAuth(t, map[string]any{id: map[string]any{
-		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "email": user,
-	}})
-	plugin.UseCached([]plugin.Provider{{
-		ID: id, Name: name, Spec: "@magpie-community/opencode-" + id + "-auth@1.0.0",
-		Usage: true, SignedIn: true,
-		Accounts: []plugin.Account{{Key: id, Type: "oauth", AccountID: user}},
-	}})
-	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
-		"plugins": []map[string]any{{"spec": "@magpie-community/opencode-" + id + "-auth@1.0.0"}},
-	})
-	t.Cleanup(func() { plugin.UseCached(nil) })
-	saveLogins(t, savedLogin{Agent: agent, User: user, Home: id, On: true})
 }
 
 func cardQuota(agent string, used float64) SubscriptionQuota {

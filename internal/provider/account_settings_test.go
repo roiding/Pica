@@ -16,10 +16,7 @@ import (
 // written but never read back, so the next Save cleared them).
 func TestAccountSettingsKept(t *testing.T) {
 	id := "settings-relay"
-	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Settings Relay", Chat: "https://settings.example/v1", Key: "sk-settings", Account: &Account{User: "me@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, id, "Settings Relay", "me@example.com")
 	{
 		p, err := Find(id)
 		if err != nil {

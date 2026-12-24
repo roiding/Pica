@@ -23,7 +23,7 @@ const backoffDecisionID = "fetch-backoff-decisions"
 // An ask that waits on the answer (start-up's, the terminal's) still asks
 // after newFetchRetry, and a list that comes resets the count.
 func TestFetchNewBacksOffInBackground(t *testing.T) {
-	isolate(t)
+	claudeHome(t)
 	resetDecisionListState(t, backoffDecisionID)
 
 	var asked atomic.Int32
@@ -96,7 +96,7 @@ func TestFetchNewBacksOffInBackground(t *testing.T) {
 		t.Fatalf("after 40 failures: blocking wait %s, want %s", w, newFetchRetry)
 	}
 	reason := strings.Count(logged.String(), "this client is no longer supported")
-	if n := strings.Count(logged.String(), backoffDecisionID+".decisions:"); n != 1 || reason != 1 {
+	if n := strings.Count(logged.String(), backoffDecisionID+": GET "); n != 1 || reason != 1 {
 		t.Fatalf("the same reason logged %d times, want once:\n%s", n, logged.String())
 	}
 

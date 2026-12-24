@@ -410,7 +410,7 @@ func TestAllReadsNoSettingsPerLookWhileHeld(t *testing.T) {
 	accounts := 0
 	for _, p := range All() {
 		if p.Account != nil {
-			accounts++
+			accounts += len(p.AccountsOn())
 		}
 	}
 	if accounts < 2 {

@@ -109,12 +109,13 @@ func TestPicaPluginPeakNoHardcodedFallback(t *testing.T) {
 		t.Fatalf("removed non-plugin deepseek = %q", got)
 	}
 	// A plugin can publish its metadata through the cached plugin list too.
-	pp := plugin.Provider{ID: "cachedpeak", Models: []plugin.Model{{
+	const spec = "@magpie-community/opencode-cachedpeak-auth"
+	pp := plugin.Provider{ID: "cachedpeak", Spec: spec, Models: []plugin.Model{{
 		ID: "m", Cost: &plugin.Cost{Input: 1, Output: 2}, Peak: picaPeakSchedule(),
 	}}}
 	isolate(t)
 	writeFile(t, filepath.Join(settings.Dir(), "plugins.json"), map[string]any{
-		"plugins": []map[string]any{{"spec": "@magpie-community/opencode-cachedpeak-auth"}},
+		"plugins": []map[string]any{{"spec": spec}},
 	})
 	plugin.UseCached([]plugin.Provider{pp})
 	t.Cleanup(func() { plugin.UseCached(nil) })

@@ -12,10 +12,7 @@ import (
 // the accounts All gives carry it, as the gateway routes them.
 func TestSetAccountWeight(t *testing.T) {
 	const id = "weighted-relay"
-	isolate(t)
-	if err := Save(Provider{ID: id, Name: "Weighted Relay", Chat: "https://weighted.example/v1", Key: "sk-weighted", Account: &Account{User: "me@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
+	accountFixture(t, id, "Weighted Relay", "me@example.com")
 	if err := SetAccountWeight(id, "Me@Example.com", 4); err != nil {
 		t.Fatal(err)
 	}

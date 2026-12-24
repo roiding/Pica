@@ -46,11 +46,12 @@ func TestPriceRateOK(t *testing.T) {
 // kept only an account's picks and limits, and withPicks read none back,
 // so the editor's Save wrote nothing and the field came back empty.
 func TestAccountPriceRateKept(t *testing.T) {
-	signIn(t)
+	const id = "rates-test"
+	accountFixture(t, id, "Rates", "me@example.com")
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
 	priceCatalog(t)
-	for _, id := range []string{"codex", "copilot"} {
+	{
 		before, ok := EffectivePrice(id, "sol")
 		if !ok {
 			t.Fatalf("%s: sol has no price", id)

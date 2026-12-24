@@ -36,10 +36,8 @@ func writeFile(t *testing.T, path string, v any) {
 	}
 }
 
-// accountFixture is a plugin-backed signed-in account for switch and
-// plugin-specific account contracts; it keeps the tests off the host and
-// network. General settings tests use a normal provider so Save keeps
-// what they set.
+// accountFixture gives Find a signed-in plugin account without a host or
+// network. An endpoint saved with a key would be a relay on the next read.
 func accountFixture(t *testing.T, id, name, user string) {
 	t.Helper()
 	isolate(t)
@@ -60,7 +58,7 @@ func accountFixture(t *testing.T, id, name, user string) {
 	}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	writePluginAuth(t, map[string]any{id: map[string]any{
-		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "email": user,
+		"type": "oauth", "refresh": "r-" + id, "access": "a-" + id, "expires": 9e15, "accountId": user,
 	}})
 	saveLogins(t, savedLogin{Agent: "plugin:" + id, User: user, Home: id, On: true})
 }
