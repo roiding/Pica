@@ -118,7 +118,7 @@ func TestTUIAsksAgainForAMissingList(t *testing.T) {
 	if err := os.Remove(down); err != nil {
 		t.Fatal(err)
 	}
-	provider.ForgetAccounts() // the minute FetchNew waits after a failure
+		provider.ForgetAccounts() // clear the failed account's model-list backoff
 	m, again := runModelsCmd(m, retry, false)
 	m.pk.input.SetValue("gpt-6-luna")
 	m.pk.refilter()
