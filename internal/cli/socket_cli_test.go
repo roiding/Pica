@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,34 +37,28 @@ func TestProviderSetSocket(t *testing.T) {
 	}
 }
 
-// #9074: the CLI keeps ChatGPT's socket= in providers.json, the gateway
-// takes it for a turn to the Codex backend, and a provider with no socket
-// is refused a mode that would turn one on before anything is saved (off
-// stays allowed for every provider, as it turns nothing on)
-func TestProviderSetCodexSocketEntry(t *testing.T) {
+// The CLI keeps a Responses provider's socket choice across reloads. A
+// rejected choice on a Chat-only provider must not change providers.json.
+func TestProviderSetResponsesSocketEntry(t *testing.T) {
 	groupsHome(t)
-	dir := filepath.Join(os.Getenv("HOME"), ".codex")
-	t.Setenv("CODEX_HOME", dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"socket-test","account_id":"acct-socket"}}`), 0o600); err != nil {
+	const base = "https://api.openai.com/v1"
+	if err := provider.Save(provider.Provider{ID: "responses-test", Name: "Responses", Key: "k", Responses: base}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
 		value, want  string
 		socket, shun bool
 	}{{"off", "off", false, false}, {"auto", "auto", true, true}, {"on", "on", true, false}, {"default", "", true, true}} {
-		out, err := runOut(t, "provider", "set", "codex", "socket="+c.value)
+		out, err := runOut(t, "provider", "set", "responses-test", "socket="+c.value)
 		if err != nil {
 			t.Errorf("socket=%s: %v (%s)", c.value, err, out)
 			continue
 		}
-		p, err := provider.Find("codex")
+		p, err := provider.Find("responses-test")
 		if err != nil || p.Socket != c.want {
 			t.Errorf("socket=%s was not kept after reload: %+v %v", c.value, p, err)
 		}
-		req, err := http.NewRequestWithContext(p.Via(context.Background()), "POST", provider.CodexBase+"/responses", nil)
+		req, err := http.NewRequestWithContext(p.Via(context.Background()), "POST", base+"/responses", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +66,7 @@ func TestProviderSetCodexSocketEntry(t *testing.T) {
 			t.Errorf("socket=%s: transport %v, shun %v, want %v and %v", c.value, socket, shun, c.socket, c.shun)
 		}
 		if provider.SocketRelay(req) {
-			t.Errorf("socket=%s: ChatGPT was treated as a relay", c.value)
+			t.Errorf("socket=%s: OpenAI was treated as a relay", c.value)
 		}
 		b, err := os.ReadFile(provider.Path())
 		if err != nil || c.want != "" && !strings.Contains(string(b), `"socket": "`+c.want+`"`) || c.want == "" && strings.Contains(string(b), `"socket"`) {

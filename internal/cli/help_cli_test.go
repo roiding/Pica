@@ -216,6 +216,10 @@ func TestHelpOnEveryCommandDoesNothing(t *testing.T) {
 // dispatch, and unknown flags are refused before dispatch; none writes.
 func TestRetiredSnowCommandsAreRefused(t *testing.T) {
 	root := helpHome(t)
+	// Settle Pica's own first-run files before snapshotting the entire home.
+	if _, err := runOut(t, "groups"); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("SNOW_CONFIG_DIR", "")
 	dir := filepath.Join(os.Getenv("HOME"), ".snow")
 	os.MkdirAll(filepath.Join(dir, "profiles"), 0o755)

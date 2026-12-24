@@ -166,11 +166,11 @@ func TestLibraryInstructionsExtraUnknownAgent(t *testing.T) {
 func TestLibraryInstructionsExtraTwinGoesToOwner(t *testing.T) {
 	projectSandbox(t)
 	h := os.Getenv("HOME")
-	p := filepath.Join(h, ".claude", "cc-haha", "providers.json")
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	p := filepath.Join(h, ".claude", "CLAUDE.md")
+	if err := os.WriteFile(p, []byte("My instructions"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(`{"schemaVersion": 11, "activeId": null, "providers": []}`), 0o644); err != nil {
+	if err := os.Link(p, filepath.Join(h, ".codex", "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
 	r := instrRowOf(t, "claude")

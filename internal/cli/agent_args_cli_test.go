@@ -159,12 +159,12 @@ func TestAgentFieldNameShowsIt(t *testing.T) {
 	codexOnAdvanced(t)
 	before = homeFiles(t)
 	for _, c := range []struct{ args, want string }{
-		{"codex subagent effort", `"subagent effort" is one field of Codex's: magpie codex subagent_effort shows it`},
-		{"codex subagents Effort", `"subagent effort" is one field of Codex's: magpie codex subagent_effort shows it`},
-		{"codex model effort", `"effort" is a field of Codex's, not a value for its model: magpie codex effort shows it`},
-		{"codex model Effort", `"Effort" is a field of Codex's, not a value for its model: magpie codex effort shows it`},
-		{"codex effort model", `"model" is a field of Codex's, not a value for its effort: magpie codex model shows it`},
-		{"codex model sign-in", `"sign-in" is a field of Codex's, not a value for its model: magpie codex login shows it`},
+		{"codex subagent effort", `"subagent effort" is one field of Codex's: pica codex subagent_effort shows it`},
+		{"codex subagents Effort", `"subagent effort" is one field of Codex's: pica codex subagent_effort shows it`},
+		{"codex model effort", `"effort" is a field of Codex's, not a value for its model: pica codex effort shows it`},
+		{"codex model Effort", `"Effort" is a field of Codex's, not a value for its model: pica codex effort shows it`},
+		{"codex effort model", `"model" is a field of Codex's, not a value for its effort: pica codex model shows it`},
+		{"codex model sign-in", `"sign-in" is a field of Codex's, not a value for its model: pica codex login shows it`},
 	} {
 		args := strings.Fields(c.args)
 		out, err := printed(t, func() error { return run(args) })
