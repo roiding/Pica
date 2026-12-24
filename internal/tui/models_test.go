@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -17,34 +19,46 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// fakeProvider adds a provider whose models are listed by a server of the
-// test's own. While down is there, the list fails, as with no network.
-func fakeProvider(t *testing.T, h string) (down string) {
+// fakeCodex signs a ChatGPT account in to Codex, its models listed by a
+// server of the test's own the way ChatGPT's backend answers. While down is
+// there, the list fails, as with no network.
+func fakeCodex(t *testing.T, h string) (down string) {
 	t.Helper()
-	down = filepath.Join(h, "provider-down")
+	down = filepath.Join(h, "codex-down")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := os.Stat(down); err == nil || r.URL.Path != "/v1/models" {
+		if _, err := os.Stat(down); err == nil || r.URL.Path != "/backend-api/codex/models" {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		var data []map[string]any
-		for _, id := range []string{"old-model", "gpt-6-luna"} {
-			data = append(data, map[string]any{"id": id, "object": "model", "display_name": id})
+		var ms []map[string]any
+		for i, id := range []string{"gpt-5.5", "gpt-6-luna"} {
+			ms = append(ms, map[string]any{"slug": id, "display_name": id, "visibility": "list", "priority": i + 1})
 		}
-		json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
+		b, _ := json.Marshal(map[string]any{"models": ms})
+		w.Write(b)
 	}))
-	t.Cleanup(srv.Close)
-	if err := provider.Save(provider.Provider{
-		ID:     "sub",
-		Name:   "Sub",
-		Key:    "k",
-		Chat:   srv.URL + "/v1",
-		Models: []string{"old-model"},
-	}); err != nil {
-		t.Fatal(err)
+	old := provider.CodexBase
+	provider.CodexBase = srv.URL + "/backend-api/codex"
+	jwt := func(claims map[string]any) string {
+		b, _ := json.Marshal(claims)
+		return "e30." + base64.RawURLEncoding.EncodeToString(b) + ".sig"
 	}
-	// FetchNew's backoff is process-wide, so this home needs its own state too.
+	b, _ := json.Marshal(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
+		"id_token": jwt(map[string]any{"email": "me@example.com",
+			"https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "pro", "chatgpt_account_id": "acct-1"}}),
+		"access_token":  jwt(map[string]any{"exp": float64(time.Now().Add(24 * time.Hour).Unix())}),
+		"refresh_token": "r", "account_id": "acct-1",
+	}})
+	write(t, filepath.Join(h, ".codex", "auth.json"), string(b))
 	provider.ForgetAccounts()
+	t.Cleanup(func() {
+		provider.CodexBase = old
+		srv.Close()
+		provider.ForgetAccounts()
+	})
+	if p, err := provider.Find("codex"); err != nil || p.Account == nil || !p.Ready() {
+		t.Fatalf("the ChatGPT account isn't signed in: %v", err)
+	}
 	// a cold models.dev sync answered here: no test request leaves this
 	// process
 	client := http.DefaultClient
@@ -53,35 +67,35 @@ func fakeProvider(t *testing.T, h string) (down string) {
 	return down
 }
 
-// A provider's list exists only at its vendor: the terminal asks for it at
-// start and fills a model picker opened before it came, keeping the filter
-// and the model on its cursor.
-func TestTUIFetchesAProvidersModelsIntoOpenPickers(t *testing.T) {
+// A subscription's list exists only at its vendor: the terminal asks for it
+// at start and fills a model picker opened before it came, with no m on the
+// Providers page (#1789, reyoung: Routing offered cursor/auto alone, from
+// Cursor's built-in, since retired; Codex's ChatGPT account stands in).
+func TestTUIFetchesSubscriptionModels(t *testing.T) {
 	for _, view := range []string{"routing", "routing with catalog sync", "routing with catalog sync last", "provider", "classifier", "agent"} {
 		t.Run(view, func(t *testing.T) {
-			h := home(t)
-			down := fakeProvider(t, h)
-			write(t, down, "")
+			fakeCodex(t, home(t))
 			m := model{w: 120, h: 40, syncing: strings.Contains(view, "sync")}
 			init := m.Init()
 			m, want := openModelPicker(t, m, view)
-			m = typeIn(m, "old")
+			m = typeIn(m, "gpt-5.5")
+			// the list fetched adds codex/gpt-5.5 under this filter: the
+			// model on the cursor stays, not its row
+			// (Codex's own picker has none before its list: nothing to hold)
 			selected, _ := m.pk.choice()
-			if selected == "" {
-				t.Fatalf("no model on the cursor before the list came\n%s", m.View())
+			if selected == "" && view != "provider" {
+				t.Fatalf("no GPT-5.5 in the picker\n%s", m.View())
 			}
-			if err := os.Remove(down); err != nil {
-				t.Fatal(err)
-			}
-			provider.ForgetAccounts() // the minute FetchNew waits after a failure
 			m, _ = runModelsCmd(m, init, strings.HasSuffix(view, "last"))
-			if got, _ := m.pk.choice(); got != selected || m.pk.input.Value() != "old" || m.mode != modePick {
+			if got, _ := m.pk.choice(); selected != "" && got != selected || m.pk.input.Value() != "gpt-5.5" || m.mode != modePick {
 				t.Fatalf("the list arriving changed the open picker: choice %q, filter %q, mode %v", got, m.pk.input.Value(), m.mode)
 			}
 			m.pk.input.SetValue("gpt-6-luna")
 			m.pk.refilter()
+			// a row of the list, not the typed text a picker that takes a
+			// value of one's own hands back when no row matches
 			if got, _ := m.pk.choice(); got != want || len(m.pk.match) == 0 {
-				t.Fatalf("the picker hasn't the provider's listed model: got %q, want %q\n%s", got, want, m.View())
+				t.Fatalf("the picker hasn't Codex's listed model: got %q, want %q\n%s", got, want, m.View())
 			}
 		})
 	}
@@ -90,8 +104,7 @@ func TestTUIFetchesAProvidersModelsIntoOpenPickers(t *testing.T) {
 // A list that couldn't be had at start (no network yet) is asked for again
 // while the terminal stays open, not only after a restart.
 func TestTUIAsksAgainForAMissingList(t *testing.T) {
-	h := home(t)
-	down := fakeProvider(t, h)
+	down := fakeCodex(t, home(t))
 	write(t, down, "")
 	old := modelsRetry
 	modelsRetry = 0
@@ -100,7 +113,7 @@ func TestTUIAsksAgainForAMissingList(t *testing.T) {
 	m, _ := openModelPicker(t, model{w: 120, h: 40}, "routing")
 	m, retry := runModelsCmd(m, m.Init(), false)
 	if retry == nil {
-		t.Fatal("the provider's list failed and nothing asks for it again")
+		t.Fatal("Codex's list failed and nothing asks for it again")
 	}
 	if err := os.Remove(down); err != nil {
 		t.Fatal(err)
@@ -109,7 +122,7 @@ func TestTUIAsksAgainForAMissingList(t *testing.T) {
 	m, again := runModelsCmd(m, retry, false)
 	m.pk.input.SetValue("gpt-6-luna")
 	m.pk.refilter()
-	if got, _ := m.pk.choice(); got != "sub/gpt-6-luna" {
+	if got, _ := m.pk.choice(); got != "codex/gpt-6-luna" {
 		t.Fatalf("asked again, still no gpt-6-luna: %q\n%s", got, m.View())
 	}
 	if again != nil {
@@ -118,7 +131,7 @@ func TestTUIAsksAgainForAMissingList(t *testing.T) {
 }
 
 // openModelPicker opens one of the terminal's four pickers of models, and
-// says what the provider's gpt-6-luna is called in it.
+// says what Codex's gpt-6-luna is called in it.
 func openModelPicker(t *testing.T, m model, view string) (model, string) {
 	t.Helper()
 	switch view {
@@ -126,11 +139,11 @@ func openModelPicker(t *testing.T, m model, view string) (model, string) {
 		m.page = pageProviders
 		m.reloadProviders()
 		for i, p := range m.provs {
-			if p.ID == "sub" {
+			if p.ID == "codex" {
 				m.prow = i
 			}
 		}
-		m.openProviderModels("sub")
+		m.openProviderModels("codex")
 		return m, "gpt-6-luna"
 	case "classifier":
 		m.page = pageGroups
@@ -143,12 +156,15 @@ func openModelPicker(t *testing.T, m model, view string) (model, string) {
 		m.agents = []*agent.Agent{a}
 		m.reload()
 		m.openFieldPicker()
-		return m, "sub/gpt-6-luna"
+		// Codex has no list of its own here (no models_cache.json), so the
+		// models magpie serves on its ChatGPT account are offered via magpie
+		// (codexViaMagpieFor)
+		return m, "codex/gpt-6-luna"
 	default:
 		m.page = pageGroups
 		m.openMemberPicker(pickMsg{newGroup: "Test"})
 	}
-	return m, "sub/gpt-6-luna"
+	return m, "codex/gpt-6-luna"
 }
 
 // runModelsCmd runs what Init or a retry returned and hands its messages to
