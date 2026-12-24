@@ -24,7 +24,6 @@ func TestPicaKeySlotsQueueCancelAndNoQueue(t *testing.T) {
 	v := &slowVendor{release: map[string]chan struct{}{}, quit: make(chan struct{})}
 	up := httptest.NewServer(v)
 	t.Cleanup(up.Close)
-	t.Cleanup(func() { close(v.quit) })
 	if err := provider.Save(provider.Provider{ID: "pica-slow", Name: "Pica Slow", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +38,9 @@ func TestPicaKeySlotsQueueCancelAndNoQueue(t *testing.T) {
 		lanGuard(s.Handler()).ServeHTTP(w, r)
 	}))
 	t.Cleanup(gw.Close)
+	// A failed assertion must release vendor handlers before Server.Close waits
+	// for their streams to finish.
+	t.Cleanup(func() { close(v.quit) })
 	lane := func() Lane { return s.KeyLanes()[team.ID] }
 
 	type reply struct {
@@ -121,6 +123,11 @@ func TestPicaKeySlotsQueueCancelAndNoQueue(t *testing.T) {
 	}
 	send(context.Background(), secrets[0], "held")
 	within(t, "held at the vendor", func() bool { return slices.Contains(v.seen(), "held") })
+	send(context.Background(), secrets[0], "held-second")
+	within(t, "second slot at the vendor", func() bool { return slices.Contains(v.seen(), "held-second") })
+	if l := lane(); l.Busy != 2 || l.Waiting != 0 {
+		t.Fatalf("full no-queue lane = %+v, want two out and none waiting", l)
+	}
 	send(context.Background(), secrets[0], "over")
 	select {
 	case r := <-replies:
@@ -130,8 +137,8 @@ func TestPicaKeySlotsQueueCancelAndNoQueue(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatalf("an over-limit request queued: lane %+v", lane())
 	}
-	if l := lane(); l.Waiting != 0 || l.Busy != 1 {
-		t.Fatalf("no-queue lane = %+v, want none waiting", l)
+	if l := lane(); l.Waiting != 0 || l.Busy != 2 {
+		t.Fatalf("no-queue lane = %+v, want two out and none waiting", l)
 	}
 	if slices.Contains(v.seen(), "over") {
 		t.Fatalf("a no-queue refusal reached the vendor: %v", v.seen())
@@ -139,6 +146,10 @@ func TestPicaKeySlotsQueueCancelAndNoQueue(t *testing.T) {
 	close(v.gate("held"))
 	if r := <-replies; r.tag != "held" || r.err != nil {
 		t.Fatalf("held = %+v", r)
+	}
+	close(v.gate("held-second"))
+	if r := <-replies; r.tag != "held-second" || r.err != nil {
+		t.Fatalf("held-second = %+v", r)
 	}
 	within(t, "every key slot back after no-queue", func() bool { return len(s.KeyLanes()) == 0 })
 }
