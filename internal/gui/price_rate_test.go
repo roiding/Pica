@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,26 +39,23 @@ func TestPriceRateOf(t *testing.T) {
 	}
 }
 
-// The Codex editor's Save, as the GUI posts it, keeps its Price rate and
-// /api/providers gives it back (PaulT on Discord, v0.1.1805: Codex's 价格倍率
-// couldn't be saved). A signed-in account's save kept its picks and
-// limits only, so the rate was written away and the field came back empty.
+// The plugin account editor's price rate survives a save and reload.
 func TestAccountSaveKeepsPriceRate(t *testing.T) {
-	home := sandboxHome(t)
-	codexHome := filepath.Join(home, ".codex")
-	t.Setenv("CODEX_HOME", codexHome)
-	jwt := func(c any) string {
-		b, _ := json.Marshal(c)
-		return "e30." + base64.RawURLEncoding.EncodeToString(b) + ".sig"
-	}
-	auth, _ := json.Marshal(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":     jwt(map[string]any{"email": "a@x.y", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "plus", "chatgpt_account_id": "acc"}}),
-		"access_token": jwt(map[string]any{"exp": time.Now().Add(24 * time.Hour).Unix()}), "refresh_token": "r", "account_id": "acc"}})
-	if err := os.MkdirAll(codexHome, 0o700); err != nil {
+	sandboxHome(t)
+	const spec = "price-fixture"
+	if err := os.MkdirAll(filepath.Dir(plugin.AuthPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), auth, 0o600); err != nil {
+	if err := os.WriteFile(plugin.ListPath(), []byte(`{"plugins":[{"spec":"price-fixture"}]}`), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.WriteFile(plugin.AuthPath(), []byte(`{"rates":{"type":"api","key":"dummy-price"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plugin.UseCached([]plugin.Provider{{ID: "rates", Name: "Rates", Spec: spec, Models: []plugin.Model{{ID: "test-model"}}}})
+	t.Cleanup(func() { plugin.UseCached(nil) })
+	if p, err := provider.Find("rates"); err != nil || !p.IsPlugin() {
+		t.Fatalf("plugin fixture: %+v, %v", p, err)
 	}
 	mux := http.NewServeMux()
 	providerRoutes(mux, nil)
@@ -76,18 +73,18 @@ func TestAccountSaveKeepsPriceRate(t *testing.T) {
 			t.Fatalf("%v: %s", err, w.Body)
 		}
 		for _, p := range got.Providers {
-			if p.ID == "codex" {
+			if p.ID == "rates" {
 				return p.PriceRate
 			}
 		}
-		return "no codex"
+		return "no rates"
 	}
 	for _, c := range []struct {
 		send string
 		want float64
 	}{{"0.8", 0.8}, {"1.5", 1.5}, {"null", 0}} {
 		w := httptest.NewRecorder()
-		body := `{"id":"codex","models":[],"noModels":false,"unlisted":false,"fallback":[],"contexts":{},"outputs":{},"compacts":{},"proxy":"","accountProxies":{},"maxConcurrency":null,"queueLimit":0,"queueWait":0,"maxRPM":0,"priceRate":` + c.send + `,"modelPrefs":{},"pinUpstream":false}`
+		body := `{"id":"rates","models":[],"noModels":false,"unlisted":false,"fallback":[],"contexts":{},"outputs":{},"compacts":{},"proxy":"","accountProxies":{},"maxConcurrency":null,"queueLimit":0,"queueWait":0,"maxRPM":0,"priceRate":` + c.send + `,"modelPrefs":{},"pinUpstream":false}`
 		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/provider/save", strings.NewReader(body)))
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", c.send, w.Code, w.Body)

@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -80,38 +79,21 @@ func TestProviderSaveSocket(t *testing.T) {
 	}
 }
 
-func TestProviderSaveCodexSocketEntry(t *testing.T) {
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"models":[]}`))
-	}))
-	t.Cleanup(up.Close)
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	dir := filepath.Join(home, ".codex")
-	t.Setenv("CODEX_HOME", dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"socket-test","account_id":"acct-socket"}}`), 0o600); err != nil {
+func TestProviderSaveResponsesSocketEntry(t *testing.T) {
+	sandboxHome(t)
+	if err := provider.Save(provider.Provider{ID: "socket-test", Name: "Socket", Responses: "https://relay.example/v1", Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	providerRoutes(mux, nil)
 	for _, c := range []struct{ value, want string }{{`"off"`, "off"}, {`null`, "off"}, {`"auto"`, "auto"}, {`"on"`, "on"}, {`"default"`, ""}} {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/provider/save", strings.NewReader(`{"id":"codex","from":"codex","socket":`+c.value+`}`)))
+		mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/provider/save", strings.NewReader(`{"id":"socket-test","from":"socket-test","name":"Socket","responses":"https://relay.example/v1","socket":`+c.value+`}`)))
 		if w.Code != 200 {
 			t.Errorf("socket=%s: %d %s", c.value, w.Code, w.Body.String())
 			continue
 		}
-		p, err := provider.Find("codex")
+		p, err := provider.Find("socket-test")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +102,7 @@ func TestProviderSaveCodexSocketEntry(t *testing.T) {
 		}
 	}
 	for _, body := range []string{
-		`{"id":"codex","from":"codex","socket":"sometimes"}`,
+		`{"id":"socket-test","from":"socket-test","name":"Socket","responses":"https://relay.example/v1","socket":"sometimes"}`,
 	} {
 		before, err := os.ReadFile(provider.Path())
 		if err != nil {
