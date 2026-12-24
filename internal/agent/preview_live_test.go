@@ -48,8 +48,8 @@ func TestPreviewLeavesARunningMem(t *testing.T) {
 	f.mu.Unlock()
 
 	err := DryRun("nowledge-mem")
-	if err != nil && strings.Contains(err.Error(), "unknown agent") {
-		t.Fatal(err) // the dry run has to have found Mem to mean anything
+	if err == nil || !strings.Contains(err.Error(), "unknown agent") {
+		t.Fatalf("preview offered a retired client: %v", err)
 	}
 	disconnectDryRun.Store(false)
 	f.mu.Lock()

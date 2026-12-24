@@ -32,6 +32,7 @@ func fakeMagpieAt(t *testing.T, answers map[string]bool) func() []string {
 	var mu sync.Mutex
 	var asked []string
 	was, wasProbe := magpieAt, magpieProbe
+	reachForget()
 	magpieProbe = func(base string) bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -403,7 +404,7 @@ func TestCodexSignedInBehindReverseProxy(t *testing.T) {
 // forwards to the gateway). Once magpie has answered there, picking a
 // model in magpie keeps the proxy (it wrote 127.0.0.1:3425 back, bypassing
 // the proxy the company requires), as does Reconnect, which isn't offered,
-// and the sync. A relay there is magpie's to point away from on a pick.
+// and the sync. If the proxy stops reaching Pica, a pick leaves it alone.
 func TestClaudeBehindLocalProxyKeepsIt(t *testing.T) {
 	home, path := claudeSettings(t, `{}`)
 	saveDeepseek(t)
@@ -447,16 +448,17 @@ func TestClaudeBehindLocalProxyKeepsIt(t *testing.T) {
 		t.Fatalf("the sync wrote %s", u)
 	}
 
-	// a relay there, not magpie: told, and a pick puts magpie back
+	// The key alone cannot prove the proxy still reaches this gateway.
 	fakeMagpieAt(t, map[string]bool{})
 	if d := cl.Drift(); d == nil || d.Kind != "unwired" {
 		t.Fatalf("a relay: %+v", d)
 	}
-	if err := cl.Apply("model", "deepseek/pro"); err != nil {
-		t.Fatal(err)
+	before := readFile(path)
+	if err := cl.Apply("model", "deepseek/pro"); !foreignOwned(err) {
+		t.Fatalf("pick at an unverified proxy: %v", err)
 	}
-	if u := url(); u != gateway.URL() {
-		t.Fatalf("a pick at a relay left %s", u)
+	if readFile(path) != before {
+		t.Fatal("a pick rewrote the unverified proxy")
 	}
 }
 

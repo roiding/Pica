@@ -310,6 +310,11 @@ func probedNow(key string, probe func() bool) bool {
 	if !a.at.IsZero() && time.Since(a.at) <= reachAge {
 		return a.ok
 	}
+	return probeAndRemember(key, probe)
+}
+
+// Store a fresh ownership check for the adapter that follows the check.
+func probeAndRemember(key string, probe func() bool) bool {
 	ok := probe()
 	reach.Lock()
 	if reach.m == nil {

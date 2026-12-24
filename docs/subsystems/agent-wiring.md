@@ -56,6 +56,8 @@ any adapter-declared `OwnershipFiles`, and the supported sibling settings or
 model files. For Gemini CLI, the declared sibling .env holds the gateway
 base URL and key. A port change recognizes Pica's saved endpoint, and
 Disconnect restores the prior base URL and key while preserving later edits.
+A proxy must answer the gateway's ownership probe before Pica rewrites its
+client configuration; the adapter reuses that probe result for the write.
 Foreign-owner scans omit adapter-owned sibling profiles so one
 Hermes profile cannot make another look foreign. Ownership refusals happen
 before client writes; a failure after an adapter starts writing may leave its

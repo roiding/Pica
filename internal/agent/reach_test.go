@@ -242,10 +242,11 @@ func TestKeptAddressMovedWithWSL(t *testing.T) {
 	if d := driftSettled(t, cx); d == nil || d.Kind != "unreachable" || d.Move != "" {
 		t.Fatalf("drift %+v", d)
 	}
-	if err := cx.Reapply(); err != nil {
-		t.Fatal(err)
+	before := read()
+	if err := cx.Reapply(); !foreignOwned(err) {
+		t.Fatalf("reapply to an unknown forward: %v", err)
 	}
-	if cfg := read(); !strings.Contains(cfg, "10.0.0.7") {
+	if cfg := read(); cfg != before {
 		t.Fatalf("the user's address was changed:\n%s", cfg)
 	}
 }

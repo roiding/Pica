@@ -2696,7 +2696,7 @@ func endpointIsProxiedPica(endpoint string, entry agentOwnership) bool {
 			}
 			yes, checked := probed[base]
 			if !checked {
-				yes = magpieProbe(base)
+				yes = probedNow("magpie "+base, func() bool { return magpieProbe(base) })
 				probed[base] = yes
 			}
 			if yes {

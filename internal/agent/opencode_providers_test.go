@@ -63,15 +63,15 @@ func thinkCatalog(t *testing.T) {
 // openChamberSaved does to the OpenCode config at path what OpenChamber's
 // form does to a provider it saves (config-v2.js, writeSectionEntry): the
 // one under provider goes, and the block under providers is the form's,
-// from before think/new: a stale baseURL and key, a header and a setting
+// from before think/new: a stale key, a header and a setting
 // of the user's own, magpie's variants (some of levels deep no longer has,
 // one in OpenChamber's split), one the user wrote over and one of their
 // own, a modelID, as #3883's block has, and a model the catalog no longer
 // has.
 func openChamberSaved(t *testing.T, path string) {
 	t.Helper()
-	const stale = `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible",
-		"settings":{"baseURL":"http://127.0.0.1:1/v1","apiKey":"old","timeout":600000},
+	stale := `{"name":"magpie","package":"aisdk:@ai-sdk/openai-compatible",
+		"settings":{"baseURL":"` + gatewayV1() + `","apiKey":"old","timeout":600000},
 		"headers":{"X-Mine":"1"},
 		"models":{
 			"think/deep":{"modelID":"think/deep","name":"Deep (old)","variants":[

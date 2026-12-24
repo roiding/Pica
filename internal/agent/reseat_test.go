@@ -310,6 +310,7 @@ func TestReseatKeepsEveryAgentConnected(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			home, _ := codexHome(t, "", "")
+			onPath(t, "gemini") // Gemini CLI is detected by its executable alone.
 			managed := claudeManaged
 			claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 			t.Cleanup(func() { claudeManaged = managed })

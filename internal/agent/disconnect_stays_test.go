@@ -172,9 +172,8 @@ func TestCodexDisconnectStaysWithAccountsOn(t *testing.T) {
 	}
 }
 
-// On magpie API, Codex's own model served on its ChatGPT account (#701's
-// config): Sync wires a Codex left unwired so, but not one the user
-// disconnected.
+// API mode alone does not turn Codex's native login into a provider.
+// Connect a configured model and check that Disconnect survives a sync.
 func TestCodexAPIDisconnectStays(t *testing.T) {
 	home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, "model = \"gpt-a\"\n")
 	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"), []byte(`{"models":[{"slug":"gpt-a","display_name":"A","priority":1}]}`), 0o644)
@@ -182,8 +181,14 @@ func TestCodexAPIDisconnectStays(t *testing.T) {
 	if err := cx.Field("login").Set("api"); err != nil {
 		t.Fatal(err)
 	}
+	if cx.Wired() {
+		t.Fatalf("a local account wired a native model: %s", read())
+	}
+	if err := cx.Pick("model", "fake/m1"); err != nil {
+		t.Fatal(err)
+	}
 	if !cx.Wired() {
-		t.Fatalf("magpie API not wired:\n%s", read())
+		t.Fatalf("Pica API not wired:\n%s", read())
 	}
 	if err := cx.Disconnect(); err != nil {
 		t.Fatal(err)
