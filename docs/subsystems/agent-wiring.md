@@ -53,7 +53,10 @@ since their Connect/Apply/Disconnect also update ownership records and may
 write client files. Without ownership to record (a generated agent), the
 operation lock is a process lock only. The snapshot includes the main config,
 any adapter-declared `OwnershipFiles`, and the supported sibling settings or
-model files; foreign-owner scans omit adapter-owned sibling profiles so one
+model files. For Gemini CLI, the declared sibling .env holds the gateway
+base URL and key. A port change recognizes Pica's saved endpoint, and
+Disconnect restores the prior base URL and key while preserving later edits.
+Foreign-owner scans omit adapter-owned sibling profiles so one
 Hermes profile cannot make another look foreign. Ownership refusals happen
 before client writes; a failure after an adapter starts writing may leave its
 completed writes in place, which Pica rereads into ownership before returning
