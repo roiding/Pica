@@ -284,7 +284,7 @@ func addPluginState(ctx context.Context, s plugin.State, exact bool) (added []st
 		}
 		// An update choice only applies to an unpinned npm install. Exact
 		// backup sources stay pinned, as do local installs already pinned.
-		if err == nil && exact && !plugin.IsPath(got.Spec) && !plugin.IsGit(got.Spec) && !plugin.Pinned(e.Spec) && !plugin.Pinned(got.Spec) {
+		if err == nil && (exact || e.AutoUpdate != "") && !plugin.IsPath(got.Spec) && !plugin.IsGit(got.Spec) && !plugin.Pinned(e.Spec) && !plugin.Pinned(got.Spec) {
 			err = plugin.SetAutoUpdate(got.Spec, e.AutoUpdate)
 		}
 		if err != nil {

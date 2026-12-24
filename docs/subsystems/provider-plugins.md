@@ -153,6 +153,8 @@ and device-bound sign-ins have the restrictions in [Sync and backup](sync-backup
 A plugin already installed keeps its current files and version spec. A new
 plugin reinstalled from a backup uses the exact saved npm version and remains
 pinned; only an unpinned installed copy takes the backup's auto-update choice.
+The same rule applies when plugin state is added outside an exact restore: an
+explicit auto-update choice is kept for an unpinned npm installation.
 
 ## Compatibility and removed behavior
 
