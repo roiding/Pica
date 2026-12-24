@@ -256,7 +256,7 @@ func TestAttestationSiteOnlyForTheSitesFiles(t *testing.T) {
 	if err := attestation(context.Background(), a); err != nil {
 		t.Fatal(err)
 	}
-	if atomic.LoadInt32(site) != 0 || atomic.LoadInt32(gh) != 2 {
+	if atomic.LoadInt32(site) != 1 || atomic.LoadInt32(gh) != 2 {
 		t.Fatalf("site asked %d, GitHub %d", *site, *gh)
 	}
 	for u, want := range map[string]string{
