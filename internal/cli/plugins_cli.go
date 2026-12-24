@@ -557,9 +557,16 @@ func declaredSwitches(ctx context.Context, spec string, ask bool) []declaredSwit
 // pluginProvider is the plugins' provider named by OpenCode's id or
 // magpie's.
 func pluginProvider(ctx context.Context, name string) (plugin.Provider, error) {
-	ps, err := plugin.Providers(ctx)
+	list, err := plugin.ReadList()
 	if err != nil {
 		return plugin.Provider{}, err
+	}
+	var ps []plugin.Provider
+	if len(list.Plugins) > 0 {
+		ps, err = plugin.Providers(ctx)
+		if err != nil {
+			return plugin.Provider{}, err
+		}
 	}
 	for _, p := range ps {
 		if p.ID == name || provider.PluginID(p.ID) == name || strings.EqualFold(p.Name, name) {

@@ -223,6 +223,21 @@ func TestKnownFlagNeverSavedAsValue(t *testing.T) {
 	}
 }
 
+func TestUnknownAccountProviderDoesNotWrite(t *testing.T) {
+	root := helpHome(t)
+	if _, err := runOut(t, "groups"); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, root)
+	out, err := runOut(t, "accounts", "--json", "a@example.com")
+	if err == nil || !strings.Contains(err.Error(), "only plugins' accounts") || out != "" {
+		t.Fatalf("pica accounts --json a@example.com: %v %q", err, out)
+	}
+	if got := tree(t, root); !reflect.DeepEqual(got, before) {
+		t.Fatalf("an unknown account provider wrote under the home:\nbefore %v\nafter  %v", before, got)
+	}
+}
+
 // `pica provider add <preset> -` and `--stdin` read the key from stdin,
 // as `pica provider key <id> -` does: neither is saved as the key.
 func TestProviderAddReadsKeyFromStdin(t *testing.T) {
