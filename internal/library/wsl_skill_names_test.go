@@ -15,7 +15,7 @@ import (
 func TestWSLTwinsGetSkillNames(t *testing.T) {
 	sandbox(t)
 	root := t.TempDir()
-	h := filepath.Join(root, "home", "me")
+	_ = filepath.Join(root, "home", "me")
 	t.Cleanup(agent.FakeWSL(map[string]string{
 		"Ubuntu": "home:/home/me\nbin:gemini /usr/bin/gemini\ndir:.dsh\nbin:dsh /usr/bin/dsh\n",
 	}, map[string]string{"Ubuntu": root}))
