@@ -103,7 +103,6 @@ const (
    "state": {"id": "cc", "model": "claude-fable-5-2", "thinking": {"type": "effort", "effort": "medium"}}}}`
 )
 
-	t.Helper()
 // A model-catalog file of a version or surface not known here is not
 // taken as a catalog with no models.
 func TestClaudeCatalogUnknownShape(t *testing.T) {

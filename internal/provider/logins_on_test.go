@@ -161,7 +161,7 @@ func TestSubscriptionUsageEachAccount(t *testing.T) {
 	used := map[string]float64{"me@example.com": 12, "work@example.com": 97}
 	twoFakeCoAccounts(t, func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%v,"span":18000}]}`, used[r.Header.Get("X-Fake-Account")])
-	}))
+	})
 
 	var codex []SubscriptionQuota
 	for _, q := range fetchSubscriptionUsage(context.Background()) {
@@ -199,7 +199,7 @@ func TestLoginUsageSharedWithUsagePage(t *testing.T) {
 		mu.Unlock()
 		// each reading its own, so two are told apart
 		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%d,"span":18000}]}`, n.Add(1))
-	}))
+	})
 
 	for _, pageFirst := range []bool{false, true} {
 		loginUsageCache.Lock()
@@ -247,7 +247,7 @@ func TestLoginUsageReadOnceAtATime(t *testing.T) {
 		case <-r.Context().Done():
 		}
 		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%d,"span":18000}]}`, n)
-	}))
+	})
 	var released atomic.Bool
 	release := sync.OnceFunc(func() { released.Store(true); close(hold) })
 	t.Cleanup(release)
