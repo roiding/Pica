@@ -105,7 +105,7 @@ func TestToolsOffInTheEntry(t *testing.T) {
 	ok(t)(ServerTools("fs", nil))
 	for _, id := range agents {
 		tg := targetByID(id)
-		got, e := offIn(t, tg, "fs")
+		got, _ := offIn(t, tg, "fs")
 		if want := []string{"mine", "write_file"}; !slices.Equal(got, want) {
 			t.Errorf("%s: on again: %v, want %v", id, got, want)
 		}
