@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/filememo"
 )
+
 // mythosCatalogs puts models.dev's catalogs as they were on 10-27, cut to
 // Claude, where magpie keeps them: Claude Mythos 5.1 is in the anthropic
 // lab (models.json) and in no provider's list (api.json).
@@ -48,6 +49,7 @@ func claudeCodeState(t *testing.T, path, email string, options []map[string]any,
 		"additionalModelCostsCache":        costs,
 	})
 }
+
 // alone gets the lab's window, reply limit, name and thinking: an
 // Anthropic API key whose /v1/models has Claude Mythos 5.1.
 func TestAnthropicKeyGatedModelDescribed(t *testing.T) {
