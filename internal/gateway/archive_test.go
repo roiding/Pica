@@ -120,7 +120,7 @@ func TestArchiveOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = archivePost(t, s)
-	if e, _ := ArchiveError(); !strings.Contains(e, "request archive") {
+	if e, _ := ArchiveError(); !strings.Contains(e, dir) || rec.Code != http.StatusOK {
 		t.Errorf("failure not kept: %q, response %d", e, rec.Code)
 	}
 	if err := os.Remove(dir); err != nil {

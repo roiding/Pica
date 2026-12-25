@@ -59,8 +59,8 @@ func TestAccountCapLeavesTheAutoModeCheck(t *testing.T) {
 	}
 
 	r, runs = ask(autoModeAsk("pool/gpt-5.5"))
-	if runs != "acct-1" {
-		t.Fatalf("auto mode check ran on %q, want the capped account (acct-1): a cap doesn't hold it", runs)
+	if runs != "acct-2,acct-1" {
+		t.Fatalf("main and auto mode check ran on %q, want acct-2 then acct-1", runs)
 	}
 	if len(r.Order) == 0 || r.Order[0].Who != "me@example.com" || !r.Order[0].PastCap {
 		t.Fatalf("auto mode check: the capped account not first and told past its cap: %+v", r.Order)

@@ -54,6 +54,9 @@ func TestOpenRouterUpstreamPick(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := or.Fetch(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	providerRoutes(mux, nil)
 	do := func(method, path, body string, code int) string {
@@ -96,7 +99,7 @@ func TestOpenRouterUpstreamPick(t *testing.T) {
 	}
 	do("GET", "/api/openrouter/endpoints?provider=relay&model=deepseek/deepseek-chat-v3.1", "", 400)
 
-	const base = `"id":"openrouter","from":"openrouter","name":"OpenRouter","preset":"openrouter","key":""`
+	const base = `"id":"openrouter","from":"openrouter","name":"OpenRouter","preset":"openrouter","key":"","models":["deepseek/deepseek-chat-v3.1"]`
 	do("POST", "/api/provider/save", `{`+base+`,"modelPrefs":{"deepseek/deepseek-chat-v3.1":{"upstream":"deepinfra/fp4"}}}`, 200)
 	if got := upstreamOf(); got != "deepinfra/fp4" {
 		t.Fatalf("saved %q", got)

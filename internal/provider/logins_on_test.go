@@ -163,15 +163,22 @@ func TestSubscriptionUsageEachAccount(t *testing.T) {
 		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%v,"span":18000}]}`, used[r.Header.Get("X-Fake-Account")])
 	})
 
-	var codex []SubscriptionQuota
-	for _, q := range fetchSubscriptionUsage(context.Background()) {
+	if err := SwitchLogin("fakeco", "work@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	var cards []SubscriptionQuota
+	for _, q := range fetchSubscriptionUsage(t.Context()) {
 		if q.Provider == "fakeco" {
-			codex = append(codex, q)
+			cards = append(cards, q)
 		}
 	}
-	if len(codex) != 2 || codex[0].User != "work@example.com" || codex[0].Windows[0].Used != 97 ||
-		codex[1].User != "me@example.com" || codex[1].Windows[0].Used != 12 || codex[1].Name != "FakeCo" {
-		t.Fatalf("cards %+v", codex)
+	if len(cards) != 2 || cards[0].User != "work@example.com" || cards[1].User != "me@example.com" {
+		t.Fatalf("cards in active account order: %+v", cards)
+	}
+	for _, q := range cards {
+		if q.Name != "FakeCo" || len(q.Windows) != 1 || q.Windows[0].Used != used[q.User] {
+			t.Fatalf("card for %s: %+v", q.User, q)
+		}
 	}
 }
 

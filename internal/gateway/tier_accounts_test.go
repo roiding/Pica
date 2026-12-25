@@ -87,8 +87,15 @@ export const Tiered = async () => ({
       api: base,
       npm: "@ai-sdk/openai",
       models: {
-        "gpt-6-luna": { name: "GPT-6 Luna", serviceTiers: ["priority", "ultrafast"] }
+        "gpt-6-luna": { name: "GPT-6 Luna" }
       }
+    }
+  },
+  provider: {
+    id: "tiered",
+    models: async p => {
+      p.models["gpt-6-luna"].serviceTiers = ["priority", "ultrafast"]
+      return p.models
     }
   },
   auth: {

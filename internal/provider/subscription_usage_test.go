@@ -83,7 +83,7 @@ func TestSubscriptionUsageServesStale(t *testing.T) {
 	if _, err := plugin.Providers(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := Save(Provider{ID: "gone", Name: "Gone", Hidden: true}); err != nil {
+	if err := Save(Provider{ID: "gone", Name: "Gone", Chat: srv.URL, Off: true}); err != nil {
 		t.Fatal(err)
 	}
 

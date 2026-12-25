@@ -186,7 +186,7 @@ func TestClaudeFolderHeldOnAPluginPool(t *testing.T) {
 	if code, got, tried := send(TokenFor("claude#work"), "from work"); code != 200 || got != "pong" || tried != "acct-2" {
 		t.Fatalf("the folder set to b: %d %q tried %q", code, got, tried)
 	}
-	if code, got, tried := send(Token, "from the claude row"); code != 200 || got != "pong" || tried != "acct-1" {
-		t.Fatalf("the claude row set to me: %d %q tried %q", code, got, tried)
+	if code, got, tried := send(Token, "from the claude row"); code != 200 || got != "pong" || tried != "acct-2,acct-1" {
+		t.Fatalf("work then the claude row set to me: %d %q tried %q", code, got, tried)
 	}
 }

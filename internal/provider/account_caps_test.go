@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -251,54 +250,44 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 	}
 }
 
-// A saved account at its usage cap is switched to the next one with room,
-// kept off the capped one until its cap is lifted, and then switched back:
-// A cap is a local control, not a spent vendor window. A capped plugin
-// account is passed over until its cap is lifted.
-func TestPluginSwitchedAtCap(t *testing.T) {
+// A plugin account's cap follows its user through a switch of the active
+// account. The other login still has room, even at the same usage.
+func TestPluginCapFollowsTheAccount(t *testing.T) {
 	const id = "cap-switch"
+	const spare = "spare@example.test"
 	accountFixture(t, id, "Cap Switch", "me@example.com")
-	addPluginFixtureAccount(t, id, "spare@example.test")
-	t.Cleanup(func() { LoginUsageVia(nil) })
-	switched := func() string {
+	addPluginFixtureAccount(t, id, spare)
+	now := time.Now()
+	usage := Allowance{{Used: 75, Resets: now.Add(time.Hour), Span: 5 * time.Hour}}
+	check := func(want float64) {
 		t.Helper()
-		loginUsageCache.Lock()
-		loginUsageCache.m = nil
-		loginUsageCache.Unlock()
-		LoginUsageVia(usedAt(id, map[string]float64{"spare@example.test": 75, "me@example.com": 20}))
-		to, err := SwitchWhenSpent(context.Background(), id)
+		p, err := Find(id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return to
+		if c := p.AccountCap(spare); c != want {
+			t.Fatalf("spare's cap = %g, want %g", c, want)
+		}
+		if h := usage.CapHeld("gpt-5.5", p.CapsOf(spare), now); (h != nil) != (want > 0) {
+			t.Fatalf("spare at 75%% with cap %g: %+v", want, h)
+		}
+		if h := usage.CapHeld("gpt-5.5", p.CapsOf("me@example.com"), now); h != nil {
+			t.Fatalf("other account held: %+v", h)
+		}
 	}
-	if err := SetLoginOn(id, "me@example.com", true); err != nil {
-		t.Fatal(err)
-	}
-	if to := switched(); to != "" {
-		t.Fatalf("switched to %s at 75%% with no cap", to)
-	}
+	check(0)
 	if err := SetAccountCap(id, "SPARE@Example.test", 70); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf(id, "spare@example.test"); c != 70 {
-		t.Fatalf("cap kept as %v", c)
-	}
-	if to := switched(); to != "me@example.com" {
-		t.Fatalf("at its cap, switched to %q", to)
-	}
-	if to := switched(); to != "" {
-		t.Fatalf("went back to %s while it is at its cap", to)
-	}
-	if err := SetAccountCap(id, "spare@example.test", 0); err != nil {
+	check(70)
+	if err := SwitchLogin(id, spare); err != nil {
 		t.Fatal(err)
 	}
-	if c := AccountCapOf(id, "spare@example.test"); c != 0 {
-		t.Fatalf("cap lifted, kept as %v", c)
+	check(70)
+	if err := SetAccountCap(id, spare, 0); err != nil {
+		t.Fatal(err)
 	}
-	if to := switched(); to != "spare@example.test" {
-		t.Fatalf("cap lifted, switched to %q", to)
-	}
+	check(0)
 }
 
 // An Antigravity account's pools each have a 5-hour and a 7-day window

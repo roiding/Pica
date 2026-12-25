@@ -176,7 +176,6 @@ func TestToolSearchKeepsThePrefixOnCodex(t *testing.T) {
 	up := &searchUpstream{}
 	chatgptBase(t, up)
 	installAccountPool(t, provider.CodexBase, "me@example.com")
-	servesSearches(t, "pool")
 	postTurns(t, New(), toolSearchTurns("pool/gpt-5.5"))
 	sent := up.sent()
 	if len(sent) != 3 {

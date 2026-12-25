@@ -470,9 +470,10 @@ func TestEnvRefsHubReachBoundaries(t *testing.T) {
 		server Server
 		want   bool
 	}{
-		{name: "off", id: "claude", format: fmtClaude, server: ref},
-		{name: "on", hub: true, id: "claude", format: fmtClaude, server: ref, want: true},
-		{name: "direct", hub: true, id: "claude", format: fmtClaude, server: Server{Transport: "http", Hub: HubDirect, Headers: ref.Headers}},
+		{name: "off", id: "pi", format: fmtPi, server: ref},
+		{name: "on", hub: true, id: "pi", format: fmtPi, server: ref, want: true},
+		{name: "native expansion", id: "claude", format: fmtClaude, server: ref, want: true},
+		{name: "direct", hub: true, id: "pi", format: fmtPi, server: Server{Transport: "http", Hub: HubDirect, Headers: ref.Headers}},
 		{name: "no remote", hub: true, id: "claude-desktop", format: fmtDesktop, server: ref},
 		{name: "WSL image", hub: true, id: "claude@wsl:Ubuntu", format: fmtClaude, server: image, want: true},
 		{name: "native image", hub: true, id: "claude", format: fmtClaude, server: image, want: true},
@@ -486,7 +487,7 @@ func TestEnvRefsHubReachBoundaries(t *testing.T) {
 			if c.shape != nil {
 				r.shapes[c.id] = c.shape
 			} else {
-				r.mcp[c.id] = &mcpFile{Format: c.format}
+				r.mcp[c.id] = &mcpFile{Format: c.format, Literal: c.format == fmtPi}
 			}
 			if got := r.takes(c.id, &c.server); got != c.want {
 				t.Fatalf("agent can be given the server: %v, want %v", got, c.want)

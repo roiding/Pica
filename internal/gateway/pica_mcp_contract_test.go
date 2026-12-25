@@ -248,8 +248,14 @@ func TestKeyMCPHub(t *testing.T) {
 func TestHubMCPToolsOnDemand(t *testing.T) {
 	fresh(t)
 	tools := contractManyHubTools(hubOnDemandOver + 2)
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"opencode": tools},
-		servers: map[string][]HubServer{"opencode": {{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}}}}}
+	servers := []HubServer{
+		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}},
+		{Name: "fs", Known: true},
+	}
+	for _, tool := range tools[1:] {
+		servers[1].Tools = append(servers[1].Tools, HubToolNote{Name: tool.Tool})
+	}
+	f := &fakeHub{on: true, tools: map[string][]HubTool{"opencode": tools}, servers: map[string][]HubServer{"opencode": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 

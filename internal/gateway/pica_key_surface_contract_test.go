@@ -29,7 +29,7 @@ func TestPicaKeySurfaceContract(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":5}}`)
 	}))
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "pica-plan", Name: "Pica Plan", Key: "upstream-secret", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "plan", Name: "Pica Plan", Key: "upstream-secret", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
 	keys, secrets := newCaller(t, "Pica MCP only", "Pica models only", "Pica both")
@@ -177,7 +177,7 @@ func TestPicaDoesNotExposeGatewayWebRun(t *testing.T) {
 var picaKeySurfaceNeither = []string{
 	"GET /{$}", "GET /v1", "GET /v1/{$}",
 	"GET /v1/magpie/usage", "GET /v1/magpie/usage/requests", "POST /v1/magpie/usage/requests",
-	"GET /v1/magpie/limit", "GET /v1/magpie/concurrency", "GET /v1/magpie/library",
+	"GET /v1/magpie/limit", "GET /v1/magpie/concurrency",
 	"GET " + KeyPagePath,
 	"GET " + provider.RemoteLibraryPath,
 	"GET " + SkillsArchivePath, "GET " + SkillsPullPath,

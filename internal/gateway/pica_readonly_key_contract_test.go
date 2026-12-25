@@ -28,7 +28,7 @@ func TestPicaReadOnlyKeyContract(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":5}}`)
 	}))
 	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "pica-plan", Name: "Pica Plan", Key: "upstream-secret", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "plan", Name: "Pica Plan", Key: "upstream-secret", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
 	keys, secrets := newCaller(t, "Pica display", "Pica laptop")
@@ -129,7 +129,8 @@ func TestPicaReadOnlyKeyContract(t *testing.T) {
 // picaReadOnlyRefused are every Pica route a read-only key may not use. A
 // router route in neither list is a surface a new route must classify.
 var picaReadOnlyRefused = []string{
-	"GET /v1/magpie/library", "GET " + provider.RemoteLibraryPath,
+	"GET " + provider.RemoteLibraryPath, "GET " + provider.RemoteAgentModelsPath,
+	"POST " + provider.RemoteUpdatePath, mgmtPattern,
 	"GET " + SkillsArchivePath, "GET " + SkillsPullPath,
 	"GET " + update.UpstreamPath + "{sum}",
 	"POST " + AgentConfigPath,

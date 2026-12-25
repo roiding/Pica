@@ -144,8 +144,9 @@ func TestAutoReviewFreeOnChatGPTSignIn(t *testing.T) {
 		t.Errorf("auto-review of a signed-out Codex priced %+v", pr)
 	}
 
-	// a custom API-key relay saved under the id "codex" is billed as an API key
-	if err := Save(Provider{ID: "codex", Name: "Codex Relay", Key: "sk-x", Responses: "https://relay.example.com/v1"}); err != nil {
+	// A relay saved before "codex" was reserved still pays API rates.
+	relay := Provider{ID: "codex", Name: "Codex Relay", Key: "sk-x", Responses: "https://relay.example.com/v1"}
+	if err := store(file{Providers: []Provider{relay}}); err != nil {
 		t.Fatal(err)
 	}
 	if pr := price("codex", "codex-auto-review"); pr.Input != 3 || pr.Output != 7 {

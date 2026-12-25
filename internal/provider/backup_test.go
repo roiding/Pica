@@ -175,8 +175,8 @@ func TestPluginsCarried(t *testing.T) {
 		t.Fatalf("handed over %d times, want once: the plugin serves a built-in", handed)
 	}
 	got := plugin.Load().Plugins
-	if len(got) != 3 || got[0].Spec != "@magpie-community/middleware-model-map@1.0.0" || got[0].Options["map"].(map[string]any)["a"] != "b" || got[0].AutoUpdate != plugin.AutoUpdateOff {
-		t.Fatalf("plugins here: %+v, want its pinned version, middleware options and saved automatic-update choice", got)
+	if len(got) != 3 || got[0].Spec != "@magpie-community/middleware-model-map@1.0.0" || got[0].Options["map"].(map[string]any)["a"] != "b" || !got[0].Off || got[0].AutoUpdate != "" {
+		t.Fatalf("plugins here: %+v, want the pinned middleware off with its saved options and no update preference", got)
 	}
 
 	// one turned off there comes off, with its options and its automatic

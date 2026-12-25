@@ -22,6 +22,7 @@ import (
 func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 	var mu sync.Mutex
 	var got []http.Header
+	t.Setenv("FAKE_SEARCHES", "1")
 	pid := besideFake(t, "fakeco", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		mu.Lock()
@@ -44,7 +45,6 @@ func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 		io.WriteString(w, `data: {"id":"c","object":"chat.completion.chunk","model":"fake-1","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"},"finish_reason":null}]}`+"\n\n")
 		io.WriteString(w, `data: {"id":"c","object":"chat.completion.chunk","model":"fake-1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
-	servesSearches(t, pid)
 	// the agent's own request, sent unstreamed to the model named
 	asAgent := func(file, model string) string {
 		var b map[string]any

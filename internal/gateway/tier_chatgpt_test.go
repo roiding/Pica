@@ -27,9 +27,9 @@ func TestChatGPTBackendTierUnknown(t *testing.T) {
 		io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(
-			`data: {"type":"response.created","response":{"id":"r1","model":"fake-1","service_tier":"auto"}}`,
-			`data: {"type":"response.output_text.delta","delta":"pong"}`,
-			`data: {"type":"response.completed","response":{"id":"r1","service_tier":"default","usage":{"input_tokens":7,"output_tokens":1}}}`))
+			`data: {"id":"r1","object":"chat.completion.chunk","model":"fake-1","service_tier":"auto","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"}}]}`,
+			`data: {"id":"r1","object":"chat.completion.chunk","model":"fake-1","service_tier":"default","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":1}}`,
+			`data: [DONE]`))
 	}))
 	// p.VendorHost() is the plugin's host ("tiered"); pointing CodexBase
 	// at the same host marks its "auto"/"default" as the ChatGPT backend's

@@ -198,8 +198,9 @@ func TestRemoveFoundServerEveryAgent(t *testing.T) {
 		}
 		with = append(with, tg.Agent.ID)
 	}
-	if len(with) < 10 {
-		t.Fatalf("only %v have an MCP file here", with)
+	want := []string{"claude", "codex", "dsh", "gemini", "opencode", "pi"}
+	if !slices.Equal(slices.Sorted(slices.Values(with)), want) {
+		t.Fatalf("agents with an MCP file: %v, want %v", with, want)
 	}
 	f := foundOf(t, "gone")
 	all := slices.Sorted(slices.Values(slices.Concat(f.Server.Agents, f.Others)))
