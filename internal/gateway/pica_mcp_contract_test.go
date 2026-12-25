@@ -248,8 +248,9 @@ func TestKeyMCPHub(t *testing.T) {
 func TestHubMCPToolsOnDemand(t *testing.T) {
 	fresh(t)
 	tools := contractManyHubTools(hubOnDemandOver + 2)
+	tools[0].Spec["description"] = json.RawMessage(`"Open an issue on GitHub."`)
 	servers := []HubServer{
-		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}},
+		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Open an issue on GitHub."}}},
 		{Name: "fs", Known: true},
 	}
 	for _, tool := range tools[1:] {

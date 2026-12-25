@@ -169,14 +169,16 @@ func TestToolSearchKeepsThePrefix(t *testing.T) {
 	}
 }
 
-// The same three turns on a Codex account go as Codex sent them, and kept
-// the prefix before this change as after.
+// Codex's own backend path relays its native tool search in place.
 func TestToolSearchKeepsThePrefixOnCodex(t *testing.T) {
 	fresh(t)
 	up := &searchUpstream{}
 	chatgptBase(t, up)
-	installAccountPool(t, provider.CodexBase, "me@example.com")
-	postTurns(t, New(), toolSearchTurns("pool/gpt-5.5"))
+	for i, turn := range toolSearchTurns("gpt-5.5") {
+		if code, body := codexPost(t, turn); code != http.StatusOK {
+			t.Fatalf("turn %d: %d %s", i+1, code, body)
+		}
+	}
 	sent := up.sent()
 	if len(sent) != 3 {
 		t.Fatalf("upstream asked %d times, want 3", len(sent))

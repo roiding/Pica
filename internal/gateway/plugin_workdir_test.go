@@ -29,6 +29,13 @@ func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 		got = append(got, r.Header.Clone())
 		mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
+		if r.URL.Path == "/v1/responses" {
+			io.WriteString(w, sse(
+				`data: {"type":"response.created","response":{"id":"r1","model":"fake-resp"}}`,
+				`data: {"type":"response.output_text.delta","delta":"hi"}`,
+				`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":1,"output_tokens":1}}}`))
+			return
+		}
 		if r.URL.Path == "/v1/messages" {
 			for _, e := range []string{
 				`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"fake-claude","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}`,
@@ -95,7 +102,7 @@ func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 		{"claude code, chat", "/v1/messages", asAgent("claude-code-2.1.296.json", "fake-1"), "/Users/me/work/proj/a&b <c> 中文", "no"},
 		// Codex says its folder only; not a folder on this computer, so
 		// whether it is a git repository isn't known
-		{"codex", "/v1/responses", asAgent("codex-0.162.0.json", "fake-1"), "/Users/me/work/proj/a&b <c> 中文", ""},
+		{"codex", "/v1/responses", asAgent("codex-0.162.0.json", "fake-resp"), "/Users/me/work/proj/a&b <c> 中文", ""},
 		// a folder here: looked at on disk, the repository above it too
 		{"in a repository", "/v1/chat/completions", piAsks(inRepo), filepath.ToSlash(inRepo), "yes"},
 		{"not in one", "/v1/chat/completions", piAsks(plain), filepath.ToSlash(plain), "no"},

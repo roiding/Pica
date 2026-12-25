@@ -248,16 +248,17 @@ func TestTierRecordedPerTry(t *testing.T) {
 		t.Fatalf("usage: %+v", recs)
 	}
 
-	// the reply says the tier it ran at
+	// The 429 left the plugin resting in the group. Ask it directly
+	// for the replies that report their own tier.
 	proOut, echo = false, true
-	r = postFrom(t, s, "pi", "/v1/chat/completions", `{"model":"group/u","messages":[{"role":"user","content":"ping"}],"service_tier":"ultrafast"}`)
+	r = postFrom(t, s, "pi", "/v1/chat/completions", `{"model":"tiered/gpt-6-luna","messages":[{"role":"user","content":"ping"}],"service_tier":"ultrafast"}`)
 	tried()
 	if sr := sessionRouteOf(r); sr.Tier != "ultrafast" || sr.TierServed != "ultrafast" {
 		t.Errorf("route: %+v", sr)
 	}
 	// none asked: none in the log, and the ChatGPT backend's "default"
 	// kept as unknown, which it is there (servedTierAt)
-	postFrom(t, s, "pi", "/v1/chat/completions", `{"model":"group/u","messages":[{"role":"user","content":"ping"}]}`)
+	postFrom(t, s, "pi", "/v1/chat/completions", `{"model":"tiered/gpt-6-luna","messages":[{"role":"user","content":"ping"}]}`)
 	tried()
 	recs = usage.Load(time.Time{})
 	if n := len(recs); n < 3 || recs[n-2].TierAsked != "ultrafast" || recs[n-2].TierSent != "ultrafast" || recs[n-2].TierServed != "ultrafast" ||
