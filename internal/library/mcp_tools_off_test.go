@@ -291,7 +291,7 @@ func TestToolsOffOpenCode(t *testing.T) {
 // with nothing written for the tools turned off, and the page is told it
 // can't.
 func TestToolsOffNotPretended(t *testing.T) {
-	h := sandbox(t)
+	sandbox(t)
 	agents := []string{"codex", "pi"}
 	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Agents: agents, DisabledTools: []string{"write_file"}}))
 	if e := entryOf(t, "pi", "fs"); e == nil || e["command"] != "npx" || e["disabled_tools"] != nil || e["excludeTools"] != nil {
