@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -219,106 +218,12 @@ func lastModelUsage(t *testing.T) usage.Record {
 	return usage.Record{}
 }
 
-// Source 1: Claude subscription bridge multi-message turn vs single-message
-// turn across all 3 inbound formats (Anthropic, Chat, Responses), streamed and
-// whole (#9584).
-func TestDeferredToldFromClaudeSubscriptionAllFormats(t *testing.T) {
+// Lossless round-trip of Anthropic magpie_deferred 1h cache writes through aUsage,
+// and message_start omitting Deferred (#9584).
+func TestAnthropicDeferredRoundTrips(t *testing.T) {
 	if su := startUsage(Usage{Input: 14, CacheRead: 150, Deferred: &Usage{Input: 10, CacheRead: 100}}, nil); su.Deferred != nil {
 		t.Fatalf("startUsage leaked Deferred into message_start: %+v", su)
 	}
-	script := `#!/bin/sh
-if [ "$1" = auth ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"def@example.com","subscriptionType":"max"}'; exit 0; fi
-while read -r line; do
-  mode=$(cat "$TEST_DEF_MODE_FILE")
-  case "$mode" in
-    multi)
-      echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1","model":"claude-sonnet-5","usage":{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_ts1","name":"ToolSearch"}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":20,"output_tokens":12}}}'
-      echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-      echo '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_ts1","content":"loaded"}]}}'
-      echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m2","model":"claude-sonnet-5","usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5}}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"All set."}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5,"output_tokens":20}}}'
-      echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-      echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
-      ;;
-    multi_1h)
-      echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1h_1","model":"claude-sonnet-5","usage":{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":50,"cache_creation":{"ephemeral_5m_input_tokens":20,"ephemeral_1h_input_tokens":30}}}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_ts1h","name":"ToolSearch"}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":50,"cache_creation":{"ephemeral_5m_input_tokens":20,"ephemeral_1h_input_tokens":30},"output_tokens":12}}}'
-      echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-      echo '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_ts1h","content":"loaded"}]}}'
-      echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1h_2","model":"claude-sonnet-5","usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5,"cache_creation":{"ephemeral_5m_input_tokens":5,"ephemeral_1h_input_tokens":0}}}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"All set 1h."}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5,"cache_creation":{"ephemeral_5m_input_tokens":5,"ephemeral_1h_input_tokens":0},"output_tokens":20}}}'
-      echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-      echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
-      ;;
-    single)
-      echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1","model":"claude-sonnet-5","usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5}}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Direct."}}}'
-      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":14,"cache_read_input_tokens":150,"cache_creation_input_tokens":5,"output_tokens":20}}}'
-      echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-      echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
-      ;;
-  esac
-done
-`
-	_, srv, dir := startFakeClaudeBridge(t, script)
-	modeFile := filepath.Join(dir, "def_mode.txt")
-	t.Setenv("TEST_DEF_MODE_FILE", modeFile)
-	h := srv.Config.Handler
-
-	for _, tc := range []struct {
-		mode string
-		want deferredExpect
-	}{
-		{"multi", deferredExpect{ownInput: 14, ownRead: 150, ownWrite: 5, ownOutput: 32, defInput: 10, defRead: 100, defWrite: 20, defOutput: 0, hasDeferred: true}},
-		{"multi_1h", deferredExpect{ownInput: 14, ownRead: 150, ownWrite: 5, ownWrite1h: 0, ownOutput: 32, defInput: 10, defRead: 100, defWrite: 50, defWrite1h: 30, defOutput: 0, hasDeferred: true}},
-		{"single", deferredExpect{ownInput: 14, ownRead: 150, ownWrite: 5, ownOutput: 20, hasDeferred: false}},
-	} {
-		if err := os.WriteFile(modeFile, []byte(tc.mode), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		for _, stream := range []bool{false, true} {
-			send := func(path, body string) string {
-				rec := httptest.NewRecorder()
-				req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-				req.Header.Set("Content-Type", "application/json")
-				req.Header.Set("x-api-key", Token)
-				req.RemoteAddr = "127.0.0.1:12345"
-				h.ServeHTTP(rec, req)
-				if rec.Code != http.StatusOK {
-					t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
-				}
-				return rec.Body.String()
-			}
-			label := "claude-bridge/" + tc.mode
-			prompt := fmt.Sprintf("ask %s %t", tc.mode, stream)
-			anthRaw := send("/v1/messages", fmt.Sprintf(`{"model":"claude/claude-sonnet-5","max_tokens":128,"stream":%t,"messages":[{"role":"user","content":%q}]}`, stream, prompt+" anth"))
-			assertAnthropicDeferred(t, label, stream, anthRaw, tc.want)
-			assertLedgerMatches(t, label+"/anthropic", lastModelUsage(t), tc.want)
-
-			chatRaw := send("/v1/chat/completions", fmt.Sprintf(`{"model":"claude/claude-sonnet-5","stream":%t,"messages":[{"role":"user","content":%q}]}`, stream, prompt+" chat"))
-			assertChatDeferred(t, label, stream, chatRaw, tc.want)
-			assertLedgerMatches(t, label+"/chat", lastModelUsage(t), tc.want)
-
-			respRaw := send("/v1/responses", fmt.Sprintf(`{"model":"claude/claude-sonnet-5","stream":%t,"input":%q}`, stream, prompt+" resp"))
-			assertResponsesDeferred(t, label, stream, respRaw, tc.want)
-			assertLedgerMatches(t, label+"/responses", lastModelUsage(t), tc.want)
-		}
-	}
-
-	// Lossless round-trip of Anthropic magpie_deferred 1h cache writes through aUsage.
 	u1h := Usage{Input: 14, CacheRead: 150, CacheWrite: 5, Output: 32,
 		Deferred: &Usage{Input: 10, CacheRead: 100, CacheWrite: 50, CacheWrite1h: 30}}
 	ab, err := json.Marshal(u1h.anthropic())

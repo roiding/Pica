@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -350,45 +349,6 @@ func TestSetUpstreamNameRefusesAModelNotServed(t *testing.T) {
 	}
 	if _, ok := settings.Load().ModelWires["a/sol"]; ok {
 		t.Error("the name of a model now gone was not taken away")
-	}
-}
-
-// A provider magpie reaches through an agent's own backend is asked for the
-// model by the id that agent already knows, with no model field for a wire
-// name to change; a name given for one of its models would never be sent, and
-// comparing the served model against it would read every call as swapped. It
-// is refused where it is given instead, so neither the gateway nor the usage
-// ledger can read one off it. A key the user gave a provider is not one of
-// these and still takes a name.
-func TestSetUpstreamNameRefusesAnAccountBackend(t *testing.T) {
-	prefsHome(t)
-	// a Claude account is one magpie reaches through Claude's own backend
-	claudeSignIn(t, os.Getenv("HOME"), time.Now().Add(time.Hour))
-	forgetClaudeCredential()
-	p, err := Find("claude")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Account == nil || p.Account.Agent != "claude" {
-		t.Fatalf("the provider is not the account the test set up: %+v", p.Account)
-	}
-	if !p.asksOwnBackend() {
-		t.Fatal("a signed-in account backend is not recognised as one")
-	}
-	if err := SetUpstreamName("claude/*", "vendor-c/auto"); err == nil || !strings.Contains(err.Error(), "own account") {
-		t.Errorf("a name for an account backend's models was not refused as one: %v", err)
-	}
-	if _, ok := settings.Load().ModelWires["claude/*"]; ok {
-		t.Error("a refused account-backend name was stored anyway")
-	}
-	// Codex is not an account backend for this purpose: it is served by the
-	// ChatGPT backend, which has no provider id to key a name by
-	if (Provider{Account: &Account{Agent: "codex"}}).asksOwnBackend() {
-		t.Error("the Codex subscription was taken for an account backend")
-	}
-	// a key the user gave a provider is not an account backend and takes one
-	if err := SetUpstreamName("a/sol", "vendor-c/sol"); err != nil {
-		t.Errorf("a name for a keyed provider's model was refused: %v", err)
 	}
 }
 

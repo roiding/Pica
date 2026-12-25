@@ -36,9 +36,8 @@ func keyHere(t *testing.T, on bool) string {
 // links for Cursor and VS Code; PI-Desktop's entry keeps the hub key
 // beside it. Turned off, every entry is written again without it.
 func TestLibraryEntriesCarryTheKeyHere(t *testing.T) {
-	h := hubSandbox(t)
-	piDesktopHere(t, h)
-	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, Agents: []string{"claude", "pi-desktop"}}))
+	hubSandbox(t)
+	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, Agents: []string{"claude"}}))
 	ok(t)(SetMCPHub(true))
 	if e := entryOf(t, "claude", HubEntry); e == nil || e["headers"] != nil {
 		t.Fatalf("off, Claude Code's router entry: %v", e)
@@ -51,10 +50,6 @@ func TestLibraryEntriesCarryTheKeyHere(t *testing.T) {
 	hdr, _ := entryOf(t, "claude", HubEntry)["headers"].(map[string]any)
 	if hdr["Authorization"] != "Bearer "+k {
 		t.Errorf("on, Claude Code's router entry: %v", entryOf(t, "claude", HubEntry))
-	}
-	pd := readPIDesktopServer(t, filepath.Join(h, ".agents", "servers", HubEntry+".json"))
-	if hdr, _ := pd["headers"].(map[string]any); hdr["Authorization"] != "Bearer "+k || hdr[gateway.HubKeyHeader] != gateway.HubKey() || len(hdr) != 2 {
-		t.Errorf("on, PI-Desktop's router entry: %v", pd)
 	}
 
 	link, err := HubLink("cursor")
@@ -85,10 +80,6 @@ func TestLibraryEntriesCarryTheKeyHere(t *testing.T) {
 	}
 	if e := entryOf(t, "claude", HubEntry); e == nil || e["headers"] != nil {
 		t.Errorf("off again, Claude Code's router entry: %v", e)
-	}
-	pd = readPIDesktopServer(t, filepath.Join(h, ".agents", "servers", HubEntry+".json"))
-	if hdr, _ := pd["headers"].(map[string]any); hdr["Authorization"] != nil || hdr[gateway.HubKeyHeader] != gateway.HubKey() {
-		t.Errorf("off again, PI-Desktop's router entry: %v", pd)
 	}
 	link, _ = HubLink("cursor")
 	raw, _ = base64.StdEncoding.DecodeString(strings.TrimPrefix(link, "cursor://anysphere.cursor-deeplink/mcp/install?name=magpie&config="))

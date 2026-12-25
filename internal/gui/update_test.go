@@ -298,6 +298,7 @@ func TestUpdateCheckDuringDownloadKeepsIt(t *testing.T) {
 // waiting with: a check meanwhile doesn't swap it for a download.
 func TestUpdateWaitingRestartKeepsItsDownload(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
 	var latest atomic.Value

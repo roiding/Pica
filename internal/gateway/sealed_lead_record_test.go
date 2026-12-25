@@ -194,6 +194,7 @@ func TestSealedTaskLogDoesNotOpenItToAnotherProvider(t *testing.T) {
 // lead; with that forgotten, the usage log still names the account, and
 // the task doesn't go to the group's other account first.
 func TestSealedTaskGoesToTheLeadsLoggedAccountFirst(t *testing.T) {
+	fresh(t)
 	// the turns asked of the backend, by account; anything else the
 	// backend is asked (an account's model list, a late request of an
 	// earlier test's) is no try, and is logged for what it was (#7914)
@@ -217,11 +218,11 @@ func TestSealedTaskGoesToTheLeadsLoggedAccountFirst(t *testing.T) {
 		io.WriteString(w, sse(`data: {"type":"response.output_text.delta","delta":"on it"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
-	codexSignedIn(t, "spare@example.com")
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	forgetSticks(t)
 	grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
 	scriptedOn(t, "xai", provider.Chat, grok)
-	refusalGroup(t, "xai/m", "codex/gpt-5.5")
+	refusalGroup(t, "xai/m", "pool/gpt-5.5")
 	ask := func(s *Server, session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))

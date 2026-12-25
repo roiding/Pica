@@ -63,7 +63,7 @@ func (b *badGateway) take() []string {
 // a subagent's (collab_spawn, its lead parent) when parent is set.
 func codexAgentTurn(s *Server, session, parent, input string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	body := `{"model":"gpt-5.5","stream":true,"input":[` + input + `]}`
+	body := `{"model":"pool/gpt-5.5","stream":true,"input":[` + input + `]}`
 	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
@@ -130,15 +130,16 @@ func replyOf(acct string) string {
 // acct want must answer.
 func reserveBehind(t *testing.T) (*Server, *badGateway, func(what, session, parent, input, want string)) {
 	t.Helper()
-	codexSignedIn(t, "spare@example.com")
+	fresh(t)
 	b := &badGateway{}
 	up := httptest.NewServer(b)
 	t.Cleanup(up.Close)
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	one := 1
-	if err := provider.SetAtOnce("codex", &one); err != nil {
+	if err := provider.SetAtOnce("pool", &one); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

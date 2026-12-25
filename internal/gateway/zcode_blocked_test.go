@@ -396,19 +396,20 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 	// restricted provider's other accounts, and fails over to the group's
 	// other provider.
 	t.Run("group fails over past 405 restricted", func(t *testing.T) {
-		codexSignedIn(t, "b@example.com")
-		if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-			t.Fatal(err)
-		}
+		fresh(t)
 		var tried []string
 		chatgptRefusing(t, &tried, func(w http.ResponseWriter) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			io.WriteString(w, zcodeSuspended)
 		})
+		installAccountPool(t, provider.CodexBase, "me@example.com", "b@example.com")
+		if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+			t.Fatal(err)
+		}
 		other := &scripted{replies: []reply{{200, "", chatOK}}}
 		scriptedOn(t, "b", provider.Chat, other)
-		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "b/m"}, Routing: provider.Ordered}); err != nil {
+		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"pool/gpt-5.5", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
 		s := New()
@@ -423,7 +424,7 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 		if len(r.Tries) != 2 || r.Tries[0].Status != http.StatusMethodNotAllowed || r.Tries[0].Fail != failRestricted || r.Tries[0].Rest == nil || r.Tries[0].Rest.By != "restricted" {
 			t.Fatalf("tries %+v", r.Tries)
 		}
-		if _, ok := restOf("codex@b@example.com"); ok {
+		if _, ok := restOf("pool@b@example.com"); ok {
 			t.Fatal("unasked sibling account was rested")
 		}
 	})
@@ -431,18 +432,19 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 	// Alone with two accounts: returns 405, rests account 1 as restricted,
 	// and never sends the request on to account 2.
 	t.Run("lone provider rests and skips sibling on 405 restricted", func(t *testing.T) {
-		codexSignedIn(t, "b@example.com")
-		if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-			t.Fatal(err)
-		}
+		fresh(t)
 		var tried []string
 		chatgptRefusing(t, &tried, func(w http.ResponseWriter) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			io.WriteString(w, zcodeSuspended)
 		})
+		installAccountPool(t, provider.CodexBase, "me@example.com", "b@example.com")
+		if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+			t.Fatal(err)
+		}
 		s := New()
-		code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
+		code, body := postAs(t, s, "", `{"model":"pool/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 		if code != http.StatusMethodNotAllowed || !strings.Contains(body, provider.ZCodeRestrictedHint) {
 			t.Fatalf("reply %d %s", code, body)
 		}

@@ -42,14 +42,15 @@ func TestPromptRefusalRestsNobody(t *testing.T) {
 	} {
 		refuse := refusalOf(x.status, x.said)
 		t.Run(x.name, func(t *testing.T) {
-			codexSignedIn(t, "spare@example.com")
-			if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-				t.Fatal(err)
-			}
+			fresh(t)
 			var tried []string
 			chatgptRefusing(t, &tried, refuse, x.also...)
+			installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
+			if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+				t.Fatal(err)
+			}
 			s := New()
-			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+			code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`)
 			if strings.Join(tried, ",") != "acct-1,acct-2" {
 				t.Fatalf("tried %v", tried)
 			}
@@ -64,7 +65,7 @@ func TestPromptRefusalRestsNobody(t *testing.T) {
 			} else if code != x.status || !strings.Contains(body, x.word) || r.Tries[1].Fail != failPrompt || r.Tries[1].Rest != nil {
 				t.Fatalf("status %d: %s; tries %+v", code, body, r.Tries)
 			}
-			for _, c := range []string{"codex", "codex@me@example.com", "codex@spare@example.com"} {
+			for _, c := range []string{"pool", "pool@me@example.com", "pool@spare@example.com"} {
 				if _, ok := restOf(c); ok {
 					t.Fatalf("%s set aside by a prompt the vendor turns away", c)
 				}

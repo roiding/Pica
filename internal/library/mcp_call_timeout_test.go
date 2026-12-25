@@ -74,11 +74,10 @@ func TestCallTimeoutKeys(t *testing.T) {
 // the user-wide file of each agent given the server.
 func TestCallTimeoutFollowsLibrary(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".qwen", "settings.json"), "{}")
-	srv := Server{Name: "render", Transport: "stdio", Command: "npx", Args: []string{"-y", "render-mcp"}, Agents: []string{"claude", "codex", "gemini", "qwen"}}
+	srv := Server{Name: "render", Transport: "stdio", Command: "npx", Args: []string{"-y", "render-mcp"}, Agents: []string{"claude", "codex", "gemini"}}
 	ok(t)(SaveServer("", srv))
-	keys := map[string]string{"claude": "timeout", "codex": "tool_timeout_sec", "gemini": "timeout", "qwen": "timeout"}
-	per := map[string]float64{"claude": 1000, "codex": 1, "gemini": 1000, "qwen": 1000}
+	keys := map[string]string{"claude": "timeout", "codex": "tool_timeout_sec", "gemini": "timeout"}
+	per := map[string]float64{"claude": 1000, "codex": 1, "gemini": 1000}
 	for id, k := range keys {
 		if e := entryOf(t, id, "render"); e == nil || e[k] != nil {
 			t.Fatalf("%s: no call timeout set, yet %v", id, e)
@@ -239,66 +238,37 @@ func TestHubToolsCarryCallTimeout(t *testing.T) {
 	}
 }
 
-// An agent whose key isn't its format's is given its own: OmO's
-// requestTimeoutMs (a key it doesn't know refuses its whole mcp.json, Pi's
-// timeout too), AtomCode's timeout_ms; and dsh's goes in the plugin's
-// config.
+// DeepSeek Harness's timeout goes in its plugin's config rather than in an
+// MCP entry.
 func TestCallTimeoutOwnKeys(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".omo", "agent", "settings.json"), "{}")
-	holdCLI(t, h, "omo")
-	write(t, filepath.Join(h, ".atomcode", "config.toml"), "")
-	holdCLI(t, h, "atomcode")
 	patch := filepath.Join(h, ".dsh/profiles/web/cordis.patch.yml")
 	write(t, patch, "[]\n")
-	for _, id := range []string{"omo", "atomcode", "dsh"} {
-		if targetByID(id) == nil {
-			t.Fatalf("no %s in the sandbox", id)
-		}
+	if targetByID("dsh") == nil {
+		t.Fatal("no dsh in the sandbox")
 	}
 	ok(t)(SaveServer("", Server{Name: "render", Transport: "stdio", Command: "npx", Args: []string{"render-mcp"},
-		CallTimeout: 300, Agents: []string{"omo", "atomcode", "dsh"}}))
-	if e := entryOf(t, "omo", "render"); !isNumber(e["requestTimeoutMs"], 300000) || e["timeout"] != nil {
-		t.Errorf("OmO: %v", e)
-	}
-	if e := entryOf(t, "atomcode", "render"); !isNumber(e["timeout_ms"], 300000) || e["timeout"] != nil {
-		t.Errorf("AtomCode: %v", e)
-	}
+		CallTimeout: 300, Agents: []string{"dsh"}}))
 	if s := read(t, patch); !strings.Contains(s, "toolCallTimeoutMs: 300000") {
 		t.Errorf("dsh:\n%s", s)
 	}
 	ok(t)(SaveServer("render", Server{Name: "render", Transport: "stdio", Command: "npx", Args: []string{"render-mcp"},
-		Agents: []string{"omo", "atomcode", "dsh"}}))
-	if e := entryOf(t, "omo", "render"); e == nil || e["requestTimeoutMs"] != nil {
-		t.Errorf("OmO kept the timeout taken off: %v", e)
-	}
+		Agents: []string{"dsh"}}))
 	if s := read(t, patch); strings.Contains(s, "toolCallTimeoutMs") {
 		t.Errorf("dsh kept the timeout taken off:\n%s", s)
 	}
 }
 
-// connor_yang on Discord: PI-Desktop's magpie went "failed" often. On the
-// first list after magpie starts, the hub's tools/list waits up to
-// gateway.HubListWait for servers still starting, and PI-Desktop gives
-// tools/list the 10s of its start unless its timeoutSeconds is set; Codex
-// gives the start and the list 30s unless startup_timeout_sec is. Each
-// marked the whole hub failed when a server took longer. The hub's entry
-// now outwaits the hub: Codex's startup key past the list's wait, and
-// PI-Desktop's one key past the list's and a call's alike. Claude Code,
-// whose timeout is a call's alone, is given none, and a value the user
-// wrote on the hub's entry stays.
+// connor_yang on Discord: Codex gives tools/list 30s unless
+// startup_timeout_sec is set, and marked the whole hub failed when a server
+// took longer. The hub's entry now outwaits the hub: Codex's startup key
+// past the list's wait. Claude Code, whose timeout is a call's alone, is
+// given none, and a value the user wrote on the hub's entry stays.
 func TestHubEntryOutwaitsHubList(t *testing.T) {
-	h := hubSandbox(t)
-	piDesktopHere(t, h)
-	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, Agents: []string{"claude", "codex", "pi-desktop"}}))
+	hubSandbox(t)
+	ok(t)(SaveServer("", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, Agents: []string{"claude", "codex"}}))
 	ok(t)(SetMCPHub(true))
 	list := int(gateway.HubListWait().Seconds())
-	call := int(gateway.HubCallWait().Seconds())
-
-	pd := entryOf(t, "pi-desktop", HubEntry)
-	if pd == nil || numberOf(pd["timeoutSeconds"]) <= max(list, call) {
-		t.Fatalf("PI-Desktop's hub entry: timeoutSeconds %v, not past the hub's %ds list and %ds call waits: %v", pd["timeoutSeconds"], list, call, pd)
-	}
 	cx := entryOf(t, "codex", HubEntry)
 	if cx == nil || numberOf(cx["startup_timeout_sec"]) <= list {
 		t.Fatalf("Codex's hub entry: startup_timeout_sec %v, not past the hub's %ds list wait: %v", cx["startup_timeout_sec"], list, cx)
@@ -311,19 +281,8 @@ func TestHubEntryOutwaitsHubList(t *testing.T) {
 	}
 
 	// a longer call timeout behind the hub still wins
-	ok(t)(SaveServer("fs", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, CallTimeout: 300, Agents: []string{"claude", "codex", "pi-desktop"}}))
-	if e := entryOf(t, "pi-desktop", HubEntry); !isNumber(e["timeoutSeconds"], 300+hubCallMargin) {
-		t.Errorf("PI-Desktop's hub entry with a 300s server: %v", e["timeoutSeconds"])
-	}
-
-	// PI-Desktop's own on the hub's entry
-	p := filepath.Join(h, ".agents", "servers", HubEntry+".json")
-	m := readPIDesktopServer(t, p)
-	m["timeoutSeconds"] = 45
-	b, _ := json.MarshalIndent(m, "", "  ")
-	write(t, p, string(b))
-	ok(t)(SaveServer("fs", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, Agents: []string{"claude", "codex", "pi-desktop"}}))
-	if e := entryOf(t, "pi-desktop", HubEntry); !isNumber(e["timeoutSeconds"], 45) {
-		t.Errorf("the user's timeoutSeconds on PI-Desktop's hub entry became %v", e["timeoutSeconds"])
+	ok(t)(SaveServer("fs", Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "fs"}, CallTimeout: 300, Agents: []string{"claude", "codex"}}))
+	if e := entryOf(t, "claude", HubEntry); !isNumber(e["timeout"], (300+hubCallMargin)*1000) {
+		t.Errorf("Claude Code's hub entry with a 300s server: %v", e["timeout"])
 	}
 }

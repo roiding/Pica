@@ -181,7 +181,7 @@ func keptThenFailed(t *testing.T, code int, body, model string) {
 // alive, each time it is asked. The error is the report's EOF.
 func TestKeptAliveChatOnCodexErrorNamesTheModel(t *testing.T) {
 	quietFast(t)
-	codexSignedIn(t)
+	fresh(t)
 	pause := retryPause
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
@@ -190,8 +190,9 @@ func TestKeptAliveChatOnCodexErrorNamesTheModel(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	code, body, _ := askChat(t, New(), "codex/gpt-5.5", heard)
-	keptThenFailed(t, code, body, "codex/gpt-5.5")
+	installAccountPool(t, provider.CodexBase, "me@example.com")
+	code, body, _ := askChat(t, New(), "pool/gpt-5.5", heard)
+	keptThenFailed(t, code, body, "pool/gpt-5.5")
 	if !strings.Contains(body, "EOF") {
 		t.Fatalf("the error isn't the backend's EOF: %q", body)
 	}

@@ -77,26 +77,27 @@ func TestPlain403OnTwoMatesRestsNeither(t *testing.T) {
 		resting []string // who rests after
 		code    int
 	}{
-		{"alone", []string{"b@example.com"}, nil, []string{"codex@me@example.com"}, 200},
+		{"alone", []string{"b@example.com"}, nil, []string{"pool@me@example.com"}, 200},
 		{"two alike, a third answers", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, nil, 200},
 		{"two alike, nobody left", []string{"b@example.com"}, []string{"acct-2"}, nil, 403},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			codexSignedIn(t, x.spares...)
-			if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-				t.Fatal(err)
-			}
+			fresh(t)
 			var tried []string
 			chatgptRefusing(t, &tried, forbid, x.also...)
+			installAccountPool(t, provider.CodexBase, append([]string{"me@example.com"}, x.spares...)...)
+			if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+				t.Fatal(err)
+			}
 			s := New()
-			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+			code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`)
 			if code != x.code {
 				t.Fatalf("status %d: %s; tried %v", code, body, tried)
 			}
 			r := lastRoute(s)
-			for _, who := range append([]string{"codex@me@example.com"}, func() (w []string) {
+			for _, who := range append([]string{"pool@me@example.com"}, func() (w []string) {
 				for _, s := range x.spares {
-					w = append(w, "codex@"+s)
+					w = append(w, "pool@"+s)
 				}
 				return
 			}()...) {

@@ -1,18 +1,14 @@
 package gateway
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -153,56 +149,24 @@ func TestCitationsWithoutOffsetsAskedAgainWithout(t *testing.T) {
 	}
 }
 
-// The ChatGPT backend a group's codex member answers on is never sent the
+// The ChatGPT backend on Codex's own sign-in is never sent the offsetless
 // citation: asked once, the citation with its offsets kept, the text kept.
 func TestCitationsWithoutOffsetsNotSentToCodexBackend(t *testing.T) {
 	fresh(t)
-	home := os.Getenv("HOME")
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":      claims(map[string]any{"email": "me@example.com"}),
-		"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}),
-		"refresh_token": "r", "account_id": "acct-1"}}), 0o600)
-	provider.ForgetAccounts()
-	t.Cleanup(provider.ForgetAccounts)
 	u := &citationsStrict{}
 	srv := httptest.NewServer(u)
 	t.Cleanup(srv.Close)
 	was := provider.CodexBase
 	provider.CodexBase = srv.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.SaveGroup(provider.Group{ID: "medium", Name: "Medium", Members: []string{"codex/gpt-6.1-sol"}, Routing: provider.Ordered}); err != nil {
-		t.Fatal(err)
-	}
 	s := New()
-	rec := codexPostTo(s, arkCitedTurn("group/medium"))
-	if rec.Code != 200 {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	got := u.asked()
-	if len(got) != 1 {
-		t.Fatalf("the ChatGPT backend was asked %d times: %v", len(got), got)
-	}
-	if with, without := citationCounts(got[0]); without != 0 || with != 1 || kinds(got[0])["message"] != 3 {
-		t.Fatalf("asked with %d citations with offsets, %d without: %v", with, without, got[0])
-	}
-
-	// and on Codex's own sign-in alike
-	u2 := &citationsStrict{}
-	srv2 := httptest.NewServer(u2)
-	t.Cleanup(srv2.Close)
-	provider.CodexBase = srv2.URL + "/backend-api/codex"
-	rec = codexPostTo(s, arkCitedTurn("gpt-6.1-sol"))
+	rec := codexPostTo(s, arkCitedTurn("gpt-6.1-sol"))
 	if rec.Code != 200 {
 		t.Fatalf("own sign-in: %d %s", rec.Code, rec.Body)
 	}
-	if got := u2.asked(); len(got) != 1 {
+	if got := u.asked(); len(got) != 1 {
 		t.Fatalf("the backend was asked %d times on Codex's own sign-in: %v", len(got), got)
-	} else if with, without := citationCounts(got[0]); without != 0 || with != 1 {
+	} else if with, without := citationCounts(got[0]); without != 0 || with != 1 || kinds(got[0])["message"] != 3 {
 		t.Fatalf("own sign-in asked with %d citations with offsets, %d without", with, without)
 	}
 }

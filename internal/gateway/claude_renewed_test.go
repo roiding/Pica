@@ -28,14 +28,14 @@ func TestClaudeAccountBackOnceItsWindowRenews(t *testing.T) {
 	back := map[string]time.Time{a: window, b: window}
 	provider.LoginUsageVia(func(_ context.Context, agent string) map[string]provider.SubscriptionQuota {
 		out := map[string]provider.SubscriptionQuota{}
-		if agent != "claude" {
+		if agent != "gemini" {
 			return out
 		}
 		mu.Lock()
 		defer mu.Unlock()
 		for u, n := range used {
 			end := back[u]
-			out[u] = provider.SubscriptionQuota{Provider: "claude", Windows: []provider.QuotaWindow{
+			out[u] = provider.SubscriptionQuota{Provider: "gemini", Windows: []provider.QuotaWindow{
 				{Name: "5 hours", Used: n, Span: 5 * time.Hour, ResetsAt: &end},
 				{Name: "7 days", Used: 40, Span: 7 * 24 * time.Hour},
 			}}
@@ -44,10 +44,10 @@ func TestClaudeAccountBackOnceItsWindowRenews(t *testing.T) {
 	})
 	t.Cleanup(func() {
 		provider.LoginUsageVia(nil)
-		provider.StaleAllowance("claude", a)
+		provider.StaleAllowance("gemini", a)
 	})
 	acct := func(user string) candidate {
-		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: "claude-sonnet-4-6", rest: "claude#" + user}
+		return candidate{p: provider.Provider{ID: "gemini", Account: &provider.Account{Agent: "gemini", User: user}}, model: "gemini-3-pro", rest: "gemini#" + user}
 	}
 	ca, cb := acct(a), acct(b)
 	forget := func() { clearRest(ca.restKey()); clearRest(cb.restKey()) }
@@ -63,9 +63,9 @@ func TestClaudeAccountBackOnceItsWindowRenews(t *testing.T) {
 		}
 		return false
 	}
-	provider.StaleAllowance("claude", a)
+	provider.StaleAllowance("gemini", a)
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if al := allowances("claude"); full(al[a]) && full(al[b]) {
+		if al := allowances("gemini"); full(al[a]) && full(al[b]) {
 			break
 		} else if time.Now().After(deadline) {
 			t.Fatalf("routing reads %v", al)
@@ -96,8 +96,8 @@ func TestClaudeAccountBackOnceItsWindowRenews(t *testing.T) {
 		}
 		// read again till a reading has it at 4%: one in flight as it
 		// changed may have it full still
-		if full(allowances("claude")[a]) {
-			provider.StaleAllowance("claude", a)
+		if full(allowances("gemini")[a]) {
+			provider.StaleAllowance("gemini", a)
 		}
 		if time.Now().After(deadline) {
 			r, _ := restOf(ca.restKey())

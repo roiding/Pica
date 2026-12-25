@@ -1,13 +1,9 @@
 package gateway
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,25 +26,6 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
 	fresh(t)
-	home := os.Getenv("HOME")
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	auth := func(email, acct string) map[string]any {
-		return map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-			"id_token": claims(map[string]any{"email": email,
-				"https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "team"}}),
-			"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix(), "who": acct}),
-			"refresh_token": "r-" + acct, "account_id": acct}}
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(auth("a@example.com", "acct-a")), 0o600)
-	os.MkdirAll(filepath.Dir(provider.Path()), 0o755)
-	os.WriteFile(filepath.Join(filepath.Dir(provider.Path()), "logins.json"), mustJSON([]map[string]any{
-		{"agent": "codex", "user": "b@example.com", "plan": "team", "on": true, "seen": time.Now(), "auth": auth("b@example.com", "acct-b")},
-		{"agent": "codex", "user": "c@example.com", "plan": "team", "on": true, "seen": time.Now(), "auth": auth("c@example.com", "acct-c")},
-	}), 0o600)
 
 	var drop atomic.Int32 // posts to close unanswered, from now on
 	var mu sync.Mutex
@@ -83,6 +60,7 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 	old := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = old })
+	installAccountPool(t, provider.CodexBase, "a@example.com", "b@example.com", "c@example.com")
 
 	s := New()
 	turn := func() (int, string, []string) {
@@ -90,7 +68,7 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 		mu.Lock()
 		posts = nil
 		mu.Unlock()
-		body := `{"model":"codex/gpt-6.2-astra","instructions":"You are Codex.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"ping"}]}],"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"reasoning":{"effort":"medium","summary":"auto"},"store":false,"stream":true,"prompt_cache_key":"019ac9c4-conan"}`
+		body := `{"model":"pool/gpt-6.2-astra","instructions":"You are Codex.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"ping"}]}],"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"reasoning":{"effort":"medium","summary":"auto"},"store":false,"stream":true,"prompt_cache_key":"019ac9c4-conan"}`
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+TokenFor("codex"))
@@ -103,7 +81,7 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 	resting := func() []string {
 		var out []string
 		for k := range rests() {
-			if strings.HasPrefix(k, "codex") {
+			if strings.HasPrefix(k, "pool") {
 				out = append(out, k)
 			}
 		}
@@ -139,7 +117,7 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 		for round := range 2 {
 			drop.Store(1000)
 			code, out, got := turn()
-			if code != http.StatusBadGateway || !strings.Contains(out, "EOF") {
+			if code != http.StatusBadGateway || !noReply(code, []byte(out)) {
 				t.Fatalf("round %d: %d after posts %v: %.300s", round, code, got, out)
 			}
 			if len(got) != 1+lastRetries {

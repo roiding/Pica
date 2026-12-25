@@ -2,18 +2,17 @@ package gateway
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // remoteOnly leaves out the remote's keys' own cards (#1547).
@@ -129,67 +128,60 @@ func TestRemoteMagpieQuotas(t *testing.T) {
 }
 
 // #1313 (jorben): a magpie in a container serves only other magpies, so
-// nobody opens its Usage page, while its Codex account's usage is read
-// behind the requests (the account switching, CodexUsedUp). A GUI on
-// another computer with that magpie as its provider is shown the
-// reading on the account's card, through the gateway, and asking for the
-// cards asks ChatGPT nothing.
+// nobody opens its Usage page, while its subscription account's usage is
+// read behind the requests (LoginUsage). A GUI on another computer with
+// that magpie as its provider is shown the reading on the account's card,
+// through the gateway, and asking for the cards asks the vendor nothing.
 func TestRemoteMagpieShowsBackgroundReadings(t *testing.T) {
+	bun := testenv.Bun(t)
 	fresh(t)
 	t.Setenv("PICA_ADDR", "")
-	home := os.Getenv("HOME")
-	jwt := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	// an account no other test reads, so no reading of it is cached
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":      jwt(map[string]any{"email": "jorben-1313@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "pro", "chatgpt_account_id": "acct-1313"}}),
-		"access_token":  jwt(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}),
-		"refresh_token": "r", "account_id": "acct-1313"}}), 0o600)
-	provider.ForgetAccounts()
-	t.Cleanup(provider.ForgetAccounts)
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
 	var asked atomic.Int32
-	chatgpt := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
-		w.Write([]byte(`{"plan_type":"pro","rate_limit":{"allowed":true,"limit_reached":false,
-			"primary_window":{"used_percent":37,"limit_window_seconds":18000,"reset_after_seconds":3600},
-			"secondary_window":{"used_percent":12,"limit_window_seconds":604800,"reset_after_seconds":86400}}}`))
+		w.Write([]byte(`{"plan":"Pro","windows":[{"name":"5 hours","used":37,"span":18000}]}`))
 	}))
-	defer chatgpt.Close()
-	was := provider.CodexBase
-	provider.CodexBase = chatgpt.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
+	defer vendor.Close()
+	t.Setenv("FAKE_USAGE", vendor.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plugin.Import(ctx, "fakeco", map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": "jorben-1313@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	plugin.WaitListed(ctx)
 
 	gw := httptest.NewServer(lanGuard(New().Handler()))
 	defer gw.Close()
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "sk-magpie-office", Chat: gw.URL}); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
-	// read behind the requests, as the account switching reads it
-	if provider.CodexUsedUp(ctx) {
-		t.Fatal("held at 37%")
+	// read behind the requests, as routing reads it
+	if u := provider.LoginUsage(ctx, "fakeco"); len(u) == 0 {
+		t.Fatal("background LoginUsage read no account")
 	}
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("the background read asked ChatGPT %d times", n)
+		t.Fatalf("the background read asked the vendor %d times", n)
 	}
-	var codex *provider.SubscriptionQuota
+	var sub *provider.SubscriptionQuota
 	cs := provider.RemoteCards(ctx)
 	for i, q := range cs {
-		if q.Provider == "office/codex" && q.User == "jorben-1313@example.com" {
-			codex = &cs[i]
+		if q.Provider == "office/fakeco" && q.User == "jorben-1313@example.com" {
+			sub = &cs[i]
 		}
 	}
-	if codex == nil || len(codex.Windows) == 0 || codex.Windows[0].Used != 37 || codex.Error != "" || codex.Kind != "subscription" {
-		t.Fatalf("the remote's Codex card: %+v (all: %+v)", codex, cs)
+	if sub == nil || len(sub.Windows) == 0 || sub.Windows[0].Used != 37 || sub.Error != "" || sub.Kind != "subscription" {
+		t.Fatalf("the remote's subscription card: %+v (all: %+v)", sub, cs)
 	}
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("asking for the cards asked ChatGPT: %d", n)
+		t.Fatalf("asking for the cards asked the vendor: %d", n)
 	}
 }

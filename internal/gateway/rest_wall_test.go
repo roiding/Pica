@@ -21,9 +21,9 @@ func TestRestsKeepTheWallClock(t *testing.T) {
 	if !monotonic(time.Now().Add(time.Hour)) {
 		t.Fatal("time.Now() carries no monotonic reading here: the test proves nothing")
 	}
-	codexSignedIn(t)
+	fresh(t)
 	s := New()
-	c := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "me@example.com"}}, model: "gpt-6-astra", rest: "codex@me@example.com"}
+	c := candidate{p: provider.Provider{ID: "pool", Account: &provider.Account{Agent: "plugin", User: "me@example.com"}}, model: "gpt-6-astra", rest: "pool@me@example.com"}
 
 	quota := []byte(`{"error":{"message":"usage exceeds frequency limit, your usage will reset at ` +
 		time.Now().Add(14*time.Hour).Format("2006-01-02 15:04:05") + `","type":"usage_limit_reached"}}`)
@@ -51,7 +51,7 @@ func TestRestsKeepTheWallClock(t *testing.T) {
 		restingUntil.Unlock()
 	}
 
-	slow := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "slow@example.com"}}, model: "gpt-6-astra", rest: "codex@slow@example.com"}
+	slow := candidate{p: provider.Provider{ID: "pool", Account: &provider.Account{Agent: "plugin", User: "slow@example.com"}}, model: "gpt-6-astra", rest: "pool@slow@example.com"}
 	rested := false
 	for i := 0; i < slowRests+1; i++ {
 		if r, ok := restSlow(slow, time.Now()); ok {

@@ -205,8 +205,8 @@ func TestDshStubByANameItTakes(t *testing.T) {
 	}
 }
 
-// dsh reads ~/.agents/skills too, where a skill given to Goose is: by a
-// name dsh drops it has nothing there, so it gets its own copy.
+// dsh reads ~/.agents/skills too, where a shared skill given to Codex is:
+// by a name dsh drops it has nothing there, so it gets its own copy.
 func TestDshOwnCopyBesideTheSharedFolder(t *testing.T) {
 	h := sandbox(t)
 	holdCLI(t, h, "dsh")
@@ -214,10 +214,11 @@ func TestDshOwnCopyBesideTheSharedFolder(t *testing.T) {
 	const name = "neat-freak-KKKKhazix"
 	skill(t, filepath.Join(src, name), name, "Tidy docs and memory")
 	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
-	ok(t)(InstallSkills(src, []string{name, "pdf"}, []string{"dsh", "goose"}))
+	ok(t)(SetSkillsWhere(SkillsInShared))
+	ok(t)(InstallSkills(src, []string{name, "pdf"}, []string{"dsh", "codex"}))
 	for _, n := range []string{name, "pdf"} {
 		if p := filepath.Join(h, ".agents", "skills", n); !linked(p) {
-			t.Fatalf("Goose's %s isn't the library's link", n)
+			t.Fatalf("the shared %s isn't the library's link", n)
 		}
 	}
 	p := filepath.Join(h, ".dsh", "skills", name)
@@ -260,39 +261,5 @@ func TestDshProjectSkillByANameItTakes(t *testing.T) {
 	ok(t)(ProjectSkill(proj, name, []string{"codex"}))
 	if runtime.GOOS != "windows" && !linked(sh) {
 		t.Error("the project's copy stayed with dsh unticked")
-	}
-}
-
-// Mistral Vibe, Droid and oi drop such a name too (Vibe with a warning,
-// Droid as an invalid skill it won't run, oi with an error): each gets a
-// copy named as it takes, while Claude Code keeps its link.
-func TestSpecAgentsGetSkillsByANameTheyTake(t *testing.T) {
-	h := sandbox(t)
-	t.Setenv("VIBE_HOME", "")
-	holdCLI(t, h, "oi")
-	write(t, filepath.Join(h, ".vibe", "config.toml"), "")
-	write(t, filepath.Join(h, ".factory", "settings.json"), "{}")
-	write(t, filepath.Join(h, ".config", "oi", "config.json"), "{}")
-	src := filepath.Join(h, "src")
-	const name, fit = "neat-freak-KKKKhazix", "neat-freak-kkkkhazix"
-	skill(t, filepath.Join(src, name), name, "Tidy docs and memory")
-	agents := []string{"vibe", "droid", "oi", "claude"}
-	for _, id := range agents {
-		if targetByID(id) == nil {
-			t.Fatalf("%s is not a target: %v", id, ids(Targets()))
-		}
-	}
-	ok(t)(InstallSkills(src, []string{name}, agents))
-	for _, id := range agents[:3] {
-		p := filepath.Join(targetByID(id).Skills, name)
-		if m, _ := readMeta(p); linked(p) || !ours(p, name) || m.Name != fit {
-			t.Errorf("%s's %s: linked %v, name %q", id, name, linked(p), m.Name)
-		}
-	}
-	if p := filepath.Join(h, ".claude", "skills", name); runtime.GOOS != "windows" && !linked(p) {
-		t.Errorf("Claude Code's %s isn't a link", name)
-	}
-	if r := ok(t)(Sync()); len(r.Changed) != 0 {
-		t.Fatalf("a second sync: changed %v", r.Changed)
 	}
 }

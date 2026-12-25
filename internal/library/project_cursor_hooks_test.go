@@ -43,17 +43,8 @@ func TestProjectCursorHookIsScoped(t *testing.T) {
 		t.Errorf("project assignment changed global hooks:\n%s", got)
 	}
 	gone(t, filepath.Join(b, ".cursor/hooks.json"))
-	found := false
-	for _, a := range View0(t).Agents {
-		if a.ID == "cursor" {
-			found = true
-			if a.ProjectHooks != ".cursor/hooks.json" {
-				t.Errorf("Cursor's project hooks are not offered: %+v", a)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("Cursor is missing from the Library view")
+	if got := ProjectHooksFile("cursor"); got != ".cursor/hooks.json" || !projectPluginTakes("cursor") {
+		t.Fatalf("Cursor project hook mapping = %q (pluginTakes=%v)", got, projectPluginTakes("cursor"))
 	}
 	ok(t)(ProjectHooks(a, []string{"bark", "fmt", "native"}, []string{"cursor"}))
 	if got := hooksOf(t, project, "stop"); len(got) != 2 {
@@ -69,12 +60,12 @@ func TestProjectCursorHookIsScoped(t *testing.T) {
 	if got := read(t, global); got != globalOwn {
 		t.Errorf("withdrawal changed global hooks:\n%s", got)
 	}
-	ok(t)(HookAgents("bark", []string{"cursor"}))
-	globalWithHook := read(t, global)
+	globalSameCmd := "{\n  \"version\": 1,\n  \"hooks\": {\"stop\": [{\"command\": \"echo project\",\"timeout\": 12}]}\n}\n"
+	write(t, global, globalSameCmd)
 	ok(t)(ProjectHooks(a, []string{"bark"}, []string{"cursor"}))
 	ok(t)(ProjectHooks(a, []string{"bark"}, nil))
-	if got := read(t, global); got != globalWithHook || !strings.Contains(got, "echo project") {
-		t.Errorf("project withdrawal removed the globally assigned hook:\n%s", got)
+	if got := read(t, global); got != globalSameCmd {
+		t.Errorf("project withdrawal changed the user's global hooks:\n%s", got)
 	}
 }
 

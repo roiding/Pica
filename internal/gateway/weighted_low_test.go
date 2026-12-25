@@ -19,8 +19,7 @@ import (
 // member over in its parent's round; inside it, Smart sends its share to
 // the account with the most left.
 func TestWeightedGroupGivesALowGroupItsShare(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	b := newResetBackend(t)
+	b := poolBackend(t, "spare@example.com")
 	capUsage(t, map[string]float64{"me@example.com": 91, "spare@example.com": 92})
 	var keyed atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +32,7 @@ func TestWeightedGroupGivesALowGroupItsShare(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "xai", Name: "X", Key: "k", Models: []string{"gpt-5.5"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SaveGroup(provider.Group{ID: "sb", Name: "SB", Members: []string{"codex/gpt-5.5"}}); err != nil {
+	if err := provider.SaveGroup(provider.Group{ID: "sb", Name: "SB", Members: []string{"pool/gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := provider.SaveGroup(provider.Group{ID: "pa", Name: "PA", Members: []string{"group/sb", "xai/gpt-5.5"}, Routing: provider.Weighted,

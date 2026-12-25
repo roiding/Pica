@@ -37,17 +37,15 @@ func TestRefusalAfterResponseMetadataMovesToNextAccount(t *testing.T) {
 			`data: {"type":"response.metadata","metadata":{"openai_chatgpt_moderation_metadata":{"presentation":"inline"}}}`}},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			codexSignedIn(t, "spare@example.com")
-			if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-				t.Fatal(err)
-			}
+			fresh(t)
 			var tried []string
 			chatgptRefusing(t, &tried, func(w http.ResponseWriter) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				io.WriteString(w, sse(append(append([]string{}, x.lead...), bioFailed)...))
 			})
+			installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 			s := New()
-			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+			code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`)
 			if code != 200 || !strings.Contains(body, "pong") || strings.Contains(body, "bio_policy") || strings.Join(tried, ",") != "acct-1,acct-2" {
 				t.Fatalf("status %d: %s (tried %v)", code, body, tried)
 			}
@@ -94,27 +92,28 @@ func TestSafetyBufferedStreamHeldLonger(t *testing.T) {
 // member: before, the kept account alone went first, and the refusal moved
 // on to Sonnet with the other Codex account never asked.
 func TestRefusalTriesTheModelsOtherAccountFirst(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
+	fresh(t)
 	sticks.Lock()
 	sticks.m = map[string]stick{}
 	sticks.Unlock()
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
-	refusalGroup(t, "b/m", "codex/gpt-5.5")
+	refusalGroup(t, "b/m", "pool/gpt-5.5")
 	s := New()
 	g, ms, _ := provider.FindGroup(provider.GroupPrefix + "g")
 	cands, _ := s.planGroup(g, ms, provider.Responses)
 	var own candidate
 	for _, c := range cands {
-		if c.p.ID == "codex" {
+		if c.p.ID == "pool" {
 			own = c
 			break
 		}
 	}
 	if own.p.ID == "" {
-		t.Fatalf("no Codex account in %+v", cands)
+		t.Fatalf("no pool account in %+v", cands)
 	}
 	// within a turn: a tool's result sent back
 	body := `{"model":"group/g","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"run it"}]},` +
@@ -122,7 +121,7 @@ func TestRefusalTriesTheModelsOtherAccountFirst(t *testing.T) {
 	sticks.Lock()
 	sticks.m[provider.GroupPrefix+g.ID+"|"+conversationID(http.Header{}, []byte(body))] = stick{rest: own.rest, who: own.who(), model: own.model, turn: 1, at: time.Now()}
 	sticks.Unlock()
-	code, out := codexAskOn(s, body)
+	code, out := poolResponsesAsk(t, s, body)
 	if code != 200 || !strings.Contains(out, "pong") || strings.Join(tried, ",") != "acct-1,acct-2" || b.n != 0 {
 		t.Fatalf("status %d: %s (codex %v, b %d)", code, out, tried, b.n)
 	}

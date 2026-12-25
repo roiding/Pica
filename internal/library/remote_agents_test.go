@@ -12,23 +12,27 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// noDsh is a sandbox with the router on and no DeepSeek Harness: a magpie
-// in Docker, as bitxeno303 on X ran it, with dsh on their own computer.
-func noDsh(t *testing.T) string {
+// noRemoteHere is a sandbox with the router on and neither DeepSeek Harness
+// nor Pi installed here: a magpie in Docker, as bitxeno303 on X ran it, with
+// those clients on their own computers.
+func noRemoteHere(t *testing.T) string {
 	t.Helper()
 	h := hubSandbox(t)
 	if err := os.RemoveAll(filepath.Join(h, ".dsh")); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"dsh", "dsh.exe"} {
+	if err := os.RemoveAll(filepath.Join(h, ".pi")); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"dsh", "dsh.exe", "pi", "pi.exe"} {
 		if err := os.Remove(filepath.Join(h, "bin", f)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	clear(hereSeen)
 	t.Cleanup(func() { clear(hereSeen) })
-	if targetByID("dsh") != nil {
-		t.Fatal("dsh is still an agent here")
+	if targetByID("dsh") != nil || targetByID("pi") != nil {
+		t.Fatal("dsh or pi is still an agent here")
 	}
 	ok(t)(SetMCPHub(true))
 	return h
@@ -39,7 +43,7 @@ func noDsh(t *testing.T) string {
 // router, and is listed with the agents that take MCP servers; its tools
 // are then the hub's for it, and the CLI can tick a server for it.
 func TestRemoteAgentGivenTheRoutersServers(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	fake := fakeStdio(t, "ok", nil)
 	fake.Agents = []string{"claude"}
 	ok(t)(SaveServer("", *fake))
@@ -101,7 +105,7 @@ func TestRemoteAgentGivenTheRoutersServers(t *testing.T) {
 // stays so when it connects again, and one ticked for it before (a
 // synced library's) is all it is given.
 func TestRemoteAgentKeepsWhatTheUserTicked(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"claude"}}))
 	ok(t)(SaveServer("", Server{Name: "b", Transport: "stdio", Command: "x", Agents: []string{"claude"}}))
 	theHub{}.Met("dsh")
@@ -126,7 +130,7 @@ func TestRemoteAgentKeepsWhatTheUserTicked(t *testing.T) {
 // WSL agent's or a profile's id, and any agent while the router is off are
 // recorded as nothing.
 func TestRemoteAgentOnlyAKnownOneNotHere(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"codex"}}))
 	for _, id := range []string{"claude", "nope", "deepseek-harness", "codex@wsl:Ubuntu", "hermes#coder", "../x"} {
 		theHub{}.Met(id)
@@ -181,7 +185,7 @@ func remoteSaved(t *testing.T) *Library {
 // writes) stays, a connection within remoteTouch writes nothing, and one
 // back after it went is met anew, given the router's servers again.
 func TestRemoteAgentNotSeenForAMonthGoes(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	remoteClockAt(t, &now)
 	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"claude"}}))
@@ -230,7 +234,7 @@ func TestRemoteAgentNotSeenForAMonthGoes(t *testing.T) {
 // kept for good. A stamp that can't be read is unknown, never gone, and
 // the library is read all the same.
 func TestRemoteAgentRecordedBeforeStamps(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	remoteClockAt(t, &now)
 	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"dsh"}}))
@@ -241,18 +245,18 @@ func TestRemoteAgentRecordedBeforeStamps(t *testing.T) {
 	if err := json.Unmarshal(b, &raw); err != nil {
 		t.Fatal(err)
 	}
-	raw["remoteAgents"] = []string{"dsh", "kimi"}
-	raw["remoteSeen"] = map[string]string{"kimi": "last week"}
+	raw["remoteAgents"] = []string{"dsh", "pi"}
+	raw["remoteSeen"] = map[string]string{"pi": "last week"}
 	b, _ = json.Marshal(raw)
 	if err := os.WriteFile(path(), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !remoteListed(t, "dsh") || !remoteListed(t, "kimi") {
+	if !remoteListed(t, "dsh") || !remoteListed(t, "pi") {
 		t.Fatal("recorded before stamps, dropped at once")
 	}
 	// the update's first write keeps when it was
 	ok(t)(SaveServer("", Server{Name: "b", Transport: "stdio", Command: "x"}))
-	if l := remoteSaved(t); l.RemoteSeen["dsh"] != "2026-12-05T09:00:00Z" || l.RemoteSeen["kimi"] != "2026-12-05T09:00:00Z" {
+	if l := remoteSaved(t); l.RemoteSeen["dsh"] != "2026-12-05T09:00:00Z" || l.RemoteSeen["pi"] != "2026-12-05T09:00:00Z" {
 		t.Fatalf("stamps written %v", l.RemoteSeen)
 	}
 	now = now.Add(remoteFor - time.Hour)
@@ -260,17 +264,17 @@ func TestRemoteAgentRecordedBeforeStamps(t *testing.T) {
 		t.Fatal("dsh went within a month of the update")
 	}
 	now = now.Add(time.Hour)
-	if remoteListed(t, "dsh") || remoteListed(t, "kimi") {
+	if remoteListed(t, "dsh") || remoteListed(t, "pi") {
 		t.Fatal("recorded before stamps, kept a month after the update")
 	}
 	// another's connection takes them out, ticks and all, and that one
 	// is met anew
-	theHub{}.Met("kimi")
-	if l := remoteSaved(t); !slices.Equal(l.RemoteAgents, []string{"kimi"}) || slices.Contains(l.server("a").Agents, "dsh") || l.RemoteSeen["dsh"] != "" {
+	theHub{}.Met("pi")
+	if l := remoteSaved(t); !slices.Equal(l.RemoteAgents, []string{"pi"}) || slices.Contains(l.server("a").Agents, "dsh") || l.RemoteSeen["dsh"] != "" {
 		t.Fatalf("dsh, gone, still in the file: %v, a's agents %v, %v", l.RemoteAgents, l.server("a").Agents, l.RemoteSeen)
 	}
-	if !remoteListed(t, "kimi") {
-		t.Fatal("kimi, back, isn't listed")
+	if !remoteListed(t, "pi") {
+		t.Fatal("pi, back, isn't listed")
 	}
 }
 
@@ -279,7 +283,7 @@ func TestRemoteAgentRecordedBeforeStamps(t *testing.T) {
 // remote agent is refused, and a library that can't be read is left as
 // it is: unknown, never empty.
 func TestForgetRemoteAgent(t *testing.T) {
-	noDsh(t)
+	noRemoteHere(t)
 	ok(t)(SaveServer("", Server{Name: "a", Transport: "stdio", Command: "x", Agents: []string{"claude"}}))
 	theHub{}.Met("dsh")
 	if !remoteListed(t, "dsh") {
@@ -311,7 +315,7 @@ func TestForgetRemoteAgent(t *testing.T) {
 	if _, err := ForgetRemote("dsh"); err == nil {
 		t.Fatal("removed from a library that can't be read")
 	}
-	theHub{}.Met("kimi")
+	theHub{}.Met("pi")
 	if b, _ := os.ReadFile(path()); string(b) != string(bad) {
 		t.Fatalf("a library that can't be read was written over: %s", b)
 	}

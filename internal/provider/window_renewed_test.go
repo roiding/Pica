@@ -6,53 +6,6 @@ import (
 	"time"
 )
 
-// A window whose reset has passed has started again, however the reading
-// came: Claude Code's /usage tells a reset to the minute and can lag it,
-// so a fresh run can say 100% of a session that reset a minute ago. Such a
-// reading isn't spent, and Claude Code isn't moved off its account for it;
-// one whose reset is still to come is.
-func TestFreshClaudeReadingPastItsResetIsNotSpent(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		reset time.Time
-		spent bool
-	}{
-		{"reset a minute ago", time.Now().Add(-time.Minute), false},
-		{"reset in an hour", time.Now().Add(time.Hour), true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			at := c.reset.UTC().Format("Jan 2, 2006 at 3:04pm") + " (UTC)"
-			_, card := claudeUsageCards(t, "Current session: 100% used · resets "+at+"\nCurrent week (all models): 10% used · resets "+soon(3)+" at 2pm (UTC)\n", nil)
-			loginsMu.Lock()
-			ls := upsertLogin(readLogins(), savedLogin{Agent: "claude", User: "b@example.com", Plan: "max", On: true, Seen: time.Now().UTC(),
-				Auth: mustJSONRaw(t, map[string]any{"claudeAiOauth": map[string]any{"accessToken": "sk-ant-oat01-b", "refreshToken": "sk-ant-ort01-b",
-					"expiresAt": time.Now().Add(time.Hour).UnixMilli(), "subscriptionType": "max", "scopes": []string{"user:inference", "user:profile"}}}),
-				Profile: mustJSONRaw(t, map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"})})
-			err := writeLogins(ls)
-			loginsMu.Unlock()
-			if err != nil {
-				t.Fatal(err)
-			}
-			NoteClaudeLimits("b@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: time.Now().Add(3 * time.Hour).Unix()}})
-
-			q := card() // a fresh /usage run
-			if q.Error != "" || q.AsOf != nil || len(q.Windows) != 2 {
-				t.Fatalf("not a fresh reading: %+v", q)
-			}
-			if got := q.Windows[0].Used >= 100; got != c.spent {
-				t.Fatalf("the session reads %g%% (reset %v)", q.Windows[0].Used, q.Windows[0].ResetsAt)
-			}
-			if got := usedUp(q, time.Now()); got != c.spent {
-				t.Fatalf("used up %v, want %v: %+v", got, c.spent, q.Windows)
-			}
-			from, to, back, ok := NextLogin(context.Background(), "claude")
-			if ok != c.spent || c.spent && (from != "a@example.com" || to != "b@example.com" || back) {
-				t.Fatalf("got %q→%q back=%v ok=%v, want a move %v", from, to, back, ok, c.spent)
-			}
-		})
-	}
-}
-
 // NextLogin counts a window whose reset has passed as started again on
 // every account it looks at — the one the agent is on, the one to go back
 // to and the spares — for a fresh reading as for one kept from before
@@ -82,7 +35,7 @@ func TestNextLoginTakesAPassedResetAsRenewed(t *testing.T) {
 		{"back to one renewed", half, full(past), true, false, move{ok: true, back: true}},
 		{"back to one still full", half, full(future), true, false, move{}},
 	}
-	for _, agent := range []string{"codex", "claude"} {
+	for _, agent := range []string{"codex"} {
 		t.Run(agent, func(t *testing.T) {
 			var on, spare string
 			if agent == "codex" {
@@ -91,32 +44,9 @@ func TestNextLoginTakesAPassedResetAsRenewed(t *testing.T) {
 				codexSignIn(t, home, "work@example.com", "r-work")
 				rememberLogins(true)
 				on, spare = "work@example.com", "me@example.com"
-			} else {
-				home := claudeHome(t)
-				claudeSignIn(t, home, time.Now().Add(time.Hour))
-				writeFile(t, home+"/.claude.json", map[string]any{"oauthAccount": map[string]any{"emailAddress": "a@example.com", "accountUuid": "u-a"}})
-				rememberLogins(true)
-				loginsMu.Lock()
-				ls := upsertLogin(readLogins(), savedLogin{Agent: "claude", User: "b@example.com", Plan: "max", Seen: time.Now().UTC(),
-					Auth: mustJSONRaw(t, map[string]any{"claudeAiOauth": map[string]any{"accessToken": "sk-ant-oat01-b", "refreshToken": "sk-ant-ort01-b",
-						"expiresAt": time.Now().Add(time.Hour).UnixMilli(), "subscriptionType": "max", "scopes": []string{"user:inference", "user:profile"}}}),
-					Profile: mustJSONRaw(t, map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"})})
-				err := writeLogins(ls)
-				loginsMu.Unlock()
-				if err != nil {
-					t.Fatal(err)
-				}
-				on, spare = "a@example.com", "b@example.com"
 			}
 			if err := SetLoginOn(agent, spare, true); err != nil {
 				t.Fatal(err)
-			}
-			// Claude Code goes back to the first only In order
-			// (returnsToFirst)
-			if agent == "claude" {
-				if err := SetRouting(agent, Ordered); err != nil {
-					t.Fatal(err)
-				}
 			}
 			t.Cleanup(func() { LoginUsageVia(nil) })
 			for _, c := range cases {

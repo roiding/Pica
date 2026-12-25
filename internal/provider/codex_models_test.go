@@ -21,7 +21,6 @@ import (
 // A ChatGPT account lists the models of its own plan, asked with its own
 // token; the cache Codex CLI keeps may be another account's.
 func TestCodexModelsOfTheAccount(t *testing.T) {
-	signIn(t)
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/backend-api/codex/models" || r.Header.Get("chatgpt-account-id") != "acct-1" || r.URL.Query().Get("client_version") == "" {
 			w.WriteHeader(400)
@@ -36,8 +35,7 @@ func TestCodexModelsOfTheAccount(t *testing.T) {
 	old := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
-
-	p := Provider{ID: "codex", Account: &Account{Agent: "codex", User: "me@example.com"}}
+	_, p := nativeCodexFixture(t)
 	if ms := p.Available(); len(ms) != 1 || ms[0].ID != "gpt-5.5" {
 		t.Fatalf("before fetching, Codex CLI's cache: %+v", ms)
 	}
@@ -325,7 +323,16 @@ func TestCodexFallbackListsUltrafast(t *testing.T) {
 // it, on every page that names it (shangyuan0818 on X: Usage › Requests);
 // a name no catalog has stays Codex's, and the user's own is theirs.
 func TestCodexModelsNamedAsOpenAINamesThem(t *testing.T) {
-	home := signIn(t)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"models": [
+			{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list", "priority": 1},
+			{"slug": "gpt-6.2-luna", "display_name": "GPT-6.2-Luna Preview", "visibility": "list", "priority": 2}]}`))
+	}))
+	defer fake.Close()
+	old := CodexBase
+	CodexBase = fake.URL + "/backend-api/codex"
+	t.Cleanup(func() { CodexBase = old })
+	home, p := nativeCodexFixture(t)
 	writeFile(t, filepath.Join(home, ".codex", "models_cache.json"), map[string]any{
 		"models": []any{map[string]any{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list", "priority": 1}},
 	})
@@ -336,17 +343,6 @@ func TestCodexModelsNamedAsOpenAINamesThem(t *testing.T) {
 		"openai/gpt-6.2-sol": {"id": "openai/gpt-6.2-sol", "name": "GPT-6.2 Sol"}}`), 0o644)
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"models": [
-			{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list", "priority": 1},
-			{"slug": "gpt-6.2-luna", "display_name": "GPT-6.2-Luna Preview", "visibility": "list", "priority": 2}]}`))
-	}))
-	defer fake.Close()
-	old := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = old })
-
-	p := Provider{ID: "codex", Account: &Account{Agent: "codex", User: "me@example.com"}}
 	// before magpie has fetched the account's list: Codex CLI's cache
 	if ms := p.Available(); len(ms) != 1 || ms[0].Name != "GPT-6.2 Sol" {
 		t.Errorf("from Codex CLI's cache: %+v", ms)
@@ -361,13 +357,20 @@ func TestCodexModelsNamedAsOpenAINamesThem(t *testing.T) {
 	if names["gpt-6.2-sol"] != "GPT-6.2 Sol" || names["gpt-6.2-luna"] != "GPT-6.2-Luna Preview" {
 		t.Errorf("names %v", names)
 	}
-	if n := ShownNames()["codex/gpt-6.2-sol"]; n != "GPT-6.2 Sol" {
-		t.Errorf("Usage names codex/gpt-6.2-sol %q", n)
-	}
-	if err := SetModelName("codex/gpt-6.2-sol", "sol"); err != nil {
+	if err := Save(Provider{ID: "openai", Name: "OpenAI", Catalog: "openai", Key: "sk-x",
+		Responses: "https://api.openai.com/v1", Models: []string{"gpt-6.2-sol"}}); err != nil {
 		t.Fatal(err)
 	}
-	if n := ShownNames()["codex/gpt-6.2-sol"]; n != "sol" {
+	if err := catalog.SaveLive("openai", "https://api.openai.com/v1", []catalog.Model{{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := ShownNames()["openai/gpt-6.2-sol"]; n != "GPT-6.2 Sol" {
+		t.Errorf("Usage names openai/gpt-6.2-sol %q", n)
+	}
+	if err := SetModelName("openai/gpt-6.2-sol", "sol"); err != nil {
+		t.Fatal(err)
+	}
+	if n := ShownNames()["openai/gpt-6.2-sol"]; n != "sol" {
 		t.Errorf("the user's name gave way: %q", n)
 	}
 }

@@ -104,24 +104,18 @@ func TestStandaloneNativeAccounts(t *testing.T) {
 				saved                           bool
 			}{
 				{"direct", CodexPath + "/responses", "gpt-5.5", "", "acct-1", false},
-				{"saved", CodexPath + "/responses", "gpt-5.5", "", "acct-1", true},
-				{"fixed", CodexPath + "/responses", "gpt-5.5", "spare@example.com", "acct-2", true},
-				{"namespaced", CodexPath + "/responses", "codex/gpt-5.5", "spare@example.com", "acct-2", true},
-				{"v1_saved", "/v1/responses", "codex/gpt-5.5", "", "", true},
-				{"v1_fixed", "/v1/responses", "codex/gpt-5.5", "spare@example.com", "acct-2", true},
+				{"namespaced", CodexPath + "/responses", "pool/gpt-5.5", "spare@example.com", "acct-2", true},
+				{"v1_saved", "/v1/responses", "pool/gpt-5.5", "", "acct-1", true},
+				{"v1_fixed", "/v1/responses", "pool/gpt-5.5", "spare@example.com", "acct-2", true},
 			} {
 				for _, stream := range []bool{true, false} {
 					if !stream && !tc.saved {
 						continue
 					}
 					t.Run(fmt.Sprintf("%s/%s/%s/stream=%t", kind, id, tc.name, stream), func(t *testing.T) {
-						if tc.saved {
-							codexSignedIn(t, "spare@example.com")
-						} else {
-							fresh(t)
-							provider.ForgetAccounts()
-							t.Cleanup(provider.ForgetAccounts)
-						}
+						fresh(t)
+						provider.ForgetAccounts()
+						t.Cleanup(provider.ForgetAccounts)
 						var got []byte
 						var account string
 						up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +128,9 @@ func TestStandaloneNativeAccounts(t *testing.T) {
 						old := provider.CodexBase
 						provider.CodexBase = up.URL + "/backend-api/codex"
 						defer func() { provider.CodexBase = old }()
+						if tc.saved {
+							installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
+						}
 						body := fmt.Sprintf(`{"model":%q,"stream":%t,"input":[{"type":%q,"id":"standalone_synthetic","name":"send_message_to_thread","namespace":"codex_app","output":"native notice"%s}]}`, tc.model, stream, kind, id)
 						req := httptest.NewRequest("POST", tc.path, strings.NewReader(body))
 						req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -192,7 +189,7 @@ func TestStandalonePlainEncoding(t *testing.T) {
 // A failed third-party attempt must not carry its normalized body into a
 // native ChatGPT fallback for the same request.
 func TestStandaloneNativeFallback(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
+	fresh(t)
 	var third, native []byte
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -210,7 +207,8 @@ func TestStandaloneNativeFallback(t *testing.T) {
 	old := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = old }()
-	if err := provider.Save(provider.Provider{ID: "third", Name: "Third", Key: "synthetic", Models: []string{"m1"}, Responses: up.URL + "/v1", Fallback: []string{"codex/gpt-5.5"}}); err != nil {
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
+	if err := provider.Save(provider.Provider{ID: "third", Name: "Third", Key: "synthetic", Models: []string{"m1"}, Responses: up.URL + "/v1", Fallback: []string{"pool/gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
 	code, response := post(t, "/v1/responses", `{"model":"third/m1","stream":true,"input":[{"type":"function_call_output","name":"send_message_to_thread","namespace":"codex_app","output":"notice"}]}`)

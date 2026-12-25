@@ -216,14 +216,11 @@ func TestFoundHooksRemoved(t *testing.T) {
 	}
 }
 
-// Of two entries the same, removing one leaves the other; a Grok block
-// comes out of its config.toml alone.
-func TestFoundHooksTwinsAndGrok(t *testing.T) {
+// Of two entries the same, removing one leaves the other.
+func TestFoundHooksTwins(t *testing.T) {
 	h := sandbox(t)
 	settings := filepath.Join(h, ".claude/settings.json")
 	write(t, settings, `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"twin"}]},{"hooks":[{"type":"command","command":"twin"}]}]}}`)
-	build := filepath.Join(h, ".grok/config.toml")
-	write(t, build, "model = \"grok-4.7\"\n\n[[hooks.Stop]]\n  [[hooks.Stop.hooks]]\n  type = \"command\"\n  command = \"say grok done\"\n\n[[hooks.Stop]]\n  [[hooks.Stop.hooks]]\n  type = \"command\"\n  command = \"stays\"\n")
 
 	fs := foundHooks(t)
 	var twins []FoundHook
@@ -235,18 +232,8 @@ func TestFoundHooksTwinsAndGrok(t *testing.T) {
 	if len(twins) != 2 || twins[0].Key == twins[1].Key {
 		t.Fatalf("twins: %+v", twins)
 	}
-	g := foundBy(fs, "grok", "say grok done")
-	if g == nil || g.Hook == nil || g.Hook.Event != "turn-end" {
-		t.Fatalf("grok: %+v", fs)
-	}
-	ok(t)(RemoveFoundHooks([]string{twins[1].Key, g.Key}))
+	ok(t)(RemoveFoundHooks([]string{twins[1].Key}))
 	if s := hooksOf(t, settings, "Stop"); len(s) != 1 {
 		t.Errorf("claude Stop after one twin went: %v", s)
-	}
-	if b := grokBlocks(t, build, "Stop"); len(b) != 1 || !strings.Contains(b[0], "stays") {
-		t.Errorf("grok Stop after: %q", b)
-	}
-	if s := read(t, build); !strings.HasPrefix(s, "model = \"grok-4.7\"\n") {
-		t.Errorf("grok config after:\n%s", s)
 	}
 }

@@ -1,17 +1,13 @@
 package gateway
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -105,17 +101,6 @@ func TestSummaryPartsComeApart(t *testing.T) {
 // reasoning_content, each once and in order, before the tool call.
 func TestChatGivenSummaryPartsApart(t *testing.T) {
 	fresh(t)
-	home := os.Getenv("HOME")
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token": claims(map[string]any{"email": "a@example.com",
-			"https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "pro"}}),
-		"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix(), "who": "acct-a"}),
-		"refresh_token": "r-a", "account_id": "acct-a"}}), 0o600)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/models") {
 			w.Write(mustJSON(map[string]any{"models": []map[string]any{{"slug": "gpt-6.2-astra", "display_name": "GPT-6.2-Astra",
@@ -131,9 +116,10 @@ func TestChatGivenSummaryPartsApart(t *testing.T) {
 	old := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = old })
+	installAccountPool(t, provider.CodexBase, "a@example.com")
 
 	// as Pi's openai-completions sends it
-	body := `{"model":"codex/gpt-6.2-astra","messages":[{"role":"system","content":"sys"},{"role":"user","content":"bucket the traces"}],"stream":true,"stream_options":{"include_usage":true},"store":false,"max_completion_tokens":32000,"reasoning_effort":"high","tools":[{"type":"function","function":{"name":"bash","parameters":{"type":"object"}}}]}`
+	body := `{"model":"pool/gpt-6.2-astra","messages":[{"role":"system","content":"sys"},{"role":"user","content":"bucket the traces"}],"stream":true,"stream_options":{"include_usage":true},"store":false,"max_completion_tokens":32000,"reasoning_effort":"high","tools":[{"type":"function","function":{"name":"bash","parameters":{"type":"object"}}}]}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+TokenFor("pi"))

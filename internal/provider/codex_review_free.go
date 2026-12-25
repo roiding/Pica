@@ -1,6 +1,10 @@
 package provider
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yetone/magpie/internal/settings"
+)
 
 // CodexAutoReview is the reviewer model of OpenAI's that Codex asks its
 // auto-review of an approval (the guardian) on.
@@ -27,12 +31,21 @@ func ChatGPTReviewFree(model, plan string) bool {
 // ChatGPT API subscription (chatgpt-api) is not covered: OpenAI said it of
 // Codex's own sign-in, not of its API.
 func (p Provider) codexReviewFree(model string) bool {
-	if p.ID != "codex" || p.Account != nil && p.Account.Agent != "codex" {
+	if p.ID != "codex" {
+		return false
+	}
+	if p.Account != nil {
+		if p.Account.Agent != "codex" {
+			return false
+		}
+		return ChatGPTReviewFree(model, p.Account.Plan)
+	}
+	if hasEndpoint(p) || p.Key != "" || len(p.Keys) > 0 {
 		return false
 	}
 	plan := ""
-	if p.Account != nil {
-		plan = p.Account.Plan
+	if !settings.AccountDiscoveryOff() {
+		plan = CodexSignInPlan()
 	}
 	return ChatGPTReviewFree(model, plan)
 }

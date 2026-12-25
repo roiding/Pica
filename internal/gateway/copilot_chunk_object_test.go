@@ -2,40 +2,9 @@ package gateway
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
 	"strings"
 	"testing"
 )
-
-// Copilot's Chat Completions stream can omit the top-level object. A strict
-// Chat client refuses the first such chunk even though its choices are a
-// valid stream delta (#7115, reported again as #8298).
-func TestCopilotChatChunkObject(t *testing.T) {
-	copilotFake(t, "gho_chunk_object", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/models" {
-			io.WriteString(w, copilotStudentModels)
-			return
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, sse(
-			`data: {"choices":[{"index":0,"delta":{"content":"Hi","role":"assistant"}}],"created":1795011925,"id":"msg_fixture","model":"gpt-4.1"}`,
-			`: keepalive`,
-			`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"created":1795011925,"id":"msg_fixture","model":"gpt-4.1"}`,
-			`data: [DONE]`,
-		))
-	})
-	code, body := postAs(t, New(), "", `{"model":"copilot/gpt-4.1","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
-	if code != http.StatusOK || !strings.Contains(body, `"content":"Hi"`) {
-		t.Fatalf("%d %s", code, body)
-	}
-	if got := strings.Count(body, `"object":"chat.completion.chunk"`); got != 2 {
-		t.Fatalf("chunks with object = %d, want 2: %s", got, body)
-	}
-	if !strings.Contains(body, ": keepalive") || !strings.HasSuffix(strings.TrimSpace(body), "data: [DONE]") {
-		t.Fatalf("comment or [DONE] changed: %s", body)
-	}
-}
 
 func TestChatTidyChunkObjectScope(t *testing.T) {
 	copilotLine := func(line []byte) []byte { return (&chatTidy{object: true}).line(line) }

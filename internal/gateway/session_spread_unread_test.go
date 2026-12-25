@@ -58,7 +58,7 @@ type unreadRelayGroup struct{ s *Server }
 // on the same model, second.
 func newUnreadRelayGroup(t *testing.T, routing, mode string, week float64) *unreadRelayGroup {
 	t.Helper()
-	codexSignedIn(t)
+	fresh(t)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -71,10 +71,11 @@ func newUnreadRelayGroup(t *testing.T, routing, mode string, week float64) *unre
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
+	installAccountPool(t, provider.CodexBase, "me@example.com")
 	wasA := allowances
 	t.Cleanup(func() { allowances = wasA })
 	allowances = func(agent string) map[string]provider.Allowance {
-		if agent != "codex" {
+		if agent != "plugin:pool" {
 			return nil
 		}
 		now := time.Now()
@@ -95,7 +96,7 @@ func newUnreadRelayGroup(t *testing.T, routing, mode string, week float64) *unre
 	if err := provider.Save(provider.Provider{ID: "h-api-2", Name: "H API 2", Key: "k", Models: []string{"gpt-6.1-sol"}, Chat: relay.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"codex/gpt-6.1-sol", "h-api-2/gpt-6.1-sol"}, Routing: routing, Affinity: mode}); err != nil {
+	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"pool/gpt-6.1-sol", "h-api-2/gpt-6.1-sol"}, Routing: routing, Affinity: mode}); err != nil {
 		t.Fatal(err)
 	}
 	return &unreadRelayGroup{s: New()}

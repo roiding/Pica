@@ -7,14 +7,80 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
+
+func localClaudePool(t *testing.T, bRefuses bool) {
+	t.Helper()
+	fresh(t)
+	bun, err := exec.LookPath("bun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		who := r.Header.Get("x-api-key")
+		w.Header().Set("Content-Type", "application/json")
+		if bRefuses && who == "tok-b" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"type":"error","error":{"type":"rate_limit_error","message":"You've hit your limit"}}`)
+			return
+		}
+		io.WriteString(w, `{"id":"m","type":"message","role":"assistant","model":"claude-sonnet-5","content":[{"type":"text","text":"from `+who+`"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"cache_read_input_tokens":5000,"output_tokens":2}}`)
+	}))
+	t.Cleanup(up.Close)
+	file := filepath.Join(t.TempDir(), "claude-pool.js")
+	src := `const base = ` + strconv.Quote(up.URL+"/v1") + `
+export const ClaudePool = async () => ({
+  config: async cfg => {
+    cfg.provider ??= {}
+    cfg.provider["claude-pool"] = {
+      name: "Claude Pool",
+      api: base,
+      npm: "@ai-sdk/anthropic",
+      models: { "claude-sonnet-5": { name: "Claude Sonnet 5", provider: { npm: "@ai-sdk/anthropic" } } }
+    }
+  },
+  auth: {
+    provider: "claude-pool",
+    methods: [{ type: "api", label: "API key" }],
+    loader: async getAuth => ({
+      baseURL: base,
+      apiKey: (await getAuth()).key
+    })
+  }
+})`
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := plugin.Add(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][2]string{{"a@example.com", "tok-a"}, {"b@example.com", "tok-b"}} {
+		if _, err := plugin.Import(ctx, "claude-pool", map[string]any{"type": "api", "accountId": a[0], "key": a[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	plugin.WaitListed(ctx)
+}
 
 // remoteClaude is another computer's magpie with a Claude Code account
 // signed in there (baranwang on X: "Claude Code · Mac Mini", a Team plan),
@@ -112,7 +178,7 @@ func localWeeks(t *testing.T, weeks map[string][2]float64) {
 	now := time.Now()
 	allowances = func(agent string) map[string]provider.Allowance {
 		out := map[string]provider.Allowance{}
-		if agent != "claude" {
+		if agent != "plugin:claude-pool" {
 			return out
 		}
 		for u, w := range weeks {
@@ -131,7 +197,7 @@ func localWeeks(t *testing.T, weeks map[string][2]float64) {
 // claude:<user> for an account here.
 func pool(t *testing.T, routing string) []string {
 	t.Helper()
-	if err := provider.SaveGroup(provider.Group{Name: "Pool", Members: []string{"claude/claude-sonnet-5", "mini/claude/claude-sonnet-5"}, Routing: routing}); err != nil {
+	if err := provider.SaveGroup(provider.Group{Name: "Pool", Members: []string{"claude-pool/claude-sonnet-5", "mini/claude/claude-sonnet-5"}, Routing: routing}); err != nil {
 		t.Fatal(err)
 	}
 	g, ms, ok := provider.FindGroup("group/pool")
@@ -165,10 +231,10 @@ func poolAsk(t *testing.T, s *Server, session string) string {
 // remote has left and when it renews, beside each account here, under
 // Smart, Pace and Least used alike.
 func TestRemoteMagpiePooledAsAnAccount(t *testing.T) {
-	claudeMadeFirst(t, false)
+	localClaudePool(t, false)
 	rc := newRemoteClaude(t, 30, 20*time.Hour)
 	localWeeks(t, map[string][2]float64{"a@example.com": {30, 100}, "b@example.com": {30, 120}})
-	want := []string{"mini", "claude:a@example.com", "claude:b@example.com"}
+	want := []string{"mini", "claude-pool:a@example.com", "claude-pool:b@example.com"}
 	for _, routing := range []string{"", provider.Pace} {
 		// the remote's week renews first: its share is spent before the others'
 		if got := pool(t, routing); !slices.Equal(got, want) {
@@ -178,13 +244,13 @@ func TestRemoteMagpiePooledAsAnAccount(t *testing.T) {
 	// Least used: the remote has used more of its week than a and b
 	rc.week(60, 20*time.Hour)
 	rc.read()
-	if got, want := pool(t, provider.LeastUsed), []string{"claude:a@example.com", "claude:b@example.com", "mini"}; !slices.Equal(got, want) {
+	if got, want := pool(t, provider.LeastUsed), []string{"claude-pool:a@example.com", "claude-pool:b@example.com", "mini"}; !slices.Equal(got, want) {
 		t.Fatalf("least used, the remote used most: %v, want %v", got, want)
 	}
 	// and the remote renewing last goes last under Smart
 	rc.week(30, 150*time.Hour)
 	rc.read()
-	if got, want := pool(t, ""), []string{"claude:a@example.com", "claude:b@example.com", "mini"}; !slices.Equal(got, want) {
+	if got, want := pool(t, ""), []string{"claude-pool:a@example.com", "claude-pool:b@example.com", "mini"}; !slices.Equal(got, want) {
 		t.Fatalf("smart, the remote's week renewing last: %v, want %v", got, want)
 	}
 }
@@ -192,10 +258,10 @@ func TestRemoteMagpiePooledAsAnAccount(t *testing.T) {
 // Out of its usage (429), the remote's turn goes on to the accounts here,
 // past one that is out too; an account here out goes on to the remote.
 func TestRemoteMagpiePoolFailsOverBothWays(t *testing.T) {
-	claudeMadeFirst(t, true) // b answers "you've hit your limit"
+	localClaudePool(t, true) // b answers "you've hit your limit"
 	rc := newRemoteClaude(t, 30, 20*time.Hour)
 	localWeeks(t, map[string][2]float64{"a@example.com": {30, 100}, "b@example.com": {30, 60}})
-	if got, want := pool(t, ""), []string{"mini", "claude:b@example.com", "claude:a@example.com"}; !slices.Equal(got, want) {
+	if got, want := pool(t, ""), []string{"mini", "claude-pool:b@example.com", "claude-pool:a@example.com"}; !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 	s := New()
@@ -214,7 +280,7 @@ func TestRemoteMagpiePoolFailsOverBothWays(t *testing.T) {
 	rc.week(30, 150*time.Hour)
 	rc.read()
 	localWeeks(t, map[string][2]float64{"a@example.com": {100, 100}, "b@example.com": {30, 60}})
-	if got, want := pool(t, ""), []string{"claude:b@example.com", "mini", "claude:a@example.com"}; !slices.Equal(got, want) {
+	if got, want := pool(t, ""), []string{"claude-pool:b@example.com", "mini", "claude-pool:a@example.com"}; !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 	s2 := New()
@@ -227,7 +293,7 @@ func TestRemoteMagpiePoolFailsOverBothWays(t *testing.T) {
 // A conversation the remote answered, with a cache worth keeping, stays on
 // it when the accounts here move ahead; a new one goes to them.
 func TestRemoteMagpiePoolKeepsTheConversation(t *testing.T) {
-	claudeMadeFirst(t, false)
+	localClaudePool(t, false)
 	rc := newRemoteClaude(t, 30, 20*time.Hour)
 	localWeeks(t, map[string][2]float64{"a@example.com": {30, 100}, "b@example.com": {30, 60}})
 	pool(t, "")

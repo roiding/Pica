@@ -13,7 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// whysugarsweet on X: Claude Desktop narrowed to some providers (magpie
+// whysugarsweet on X: an agent narrowed to some providers (magpie
 // visible, from the terminal) never listed OpenCode Go added after, while
 // Pi listed it, and the Agents page's list had no way to it. The models
 // the visibility keeps are in the list, off; ticking one shows the agent
@@ -34,7 +34,7 @@ func TestAgentModelsKeptByVisibility(t *testing.T) {
 		}
 	}
 	s := settings.Load()
-	s.Visible = map[string][]string{"claude-desktop": {"deepseek-x"}}
+	s.Visible = map[string][]string{"claude": {"deepseek-x"}}
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestAgentModelsKeptByVisibility(t *testing.T) {
 	}) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest(method, "/api/agent-models/claude-desktop", strings.NewReader(body)))
+		mux.ServeHTTP(w, httptest.NewRequest(method, "/api/agent-models/claude", strings.NewReader(body)))
 		if w.Code != 200 {
 			t.Fatalf("%s %d %s", method, w.Code, w.Body)
 		}
@@ -76,7 +76,7 @@ func TestAgentModelsKeptByVisibility(t *testing.T) {
 	// a list sending the kept ones among what it hides takes none of them
 	// out one by one, and narrows the agent no differently
 	got = call("POST", `{"hidden":["opencode-go/kimi-k2.6","opencode-go/glm-5.1","zen-x/z1"]}`)
-	if h := settings.Load().HiddenModels["claude-desktop"]; len(h) != 0 {
+	if h := settings.Load().HiddenModels["claude"]; len(h) != 0 {
 		t.Fatalf("kept ones saved as taken out: %v", h)
 	}
 	if got.Count == nil || got.Count.Shown != 1 || got.Count.Listed != 1 {
@@ -85,7 +85,7 @@ func TestAgentModelsKeptByVisibility(t *testing.T) {
 
 	// Kimi ticked: OpenCode Go is shown, GLM listed and off
 	got = call("POST", `{"hidden":["opencode-go/glm-5.1","zen-x/z1"],"widen":["opencode-go/kimi-k2.6"]}`)
-	if v := settings.Load().Visible["claude-desktop"]; !slices.Equal(v, []string{"deepseek-x", "opencode-go"}) {
+	if v := settings.Load().Visible["claude"]; !slices.Equal(v, []string{"deepseek-x", "opencode-go"}) {
 		t.Fatalf("visible: %v", v)
 	}
 	if m := find(got.Models, "opencode-go/kimi-k2.6"); m.Kept || m.Hidden {
@@ -100,17 +100,17 @@ func TestAgentModelsKeptByVisibility(t *testing.T) {
 	if got.Count == nil || got.Count.Shown != 2 || got.Count.Listed != 3 {
 		t.Fatalf("count: %+v", got.Count)
 	}
-	shown, _ := provider.CatalogFor("claude-desktop")
+	shown, _ := provider.CatalogFor("claude")
 	if !slices.ContainsFunc(shown, func(e provider.Entry) bool { return e.ID == "opencode-go/kimi-k2.6" }) {
 		t.Fatalf("Desktop's catalog lacks it: %v", shown)
 	}
 
 	// the last kept one ticked: nothing is kept, so it is narrowed no more
 	call("POST", `{"hidden":["opencode-go/glm-5.1"],"widen":["zen-x/z1"]}`)
-	if v, ok := settings.Load().Visible["claude-desktop"]; ok {
+	if v, ok := settings.Load().Visible["claude"]; ok {
 		t.Fatalf("still narrowed: %v", v)
 	}
-	if h := settings.Load().HiddenModels["claude-desktop"]; !slices.Equal(h, []string{"opencode-go/glm-5.1"}) {
+	if h := settings.Load().HiddenModels["claude"]; !slices.Equal(h, []string{"opencode-go/glm-5.1"}) {
 		t.Fatalf("taken out: %v", h)
 	}
 }

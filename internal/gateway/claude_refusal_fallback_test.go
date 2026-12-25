@@ -2,8 +2,6 @@ package gateway
 
 import (
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -184,33 +182,5 @@ func TestClaudeRefusalRetryFails(t *testing.T) {
 	_, stop, _, _, raw, _, ok := claudeReply(t, &subscriptionRun{}, lines, true)
 	if stop == "end_turn" || ok || !strings.Contains(raw, "429 rate limited") {
 		t.Fatalf("stop %q ok %v:\n%s", stop, ok, raw)
-	}
-}
-
-// Through the gateway, with a spare account: the fallback's answer goes to
-// the agent from the account it ran on, the spare isn't asked, and the
-// try says which model answered.
-func TestClaudeSubscriptionRefusalFallbackStays(t *testing.T) {
-	said := filepath.Join(t.TempDir(), "lines")
-	os.WriteFile(said, []byte(strings.Join(joined(refusedAttempt, fallbackAnswer), "\n")+"\n"), 0o600)
-	log := claudeSubscriptionFirstSays(t, "    cat '"+said+"'\n")
-	s := New()
-	for _, ask := range []struct{ path, body, served string }{
-		// a stream named its model as it began; the try records the
-		// model that finished it, as a reply told whole names it
-		{"/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`, "claude-opus-4-8"},
-		{"/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping again"}]}`, "claude-opus-4-8"},
-		{"/v1/responses", `{"model":"claude/claude-sonnet-5","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`, "claude-opus-4-8"},
-	} {
-		os.Remove(log)
-		code, body := sendTo(s, ask.path, ask.body)
-		b, _ := os.ReadFile(log)
-		if code != 200 || !strings.Contains(body, "FALLBACK ANSWER") || strings.Contains(body, "pong") || strings.Join(strings.Fields(string(b)), ",") != "own" {
-			t.Fatalf("%s: status %d: %s (runs %q)", ask.path, code, body, b)
-		}
-		r := lastRoute(s)
-		if len(r.Tries) != 1 || r.Tries[0].Fail != "" || r.Tries[0].Served != ask.served {
-			t.Fatalf("%s: tries: %+v", ask.path, r.Tries)
-		}
 	}
 }

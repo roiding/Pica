@@ -2,10 +2,12 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,10 +24,26 @@ import (
 // records what magpie2 sent its vendor, and the served tier unknown, as
 // magpie2 does; a request magpie2 sends at none says none.
 func TestRemoteMagpieTierRecorded(t *testing.T) {
-	tried := tierAccounts(t, nil, nil, func(string) (string, string) { return "auto", "default" })
-	to, _ := url.Parse(provider.CodexBase)
+	t.Setenv("FAKE_TIERS", "1")
+	var mu sync.Mutex
+	var tiers []string
+	pid := besideFake(t, "tiered", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var q struct {
+			Tier string `json:"service_tier"`
+		}
+		json.Unmarshal(b, &q)
+		mu.Lock()
+		tiers = append(tiers, q.Tier)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, sse(
+			`data: {"type":"response.created","response":{"id":"r1","model":"fake-1","service_tier":"auto"}}`,
+			`data: {"type":"response.output_text.delta","delta":"pong"}`,
+			`data: {"type":"response.completed","response":{"id":"r1","service_tier":"default","usage":{"input_tokens":7,"output_tokens":1}}}`))
+	}))
 	old := provider.CodexBase
-	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
+	provider.CodexBase = "https://tiered/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = old })
 	cfg := settings.Load()
 	cfg.LAN = true
@@ -45,12 +63,6 @@ func TestRemoteMagpieTierRecorded(t *testing.T) {
 	}
 
 	s := New()
-	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Host == "chatgpt.com" {
-			r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
-		}
-		return http.DefaultTransport.RoundTrip(r)
-	})}
 	h := s.Handler()
 	there := httptest.NewServer(h)
 	t.Cleanup(there.Close)
@@ -70,14 +82,17 @@ func TestRemoteMagpieTierRecorded(t *testing.T) {
 		if _, err := access.Update("tier-key", access.Change{Key: keyID, ServiceTier: c.set}); err != nil {
 			t.Fatal(err)
 		}
-		model := id + "/codex/gpt-6-luna"
+		model := id + "/" + pid + "/fake-1"
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"input":"ping"}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.set, rec.Code, rec.Body)
 		}
-		if got := tried(); len(got) == 0 || got[len(got)-1] != "acct-plus:"+c.want {
-			t.Fatalf("%s: backend asked %v, want acct-plus:%s", c.set, got, c.want)
+		mu.Lock()
+		got := append([]string(nil), tiers...)
+		mu.Unlock()
+		if len(got) == 0 || got[len(got)-1] != c.want {
+			t.Fatalf("%s: backend asked %v, want %q", c.set, got, c.want)
 		}
 		var here *usage.Record
 		recs := usage.Load(time.Time{})

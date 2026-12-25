@@ -22,7 +22,7 @@ const ccSwitchSchema = `CREATE TABLE IF NOT EXISTS providers (
 // "claude" at a relay of its own, and a "Kiro" at another.
 func reservedHome(t *testing.T) string {
 	t.Helper()
-	accountFixture(t, "claude", "Claude Code", "me@example.com")
+	accountFixture(t, "workbuddy", "WorkBuddy", "me@example.com")
 	home := os.Getenv("HOME")
 	sqliteFixture(t, filepath.Join(home, ".cc-switch", "cc-switch.db"), ccSwitchSchema,
 		`INSERT INTO providers (id,app_type,name,settings_config,website_url,category,created_at,sort_index) VALUES
@@ -42,8 +42,8 @@ func reservedHome(t *testing.T) string {
 // with its own key at its own address (#1487, Dudung1018).
 func TestImportNamedAsSubscription(t *testing.T) {
 	reservedHome(t)
-	if _, ok := find(Accounts(), "claude"); !ok {
-		t.Fatal("the fixture's Claude sign-in isn't read")
+	if _, ok := find(Accounts(), "workbuddy"); !ok {
+		t.Fatal("the fixture's WorkBuddy sign-in isn't read")
 	}
 	items := itemsOf(t, "cc-switch")
 	wb := items["pi/wb"]
@@ -75,8 +75,8 @@ func TestImportNamedAsSubscription(t *testing.T) {
 		t.Fatalf("claude relay saved as %+v", clp)
 	}
 	// the subscription is as it was
-	if c, ok := find(Accounts(), "claude"); !ok || c.Account == nil || c.Key != "" {
-		t.Fatalf("the Claude subscription: %+v", c)
+	if c, ok := find(Accounts(), "workbuddy"); !ok || c.Account == nil || c.Key != "" {
+		t.Fatalf("the WorkBuddy subscription: %+v", c)
 	}
 }
 

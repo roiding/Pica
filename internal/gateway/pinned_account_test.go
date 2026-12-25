@@ -38,7 +38,7 @@ const endpoint = account => account === "acct-2" && secondBase || base
 export const Pool = async () => ({
   config: async cfg => {
     cfg.provider ??= {}
-    const ids = ["gpt-5.5", "gpt-5.4-mini", "codex-auto-review", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra"]
+    const ids = ["gpt-5.5", "gpt-5.4-mini", "codex-auto-review", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna", "gpt-6-spark"]
     cfg.provider.pool = { name: "Pool", api: base, npm: "@ai-sdk/openai", models: Object.fromEntries(ids.map(id => [id, { name: id }])) }
   },
   auth: {
@@ -127,6 +127,18 @@ func pinnedPost(t *testing.T, s *Server, path, model, account string) (int, stri
 		req.Header.Set("chatgpt-account-id", "acct-1")
 	}
 	req.Header.Set(AccountHeader, account)
+	s.Handler().ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// poolResponsesAsk posts body to magpie's /v1/responses from this
+// computer, as an agent does.
+func poolResponsesAsk(t *testing.T, s *Server, body string) (int, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:5000"
+	req.Header.Set("Authorization", "Bearer magpie")
 	s.Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }

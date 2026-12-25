@@ -22,10 +22,7 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	claude := filepath.Join(h, ".claude/settings.json")
 	codex := filepath.Join(h, ".codex/hooks.json")
 	gem := filepath.Join(h, ".gemini/settings.json")
-	cur := filepath.Join(h, ".cursor/hooks.json")
-	grok := filepath.Join(h, ".grok/config.toml")
-	write(t, grok, "model = \"grok-4.7\"\n")
-	every := []string{"claude", "codex", "cursor", "gemini", "grok"}
+	every := []string{"claude", "codex", "gemini"}
 
 	// save saves the hook, and says why each agent it couldn't be given
 	// wasn't, as the page shows it (Read with the change's problems)
@@ -57,8 +54,7 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	}
 
 	// compact alone: Claude Code and Codex take it as written; Gemini CLI
-	// and Grok never start a session after compaction, and Cursor's start
-	// takes no matcher at all
+	// never starts a session after compaction
 	p := save("", Hook{Name: "reinject", Event: "session-start", Matcher: "compact", Command: "cat AGENTS.md", Agents: every})
 	if got := matcherOf(claude, "SessionStart"); !slices.Equal(got, []string{"compact"}) {
 		t.Errorf("claude SessionStart matchers: %q", got)
@@ -69,13 +65,7 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	if got := hooksOf(t, gem, "SessionStart"); len(got) != 0 {
 		t.Errorf("gemini was given a compact-only hook it would run at every start: %v", got)
 	}
-	if got := hooksOf(t, cur, "sessionStart"); len(got) != 0 {
-		t.Errorf("cursor was given a compact-only hook it would run at every start: %v", got)
-	}
-	if got := grokBlocks(t, grok, "SessionStart"); len(got) != 0 {
-		t.Errorf("grok was given a compact-only hook: %q", got)
-	}
-	for _, a := range []string{"gemini", "cursor", "grok"} {
+	for _, a := range []string{"gemini"} {
 		if p[a] == "" {
 			t.Errorf("%s isn't said why it has no compact-only hook: %+v", a, p)
 		}
@@ -92,20 +82,16 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	if got := matcherOf(claude, "SessionStart"); !slices.Equal(got, []string{"compact", "resume"}) {
 		t.Errorf("claude SessionStart after the change, the user's edit kept: %q", got)
 	}
-	// one start each tells apart: Gemini CLI's own word, Grok's "load"
+	// one start each tells apart: Gemini CLI's own word
 	if got := matcherOf(gem, "SessionStart"); !slices.Equal(got, []string{"resume"}) {
 		t.Errorf("gemini SessionStart matchers: %q", got)
-	}
-	if got := grokBlocks(t, grok, "SessionStart"); len(got) != 1 || !strings.Contains(got[0], `matcher = "load"`) {
-		t.Errorf("grok SessionStart: %q", got)
 	}
 	if got := matcherOf(codex, "SessionStart"); !slices.Equal(got, []string{"resume"}) {
 		t.Errorf("codex SessionStart, compact's taken out: %q", got)
 	}
 
 	// every start but a fork: Claude Code and Codex are told so; Gemini CLI
-	// and Grok never fork a session, so for them it is every start, written
-	// whole; Cursor can't be told
+	// never forks a session, so for it it is every start, written whole
 	save("reinject", Hook{Name: "reinject", Event: "session-start", Matcher: "startup|resume|clear|compact", Command: "cat AGENTS.md", Agents: every})
 	if got := matcherOf(codex, "SessionStart"); !slices.Equal(got, []string{"startup|resume|clear|compact"}) {
 		t.Errorf("codex SessionStart, every start but a fork: %q", got)
@@ -113,20 +99,9 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	if got := matcherOf(gem, "SessionStart"); !slices.Equal(got, []string{""}) {
 		t.Errorf("gemini SessionStart, every start it has: %q", got)
 	}
-	if got := grokBlocks(t, grok, "SessionStart"); len(got) != 1 || strings.Contains(got[0], "matcher") {
-		t.Errorf("grok SessionStart, every start it has: %q", got)
-	}
-	if got := hooksOf(t, cur, "sessionStart"); len(got) != 0 {
-		t.Errorf("cursor was given a hook it would run at a fork too: %v", got)
-	}
-
-	// a fresh session or one after /clear: Grok's "new" is both; Gemini CLI
-	// compares its matcher whole, so it can't be told two of its starts
+	// Gemini CLI compares its matcher whole, so it can't be told two starts
 	p = save("reinject", Hook{Name: "reinject", Event: "session-start", Matcher: "startup|clear", Command: "cat AGENTS.md", Agents: every})
-	if got := grokBlocks(t, grok, "SessionStart"); len(got) != 1 || !strings.Contains(got[0], `matcher = "new"`) {
-		t.Errorf("grok SessionStart: %q", got)
-	}
-	if got := hooksOf(t, gem, "SessionStart"); len(got) != 0 || p["gemini"] == "" || p["grok"] != "" {
+	if got := hooksOf(t, gem, "SessionStart"); len(got) != 0 || p["gemini"] == "" {
 		t.Errorf("gemini given two of its starts it can't name together: %v", got)
 	}
 
@@ -164,13 +139,6 @@ func TestHookSessionStartNarrowed(t *testing.T) {
 	if s := starts("gemini"); !slices.Contains(s, "resume") || slices.Contains(s, "compact") || slices.Contains(s, "startup|clear") {
 		t.Errorf("gemini's starts: %v", s)
 	}
-	if s := starts("grok"); !slices.Contains(s, "startup|clear") || slices.Contains(s, "startup") {
-		t.Errorf("grok's starts: %v", s)
-	}
-	if s := starts("cursor"); len(s) != 0 {
-		t.Errorf("cursor's starts: %v", s)
-	}
-
 	ok(t)(RemoveHooks([]string{"reinject", "late"}))
 	if got := matcherOf(claude, "SessionStart"); !slices.Equal(got, []string{"compact"}) {
 		t.Errorf("claude SessionStart after removal, the user's own edit kept alone: %q", got)

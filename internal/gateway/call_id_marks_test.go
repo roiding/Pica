@@ -13,6 +13,8 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
+func mustString(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
 // messagesIDChecker plays a Messages relay that checks a call's id at 64
 // characters, in the words smithereens' WasAI used: each tool_use's id
 // and each tool_result's tool_use_id. It keeps every request's ids as

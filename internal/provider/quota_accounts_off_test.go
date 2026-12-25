@@ -1,9 +1,6 @@
 package provider
 
-import (
-	"encoding/json"
-	"testing"
-)
+import "testing"
 
 // 蛋仔 on Discord: a ChatGPT Plus account in use and three Free ones
 // turned off, and the tray panel listed the Free ones and summed all four
@@ -11,19 +8,21 @@ import (
 // are marked Off, read from the accounts saved as the provider's list has
 // them; the one in use, and the cached cards, are left as they were.
 func TestWithAccountsOffMarksTheAccountsTurnedOff(t *testing.T) {
-	azureHome(t)
-	auth := json.RawMessage(`{"tokens":{"access_token":"a","refresh_token":"r"}}`)
-	saveLogins(t,
-		savedLogin{Agent: "codex", User: "plus@example.com", Plan: "plus", On: true, Auth: auth},
-		savedLogin{Agent: "codex", User: "free1@example.com", Plan: "free", Auth: auth},
-		savedLogin{Agent: "codex", User: "FREE2@example.com", Plan: "free", Auth: auth},
-	)
+	accountFixture(t, "kiro", "Kiro", "plus@example.com")
+	addPluginFixtureAccount(t, "kiro", "free1@example.com")
+	addPluginFixtureAccount(t, "kiro", "FREE2@example.com")
+	if err := SetLoginOn("kiro", "free1@example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetLoginOn("kiro", "FREE2@example.com", false); err != nil {
+		t.Fatal(err)
+	}
 	month := []QuotaWindow{{Name: "30 days", Used: 37}}
 	qs := []SubscriptionQuota{
-		{Provider: "codex", Name: "ChatGPT", User: "plus@example.com", Plan: "plus", Windows: []QuotaWindow{{Name: "5 hours", Used: 10}, {Name: "7 days", Used: 20}}},
-		{Provider: "codex", Name: "ChatGPT", User: "free1@example.com", Plan: "free", Windows: month},
-		{Provider: "codex", Name: "ChatGPT", User: "free2@example.com", Plan: "free", Windows: month},
-		{Provider: "codex", Name: "ChatGPT", User: "free1@example.com", From: "office", Windows: month},
+		{Provider: "kiro", Name: "Kiro", User: "plus@example.com", Plan: "plus", Windows: []QuotaWindow{{Name: "5 hours", Used: 10}, {Name: "7 days", Used: 20}}},
+		{Provider: "kiro", Name: "Kiro", User: "free1@example.com", Plan: "free", Windows: month},
+		{Provider: "kiro", Name: "Kiro", User: "free2@example.com", Plan: "free", Windows: month},
+		{Provider: "kiro", Name: "Kiro", User: "free1@example.com", From: "office", Windows: month},
 	}
 	out := WithAccountsOff(qs)
 	for i, want := range []bool{false, true, true, false} {

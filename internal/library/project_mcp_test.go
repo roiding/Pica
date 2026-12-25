@@ -50,7 +50,7 @@ func TestProjectServers(t *testing.T) {
 	globalClaude := read(t, filepath.Join(h, ".claude.json"))
 	globalCodex := read(t, filepath.Join(h, ".codex", "config.toml"))
 
-	ok(t)(ProjectServer(proj, "fs", []string{"claude", "codex", "gemini", "cursor", "opencode"}))
+	ok(t)(ProjectServer(proj, "fs", []string{"claude", "codex", "gemini", "opencode", "pi"}))
 	ok(t)(ProjectServer(proj, "docs", []string{"claude"}))
 
 	// .mcp.json was the user's: their server, their key and comment stay
@@ -68,8 +68,8 @@ func TestProjectServers(t *testing.T) {
 	if g := servers(t, filepath.Join(proj, ".gemini", "settings.json"), "mcpServers"); g["fs"] == nil {
 		t.Errorf("gemini: %v", g)
 	}
-	if c := servers(t, filepath.Join(proj, ".cursor", "mcp.json"), "mcpServers"); c["fs"] == nil {
-		t.Errorf("cursor: %v", c)
+	if p := servers(t, filepath.Join(proj, ".pi", "mcp.json"), "mcpServers"); p["fs"] == nil {
+		t.Errorf("pi: %v", p)
 	}
 	if o := servers(t, filepath.Join(proj, "opencode.json"), "mcp"); o["fs"] == nil {
 		t.Errorf("opencode: %v", o)
@@ -83,7 +83,7 @@ func TestProjectServers(t *testing.T) {
 	}
 	// the files magpie made are kept out of git; the user's .mcp.json isn't
 	g := excluded(t, proj)
-	for _, f := range []string{"/.codex/config.toml", "/.gemini/settings.json", "/.cursor/mcp.json", "/opencode.json"} {
+	for _, f := range []string{"/.codex/config.toml", "/.gemini/settings.json", "/.pi/mcp.json", "/opencode.json"} {
 		if !strings.Contains(g, f+"\n") {
 			t.Errorf("info/exclude lacks %s:\n%s", f, g)
 		}
@@ -104,7 +104,7 @@ func TestProjectServers(t *testing.T) {
 
 	// taken from some agents: out of their files, those magpie made gone
 	ok(t)(ProjectServer(proj, "fs", []string{"claude"}))
-	for _, f := range []string{".codex", ".gemini", ".cursor", "opencode.json"} {
+	for _, f := range []string{".codex", ".gemini", ".pi", "opencode.json"} {
 		gone(t, filepath.Join(proj, f))
 	}
 	if g := excluded(t, proj); g != "" {
@@ -147,8 +147,8 @@ func TestProjectServerNotOurs(t *testing.T) {
 // What the user adds to a file magpie made keeps it, out of info/exclude.
 func TestProjectServerFileKept(t *testing.T) {
 	_, proj := mcpProject(t)
-	ok(t)(ProjectServer(proj, "fs", []string{"cursor"}))
-	p := filepath.Join(proj, ".cursor", "mcp.json")
+	ok(t)(ProjectServer(proj, "fs", []string{"gemini"}))
+	p := filepath.Join(proj, ".gemini", "settings.json")
 	write(t, p, strings.Replace(read(t, p), `"mcpServers"`, `"theirs": true, "mcpServers"`, 1))
 	ok(t)(ProjectServer(proj, "fs", nil))
 	if _, err := os.Stat(p); err != nil {
@@ -157,14 +157,14 @@ func TestProjectServerFileKept(t *testing.T) {
 	if s := servers(t, p, "mcpServers"); len(s) != 0 || jsonOf(t, p)["theirs"] != true {
 		t.Errorf("%s:\n%s", p, read(t, p))
 	}
-	if g := excluded(t, proj); strings.Contains(g, "cursor") {
+	if g := excluded(t, proj); strings.Contains(g, ".gemini") {
 		t.Errorf("info/exclude: %q", g)
 	}
 }
 
 func TestProjectServerChecks(t *testing.T) {
 	_, proj := mcpProject(t)
-	if _, err := ProjectServer(proj, "fs", []string{"goose"}); err == nil {
+	if _, err := ProjectServer(proj, "fs", []string{"dsh"}); err == nil {
 		t.Error("an agent with no project file was taken")
 	}
 	if _, err := ProjectServer(proj, "nope", []string{"claude"}); err == nil {
@@ -200,49 +200,20 @@ func TestProjectServerOpenCodeJSONC(t *testing.T) {
 	}
 }
 
-// #514: ZCode reads a project's servers from .zcode/config.json's
-// mcp.servers, Pi from .pi/mcp.json's mcpServers; each is written beside
-// what's in the file, as its user-wide file has them.
-func TestProjectServersZCodePi(t *testing.T) {
-	h, proj := mcpProject(t)
-	zc := filepath.Join(proj, ".zcode", "config.json")
-	write(t, zc, `{
-  "model": "glm-5.3",
-  "mcp": {"servers": {"team": {"command": "team-mcp", "enable": false}}, "other": true}
-}
-`)
-	userZC := filepath.Join(h, ".zcode", "cli", "config.json")
-	userWas, _ := os.ReadFile(userZC)
+// #514: Pi reads a project's servers from .pi/mcp.json's mcpServers, in
+// the shape its user-wide file has them.
+func TestProjectServersPi(t *testing.T) {
+	_, proj := mcpProject(t)
 	ok(t)(SaveServer("", Server{Name: "events", Transport: "sse", URL: "https://x.example/sse"}))
 
-	ok(t)(ProjectServer(proj, "fs", []string{"zcode", "pi"}))
-	ok(t)(ProjectServer(proj, "docs", []string{"zcode", "pi"}))
-	r, err := ProjectServer(proj, "events", []string{"zcode", "pi"})
+	ok(t)(ProjectServer(proj, "fs", []string{"pi"}))
+	ok(t)(ProjectServer(proj, "docs", []string{"pi"}))
+	r, err := ProjectServer(proj, "events", []string{"pi"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Problems) != 1 || !strings.Contains(r.Problems[0].Error, ".pi/mcp.json can't reach a server over SSE") {
 		t.Errorf("problems: %+v", r.Problems)
-	}
-
-	// ZCode: the user's model, server and key stay, magpie's beside them
-	doc := jsonOf(t, zc)
-	if doc["model"] != "glm-5.3" {
-		t.Errorf("model lost:\n%s", read(t, zc))
-	}
-	m, _ := doc["mcp"].(map[string]any)
-	s, _ := m["servers"].(map[string]any)
-	if m["other"] != true || s["team"] == nil || s["team"].(map[string]any)["enable"] != false {
-		t.Fatalf("the user's lost:\n%s", read(t, zc))
-	}
-	if fs, _ := s["fs"].(map[string]any); fs["type"] != "stdio" || fs["command"] != "npx" || len(fs["args"].([]any)) != 2 {
-		t.Errorf("zcode fs: %v", fs)
-	}
-	if d, _ := s["docs"].(map[string]any); d["type"] != "http" || d["url"] != "https://docs.example/mcp" {
-		t.Errorf("zcode docs: %v", d)
-	}
-	if e, _ := s["events"].(map[string]any); e["type"] != "sse" {
-		t.Errorf("zcode events: %v", e)
 	}
 
 	// Pi: a file magpie made, in Pi's own shape, kept out of git
@@ -258,26 +229,19 @@ func TestProjectServersZCodePi(t *testing.T) {
 		t.Errorf("pi got an SSE server: %v", ps)
 	}
 	g := excluded(t, proj)
-	if !strings.Contains(g, "/.pi/mcp.json\n") || strings.Contains(g, ".zcode") {
+	if !strings.Contains(g, "/.pi/mcp.json\n") {
 		t.Errorf("info/exclude:\n%s", g)
 	}
-	if now, _ := os.ReadFile(userZC); string(now) != string(userWas) {
-		t.Errorf("ZCode's own file was written:\n%s", now)
-	}
 	v, _ := Read(nil)
-	if !slices.Equal(v.Projects[0].Wrote[".zcode/config.json"], []string{"docs", "events", "fs"}) || !slices.Equal(v.Projects[0].Wrote[".pi/mcp.json"], []string{"docs", "fs"}) {
+	if !slices.Equal(v.Projects[0].Wrote[".pi/mcp.json"], []string{"docs", "fs"}) {
 		t.Errorf("wrote: %v", v.Projects[0].Wrote)
 	}
-	if ProjectMCPFile("pi") != ".pi/mcp.json" || !ProjectNoSSE("pi") || ProjectMCPFile("zcode") != ".zcode/config.json" || ProjectNoSSE("zcode") {
+	if ProjectMCPFile("pi") != ".pi/mcp.json" || !ProjectNoSSE("pi") {
 		t.Error("ProjectMCPFile/ProjectNoSSE")
 	}
 
-	// taken out: only magpie's go, and the file it made with them
+	// taken out: the file it made goes with magpie's servers
 	ok(t)(RemoveProject(proj, false))
-	s, _ = jsonOf(t, zc)["mcp"].(map[string]any)["servers"].(map[string]any)
-	if len(s) != 1 || s["team"] == nil || jsonOf(t, zc)["model"] != "glm-5.3" {
-		t.Errorf("zcode after:\n%s", read(t, zc))
-	}
 	gone(t, filepath.Join(proj, ".pi"))
 	if g := excluded(t, proj); g != "" {
 		t.Errorf("info/exclude after: %q", g)

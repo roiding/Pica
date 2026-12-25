@@ -258,9 +258,7 @@ func TestCapNeverSpendsACodexReset(t *testing.T) {
 func TestPluginSwitchedAtCap(t *testing.T) {
 	const id = "cap-switch"
 	accountFixture(t, id, "Cap Switch", "me@example.com")
-	saveLogins(t,
-		savedLogin{Agent: "plugin:" + id, User: "spare@example.test", Home: id, On: true},
-	)
+	addPluginFixtureAccount(t, id, "spare@example.test")
 	t.Cleanup(func() { LoginUsageVia(nil) })
 	switched := func() string {
 		t.Helper()

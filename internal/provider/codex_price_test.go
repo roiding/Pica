@@ -53,6 +53,11 @@ func TestAutoReviewUsesSharedCatalogPrice(t *testing.T) {
 // (cybercaius), nor through anything that isn't a ChatGPT sign-in.
 func TestAutoReviewFreeOnChatGPTSignIn(t *testing.T) {
 	home, _ := nativeCodexFixture(t) // a Pro plan
+	// The plan is read from ~/.codex/auth.json, which StampNow doesn't
+	// include, so UsagePriceKey's keptOf would hold its key for keptFor
+	// after this test writes a different plan there.
+	defer func(old time.Duration) { keptFor = old }(keptFor)
+	keptFor = 0
 	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +79,7 @@ func TestAutoReviewFreeOnChatGPTSignIn(t *testing.T) {
 	if pr := price("codex", "codex-auto-review"); pr.Cost(1e6, 1e6, 1e6, 0) != 0 {
 		t.Errorf("auto-review on a Pro sign-in priced %+v", pr)
 	}
+	proPriceKey, _ := UsagePriceKey()
 	if pr := price("codex", " Codex-Auto-Review "); pr.Cost(1e6, 1e6, 0, 0) != 0 {
 		t.Errorf("auto-review spelled otherwise priced %+v", pr)
 	}
@@ -111,14 +117,41 @@ func TestAutoReviewFreeOnChatGPTSignIn(t *testing.T) {
 	if pr := price("codex", "codex-auto-review"); pr.Input != 3 || pr.Output != 7 {
 		t.Errorf("auto-review on a Free plan priced %+v", pr)
 	}
+	if freePriceKey, _ := UsagePriceKey(); freePriceKey == proPriceKey {
+		t.Error("UsagePriceKey stayed the same when Codex's sign-in moved to Free")
+	}
 	if got := PricedNameFor("codex", "codex-auto-review"); got != "gpt-5.6-luna" {
 		t.Errorf("Free plan's review priced as %q", got)
 	}
+
+	// with account discovery off, Codex's local auth.json is left unread
+	if err := settings.Save(settings.Settings{NoAccountDiscovery: true}); err != nil {
+		t.Fatal(err)
+	}
+	s = settings.Load()
+	if pr := price("codex", "codex-auto-review"); pr.Cost(1e6, 1e6, 0, 0) != 0 {
+		t.Errorf("auto-review with discovery off read Free plan: %+v", pr)
+	}
+	if err := settings.Save(settings.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	s = settings.Load()
 
 	// signed out since: the subscription's calls were a ChatGPT sign-in's
 	os.Remove(filepath.Join(home, ".codex", "auth.json"))
 	forgetAccountCaches()
 	if pr := price("codex", "codex-auto-review"); pr.Cost(1e6, 1e6, 0, 0) != 0 {
 		t.Errorf("auto-review of a signed-out Codex priced %+v", pr)
+	}
+
+	// a custom API-key relay saved under the id "codex" is billed as an API key
+	if err := Save(Provider{ID: "codex", Name: "Codex Relay", Key: "sk-x", Responses: "https://relay.example.com/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	if pr := price("codex", "codex-auto-review"); pr.Input != 3 || pr.Output != 7 {
+		t.Errorf("auto-review on a keyed codex relay priced %+v", pr)
+	}
+	if got := PricedNameFor("codex", "codex-auto-review"); got != "gpt-5.6-luna" {
+		t.Errorf("keyed codex relay review priced as %q", got)
 	}
 }

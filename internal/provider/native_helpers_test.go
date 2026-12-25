@@ -62,11 +62,8 @@ func setSavedAccess(t *testing.T, user, token string) {
 func nativeCodexProvider(t *testing.T, user, plan string) Provider {
 	t.Helper()
 	acct := &Account{Agent: "codex", User: user, Plan: plan, Stream: true}
-	acct.sign = codexSign(func(context.Context) (string, string, error) { return "tok", "acct-1", nil })
-	return Provider{
-		ID: "codex", Name: "ChatGPT", Icon: "codex-color", Responses: CodexBase,
-		Website: "https://chatgpt.com/codex", Account: acct,
-	}
+	acct.sign = codexSign(func(context.Context) (string, string, error) { return "h.tok", "acct-1", nil })
+	return codexProvider(acct)
 }
 
 // nativeCodexFixture saves a Codex sign-in in a test home and builds the

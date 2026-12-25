@@ -434,12 +434,19 @@ func TestAllReadsNoSettingsPerLookWhileHeld(t *testing.T) {
 	if n := settings.Parses() - before; n >= looks {
 		t.Fatalf("settings.json parsed %d times for %d looks at %d accounts under one Hold: once a look or more", n, looks, accounts)
 	}
-	// turned off, the accounts are still left out
+	// Native account discovery is off, but plugin accounts remain available.
 	t.Setenv("MAGPIE_NO_ACCOUNTS", "1")
+	pluginAccounts := 0
 	for _, p := range All() {
-		if p.Account != nil {
+		if p.Account != nil && !p.IsPlugin() {
 			t.Fatalf("%s's account listed with discovery off", p.ID)
 		}
+		if p.ID == "offuntilco" && p.IsPlugin() {
+			pluginAccounts++
+		}
+	}
+	if pluginAccounts != 1 {
+		t.Fatalf("the plugin account was listed %d times with discovery off", pluginAccounts)
 	}
 }
 

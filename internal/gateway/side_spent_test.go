@@ -11,10 +11,11 @@ import (
 // spare with room keeps the model, and a pool of one model's own leaves
 // the account's others in theirs.
 func TestSpentModelAcrossAccounts(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
+	fresh(t)
+	installAccountPool(t, "https://api.openai.com/v1", "me@example.com", "spare@example.com")
 	used := map[string]float64{"me@example.com": 100, "spare@example.com": 20}
 	capUsage(t, used)
-	p, err := provider.Find("codex")
+	p, err := provider.Find("pool")
 	if err != nil {
 		t.Fatal(err)
 	}

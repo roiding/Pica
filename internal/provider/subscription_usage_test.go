@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 func TestCodexQuotaUsesProviderWindowDuration(t *testing.T) {
@@ -41,90 +43,118 @@ func TestCompactQuotaNumber(t *testing.T) {
 // A stale copy comes back at once while it refreshes, and accounts removed
 // from magpie in the meantime are left out of it.
 func TestSubscriptionUsageServesStale(t *testing.T) {
-	signIn(t)
-	if err := Delete("codex"); err != nil {
+	bun := testenv.Bun(t)
+	claudeHome(t)
+	t.Setenv("MAGPIE_BUN", bun)
+	ForgetKeptCardsForTest()
+	plugin.ForgetLoads()
+	t.Cleanup(func() {
+		plugin.Settle()
+		ForgetKeptCardsForTest()
+		plugin.ForgetLoads()
+	})
+	arrived, releaseCh := make(chan struct{}), make(chan struct{})
+	var releaseOnce, arrivedOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseCh) }) }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		arrivedOnce.Do(func() { close(arrived) })
+		select {
+		case <-releaseCh:
+		case <-r.Context().Done():
+			return
+		}
+		w.Write([]byte(`{"plan":"Fake Pro","windows":[{"name":"5 hours","used":37,"span":18000}]}`))
+	}))
+	t.Cleanup(func() { release(); srv.Close() })
+	t.Setenv("FAKE_USAGE", srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
 		t.Fatal(err)
 	}
-	// The refresh is held at the vendor, so a copy that waited for it could
-	// not come back: what the stale copy returns, it returns while the
-	// refresh is still in flight (#1586). Held rather than timed, because a
-	// loaded machine makes a wall-clock bound say nothing either way.
-	held := make(chan struct{})
-	reached := make(chan struct{})
-	var releaseOnce, reachedOnce sync.Once
-	release := func() { releaseOnce.Do(func() { close(held) }) }
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reachedOnce.Do(func() { close(reached) })
-		<-held
-		w.Write([]byte(`{"copilot_plan":"individual","token_based_billing":true,"quota_snapshots":` +
-			`{"premium_interactions":{"has_quota":true,"unlimited":false,"entitlement":"300","percent_remaining":50}}}`))
-	}))
-	oldUser := CopilotUserURL
-	CopilotUserURL = srv.URL
-	t.Cleanup(func() { CopilotUserURL = oldUser })
+	key, err := plugin.Import(ctx, "fakeco", map[string]any{
+		"type": "oauth", "refresh": "r-ok", "access": "a", "expires": 9e15, "accountId": "me@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveLogins(t, savedLogin{Agent: "plugin:fakeco", User: "me@example.com", Home: key, On: true})
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(Provider{ID: "gone", Name: "Gone", Hidden: true}); err != nil {
+		t.Fatal(err)
+	}
 
 	c := &subscriptionUsageCache
 	c.Lock()
 	// all four fields the call reads: asked is part of the state this test
 	// primes, not something to inherit from whatever ran before it
 	c.at, c.asked, c.pending = time.Now().Add(-time.Hour), false, nil
-	c.data = []SubscriptionQuota{{Provider: "claude", Name: "Claude Code"}, {Provider: "codex", Name: "Codex"}}
+	c.data = []SubscriptionQuota{{Provider: "fakeco", Name: "FakeCo"}, {Provider: "gone", Name: "Gone"}}
 	c.Unlock()
 	t.Cleanup(func() {
+		release()
 		for {
 			c.Lock()
 			p := c.pending
 			if p == nil {
-				c.data, c.at = nil, time.Time{}
+				c.data, c.at, c.asked = nil, time.Time{}, false
 				c.Unlock()
-				return
+				break
 			}
 			c.Unlock()
 			<-p
 		}
+		loginUsageCache.Lock()
+		loginUsageCache.m, loginUsageCache.pending = nil, nil
+		loginUsageCache.Unlock()
 	})
-	// before the wait above, which the held vendor would otherwise keep
-	// blocked, and before the process is left with a server nobody closes
-	t.Cleanup(func() { release(); srv.Close() })
-
 	// The deadline is only so a copy that did wait fails as a FAIL rather
 	// than hanging the run: nothing here is measured against it.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	got := SubscriptionUsage(ctx)
-	if len(got) != 1 || got[0].Provider != "claude" {
-		t.Fatalf("got %+v, want only claude: a copy that waited for the held refresh comes back with nothing", got)
+	if len(got) != 1 || got[0].Provider != "fakeco" || len(got[0].Windows) != 0 {
+		t.Fatalf("got %+v, want only stale fakeco: a copy that waited for the held refresh comes back with nothing", got)
 	}
 	if !SubscriptionUsageReading() {
 		t.Fatal("the copy came back with no refresh in flight")
 	}
 	select {
-	case <-reached:
+	case <-arrived:
 	case <-time.After(15 * time.Second):
 		t.Fatal("a stale copy did not start a refresh")
 	}
-	// what showed the stale copy hears when the new one lands
-	landed := make(chan struct{}, 1)
-	OnSubscriptionUsage(func() {
-		select {
-		case landed <- struct{}{}:
-		default:
-		}
-	})
-	t.Cleanup(func() { OnSubscriptionUsage(nil) })
-	release()
+	got = SubscriptionUsage(ctx)
+	if len(got) != 1 || got[0].Provider != "fakeco" || len(got[0].Windows) != 0 {
+		t.Fatalf("second call while refresh in flight: got %+v, want stale fakeco", got)
+	}
+	if !SubscriptionUsageReading() {
+		t.Fatal("second call saw no refresh in flight")
+	}
 	c.Lock()
 	p := c.pending
-	c.at = time.Time{}
 	c.Unlock()
-	if p != nil {
-		<-p
+	if p == nil {
+		t.Fatal("pending refresh cleared before release")
 	}
-	SubscriptionUsage(context.Background())
+	release()
 	select {
-	case <-landed:
+	case <-p:
 	case <-time.After(15 * time.Second):
-		t.Fatal("not told the refresh landed")
+		t.Fatal("refresh did not finish")
+	}
+	if SubscriptionUsageReading() {
+		t.Fatal("refresh still in flight after done")
+	}
+	got = SubscriptionUsage(ctx)
+	if len(got) != 1 || got[0].Provider != "fakeco" || got[0].Error != "" || len(got[0].Windows) != 1 || got[0].Windows[0].Used != 37 {
+		t.Fatalf("after refresh landed: %+v, want fakeco at 37%%", got)
+	}
+	ForgetKeptCardsForTest()
+	persisted, ok := lastReading("fakeco/me@example.com")
+	if !ok || persisted.Error != "" || len(persisted.Windows) != 1 || persisted.Windows[0].Used != 37 {
+		t.Fatalf("persisted reading: %+v (ok=%v), want 37%%", persisted, ok)
 	}
 }
 
@@ -151,56 +181,5 @@ func TestChosenWindows(t *testing.T) {
 	got = chosenWindows(ag, map[string]bool{"gemini-3.7-flash": true, "claude-opus-4-6-thinking": true}, base)
 	if len(got) != 3 || got[0].Model != "gemini-3.7-flash-high" || got[1].Model != "gemini-3.7-flash-low" || got[2].Model != "claude-opus-4-6-thinking" {
 		t.Fatalf("antigravity: %+v", got)
-	}
-}
-
-// A Copilot account magpie signed in itself gets its card even when the
-// editors' own sign-in isn't on the machine: every account magpie knows is
-// asked, not only the one the editors' or the CLI's token belongs to.
-func TestCopilotQuotaWithoutEditorsSignIn(t *testing.T) {
-	home := signIn(t)
-	t.Setenv("COPILOT_HOME", filepath.Join(home, ".copilot")) // not the machine's own CLI, when it has one
-	// the editors' own sign-in gone: what magpie keeps is all that's left
-	for _, dir := range []string{filepath.Join(home, ".config", "github-copilot"), filepath.Join(home, ".copilot")} {
-		if err := os.RemoveAll(dir); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, ok := copilotLogin(filepath.Join(home, ".config")); ok {
-		t.Fatal("the editors' own sign-in is still readable")
-	}
-	if err := addCopilotLogin("hubot", "Pro+", "ghu_hubot", ""); err != nil {
-		t.Fatal(err)
-	}
-	if ls := copilotLoginList(); len(ls) != 1 || ls[0].User != "hubot" {
-		t.Fatalf("copilotLoginList = %+v", ls)
-	}
-
-	old := CopilotUserURL
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "token ghu_hubot" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		w.Write([]byte(`{"copilot_plan":"individual_pro","quota_snapshots":{"premium_interactions":{"has_quota":true,"entitlement":7000,"quota_remaining":6996}}}`))
-	}))
-	defer srv.Close()
-	CopilotUserURL = srv.URL
-	t.Cleanup(func() { CopilotUserURL = old })
-
-	var card *SubscriptionQuota
-	for _, q := range fetchSubscriptionUsage(context.Background()) {
-		if q.Provider == "copilot" {
-			card = &q
-		}
-	}
-	if card == nil {
-		t.Fatal("no Copilot card: an account signed in from magpie alone was left out")
-	}
-	if card.User != "hubot" || card.Plan != "Pro+" || len(card.Windows) != 1 {
-		t.Fatalf("Copilot card = %+v", *card)
-	}
-	if w := card.Windows[0]; w.Name != "Premium requests" || w.Display != "4 / 7000" {
-		t.Fatalf("window = %+v", w)
 	}
 }

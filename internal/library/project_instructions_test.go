@@ -34,7 +34,7 @@ func TestProjectInstructionsEachAgentsFile(t *testing.T) {
 	h, dir := instrProject(t)
 	mine := "# Mine\n\nRun make test.\n"
 	write(t, filepath.Join(dir, "CLAUDE.md"), mine)
-	setInstr(t, dir, "Use pnpm here.", "claude", "codex", "gemini", "cursor")
+	setInstr(t, dir, "Use pnpm here.", "claude", "codex", "gemini")
 	if got, want := read(t, filepath.Join(dir, "CLAUDE.md")), "# Mine\n\nRun make test.\n\n"+block("Use pnpm here.")+"\n"; got != want {
 		t.Errorf("CLAUDE.md = %q, want %q", got, want)
 	}
@@ -76,7 +76,7 @@ func TestProjectInstructionsEachAgentsFile(t *testing.T) {
 		}
 	}
 	// an agent dropped takes its file's part out, the others' stay
-	setInstr(t, dir, "Use bun here.", "claude", "codex", "cursor")
+	setInstr(t, dir, "Use bun here.", "claude", "codex")
 	gone(t, filepath.Join(dir, "GEMINI.md"))
 	// off: the user's file as it was, the made one gone
 	ok(t)(ProjectInstructions(dir, ProjectInstr{Agents: &[]string{}}))

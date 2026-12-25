@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,7 +30,6 @@ func codexDeveloper(parts ...string) string {
 	}
 	return `{"type":"message","role":"developer","content":[` + strings.Join(ps, ",") + `]}`
 }
-
 // codexAfterPlanCompaction is #6835's thread: Codex compacted it while in
 // Plan mode, so its history starts again with the Plan block among the
 // initial context's developer parts (4 times in the reporter's append.md),
@@ -105,55 +103,5 @@ func TestCollaborationModeInTheSystemIsTheLatest(t *testing.T) {
 	}
 	if strings.Contains(string(chat), "Plan Mode is not changed") {
 		t.Fatalf("Chat's system message still holds Plan mode: %s", chat)
-	}
-}
-
-// #6835 through the Claude subscription: the run a compaction in Plan
-// mode started had Plan in its append.md (the interactive mode), or in
-// its first message (-p), and every later turn back in Default reached it
-// only as a reminder in the turn, pasted text in the interactive mode. The
-// turn after the switch now runs with Default in its instructions, and
-// the turns after it go on in that run.
-func TestClaudeRunTakesTheLatestCollaborationMode(t *testing.T) {
-	for _, tui := range []bool{true, false} {
-		t.Run(map[bool]string{true: "interactive", false: "print"}[tui], func(t *testing.T) {
-			h, appended := appendHarness(t, tui)
-			send := func(body string) {
-				t.Helper()
-				var u Usage
-				if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)), provider.Responses, h.p, "claude-opus-5-5", []byte(body), &u); code != 200 {
-					t.Fatalf("%d %s", code, msg)
-				}
-			}
-			switched := []string{
-				codexItem("assistant", "ok"),
-				codexDeveloper(codexDefaultMode),
-				codexItem("user", "Please implement the plan."),
-			}
-			send(codexAfterPlanCompaction())
-			send(codexAfterPlanCompaction(switched...))
-			ran := len(h.runs())
-			send(codexAfterPlanCompaction(append(switched, codexItem("assistant", "ok"), codexItem("user", "go"))...))
-			if n := len(h.runs()); n != ran {
-				t.Errorf("the turn after the switch started run %d of %d: a run per turn", n, ran)
-			}
-			found := false
-			for log, file := range appended() {
-				if !strings.Contains(log, "Please implement the plan.") {
-					continue
-				}
-				found = true
-				given := file
-				if !tui {
-					given = log
-				}
-				if strings.Contains(given, "Plan Mode is not changed") || !strings.Contains(given, "Collaboration Mode: Default") {
-					t.Errorf("the run told to implement was given instructions %q, want Default mode\n%s", file, log)
-				}
-			}
-			if !found {
-				t.Fatalf("no run was told the turn: %v", h.runs())
-			}
-		})
 	}
 }

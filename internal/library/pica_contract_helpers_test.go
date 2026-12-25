@@ -141,9 +141,8 @@ func wslSandbox(t *testing.T) string {
 	write(t, filepath.Join(homeDir, ".codex", "config.toml"), "model = \"gpt-5.5\"\n")
 	write(t, filepath.Join(homeDir, ".claude", "settings.json"), "{}\n")
 	write(t, filepath.Join(homeDir, ".pi", "agent", "settings.json"), "{}\n")
-	write(t, filepath.Join(homeDir, ".omo", "agent", "settings.json"), "{}\n")
 	t.Cleanup(agent.FakeWSL(map[string]string{
-		"Ubuntu-24.04": "home:/home/me\ndir:.codex\ndir:.claude\ndir:.pi\ndir:.omo\n",
+		"Ubuntu-24.04": "home:/home/me\ndir:.codex\ndir:.claude\ndir:.pi\n",
 	}, map[string]string{"Ubuntu-24.04": root}))
 	return homeDir
 }
@@ -152,5 +151,4 @@ const (
 	wslCodex  = "codex@wsl:Ubuntu-24.04"
 	wslClaude = "claude@wsl:Ubuntu-24.04"
 	wslPi     = "pi@wsl:Ubuntu-24.04"
-	wslOmO    = "omo@wsl:Ubuntu-24.04"
 )

@@ -92,30 +92,39 @@ func TestCodexSealedAgentHandoffNativePassthrough(t *testing.T) {
 
 // A Codex subagent on a routing group whose lead a ChatGPT account of the
 // group answered (Koohoko, #619): the task the lead's spawn_agent sealed
-// goes to the group's ChatGPT account that answered the lead, not to the
-// member routing puts first, which can't read it, nor is it turned away.
+// goes to the group's sealing member and credential that answered the
+// lead, not to the member routing puts first, which can't read it, nor
+// is it turned away.
 func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
+	fresh(t)
 	var tried []string
 	var got []byte
-	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, _ = io.ReadAll(r.Body)
-		tried = append(tried, r.Header.Get("chatgpt-account-id"))
+		tried = append(tried, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(`data: {"type":"response.output_text.delta","delta":"on it"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
-	})
-	codexSignedIn(t, "spare@example.com")
+	}))
+	t.Cleanup(up.Close)
+	if err := provider.Save(provider.Provider{
+		ID: "relay", Name: "Relay", Key: "sk-1",
+		Keys:      []provider.KeyAccount{{Key: "sk-2", Name: "spare"}},
+		Models:    []string{"gpt-5.5"},
+		Responses: up.URL + "/v1",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	sticks.Lock()
 	sticks.m = map[string]stick{}
 	sticks.Unlock()
 	grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
 	scriptedOn(t, "xai", provider.Chat, grok)
-	refusalGroup(t, "xai/m", "codex/gpt-5.5")
+	refusalGroup(t, "xai/m", "relay/gpt-5.5")
 	s := New()
 	ask := func(session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
-		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("session_id", session)
 		if parent != "" {
 			req.Header.Set("x-codex-parent-thread-id", parent)
@@ -126,9 +135,9 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 		s.Handler().ServeHTTP(rec, req)
 		return rec
 	}
-	// the lead, answered by the spare account
+	// the lead, answered by the spare credential
 	lead := `{"type":"message","role":"user","content":[{"type":"input_text","text":"spawn a worker"}]}`
-	if rec := ask("lead-1", "", "spare@example.com", lead); rec.Code != 200 || strings.Join(tried, ",") != "acct-2" {
+	if rec := ask("lead-1", "", "spare", lead); rec.Code != 200 || strings.Join(tried, ",") != "sk-2" {
 		t.Fatalf("lead: %d %s (tried %v)", rec.Code, rec.Body.String(), tried)
 	}
 	tried = nil
@@ -136,7 +145,7 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "on it") {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
 	}
-	if grok.n != 0 || strings.Join(tried, ",") != "acct-2" || !strings.Contains(string(got), "gAAAAATest_ciphertext==") {
+	if grok.n != 0 || strings.Join(tried, ",") != "sk-2" || !strings.Contains(string(got), "gAAAAATest_ciphertext==") {
 		t.Fatalf("sealed task went to grok %d, accounts %v, forwarded sealed=%v", grok.n, tried, strings.Contains(string(got), "gAAAAATest_ciphertext=="))
 	}
 	for _, route := range s.Trace(context.Background(), 0, 0).Routes {
@@ -147,7 +156,7 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 			t.Fatalf("sealed task's routing reason missing: %+v", route)
 		}
 		for _, account := range route.Order {
-			if account.Agent != "codex" {
+			if account.Provider != "relay" {
 				t.Fatalf("unreadable account in sealed task's order: %+v", account)
 			}
 		}

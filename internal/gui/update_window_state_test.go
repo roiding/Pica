@@ -39,6 +39,7 @@ func TestUpdateClickedDownloadStaysSharedBetweenWindows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sandboxHome(t)
+			autoDownloads(t)
 			oldV, oldU := Version, updates
 			Version = "0.1.4759"
 			t.Cleanup(func() { Version, updates = oldV, oldU })

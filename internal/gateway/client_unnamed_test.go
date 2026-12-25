@@ -74,7 +74,7 @@ func TestUnnamedClientNamed(t *testing.T) {
 		{name: "a Firefox extension", ua: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", origin: "moz-extension://5c2f8e41-90ab-4c1d-9e3a-7d16b0f2c8a4", want: "extension-5c2f8e41"},
 		{name: "a Safari extension", origin: "safari-web-extension://E1F3A0C2-7B4D-4F59-9A0E-3C2D1B8F6A70", want: "extension-e1f3a0c2"},
 		{name: "an extension under its key", ua: chromeUA, origin: "chrome-extension://bpoadfkcbjbfhfodiogcnhhhpibjhbnh", who: key("Translator"), want: "Translator"},
-		{name: "magpie's own extension", ua: chromeUA, origin: "chrome-extension://dmlhojidlfnkgamkekjhacgkpanbkeko", want: "other"},
+		{name: "former magpie extension id", ua: chromeUA, origin: "chrome-extension://dmlhojidlfnkgamkekjhacgkpanbkeko", want: "extension-dmlhojid"},
 		{name: "an extension with no id", ua: chromeUA, origin: "chrome-extension://", want: "other"},
 		{name: "an extension's id cut short", ua: chromeUA, origin: "chrome-extension://abc", want: "other"},
 		{name: "an app's scheme", ua: chromeUA, origin: "app://obsidian.md", want: "other"},

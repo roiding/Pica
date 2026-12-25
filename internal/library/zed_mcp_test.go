@@ -2,8 +2,8 @@ package library
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -11,14 +11,9 @@ import (
 	"github.com/tidwall/jsonc"
 )
 
-// lc on Discord: Zed wasn't among the agents an MCP server could be given
-// to. Zed reads them from context_servers in its settings.json (JSONC),
-// the file magpie sets its model in: a command as command/args/env, a url
-// as url/headers, which it speaks streamable HTTP to (zed-industries/zed
-// 2c99f547, crates/settings_content/src/project.rs
-// ContextServerSettingsContent). The user's comments, other settings, own
-// servers and an extension's server are kept; unchecking Zed takes out
-// only magpie's entries.
+// Zed's context_servers format (mcpFormat: "zed" in pluginMCP) keeps JSONC
+// comments, unrelated settings, user servers and Zed extension servers
+// intact while writing and removing Library entries.
 func TestZedMCP(t *testing.T) {
 	user := `// Zed settings
 //
@@ -49,29 +44,32 @@ func TestZedMCP(t *testing.T) {
 `
 	for _, c := range []struct {
 		name string
-		dir  func(h string) string // Zed's settings folder; nil: the default
+		mcp  string
+		dir  func(h string) string
 	}{
-		{name: "default"},
-		{name: "MAGPIE_ZED_CONFIG_DIR", dir: func(h string) string { return filepath.Join(h, "zedg") }},
+		{name: "home", mcp: "~/.zed-plug/settings.json"},
+		{name: "env", mcp: "$ZED_PLUG_DIR/settings.json", dir: func(h string) string { return filepath.Join(h, "zedg") }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := sandbox(t)
-			dir := filepath.Join(h, ".config", "zed")
-			if runtime.GOOS == "windows" {
-				dir = filepath.Join(h, "AppData", "Roaming", "Zed")
-			}
+			dir := filepath.Join(h, ".zed-plug")
 			if c.dir != nil {
 				dir = c.dir(h)
-				t.Setenv("MAGPIE_ZED_CONFIG_DIR", dir)
+				t.Setenv("ZED_PLUG_DIR", dir)
 			}
 			p := filepath.Join(dir, "settings.json")
+			write(t, filepath.Join(h, ".zed-plug", "client.json"), "{}")
 			write(t, p, user)
+			plugAgents(t, h, fmt.Sprintf(`export const agent = {
+  id: "zed-plug", name: "Zed Plug", dir: "~/.zed-plug", config: "~/.zed-plug/client.json", model: "model",
+  library: { mcp: %q, mcpFormat: "zed" }
+};`, c.mcp))
 
-			tg := targetByID("zed")
-			if tg == nil || tg.MCP == nil || tg.MCP.Path != p {
-				t.Fatalf("Zed has no MCP target at %s: %+v", p, tg)
+			tg := targetByID("zed-plug")
+			if tg == nil || tg.MCP == nil || tg.MCP.Path != p || tg.MCP.Format != fmtZed {
+				t.Fatalf("zed-plug has no MCP target at %s: %+v", p, tg)
 			}
-			if id, err := Takes("zed", "mcp"); id != "zed" || err != nil {
+			if id, err := Takes("zed-plug", "mcp"); id != "zed-plug" || err != nil {
 				t.Errorf("Takes: %q %v", id, err)
 			}
 			parse := func() map[string]map[string]any {
@@ -95,7 +93,7 @@ func TestZedMCP(t *testing.T) {
 			}
 			found := map[string]*Server{}
 			for _, f := range foundServers(l) {
-				if slices.Contains(f.Server.Agents, "zed") {
+				if slices.Contains(f.Server.Agents, "zed-plug") {
 					found[f.Server.Name] = f.Server
 				}
 			}
@@ -109,17 +107,17 @@ func TestZedMCP(t *testing.T) {
 				t.Errorf("an extension's server was found as one to bring in")
 			}
 
-			// the page: Zed's chip, greyed for SSE and for ${NAME}
+			// the page: greyed for SSE and for ${NAME}
 			v, err := Read(nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			i := slices.IndexFunc(v.Agents, func(a AgentView) bool { return a.ID == "zed" })
+			i := slices.IndexFunc(v.Agents, func(a AgentView) bool { return a.ID == "zed-plug" })
 			if i < 0 || v.Agents[i].MCP != p || !v.Agents[i].NoSSE || !v.Agents[i].NoEnvRefs || v.Agents[i].NoRemote {
-				t.Errorf("Zed on the page: %+v", v.Agents)
+				t.Errorf("zed-plug on the page: %+v", v.Agents)
 			}
 
-			agents := []string{"zed"}
+			agents := []string{"zed-plug"}
 			fs := Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "@mcp/fs"}, Env: map[string]string{"K": "V"}, Agents: agents}
 			web := Server{Name: "web", Transport: "http", URL: "https://example.com/mcp", Headers: map[string]string{"Authorization": "Bearer x"}, Agents: agents}
 			ok(t)(SaveServer("", fs))
@@ -143,9 +141,8 @@ func TestZedMCP(t *testing.T) {
 
 			got := parse()
 			for name, want := range map[string]map[string]any{
-				"fs":  {"command": "npx", "args": []any{"-y", "@mcp/fs"}, "env": map[string]any{"K": "V"}},
-				"web": {"url": "https://example.com/mcp", "headers": map[string]any{"Authorization": "Bearer x"}},
-				// the user's, as they were
+				"fs":                {"command": "npx", "args": []any{"-y", "@mcp/fs"}, "env": map[string]any{"K": "V"}},
+				"web":               {"url": "https://example.com/mcp", "headers": map[string]any{"Authorization": "Bearer x"}},
 				"mine":              {"enabled": false, "command": "uvx", "args": []any{"mine"}, "env": map[string]any{}, "timeout": float64(120)},
 				"remote-mine":       {"url": "https://mine.example.com/mcp", "headers": map[string]any{"Authorization": "Bearer <token>"}},
 				"mcp-server-github": {"settings": map[string]any{"github_personal_access_token": "ghp_x"}},
@@ -170,7 +167,6 @@ func TestZedMCP(t *testing.T) {
 					t.Errorf("%s read back as %+v", want.Name, s)
 				}
 			}
-			// what Zed can't take is no problem once it isn't given to Zed
 			ok(t)(RemoveServers([]string{"old", "gh", "mcp-server-github"}))
 			if parse()["mcp-server-github"]["settings"] == nil {
 				t.Errorf("the extension's server: %v", parse()["mcp-server-github"])
@@ -181,7 +177,7 @@ func TestZedMCP(t *testing.T) {
 				t.Errorf("a sync rewrote servers that are as the library has them:\n%s", read(t, p))
 			}
 
-			// a key the user gives magpie's entry in Zed stays
+			// a key the user gives magpie's entry stays
 			text := strings.Replace(read(t, p), `"command": "npx"`, `"enabled": false, "command": "npx"`, 1)
 			write(t, p, text)
 			fs.Args = []string{"-y", "@mcp/fs", "/tmp"}
@@ -190,7 +186,6 @@ func TestZedMCP(t *testing.T) {
 				t.Errorf("fs after an edit: %v", g)
 			}
 
-			// unchecking Zed takes out only magpie's
 			ok(t)(ServerAgents("fs", nil))
 			ok(t)(RemoveServer("web"))
 			got = parse()

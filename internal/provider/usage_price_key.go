@@ -29,7 +29,7 @@ func UsagePriceKey() (key string, ids []string) {
 	defer Hold()()
 	k := keptOf("usage-price", func() usagePriceKept {
 		h := sha256.New()
-		fmt.Fprint(h, UsageNamesKey())
+		fmt.Fprintf(h, "%s;%q;", UsageNamesKey(), CodexSignInPlan())
 		all := sharedAll()
 		ids := make([]string, len(all))
 		for i, p := range all {

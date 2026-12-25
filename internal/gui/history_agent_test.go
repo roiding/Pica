@@ -11,13 +11,11 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// A route kept before usage.AgentOf knew Kimi Code 2.x's User-Agent
-// ("kimi-code-cli/…") carries that raw name. The ledger names its records
-// again as it reads them, so the Usage page's request list showed Kimi
-// Code; the Routing page's request list read the kept routes and drew a
-// "kimi-code-cli" of its own with the cube (jiabubu on Discord). It reads
-// the routes as AgentOf names them now: "kimi", Kimi Code's id, which
-// /api/state's clients give its icon.
+// The Routing page's request list reads the kept routes and names each
+// agent as usage.AgentOf names it now, as the Usage page's records are: a
+// client it knows keeps its id (kimi-code-desktop), and a name it doesn't
+// (Kimi Code's old "kimi-code-cli", Claude Desktop, a script's
+// "Python-urllib") stays as it was kept.
 func TestKeptRoutesNameTheirAgentAgain(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -49,7 +47,7 @@ func TestKeptRoutesNameTheirAgentAgain(t *testing.T) {
 	for _, r := range hist.Routes {
 		got = append(got, r.Agent)
 	}
-	want := []string{"kimi", "kimi", "kimi-code-desktop", "claude-desktop", "Python-urllib"}
+	want := []string{"kimi-code-cli", "kimi", "kimi-code-desktop", "claude-desktop", "Python-urllib"}
 	if len(got) != len(want) {
 		t.Fatalf("history's agents %v, want %v", got, want)
 	}

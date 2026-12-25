@@ -12,10 +12,6 @@ var projectAgentFiles = map[string]string{
 	"codex":    ".codex/agents/reviewer.toml",
 	"opencode": ".opencode/agents/reviewer.md",
 	"gemini":   ".gemini/agents/reviewer.md",
-	"qwen":     ".qwen/agents/reviewer.md",
-	"droid":    ".factory/droids/reviewer.md",
-	"cursor":   ".cursor/agents/reviewer.md",
-	"copilot":  ".github/agents/reviewer.agent.md",
 }
 
 func subagentProjects(t *testing.T) (h, a, b string) {
@@ -60,7 +56,7 @@ func TestProjectSubagentsEachAgentsFolder(t *testing.T) {
 			t.Errorf("another project got %s", rel)
 		}
 	}
-	for _, d := range []string{".claude/agents", ".codex/agents", ".gemini/agents", ".cursor/agents", ".copilot/agents", ".factory/droids", ".config/opencode/agents", ".qwen/agents"} {
+	for _, d := range []string{".claude/agents", ".codex/agents", ".gemini/agents", ".config/opencode/agents"} {
 		if _, err := os.Stat(filepath.Join(h, d)); err == nil {
 			t.Errorf("the user-wide %s was made", d)
 		}
@@ -137,7 +133,7 @@ func TestProjectSubagentsLeaveTheUsersFiles(t *testing.T) {
 // of is refused.
 func TestProjectSubagentsFollowTheLibrary(t *testing.T) {
 	_, a, _ := subagentProjects(t)
-	if _, err := ProjectSubagents(a, []string{"reviewer"}, []string{"grok"}); err == nil {
+	if _, err := ProjectSubagents(a, []string{"reviewer"}, []string{"pi"}); err == nil {
 		t.Error("an agent with no known project folder was taken")
 	}
 	ok(t)(ProjectSubagents(a, []string{"reviewer"}, []string{"claude"}))

@@ -2,20 +2,16 @@ package gateway
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -117,55 +113,6 @@ func checkSent(t *testing.T, input []map[string]any) {
 
 // echo_ts, in Codex: a conversation on Muse Spark (OpenCode), switched to
 // GPT on GitHub Copilot. Muse's items, ids joined with a colon, went to
-// Copilot as Codex sent them, and every turn was turned away "Invalid
-// 'input[1].id'". Copilot checks ids as OpenAI does, so they go as it
-// takes them from the first ask.
-func TestCopilotTakesAnotherVendorsItemIDs(t *testing.T) {
-	fresh(t)
-	cfg := os.Getenv("XDG_CONFIG_HOME")
-	os.MkdirAll(filepath.Join(cfg, "github-copilot"), 0o755)
-	os.WriteFile(filepath.Join(cfg, "github-copilot", "apps.json"), mustJSON(map[string]any{
-		"github.com:Iv1.x": map[string]any{"user": "echo", "oauth_token": "gho_echo"},
-	}), 0o600)
-	up := &idChecker{check: true}
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			io.WriteString(w, `{"data":[{"id":"gpt-6.1","name":"GPT-6.1","model_picker_enabled":true,"policy":{"state":"enabled"},"supported_endpoints":["/responses"],"capabilities":{"type":"chat","supports":{"reasoning_effort":["low","medium","high"]}}}]}`)
-		case "/responses":
-			up.ServeHTTP(w, r)
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer api.Close()
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "sess", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": api.URL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser }()
-
-	s := New()
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"copilot/gpt-6.1","stream":true,"store":false,"include":["reasoning.encrypted_content"],
-	  "input":[`+museConversation+`,{"type":"message","role":"user","content":[{"type":"input_text","text":"now add a test"}]}]}`))
-	s.Handler().ServeHTTP(rec, req)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	asked := up.asked()
-	if len(asked) != 1 {
-		t.Fatalf("asked Copilot %d times", len(asked))
-	}
-	checkSent(t, asked[0])
-}
-
 // A relay in front of OpenAI, which magpie can't tell from any other
 // upstream, refuses the ids as OpenAI does: asked once more with ids it
 // takes, and from then on asked that way at once.
@@ -289,79 +236,6 @@ func checkBoundSent(t *testing.T, input []map[string]any) {
 	}
 }
 
-// isnine (#4525) and ghjkllasdf-fake (#4527), in Codex: a conversation on
-// Copilot, whose items come with ids hundreds of characters long, goes
-// back with them on every later turn, and Copilot turns the whole request
-// away "Invalid 'input[N].id': string too long … maximum length 64". The
-// ids go shortened from the first ask, the same way each turn, and
-// Copilot's own reasoning keeps its place with its seal.
-func TestCopilotTakesAnotherVendorsOverlongItemIDs(t *testing.T) {
-	fresh(t)
-	cfg := os.Getenv("XDG_CONFIG_HOME")
-	os.MkdirAll(filepath.Join(cfg, "github-copilot"), 0o755)
-	os.WriteFile(filepath.Join(cfg, "github-copilot", "apps.json"), mustJSON(map[string]any{
-		"github.com:Iv1.x": map[string]any{"user": "echo", "oauth_token": "gho_echo"},
-	}), 0o600)
-	up := &idChecker{check: true}
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			io.WriteString(w, `{"data":[{"id":"gpt-6.1","name":"GPT-6.1","model_picker_enabled":true,"policy":{"state":"enabled"},"supported_endpoints":["/responses"],"capabilities":{"type":"chat","supports":{"reasoning_effort":["low","medium","high"]}}}]}`)
-		case "/responses":
-			up.ServeHTTP(w, r)
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer api.Close()
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "sess", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": api.URL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser }()
-
-	body := `{"model":"copilot/gpt-6.1","stream":true,"store":false,"include":["reasoning.encrypted_content"],
-	  "input":[` + copilotOverlongConversation + `]}`
-	s := New()
-	for turn := range 2 {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
-		s.Handler().ServeHTTP(rec, req)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
-			t.Fatalf("turn %d: %d %s", turn, rec.Code, rec.Body.String())
-		}
-	}
-	asked := up.asked()
-	if len(asked) != 2 {
-		t.Fatalf("asked Copilot %d times", len(asked))
-	}
-	for _, input := range asked {
-		checkBoundSent(t, input)
-	}
-	// the same long id goes to the same shorter one every turn: an item
-	// named by its id on one turn is still found on the next
-	first, next := map[string]bool{}, map[string]bool{}
-	for _, it := range asked[0] {
-		if id, _ := it["id"].(string); id != "" {
-			first[id] = true
-		}
-	}
-	for _, it := range asked[1] {
-		if id, _ := it["id"].(string); id != "" {
-			next[id] = true
-		}
-	}
-	if !maps.Equal(first, next) {
-		t.Errorf("ids of turn 2 differ from turn 1's: %v then %v", first, next)
-	}
-}
-
 // An id of 64 of the characters OpenAI takes goes as it came; one of 65
 // goes shorter, as its kind's prefix and the sha256 of the whole of it,
 // the same every time and never two ids to one — a plain cut could share
@@ -462,157 +336,6 @@ func TestPlainItemIDsBoundItemIDs(t *testing.T) {
 	}
 }
 
-// copilotOpaqueCallID is a function call's id as Copilot hands it out on
-// the direct path: 452 characters of standard Base64, + and / in it and no
-// fc_ at the front (echo_ts, after Codex's native compaction).
-var copilotOpaqueCallID = func() string {
-	b := make([]byte, 339)
-	for i := range b {
-		b[i] = byte(i*131 + 7)
-	}
-	return base64.StdEncoding.EncodeToString(b)
-}()
-
-// opaqueCopilot plays Copilot's /responses as echo_ts and isnine found
-// it: an id it handed out goes back as it came; an item without its id
-// goes; any other id must be of at most 64 characters and begin with its
-// kind's prefix, or the whole request is turned away with Copilot's
-// empty 400, word for word.
-type opaqueCopilot struct {
-	mu     sync.Mutex
-	own    map[string]bool
-	bodies []map[string]any
-}
-
-func (u *opaqueCopilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	var q map[string]any
-	json.Unmarshal(body, &q)
-	u.mu.Lock()
-	u.bodies = append(u.bodies, q)
-	u.mu.Unlock()
-	input, _ := q["input"].([]any)
-	for _, raw := range input {
-		it, _ := raw.(map[string]any)
-		id, ok := it["id"].(string)
-		if !ok || u.own[id] {
-			continue
-		}
-		typ, _ := it["type"].(string)
-		prefix := map[string]string{"message": "msg_", "function_call": "fc_", "reasoning": "rs_", "web_search_call": "ws_"}[typ]
-		if len(id) > 64 || !openaiItemID.MatchString(id) || prefix != "" && !strings.HasPrefix(id, prefix) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			io.WriteString(w, `{"error":{"message":"","code":"invalid_request_body"}}`)
-			return
-		}
-	}
-	done := `{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"DONE"}]}`
-	if q["stream"] == true {
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, sse(
-			`data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}`,
-			`data: {"type":"response.output_item.done","output_index":0,"item":`+done+`}`,
-			`data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[`+done+`],"usage":{"input_tokens":5,"output_tokens":1}}}`))
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	io.WriteString(w, `{"id":"resp_1","object":"response","status":"completed","output":[`+done+`],"usage":{"input_tokens":5,"output_tokens":1}}`)
-}
-
-func (u *opaqueCopilot) asked() []map[string]any {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return append([]map[string]any(nil), u.bodies...)
-}
-
-// onOpaqueCopilot signs a fresh HOME in to a Copilot whose /responses is
-// up, with one GPT model on /responses.
-func onOpaqueCopilot(t *testing.T, up *opaqueCopilot) {
-	t.Helper()
-	fresh(t)
-	cfg := os.Getenv("XDG_CONFIG_HOME")
-	os.MkdirAll(filepath.Join(cfg, "github-copilot"), 0o755)
-	os.WriteFile(filepath.Join(cfg, "github-copilot", "apps.json"), mustJSON(map[string]any{
-		"github.com:Iv1.x": map[string]any{"user": "echo", "oauth_token": "gho_echo"},
-	}), 0o600)
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			io.WriteString(w, `{"data":[{"id":"gpt-6.1","name":"GPT-6.1","model_picker_enabled":true,"policy":{"state":"enabled"},"supported_endpoints":["/responses"],"capabilities":{"type":"chat","supports":{"reasoning_effort":["low","medium","high"]}}}]}`)
-		case "/responses":
-			up.ServeHTTP(w, r)
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	t.Cleanup(api.Close)
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/token") {
-			json.NewEncoder(w).Encode(map[string]any{"token": "sess", "expires_at": time.Now().Add(time.Hour).Unix(), "endpoints": map[string]string{"api": api.URL}})
-			return
-		}
-		io.WriteString(w, `{"copilot_plan":"individual"}`)
-	}))
-	t.Cleanup(gh.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser })
-}
-
-// echo_ts, in Codex on GitHub Copilot: after Codex's native compaction,
-// the turn that carried Copilot's tool call back was turned away with an
-// empty 400 "invalid_request_body". The call's 452-character id had gone
-// as a bare sha256 digest, which Copilot refuses, where its own id, or
-// none, goes. The call goes without its id, paired with its output by
-// call_id, streamed or not.
-func TestCopilotTakesItsOwnOpaqueCallID(t *testing.T) {
-	if len(copilotOpaqueCallID) != 452 || !strings.ContainsAny(copilotOpaqueCallID, "+/") {
-		t.Fatalf("fixture not of Copilot's shape: %d %q", len(copilotOpaqueCallID), copilotOpaqueCallID[:20])
-	}
-	up := &opaqueCopilot{own: map[string]bool{copilotOpaqueCallID: true}}
-	onOpaqueCopilot(t, up)
-
-	input := `[{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-	  {"type":"function_call","id":"` + copilotOpaqueCallID + `","call_id":"call_Xq7","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
-	  {"type":"function_call_output","call_id":"call_Xq7","output":"main.go"}]`
-	s := New()
-	for _, stream := range []bool{true, false} {
-		body := `{"model":"copilot/gpt-6.1","stream":` + strconv.FormatBool(stream) + `,"store":false,"input":` + input + `}`
-		rec := httptest.NewRecorder()
-		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
-			t.Fatalf("stream %v: %d %s", stream, rec.Code, rec.Body.String())
-		}
-	}
-	asked := up.asked()
-	if len(asked) != 2 {
-		t.Fatalf("asked Copilot %d times", len(asked))
-	}
-	for _, q := range asked {
-		items, _ := q["input"].([]any)
-		var call, out map[string]any
-		for _, raw := range items {
-			it, _ := raw.(map[string]any)
-			switch it["type"] {
-			case "function_call":
-				call = it
-			case "function_call_output":
-				out = it
-			}
-		}
-		if call == nil || out == nil {
-			t.Fatalf("call or its output not sent: %v", items)
-		}
-		if id, ok := call["id"]; ok && id != copilotOpaqueCallID {
-			t.Errorf("Copilot's call sent under an id it never gave: %v", id)
-		}
-		if call["call_id"] != "call_Xq7" || out["call_id"] != "call_Xq7" {
-			t.Errorf("the call and its output not paired as they were: %v %v", call["call_id"], out["call_id"])
-		}
-	}
-}
-
 // An overlong id of a kind that can't go without one (OpenAI's schema has
 // it required), another vendor's or Copilot's opaque one, is bound under the
 // prefix OpenAI gives that kind, else under its own; one of a kind that may
@@ -681,59 +404,6 @@ func TestPlainItemIDsBindsOtherKinds(t *testing.T) {
 		"apply_patch_call_output without,mcp_approval_response without,compaction without"
 	if got != want {
 		t.Errorf("ids\n got %s\nwant %s", got, want)
-	}
-}
-
-// echo_ts, in Codex on GitHub Copilot with native web search: Copilot
-// hands a web_search_call an id of ~450 characters of Base64, no ws_ at
-// the front, and Codex carries it back on the next turn. It went as a bare
-// sha256 digest and Copilot turned the whole request away with its empty
-// 400 "invalid_request_body". A web search call can't go without its id
-// (OpenAI's schema has it required), so it goes bound under ws_, and the
-// turn goes through, streamed or not.
-func TestCopilotTakesItsOwnOpaqueSearchCallID(t *testing.T) {
-	b := make([]byte, 339)
-	for i := range b {
-		b[i] = byte(i*197 + 3)
-	}
-	searchID := base64.StdEncoding.EncodeToString(b)
-	if len(searchID) != 452 || strings.HasPrefix(searchID, "ws_") || !strings.ContainsAny(searchID, "+/") {
-		t.Fatalf("fixture not of Copilot's shape: %d %q", len(searchID), searchID[:20])
-	}
-	up := &opaqueCopilot{}
-	onOpaqueCopilot(t, up)
-	input := `[{"type":"message","role":"user","content":[{"type":"input_text","text":"what's new in Go 1.26?"}]},
-	  {"type":"web_search_call","id":"` + searchID + `","status":"completed","action":{"type":"search","query":"Go 1.26 release notes"}},
-	  {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Go 1.26 adds new(expr)."}]},
-	  {"type":"message","role":"user","content":[{"type":"input_text","text":"and 1.25?"}]}]`
-	s := New()
-	for _, stream := range []bool{true, false} {
-		body := `{"model":"copilot/gpt-6.1","stream":` + strconv.FormatBool(stream) + `,"store":false,"tools":[{"type":"web_search"}],"input":` + input + `}`
-		rec := httptest.NewRecorder()
-		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
-			t.Fatalf("stream %v: %d %s", stream, rec.Code, rec.Body.String())
-		}
-	}
-	asked := up.asked()
-	if len(asked) != 2 {
-		t.Fatalf("asked Copilot %d times", len(asked))
-	}
-	for _, q := range asked {
-		items, _ := q["input"].([]any)
-		var search map[string]any
-		for _, raw := range items {
-			if it, _ := raw.(map[string]any); it["type"] == "web_search_call" {
-				search = it
-			}
-		}
-		if search == nil {
-			t.Fatalf("the web search call not sent: %v", items)
-		}
-		id, _ := search["id"].(string)
-		if !strings.HasPrefix(id, "ws_") || len(id) != 64 {
-			t.Errorf("the web search call sent under %q", id)
-		}
 	}
 }
 

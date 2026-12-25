@@ -213,10 +213,11 @@ func TestHandOverFailureKeepsOriginal(t *testing.T) {
 	}
 }
 
-// Goose reads ~/.agents/skills as its own folder: handed over, the
-// library gives it a link there, and the skill's folder is the library's.
-func TestHandOverWithGoose(t *testing.T) {
+// An agent whose own folder is ~/.agents/skills: handed over, the library
+// gives it a link there, and the skill's folder is the library's.
+func TestHandOverWithSharedHolder(t *testing.T) {
 	h := sandbox(t)
+	plugSharedSkillsHolders(t, h, "shared-a")
 	shared := filepath.Join(h, ".agents/skills")
 	skill(t, filepath.Join(shared, "orchestration"), "orchestration", "Orchestrate")
 	ok(t)(ImportSkill("orchestration"))
@@ -226,26 +227,27 @@ func TestHandOverWithGoose(t *testing.T) {
 		t.Fatal("not in the library's folder")
 	}
 	if !ours(filepath.Join(shared, "orchestration"), "orchestration") {
-		t.Fatal("goose's isn't the library's")
+		t.Fatal("shared-a's isn't the library's")
 	}
-	if v := offView(t, "orchestration"); !slices.Contains(v.Agents, "goose") || v.Shared != "" {
+	if v := offView(t, "orchestration"); !slices.Contains(v.Agents, "shared-a") || v.Shared != "" {
 		t.Errorf("after: %+v", v)
 	}
 }
 
 // A skill kept in ~/.agents/skills under another folder's name is still
-// the shared folder's: Goose, whose folder that is, isn't given a second
-// one beside it, and handed over, the folder moves in by the skill's name.
+// the shared folder's: its holder isn't given a second one beside it, and
+// handed over, the folder moves in by the skill's name.
 func TestSharedUnderAnotherName(t *testing.T) {
 	h := sandbox(t)
+	plugSharedSkillsHolders(t, h, "shared-a")
 	shared := filepath.Join(h, ".agents/skills")
 	skill(t, filepath.Join(shared, "orchestration-v2"), "orchestration", "Orchestrate")
 	// linked into the library's folder by hand, and brought in from there
 	symlink(t, filepath.Join(shared, "orchestration-v2"), skillDir("orchestration"))
 	ok(t)(ImportSkill("orchestration"))
-	ok(t)(SkillAgents("orchestration", []string{"claude", "goose"}))
+	ok(t)(SkillAgents("orchestration", []string{"claude", "shared-a"}))
 	if _, err := os.Lstat(filepath.Join(shared, "orchestration")); !os.IsNotExist(err) {
-		t.Fatalf("goose was given it twice: %v", err)
+		t.Fatalf("shared-a was given it twice: %v", err)
 	}
 	v := offView(t, "orchestration")
 	if v.Shared != filepath.Join(shared, "orchestration-v2") || !slices.Contains(v.Always, "codex") {
@@ -259,7 +261,7 @@ func TestSharedUnderAnotherName(t *testing.T) {
 		t.Fatal("not in the library's folder")
 	}
 	if !ours(filepath.Join(shared, "orchestration"), "orchestration") {
-		t.Error("goose isn't given the library's")
+		t.Error("shared-a isn't given the library's")
 	}
 }
 

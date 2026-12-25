@@ -33,17 +33,14 @@ func TestPlain5xxOnTwoMatesRestsNeither(t *testing.T) {
 		code    int
 		tried   string // the accounts asked, in order
 	}{
-		{"alone", []string{"b@example.com"}, nil, false, false, []string{"codex@me@example.com"}, 200, "acct-1,acct-2"},
+		{"alone", []string{"b@example.com"}, nil, false, false, []string{"pool@me@example.com"}, 200, "acct-1,acct-2"},
 		{"two alike, a third answers", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, false, false, nil, 200, "acct-1,acct-2,acct-3"},
 		{"two alike, nobody left", []string{"b@example.com"}, []string{"acct-2"}, false, false, nil, 503, "acct-1,acct-2"},
-		{"two in other words", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, true, false, []string{"codex@me@example.com", "codex@b@example.com"}, 200, "acct-1,acct-2,acct-3"},
-		{"two alike, provider down", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, false, true, []string{"codex@me@example.com", "codex@b@example.com"}, 200, "acct-1,acct-2,acct-3"},
+		{"two in other words", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, true, false, []string{"pool@me@example.com", "pool@b@example.com"}, 200, "acct-1,acct-2,acct-3"},
+		{"two alike, provider down", []string{"b@example.com", "c@example.com"}, []string{"acct-2"}, false, true, []string{"pool@me@example.com", "pool@b@example.com"}, 200, "acct-1,acct-2,acct-3"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			codexSignedIn(t, x.spares...)
-			if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-				t.Fatal(err)
-			}
+			fresh(t)
 			var armed atomic.Bool
 			var n atomic.Int32
 			unavailable := func(w http.ResponseWriter) {
@@ -67,16 +64,20 @@ func TestPlain5xxOnTwoMatesRestsNeither(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, unavailable, x.also...)
+			installAccountPool(t, provider.CodexBase, append([]string{"me@example.com"}, x.spares...)...)
+			if err := provider.SetRouting("pool", provider.Ordered); err != nil {
+				t.Fatal(err)
+			}
 			s := New()
 			if !x.cold {
 				// another request answered: the provider is up
-				if code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"hello"}`); code != 200 {
+				if code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"hello"}`); code != 200 {
 					t.Fatalf("the first request: %d %s", code, body)
 				}
 			}
 			tried = nil
 			armed.Store(true)
-			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping","tools":[{"type":"function","name":"x","parameters":{}}]}`)
+			code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping","tools":[{"type":"function","name":"x","parameters":{}}]}`)
 			if code != x.code {
 				t.Fatalf("status %d: %s; tried %v", code, body, tried)
 			}
@@ -84,9 +85,9 @@ func TestPlain5xxOnTwoMatesRestsNeither(t *testing.T) {
 				t.Fatalf("tried %s, want %s", got, x.tried)
 			}
 			r := lastRoute(s)
-			who := []string{"codex@me@example.com"}
+			who := []string{"pool@me@example.com"}
 			for _, sp := range x.spares {
-				who = append(who, "codex@"+sp)
+				who = append(who, "pool@"+sp)
 			}
 			for _, w := range who {
 				_, ok := restOf(w)

@@ -2,9 +2,7 @@ package gateway
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
@@ -134,19 +132,4 @@ func TestImageCopiesUnderCapUntouched(t *testing.T) {
 	if out, _, ok := withoutImagesOver(provider.Chat, []byte(body), 10); ok || string(out) != body {
 		t.Fatal("the latest ask's own copies were left out")
 	}
-}
-
-// Through Copilot: the refused turn is asked again with the copies left
-// out and nothing else, and every screen it showed reaches the model.
-func TestCopilotGeminiImageCopiesFirst(t *testing.T) {
-	var sent []string
-	var refused atomic.Int32
-	copilotTurnFake(t, map[string]string{"gemini-4-carbon": `["/chat/completions"]`}, nil,
-		overTen(&refused), copilotImageCap, http.StatusBadRequest, &sent)
-	s := New()
-	rec := postCapChat(t, s, shotsChat("copilot/gemini-4-carbon", []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 5, 5}, []int{90}))
-	if rec.Code != 200 || len(sent) != 1 || refused.Load() != 1 {
-		t.Fatalf("%d, %d answered, %d refused: %s", rec.Code, len(sent), refused.Load(), rec.Body.String())
-	}
-	shotsLeft(t, sent[0], []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 90}, nil, 2, 0)
 }

@@ -180,10 +180,9 @@ func TestSkillRouter(t *testing.T) {
 // on X: "skill routing means I can't use / to pick a skill"; Claude
 // Code's are commands, TestSkillRouterKeepsSlashCommands): its folder
 // gets a stub by the skill's name, which Codex offers to type and keeps
-// out of the model's prompt (allow_implicit_invocation off; Pi and Droid
-// read disable-model-invocation), and which sends it to the skill's own
-// SKILL.md. Gemini CLI, which has neither, gets no stub, nor does Claude
-// Code's skills folder, which Crush and others read; a skill kept direct,
+// out of the model's prompt (allow_implicit_invocation off), and which
+// sends it to the skill's own SKILL.md. Gemini CLI, which has neither,
+// gets no stub, nor does Claude Code's skills folder; a skill kept direct,
 // or the router off, has its link where the stub was.
 func TestSkillRouterSlash(t *testing.T) {
 	h := sandbox(t)
@@ -277,42 +276,6 @@ func TestSkillRouterSlash(t *testing.T) {
 		if _, err := os.Stat(stubsDir(folders[id])); err == nil {
 			t.Fatalf("%s: router off, the stubs' folder stays", id)
 		}
-	}
-}
-
-// Alma reads Codex's folder too and neither flag, so with Alma here
-// Codex's folder gets no stub: it would put each skill's description in
-// Alma's prompt, which the router is there to keep out.
-func TestSkillRouterSlashNotWhereAlmaReads(t *testing.T) {
-	h := sandbox(t)
-	// Alma is there once it has its data folder (%APPDATA% on Windows,
-	// which sandbox clears)
-	t.Setenv("APPDATA", filepath.Join(h, "AppData", "Roaming"))
-	cfg, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	almaDir := filepath.Join(cfg, "alma")
-	os.MkdirAll(almaDir, 0o755)
-	if tg := targetByID("alma"); tg == nil || !slices.Contains(tg.SkillsAlso, "codex") {
-		t.Fatalf("alma: %+v", tg)
-	}
-	src := filepath.Join(h, "src")
-	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
-	ok(t)(InstallSkills(src, []string{"pdf"}, []string{"codex"}))
-	ok(t)(SetSkillRouter(true))
-	dir := filepath.Join(h, ".codex", "skills")
-	if !routerOurs(filepath.Join(dir, RouterSkill)) {
-		t.Fatal("codex isn't given the router")
-	}
-	if _, err := os.Lstat(filepath.Join(dir, "pdf")); err == nil {
-		t.Fatal("with Alma reading Codex's folder, codex has a stub of pdf")
-	}
-	// Alma gone: the stub
-	os.RemoveAll(almaDir)
-	ok(t)(Sync())
-	if !stubOf(filepath.Join(dir, "pdf")) {
-		t.Fatal("no Alma: codex has no stub of pdf")
 	}
 }
 
@@ -418,23 +381,13 @@ func TestSkillRouterStubsInANewFolder(t *testing.T) {
 // Code reading the folder too kept every stub out of it, so dsh saw the
 // router alone. Claude Code keeps a stub out of its prompt as dsh does,
 // so the folder gets the stubs; Claude Code's /name stays (a skill there
-// is taken over its command). An agent that reads Claude Code's folder
-// and not the flag (Crush) still keeps them out.
+// is taken over its command).
 func TestSkillRouterSlashDshInClaudeFolder(t *testing.T) {
 	h := sandbox(t)
-	// the fixture's readers of Claude Code's folder that read no
-	// disable-model-invocation, gone. Their folders go too: off a Mac,
-	// OpenCode's and DevEco Code's left alone is never taken for an
-	// uninstall (cliHeld can't tell their desktop apps), so on Linux CI
-	// they still read Claude Code's folder (#8993).
-	for _, b := range []string{"opencode", "deveco", "crush"} {
-		os.Remove(filepath.Join(h, "bin", b))
-		os.Remove(filepath.Join(h, "bin", b+".exe"))
-	}
-	for _, d := range []string{"opencode", "deveco", "crush"} {
-		if err := os.RemoveAll(filepath.Join(h, ".config", d)); err != nil {
-			t.Fatal(err)
-		}
+	os.Remove(filepath.Join(h, "bin", "opencode"))
+	os.Remove(filepath.Join(h, "bin", "opencode.exe"))
+	if err := os.RemoveAll(filepath.Join(h, ".config", "opencode")); err != nil {
+		t.Fatal(err)
 	}
 	proc.Forget()
 	claudeDir := filepath.Join(h, ".claude", "skills")
@@ -469,16 +422,6 @@ func TestSkillRouterSlashDshInClaudeFolder(t *testing.T) {
 	// each agent's sync asks the same, so neither undoes the other's
 	if r := ok(t)(Sync()); len(r.Changed) != 0 || len(r.Problems) != 0 {
 		t.Fatalf("a second sync: changed %v, problems %+v", r.Changed, r.Problems)
-	}
-	// Crush reads Claude Code's folder and puts every description it finds
-	// in its prompt: no stubs
-	holdCLI(t, h, "crush")
-	ok(t)(Sync())
-	if targetByID("crush") == nil {
-		t.Fatal("no crush target")
-	}
-	if _, err := os.Lstat(p); err == nil && stubOf(p) {
-		t.Fatal("with Crush reading Claude Code's folder, the stub stays")
 	}
 }
 

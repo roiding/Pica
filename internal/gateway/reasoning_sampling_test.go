@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -328,119 +327,5 @@ func TestOnlyDefaultSamplingRead(t *testing.T) {
 				t.Errorf("a 429 refused %v", got)
 			}
 		})
-	}
-}
-
-// copilotGPT6 is a Copilot account serving gpt-6-luna and grok-4.7 on
-// Responses alone, its list read, as Copilot's /models gives them
-// (testdata/copilot-models-2026-08-01.json); gpt-6-luna turns away any
-// request carrying temperature or top_p in Copilot's words. took is what
-// Copilot was asked since the last look, each "<path> <model> <sampling
-// sent>". md, when set, is models.dev's data, written once the test has
-// its home.
-func copilotGPT6(t *testing.T, gh, md string) (s *Server, took func() string) {
-	t.Helper()
-	const models = `{"data":[
-	  {"id":"gpt-6-luna","name":"GPT-6 Luna","model_picker_enabled":true,"policy":{"state":"enabled"},"supported_endpoints":["/responses","ws:/responses"],"capabilities":{"type":"chat","supports":{"reasoning_effort":["none","low","medium","high","xhigh","max"]}}},
-	  {"id":"grok-4.7","name":"Grok 4.7","model_picker_enabled":true,"policy":{"state":"enabled"},"supported_endpoints":["/responses"],"capabilities":{"type":"chat","supports":{"reasoning_effort":["low","medium","high","xhigh"]}}}]}`
-	var mu sync.Mutex
-	var asked []string
-	copilotFake(t, gh, func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		defer mu.Unlock()
-		if r.URL.Path == "/models" {
-			io.WriteString(w, models)
-			return
-		}
-		model := modelOf(b)
-		sampling := topGet(b, "temperature").Exists() || topGet(b, "top_p").Exists()
-		asked = append(asked, r.URL.Path+" "+model+" "+map[bool]string{true: "sampling", false: "none"}[sampling])
-		if model == "gpt-6-luna" && sampling {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(400)
-			io.WriteString(w, copilotTemperatureRefusal)
-			return
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, sse(
-			`data: {"type":"response.created","response":{"id":"r1","model":"`+model+`"}}`,
-			`data: {"type":"response.output_text.delta","delta":"hello"}`,
-			`data: {"type":"response.completed","response":{"id":"r1","model":"`+model+`","usage":{"input_tokens":3,"output_tokens":3}}}`))
-	})
-	if md != "" {
-		writeCatalog(t, md)
-	}
-	p, err := provider.Find("copilot")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.Fetch(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	return New(), func() string {
-		mu.Lock()
-		defer mu.Unlock()
-		out := strings.Join(asked, "|")
-		asked = nil
-		return out
-	}
-}
-
-func copilotAsk(t *testing.T, s *Server, took func() string, body string) {
-	t.Helper()
-	code, reply := sampledAsk(t, s, "/v1/messages", body)
-	if code != 200 || !strings.Contains(reply, "hello") {
-		t.Fatalf("%d %s (Copilot was asked %q)", code, reply, took())
-	}
-}
-
-const (
-	copilotThinking = `{"model":"copilot/gpt-6-luna","max_tokens":20000,"stream":true,"temperature":0.2,"top_p":0.9,"thinking":{"type":"enabled","budget_tokens":8000},"messages":[{"role":"user","content":"hi"}]}`
-	copilotPlain    = `{"model":"copilot/gpt-6-luna","max_tokens":2000,"stream":true,"temperature":0.2,"top_p":0.9,"messages":[{"role":"user","content":"hi"}]}`
-)
-
-// #6388 (Suaig, become2026 on X): a Messages client asked a Copilot
-// account's gpt-6-luna with temperature, translated to Responses, and
-// Copilot turned the whole request away: "Unsupported parameter:
-// 'temperature' is not supported with this model." Thinking at a budget,
-// it reasons, and is sent no sampling the first time; with no effort,
-// where models.dev says nothing of it, it is asked again without and from
-// then on; Copilot's Grok, another vendor's model, keeps it.
-func TestCopilotGPT6SentNoSampling(t *testing.T) {
-	s, took := copilotGPT6(t, "gho_temp6388", "")
-	copilotAsk(t, s, took, copilotThinking)
-	if got := took(); got != "/responses gpt-6-luna none" {
-		t.Errorf("thinking: Copilot was asked %q, want once without sampling", got)
-	}
-	copilotAsk(t, s, took, copilotPlain)
-	if got := took(); got != "/responses gpt-6-luna sampling|/responses gpt-6-luna none" {
-		t.Errorf("no effort: Copilot was asked %q, want the refusal and once more without", got)
-	}
-	copilotAsk(t, s, took, copilotPlain)
-	if got := took(); got != "/responses gpt-6-luna none" {
-		t.Errorf("no effort again: Copilot was asked %q, want once without", got)
-	}
-	copilotAsk(t, s, took, strings.Replace(copilotThinking, "copilot/gpt-6-luna", "copilot/grok-4.7", 1))
-	if got := took(); got != "/responses grok-4.7 sampling" {
-		t.Errorf("Grok: Copilot was asked %q, want once with sampling", got)
-	}
-}
-
-// The reporter's own case (#6388): no effort named, and models.dev's
-// github-copilot saying gpt-6-luna takes no temperature, as it does, read
-// into Copilot's list (copilotTemperature, Suaig's): sent none the first
-// time, and Grok, which models.dev says takes it, keeps it.
-func TestCopilotGPT6CatalogSaysNoTemperature(t *testing.T) {
-	s, took := copilotGPT6(t, "gho_temp6388cat", `{"github-copilot":{"id":"github-copilot","name":"GitHub Copilot","models":{
-	  "gpt-6-luna":{"id":"gpt-6-luna","name":"GPT-6 Luna","reasoning":true,"temperature":false},
-	  "grok-4.7":{"id":"grok-4.7","name":"Grok 4.7","reasoning":true,"temperature":true}}}}`)
-	copilotAsk(t, s, took, copilotPlain)
-	if got := took(); got != "/responses gpt-6-luna none" {
-		t.Errorf("Copilot was asked %q, want once without sampling", got)
-	}
-	copilotAsk(t, s, took, strings.Replace(copilotPlain, "copilot/gpt-6-luna", "copilot/grok-4.7", 1))
-	if got := took(); got != "/responses grok-4.7 sampling" {
-		t.Errorf("Grok: Copilot was asked %q, want once with sampling", got)
 	}
 }

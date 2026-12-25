@@ -37,16 +37,11 @@ func blockSkillSubtree(t *testing.T, root, dir string) {
 // An unreadable subtree hides edits from the mark's timestamp check. Neither
 // relinking, refreshing nor removing a duplicate copy may take those edits away.
 func TestSkillCopyScanErrorPreservesEdits(t *testing.T) {
-	for _, how := range []string{HowLink, HowCopy, "shared"} {
+	for _, how := range []string{HowLink, HowCopy} {
 		t.Run(how, func(t *testing.T) {
 			h := sandbox(t)
 			id := "claude"
 			other := "codex"
-			if how == "shared" {
-				id = "codex"
-				other = "claude"
-				write(t, filepath.Join(h, ".kimi/config.toml"), "")
-			}
 			src := filepath.Join(h, "src/skills")
 			skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
 			ok(t)(SetSkillHow("", HowCopy))
@@ -68,15 +63,7 @@ func TestSkillCopyScanErrorPreservesEdits(t *testing.T) {
 			}
 			blocked := filepath.Join(p, "scripts")
 			blockSkillSubtree(t, h, blocked)
-			var res *Result
-			var err error
-			if how == "shared" {
-				// Kimi gives it to ~/.agents/skills, so Codex no longer needs
-				// its own copy. That copy still has edits to take first.
-				res, err = SkillAgents("pdf", []string{"claude", "codex", "kimi"})
-			} else {
-				res, err = SetSkillHow(id, how)
-			}
+			res, err := SetSkillHow(id, how)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,9 +86,6 @@ func TestSkillCopyScanErrorPreservesEdits(t *testing.T) {
 				t.Fatalf("unreadable copy's edit was replaced: %q", got)
 			}
 			ok(t)(Sync())
-			if how == "shared" {
-				edited = filepath.Join(sharedSkillsDir(), "pdf/scripts/run.sh")
-			}
 			for _, f := range []string{edited, filepath.Join(src, "pdf/scripts/run.sh"), filepath.Join(h, "."+other, "skills/pdf/scripts/run.sh")} {
 				if got := read(t, f); got != "echo mine\n" {
 					t.Errorf("edit wasn't kept after permissions returned at %s: %q", f, got)
@@ -215,5 +199,24 @@ func TestCopyFreshByMark(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(cx, "scripts/run.sh")); got != "echo mine\n" {
 		t.Errorf("codex didn't get the edit: %q", got)
+	}
+}
+
+func TestSkillCopyOwnershipUsesItsRecordedName(t *testing.T) {
+	h := sandbox(t)
+	p := filepath.Join(h, "copy")
+	for _, c := range []struct {
+		from string
+		want bool
+	}{
+		{filepath.Join(h, "old-library", "pdf"), true},
+		{filepath.Join(h, "old-library", "pdf-tools"), false},
+	} {
+		for _, suffix := range []string{"\n", " by magpie, and copied again when it changes\n"} {
+			write(t, filepath.Join(p, marker), "copied from "+c.from+suffix)
+			if got := ours(p, "pdf"); got != c.want {
+				t.Errorf("ours with %q = %v, want %v", c.from+suffix, got, c.want)
+			}
+		}
 	}
 }

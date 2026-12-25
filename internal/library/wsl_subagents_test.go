@@ -55,24 +55,19 @@ func TestWSLSubagents(t *testing.T) {
 	}
 }
 
-// The agents in a distro that keep everything in their own folder are
-// given subagents there: Droid in ~/.factory/droids, OpenCode beside its
-// opencode.json.
+// An agent in a distro that keeps everything in its own folder is given
+// subagents there: OpenCode beside its opencode.json.
 func TestWSLOwnFolderSubagents(t *testing.T) {
 	sandbox(t)
 	root := t.TempDir()
 	h := filepath.Join(root, "home", "me")
-	write(t, filepath.Join(h, ".factory", "settings.json"), "{}\n")
 	write(t, filepath.Join(h, ".config", "opencode", "opencode.json"), "{}\n")
 	t.Cleanup(agent.FakeWSL(map[string]string{
-		"Ubuntu": "home:/home/me\ndir:.factory\nbin:droid\ndir:.config/opencode\nbin:opencode\n",
+		"Ubuntu": "home:/home/me\ndir:.config/opencode\nbin:opencode\n",
 	}, map[string]string{"Ubuntu": root}))
-	const droid, oc = "droid@wsl:Ubuntu", "opencode@wsl:Ubuntu"
-	ok(t)(SaveSubagent("", Subagent{Name: "planner", Description: "Plans", Prompt: "Plan it.", Agents: []string{droid, oc}}))
-	if s := read(t, filepath.Join(h, ".factory", "droids", "planner.md")); !strings.Contains(s, "Plan it.") {
-		t.Errorf("Droid's subagent in the distro:\n%s", s)
-	}
-	if s := read(t, filepath.Join(h, ".config", "opencode", "agents", "planner.md")); !strings.Contains(s, "mode: subagent") {
+	const oc = "opencode@wsl:Ubuntu"
+	ok(t)(SaveSubagent("", Subagent{Name: "planner", Description: "Plans", Prompt: "Plan it.", Agents: []string{oc}}))
+	if s := read(t, filepath.Join(h, ".config", "opencode", "agents", "planner.md")); !strings.Contains(s, "mode: subagent") || !strings.Contains(s, "Plan it.") {
 		t.Errorf("OpenCode's subagent in the distro:\n%s", s)
 	}
 }

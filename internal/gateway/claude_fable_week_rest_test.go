@@ -31,15 +31,15 @@ func TestClaudeFableWeekRestsFableOnly(t *testing.T) {
 		return read
 	}
 	const user = "fable@example.com"
-	five, week := time.Now().Add(2*time.Hour).Unix(), time.Now().Add(4*24*time.Hour).Unix()
+	five, week := time.Now().Add(2*time.Hour), time.Now().Add(4*24*time.Hour)
 	note := func(fable float64) {
 		mu.Lock()
 		defer mu.Unlock()
-		read = map[string]provider.Allowance{user: provider.ClaudeAllowanceForTest([]provider.ClaudeLimit{
-			{Kind: "five_hour", Used: 0.2, ResetsAt: five},
-			{Kind: "seven_day", Used: 0.4, ResetsAt: week},
-			{Kind: "seven_day_overage_included", Used: fable, ResetsAt: week},
-		}, time.Now())}
+		read = map[string]provider.Allowance{user: {
+			{Used: 20, Resets: five, Span: 5 * time.Hour},
+			{Used: 40, Resets: week, Span: 7 * 24 * time.Hour},
+			{Used: fable * 100, Resets: week, Span: 7 * 24 * time.Hour, Model: "fable"},
+		}}
 	}
 	note(0.6)
 	awaitAllowance = func(_ context.Context, agent, u string) bool {
@@ -47,7 +47,7 @@ func TestClaudeFableWeekRestsFableOnly(t *testing.T) {
 		return true
 	}
 	acct := func(model string) candidate {
-		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: model, rest: "claude"}
+		return candidate{p: provider.Provider{ID: "pool", Account: &provider.Account{Agent: "plugin", User: user}}, model: model, rest: "pool"}
 	}
 	s := &Server{}
 	fable := acct("claude-fable-5-1")

@@ -102,15 +102,22 @@ func TestHubFindsItselfInTheView(t *testing.T) {
 	if v.HubOnDemandOver != gateway.HubOnDemandOver || len(v.HubFindsItself) != len(ids) {
 		t.Fatalf("view says %d, %q; the gateway %d, %q", v.HubOnDemandOver, v.HubFindsItself, gateway.HubOnDemandOver, ids)
 	}
+	// The Library names an agent it offers (agent.Supported) or an app it
+	// knows (Claude Desktop) by its name, and one it doesn't by its id.
+	names := map[string]string{}
+	for _, a := range agent.Supported() {
+		names[a.ID] = a.Name
+	}
+	if a := agent.DesktopApp("", "", ""); a != nil {
+		names[a.ID] = a.Name
+	}
 	for i, id := range ids {
-		a, err := agent.Find(id)
-		named := err == nil && a.ID == id
-		if named && v.HubFindsItself[i] != a.Name {
-			t.Fatalf("%s is said as %q, not %q", id, v.HubFindsItself[i], a.Name)
+		want := id
+		if name, ok := names[id]; ok {
+			want = name
 		}
-		// omp and fx are their own names
-		if v.HubFindsItself[i] == id && !(named && a.Name == id) {
-			t.Fatalf("%s is said by its id", id)
+		if v.HubFindsItself[i] != want {
+			t.Fatalf("%s is said as %q, not %q", id, v.HubFindsItself[i], want)
 		}
 	}
 }

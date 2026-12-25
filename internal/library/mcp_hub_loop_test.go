@@ -18,16 +18,16 @@ import (
 )
 
 // JiasongShao on X: a server in the Library at this magpie's own router,
-// http://127.0.0.1:3425/mcp/magpie/hub/agy, ticked for agy behind the
+// http://127.0.0.1:3425/mcp/magpie/hub/claude, ticked for Claude Code behind the
 // router, had the router list itself, and that list list itself again,
 // without end: threads and memory grew until magpie was stopped. The
-// router asked by itself gives nothing, so agy's list is the other
+// router asked by itself gives nothing, so Claude Code's list is the other
 // servers' tools at once, the router is asked a handful of times, not
 // without end, and a call of the server's name says why. The address for
 // other apps (/mcp/magpie/hub) the same.
 func TestHubThatReachesItselfEnds(t *testing.T) {
 	for _, c := range []struct{ name, path, agent string }{
-		{"agent", "/mcp/magpie/hub/agy", "agy"},
+		{"agent", "/mcp/magpie/hub/claude", "claude"},
 		{"other apps", "/mcp/magpie/hub", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,8 +45,8 @@ func TestHubThatReachesItselfEnds(t *testing.T) {
 			}))
 			// a loop left running is cut, not waited for
 			t.Cleanup(func() { hubStopAll(); gw.CloseClientConnections(); gw.Close() })
-			ok(t)(SaveServer("", Server{Name: "up", Transport: "http", URL: up.URL, Agents: []string{"agy"}}))
-			ok(t)(SaveServer("", Server{Name: "self", Transport: "http", URL: gw.URL + c.path, Agents: []string{"agy"}}))
+			ok(t)(SaveServer("", Server{Name: "up", Transport: "http", URL: up.URL, Agents: []string{"claude"}}))
+			ok(t)(SaveServer("", Server{Name: "self", Transport: "http", URL: gw.URL + c.path, Agents: []string{"claude"}}))
 			ok(t)(SetMCPHub(true))
 
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -149,17 +149,17 @@ func TestHubLoopThroughAnotherEnds(t *testing.T) {
 		between.Close()
 		gw.Close()
 	})
-	ok(t)(SaveServer("", Server{Name: "up", Transport: "http", URL: up.URL, Agents: []string{"agy"}}))
-	ok(t)(SaveServer("", Server{Name: "round", Transport: "http", URL: between.URL + "/mcp/magpie/hub/agy", Agents: []string{"agy"}}))
+	ok(t)(SaveServer("", Server{Name: "up", Transport: "http", URL: up.URL, Agents: []string{"claude"}}))
+	ok(t)(SaveServer("", Server{Name: "round", Transport: "http", URL: between.URL + "/mcp/magpie/hub/claude", Agents: []string{"claude"}}))
 	ok(t)(SetMCPHub(true))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	start := time.Now()
-	got := hubNames(theHub{}.Tools(ctx, "agy"))
+	got := hubNames(theHub{}.Tools(ctx, "claude"))
 	t.Logf("listed in %v, the router asked %d times", time.Since(start), asked.Load())
 	if !slices.Contains(got, "up/a") {
-		t.Errorf("agy's tools %v, want up's", got)
+		t.Errorf("Claude Code's tools %v, want up's", got)
 	}
 	// the first connect waits for initialize, which waits for the
 	// router's own servers, this one among them (hubDescribeWait), as
@@ -183,7 +183,7 @@ func TestRouterSessionSaysEachCallsRouters(t *testing.T) {
 	up := httptest.NewServer(mcpHandler(t, false, &seen))
 	t.Cleanup(up.Close)
 	ctx := context.Background()
-	c, err := dialHTTP(ctx, &Server{Name: "there", Transport: "http", URL: up.URL + gateway.HubMCPAll + "/agy"})
+	c, err := dialHTTP(ctx, &Server{Name: "there", Transport: "http", URL: up.URL + gateway.HubMCPAll + "/claude"})
 	if err != nil {
 		t.Fatal(err)
 	}

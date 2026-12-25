@@ -254,7 +254,7 @@ func TestWholeSessionSpreadKeepsOneAccountsFirstMember(t *testing.T) {
 // allowance than the account's other models: a member on it is a seat of
 // its own, and a new session is spread to it as to another account.
 func TestWholeSessionSpreadsToAModelsOwnWindow(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	old := allowances
 	t.Cleanup(func() { allowances = old })
 	week := time.Now().Add(25 * time.Hour)
@@ -276,10 +276,8 @@ func TestWholeSessionSpreadsToAModelsOwnWindow(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`))
 	}))
 	t.Cleanup(up.Close)
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.SaveGroup(provider.Group{Name: "Codex", Members: []string{"codex/gpt-6.2-sol", "codex/gpt-6-luna", "codex/gpt-6-spark"}, Affinity: provider.AffinitySession}); err != nil {
+	installAccountPool(t, up.URL+"/v1", "me@example.com")
+	if err := provider.SaveGroup(provider.Group{Name: "Codex", Members: []string{"pool/gpt-6.2-sol", "pool/gpt-6-luna", "pool/gpt-6-spark"}, Affinity: provider.AffinitySession}); err != nil {
 		t.Fatal(err)
 	}
 	routes.Forget("group/codex")

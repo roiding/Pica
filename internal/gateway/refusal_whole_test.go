@@ -53,9 +53,9 @@ func TestStreamRefusalAnsweredWholeRestsNobody(t *testing.T) {
 			`data: {"type":"response.failed","response":{"id":"r0","status":"failed","error":{"code":"cyber_policy","message":"` + cyberPolicyMsg + `"}}}`}},
 	}
 	routes := []struct{ name, path, body string }{
-		{"responses", "/v1/responses", `{"model":"codex/gpt-5.5","stream":false,"input":"ping"}`},
-		{"chat", "/v1/chat/completions", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"ping"}]}`},
-		{"messages", "/v1/messages", `{"model":"codex/gpt-5.5","max_tokens":64,"messages":[{"role":"user","content":"ping"}]}`},
+		{"responses", "/v1/responses", `{"model":"pool/gpt-5.5","stream":false,"input":"ping"}`},
+		{"chat", "/v1/chat/completions", `{"model":"pool/gpt-5.5","messages":[{"role":"user","content":"ping"}]}`},
+		{"messages", "/v1/messages", `{"model":"pool/gpt-5.5","max_tokens":64,"messages":[{"role":"user","content":"ping"}]}`},
 	}
 	for _, x := range refusals {
 		refuse := func(w http.ResponseWriter) {
@@ -69,9 +69,10 @@ func TestStreamRefusalAnsweredWholeRestsNobody(t *testing.T) {
 				return rec.Code, rec.Body.String()
 			}
 			t.Run(x.name+"/"+rt.name+"/next answers", func(t *testing.T) {
-				codexSignedIn(t, "b@example.com")
+				fresh(t)
 				var tried []string
 				chatgptRefusing(t, &tried, refuse)
+				installAccountPool(t, provider.CodexBase, "me@example.com", "b@example.com")
 				s := New()
 				code, body := ask(s)
 				if code != 200 || !strings.Contains(body, "pong") || strings.Join(tried, ",") != "acct-1,acct-2" {
@@ -85,9 +86,10 @@ func TestStreamRefusalAnsweredWholeRestsNobody(t *testing.T) {
 				}
 			})
 			t.Run(x.name+"/"+rt.name+"/nobody left", func(t *testing.T) {
-				codexSignedIn(t, "b@example.com", "c@example.com")
+				fresh(t)
 				var tried []string
 				chatgptRefusing(t, &tried, refuse, "acct-2", "acct-3")
+				installAccountPool(t, provider.CodexBase, "me@example.com", "b@example.com", "c@example.com")
 				s := New()
 				code, body := ask(s)
 				if code != 400 || !strings.Contains(body, "refused this request") || !strings.Contains(body, "cyber_policy") ||

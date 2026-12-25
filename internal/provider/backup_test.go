@@ -175,8 +175,8 @@ func TestPluginsCarried(t *testing.T) {
 		t.Fatalf("handed over %d times, want once: the plugin serves a built-in", handed)
 	}
 	got := plugin.Load().Plugins
-	if len(got) != 3 || got[0].Options["map"].(map[string]any)["a"] != "b" || got[2].AutoUpdate != plugin.AutoUpdateOff {
-		t.Fatalf("plugins here: %+v, want the middleware options and saved automatic-update choice", got)
+	if len(got) != 3 || got[0].Spec != "@magpie-community/middleware-model-map@1.0.0" || got[0].Options["map"].(map[string]any)["a"] != "b" || got[0].AutoUpdate != plugin.AutoUpdateOff {
+		t.Fatalf("plugins here: %+v, want its pinned version, middleware options and saved automatic-update choice", got)
 	}
 
 	// one turned off there comes off, with its options and its automatic
@@ -323,6 +323,32 @@ func TestAddPluginStatePinnedRestoreDoesNotApplyAutoUpdate(t *testing.T) {
 	got := plugin.Load().Plugins
 	if len(got) != 1 || got[0].Spec != "@me/plugin@2.3.4" || got[0].AutoUpdate != "" {
 		t.Fatalf("restored plugin = %+v, want its pinned exact version with no auto-update choice", got)
+	}
+}
+
+func TestAddPluginsKeepsAutoUpdateChoice(t *testing.T) {
+	isolate(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	list := filepath.Join(filepath.Dir(plugin.Dir()), "plugins.json")
+	if err := os.MkdirAll(filepath.Dir(list), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const spec = "@magpie-community/opencode-cursor-auth"
+	body := "{\"plugins\":[{\"spec\":\"" + spec + "\"}]}"
+	if err := os.WriteFile(list, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, failed := AddPlugins(context.Background(), []plugin.Entry{{Spec: spec, AutoUpdate: plugin.AutoUpdateOff}})
+	if len(added) != 0 || len(failed) != 0 {
+		t.Fatalf("added %v, failed %v", added, failed)
+	}
+	got := plugin.Load().Plugins
+	if len(got) != 1 || got[0].Spec != spec || got[0].AutoUpdate != plugin.AutoUpdateOff {
+		t.Fatalf("plugins after state import: %+v, want the existing unpinned plugin's update choice", got)
 	}
 }
 

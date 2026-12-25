@@ -92,9 +92,9 @@ func TestRemoteMagpieAgent(t *testing.T) {
 	// an agent known by its token, on Chat; one known by its User-Agent,
 	// on Messages; each a request this magpie passes on
 	send("/v1/chat/completions", `{"model":"office/fake/m1","messages":[{"role":"user","content":"hi"}]}`,
-		map[string]string{"Authorization": "Bearer " + TokenFor("alma")})
-	if r := there(1); r.Agent != "alma" || r.Via == "" {
-		t.Errorf("remote recorded the token's agent as %q via %q; want alma, via this computer", r.Agent, r.Via)
+		map[string]string{"Authorization": "Bearer " + TokenFor("pi")})
+	if r := there(1); r.Agent != "pi" || r.Via == "" {
+		t.Errorf("remote recorded the token's agent as %q via %q; want pi, via this computer", r.Agent, r.Via)
 	}
 	send("/v1/messages", `{"model":"office/fake/m1","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`,
 		map[string]string{"User-Agent": "opencode/1.2.3"})

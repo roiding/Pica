@@ -1,17 +1,12 @@
 package gateway
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -51,21 +46,6 @@ func TestAddedKeyLeavesRunningConversations(t *testing.T) {
 // the request is sent again without it rather than failing the agent.
 func TestForeignReasoningIsLeftOut(t *testing.T) {
 	fresh(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":      claims(map[string]any{"email": "me@example.com"}),
-		"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}),
-		"refresh_token": "r", "account_id": "acct-1"}}), 0o600)
-
 	var bodies []string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -85,8 +65,9 @@ func TestForeignReasoningIsLeftOut(t *testing.T) {
 	old := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = old }()
+	installAccountPool(t, provider.CodexBase, "me@example.com")
 
-	code, body := post(t, "/v1/responses", `{"model":"codex/gpt-5.5","stream":true,"input":[`+
+	code, body := post(t, "/v1/responses", `{"model":"pool/gpt-5.5","stream":true,"input":[`+
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]},`+
 		`{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"sealed-elsewhere"},`+
 		`{"type":"function_call","call_id":"c1","name":"ls","arguments":"{}"},`+
@@ -100,7 +81,7 @@ func TestForeignReasoningIsLeftOut(t *testing.T) {
 
 	// a request at fault some other way is still the agent's to see
 	bodies = nil
-	code, _ = post(t, "/v1/responses", `{"model":"codex/gpt-5.5","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"sealed-elsewhere"}]}]}`)
+	code, _ = post(t, "/v1/responses", `{"model":"pool/gpt-5.5","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"sealed-elsewhere"}]}]}`)
 	if code != 400 || len(bodies) != 1 {
 		t.Fatalf("%d after %d tries", code, len(bodies))
 	}

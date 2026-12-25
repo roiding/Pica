@@ -20,7 +20,7 @@ import (
 // conversations staying strictly, with no conversation remembered.
 func strictSetup(t *testing.T) *resetBackend {
 	t.Helper()
-	codexSignedIn(t, "spare@example.com")
+	b := poolBackend(t, "spare@example.com")
 	sticks.Lock()
 	sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
 	sticks.Unlock()
@@ -29,14 +29,13 @@ func strictSetup(t *testing.T) *resetBackend {
 		sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
 		sticks.Unlock()
 	})
-	b := newResetBackend(t)
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
+	if err := provider.SetRouting("pool", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAffinity("codex", "strict"); err != nil {
+	if err := provider.SetAffinity("pool", "strict"); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := provider.Find("codex"); err != nil || p.Affinity != "strict" {
+	if p, err := provider.Find("pool"); err != nil || p.Affinity != "strict" {
 		t.Fatalf("saved as %+v, %v", p, err)
 	}
 	return b
@@ -50,7 +49,7 @@ func strictPost(t *testing.T, srv *Server, b *resetBackend, session string) (int
 	b.tried = nil
 	b.mu.Unlock()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping `+session+`"}`))
+	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping `+session+`"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("session_id", session)
@@ -98,7 +97,7 @@ func TestStrictAffinityPassesTheErrorOn(t *testing.T) {
 		t.Fatalf("a new conversation: %d %s tried %s", code, body, tried)
 	}
 
-	if err := provider.SetAffinity("codex", provider.AffinitySession); err != nil {
+	if err := provider.SetAffinity("pool", provider.AffinitySession); err != nil {
 		t.Fatal(err)
 	}
 	if code, body, tried := strictPost(t, srv, b, "s1"); code != 200 || !strings.Contains(body, "pong") || tried != "acct-2" {
@@ -111,7 +110,7 @@ func TestStrictAffinityPassesTheErrorOn(t *testing.T) {
 func TestStrictAffinityGoesPastTheCap(t *testing.T) {
 	b := strictSetup(t)
 	capUsage(t, map[string]float64{"me@example.com": 60, "spare@example.com": 20})
-	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
@@ -141,9 +140,6 @@ func TestStrictAffinityHeldForCreditsIsRefused(t *testing.T) {
 		t.Fatalf("first turn: %d tried %s", code, tried)
 	}
 	capUsage(t, map[string]float64{"me@example.com": 100, "spare@example.com": 20})
-	if err := provider.SetCodexCredits("me@example.com", false); err != nil {
-		t.Fatal(err)
-	}
 	code, body, tried := strictPost(t, srv, b, "s1")
 	if code != 429 || tried != "" || !strings.Contains(body, "me@example.com") || !strings.Contains(body, "Stays: Strict") {
 		t.Fatalf("strict, held for its credits: %d %s tried %q", code, body, tried)

@@ -9,23 +9,63 @@ import (
 	"time"
 )
 
-// ggbr on Discord: the Instructions tab listed Antigravity and Antigravity
-// CLI as two rows of the one ~/.gemini/config/GEMINI.md. Agents reading one
-// file are one row, named for all of them; switching it on or off writes
-// the file once, and the row is on while the file holds the part of any
-// of them. The same for Claude Code and cc-haha's CLAUDE.md.
+const (
+	twinAppSrc = `export const agent = {
+  id: "twin-app", name: "Twin", dir: "~/.twin-app", config: "~/.twin-app/client.json", model: "model",
+  library: { instructions: "~/.twin-shared/AGENTS.md", mcp: "~/.twin-shared/mcp.json", mcpFormat: "claude", skills: "~/.twin-shared/skills" }
+};`
+	twinCLISrc = `export const agent = {
+  id: "twin-cli", name: "Twin CLI", dir: "~/.twin-cli", config: "~/.twin-cli/client.json", model: "model",
+  library: { instructions: "~/.twin-shared/AGENTS.md", mcp: "~/.twin-shared/mcp.json", mcpFormat: "claude", skills: "~/.twin-shared/skills" }
+};`
+	claudeForkSrc = `export const agent = {
+  id: "claude-fork", name: "cf", dir: "~/.claude-fork", config: "~/.claude-fork/client.json", model: "model",
+  library: { instructions: "~/.claude/CLAUDE.md", mcp: "~/.claude.json", mcpFormat: "claude", skills: "~/.claude/skills" }
+};`
+)
+
+func plugTwinPair(t *testing.T, h string) string {
+	t.Helper()
+	write(t, filepath.Join(h, ".twin-app", "client.json"), "{}")
+	write(t, filepath.Join(h, ".twin-cli", "client.json"), "{}")
+	plugAgents(t, h, twinAppSrc, twinCLISrc)
+	return filepath.Join(h, ".twin-shared")
+}
+
+func plugTwinAppOnly(t *testing.T, h string) string {
+	t.Helper()
+	write(t, filepath.Join(h, ".twin-app", "client.json"), "{}")
+	plugAgents(t, h, twinAppSrc)
+	return filepath.Join(h, ".twin-shared")
+}
+
+// savedLib is the library as saved.
+func savedLib(t *testing.T) *Library {
+	t.Helper()
+	mu.Lock()
+	defer mu.Unlock()
+	lib, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lib
+}
+
+// Agents reading one instructions file are one row, named for all of them;
+// switching it on or off writes the file once, and the row stays on while
+// the file holds the part of any of them.
 func TestOneInstructionsRowAFile(t *testing.T) {
 	cases := []struct {
 		name, file, row string
 		ids             []string
 		setup           func(t *testing.T, h string)
 	}{
-		{"antigravity", ".gemini/config/GEMINI.md", "Antigravity · Antigravity CLI", []string{"agy", "antigravity"}, func(t *testing.T, h string) {
-			agyHere(t, h)
-			write(t, filepath.Join(h, ".gemini/antigravity/agyhub_summaries_proto.pb"), "x")
+		{"plugin-twins", ".twin-shared/AGENTS.md", "Twin · Twin CLI", []string{"twin-app", "twin-cli"}, func(t *testing.T, h string) {
+			plugTwinPair(t, h)
 		}},
-		{"cc-haha", ".claude/CLAUDE.md", "cc-haha · Claude Code", []string{"cc-haha", "claude"}, func(t *testing.T, h string) {
-			write(t, filepath.Join(h, ".claude", "cc-haha", "providers.json"), `{"schemaVersion": 11, "activeId": null, "providers": []}`)
+		{"claude-fork", ".claude/CLAUDE.md", "cf · Claude Code", []string{"claude", "claude-fork"}, func(t *testing.T, h string) {
+			write(t, filepath.Join(h, ".claude-fork", "client.json"), "{}")
+			plugAgents(t, h, claudeForkSrc)
 		}},
 	}
 	for _, c := range cases {
@@ -78,7 +118,6 @@ func TestOneInstructionsRowAFile(t *testing.T) {
 				t.Fatalf("on before the switch: %+v", r)
 			}
 			want := blockBegin + "\nUse tabs.\n" + blockEnd + "\n"
-			// the page switches the row's agent on
 			res := ok(t)(SaveInstructions(InstructionsChange{Agents: []string{r.Agent}}))
 			if s := read(t, p); s != want {
 				t.Fatalf("after the switch:\n%q", s)
@@ -89,8 +128,6 @@ func TestOneInstructionsRowAFile(t *testing.T) {
 			if r := rowsOf()[0]; !r.On || r.Edited {
 				t.Fatalf("row after the switch: %+v", r)
 			}
-			// both on, as a list saved while they were two rows has them:
-			// still one row, its agent the one whose part the file holds
 			ok(t)(SaveInstructions(InstructionsChange{Agents: c.ids}))
 			r = rowsOf()[0]
 			if o := savedLib(t).instrOwner(targetByID(r.Agent), Targets()); !r.On || r.Agent != o || r.Edited {
@@ -99,8 +136,6 @@ func TestOneInstructionsRowAFile(t *testing.T) {
 			if s := read(t, p); s != want {
 				t.Fatalf("both on:\n%q", s)
 			}
-			// the page switches the row off: its agent goes, and the
-			// others with it, as they aren't rows of their own
 			res = ok(t)(SaveInstructions(InstructionsChange{Agents: []string{}}))
 			if s := read(t, p); s != "" {
 				t.Fatalf("switched off:\n%q", s)
@@ -115,32 +150,18 @@ func TestOneInstructionsRowAFile(t *testing.T) {
 	}
 }
 
-// savedLib is the library as saved.
-func savedLib(t *testing.T) *Library {
-	t.Helper()
-	mu.Lock()
-	defer mu.Unlock()
-	lib, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return lib
-}
-
-// ggbr's own case: Antigravity and agy are on another computer syncing the
-// library (a Mac, /Users/…), not on this one. Their one GEMINI.md there is
-// one row here, and on Skills and MCP they are one chip.
+// Shared folders on another computer are grouped on Skills and MCP.
 func TestOneInstructionsRowAFileElsewhere(t *testing.T) {
 	sandbox(t)
-	cfg := "/Users/mo/.gemini/config"
+	cfg := "/Users/mo/.twin-shared"
 	sh := func() *shape {
-		return &shape{Instructions: cfg + "/GEMINI.md", MCP: cfg + "/mcp_config.json", Skills: cfg + "/skills"}
+		return &shape{Instructions: cfg + "/AGENTS.md", MCP: cfg + "/mcp.json", Skills: cfg + "/skills"}
 	}
 	shared := &shape{Instructions: "/Users/mo/.config/goose/.goosehints", Skills: "/Users/mo/.agents/skills"}
-	kimi := &shape{Instructions: "/Users/mo/.kimi/AGENTS.md", Skills: "/Users/mo/.agents/skills"}
+	kimi := &shape{Instructions: "/Users/mo/.config/goose/.goosehints", Skills: "/Users/mo/.agents/skills"}
 	if err := SetElsewhere(nil, []Computer{{ID: "mac", Name: "Mo's Mac", At: time.Now(), Agents: []HereAgent{
-		{ID: "agy", Name: "Antigravity CLI", Icon: "antigravity-color", Shape: sh()},
-		{ID: "antigravity", Name: "Antigravity", Icon: "antigravity-color", Shape: sh()},
+		{ID: "twin-cli", Name: "Twin CLI", Shape: sh()},
+		{ID: "twin-app", Name: "Twin", Shape: sh()},
 		{ID: "goose", Name: "Goose", Shape: shared},
 		{ID: "kimi", Name: "Kimi Code", Shape: kimi},
 	}}}); err != nil {
@@ -152,13 +173,23 @@ func TestOneInstructionsRowAFileElsewhere(t *testing.T) {
 	}
 	var rows []AgentInstructions
 	for _, a := range v.Agents {
-		if a.Path == cfg+"/GEMINI.md" {
+		if a.Path == "/Users/mo/.config/goose/.goosehints" {
 			rows = append(rows, a)
 		}
 	}
-	if len(rows) != 1 || rows[0].Name != "Antigravity · Antigravity CLI" || !slices.Equal(rows[0].Elsewhere, []string{"Mo's Mac"}) ||
-		!slices.Equal(slices.Sorted(slices.Values(append([]string{rows[0].Agent}, rows[0].Same...))), []string{"agy", "antigravity"}) {
+	if len(rows) != 1 || rows[0].Name != "Goose · Kimi Code" || !slices.Equal(rows[0].Elsewhere, []string{"Mo's Mac"}) ||
+		!slices.Equal(slices.Sorted(slices.Values(append([]string{rows[0].Agent}, rows[0].Same...))), []string{"goose", "kimi"}) {
 		t.Fatalf("rows: %+v", rows)
+	}
+	var twinRows []AgentInstructions
+	for _, a := range v.Agents {
+		if a.Path == cfg+"/AGENTS.md" {
+			twinRows = append(twinRows, a)
+		}
+	}
+	if len(twinRows) != 1 || twinRows[0].Name != "Twin · Twin CLI" || !slices.Equal(twinRows[0].Elsewhere, []string{"Mo's Mac"}) ||
+		!slices.Equal(slices.Sorted(slices.Values(append([]string{twinRows[0].Agent}, twinRows[0].Same...))), []string{"twin-app", "twin-cli"}) {
+		t.Fatalf("twin rows: %+v", twinRows)
 	}
 
 	lv, err := Read(nil)
@@ -169,11 +200,11 @@ func TestOneInstructionsRowAFileElsewhere(t *testing.T) {
 	for _, a := range lv.Agents {
 		twins[a.ID] = [2][]string{a.SameSkills, a.SameMCP}
 	}
-	if g := twins["agy"]; !slices.Equal(g[0], []string{"antigravity"}) || !slices.Equal(g[1], []string{"antigravity"}) {
-		t.Errorf("agy's twins: %v", g)
+	if g := twins["twin-cli"]; !slices.Equal(g[0], []string{"twin-app"}) || !slices.Equal(g[1], []string{"twin-app"}) {
+		t.Errorf("twin-cli's twins: %v", g)
 	}
-	if g := twins["antigravity"]; !slices.Equal(g[0], []string{"agy"}) || !slices.Equal(g[1], []string{"agy"}) {
-		t.Errorf("antigravity's twins: %v", g)
+	if g := twins["twin-app"]; !slices.Equal(g[0], []string{"twin-cli"}) || !slices.Equal(g[1], []string{"twin-cli"}) {
+		t.Errorf("twin-app's twins: %v", g)
 	}
 	// ~/.agents/skills, which many read, makes no twins
 	if g := twins["goose"]; len(g[0]) != 0 || len(g[1]) != 0 {
@@ -181,27 +212,21 @@ func TestOneInstructionsRowAFileElsewhere(t *testing.T) {
 	}
 }
 
-// ggbr's case on Skills (v0.1.58xx): Antigravity is on this computer, and
-// the Mac syncing the library has Antigravity and agy, both reading its
-// ~/.gemini/config. The Mac's Antigravity is listed as this computer's,
-// so the Mac's agy was listed as an agent of its own, a second
-// Antigravity icon on every Skills row; yet the Mac gives agy whatever
-// Antigravity has. The two are twins here: one chip, one Instructions row.
+// When one twin is installed here and another computer syncing the library
+// has both twins sharing one folder there, the two become twins here too:
+// one chip on Skills/MCP and one row on Instructions.
 func TestTwinOnAnotherComputerOfOneHere(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".gemini/antigravity/agyhub_summaries_proto.pb"), "x")
-	if targetByID("agy") != nil {
-		t.Skip("agy is found here")
-	}
-	cfg := "/Users/mo/.gemini/config"
+	localCfg := plugTwinAppOnly(t, h)
+	remoteCfg := "/Users/mo/.twin-shared"
 	sh := func() *shape {
-		return &shape{Instructions: cfg + "/GEMINI.md", MCP: cfg + "/mcp_config.json", Skills: cfg + "/skills"}
+		return &shape{Instructions: remoteCfg + "/AGENTS.md", MCP: remoteCfg + "/mcp.json", Skills: remoteCfg + "/skills"}
 	}
 	if err := SetElsewhere(nil, []Computer{{ID: "mac", Name: "Mo's Mac", At: time.Now(), Agents: []HereAgent{
-		{ID: "agy", Name: "Antigravity CLI", Icon: "antigravity-color", Shape: sh()},
-		{ID: "antigravity", Name: "Antigravity", Icon: "antigravity-color", Shape: sh()},
-		{ID: "goose", Name: "Goose", Shape: &shape{Skills: "/Users/mo/.agents/skills"}},
-		{ID: "kimi", Name: "Kimi Code", Shape: &shape{Skills: "/Users/mo/.agents/skills"}},
+		{ID: "twin-cli", Name: "Twin CLI", Shape: sh()},
+		{ID: "twin-app", Name: "Twin", Shape: sh()},
+		{ID: "shared-a", Name: "Shared A", Shape: &shape{Skills: "/Users/mo/.agents/skills"}},
+		{ID: "shared-b", Name: "Shared B", Shape: &shape{Skills: "/Users/mo/.agents/skills"}},
 	}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,15 +238,14 @@ func TestTwinOnAnotherComputerOfOneHere(t *testing.T) {
 	for _, a := range lv.Agents {
 		twins[a.ID] = [2][]string{a.SameSkills, a.SameMCP}
 	}
-	if g := twins["agy"]; !slices.Equal(g[0], []string{"antigravity"}) || !slices.Equal(g[1], []string{"antigravity"}) {
-		t.Errorf("the Mac's agy's twins: %v", g)
+	if g := twins["twin-cli"]; !slices.Equal(g[0], []string{"twin-app"}) || !slices.Equal(g[1], []string{"twin-app"}) {
+		t.Errorf("the remote twin-cli's twins: %v", g)
 	}
-	if g := twins["antigravity"]; !slices.Equal(g[0], []string{"agy"}) || !slices.Equal(g[1], []string{"agy"}) {
-		t.Errorf("this computer's Antigravity's twins: %v", g)
+	if g := twins["twin-app"]; !slices.Equal(g[0], []string{"twin-cli"}) || !slices.Equal(g[1], []string{"twin-cli"}) {
+		t.Errorf("this computer's twin-app's twins: %v", g)
 	}
-	// ~/.agents/skills, which many read, makes no twins
-	if g := twins["goose"]; len(g[0]) != 0 || len(g[1]) != 0 {
-		t.Errorf("goose's twins: %v", g)
+	if g := twins["shared-a"]; len(g[0]) != 0 || len(g[1]) != 0 {
+		t.Errorf("shared-a's twins: %v", g)
 	}
 
 	v, err := ReadInstructions()
@@ -230,27 +254,24 @@ func TestTwinOnAnotherComputerOfOneHere(t *testing.T) {
 	}
 	var rows []AgentInstructions
 	for _, a := range v.Agents {
-		if a.Agent == "agy" || a.Agent == "antigravity" || slices.Contains(a.Same, "agy") {
+		if a.Agent == "twin-cli" || a.Agent == "twin-app" || slices.Contains(a.Same, "twin-cli") {
 			rows = append(rows, a)
 		}
 	}
-	if len(rows) != 1 || rows[0].Agent != "antigravity" || !slices.Equal(rows[0].Same, []string{"agy"}) || rows[0].Name != "Antigravity · Antigravity CLI" ||
-		rows[0].Path != filepath.Join(h, ".gemini/config/GEMINI.md") {
-		t.Fatalf("Antigravity's instructions rows: %+v", rows)
+	if len(rows) != 1 || rows[0].Agent != "twin-app" || !slices.Equal(rows[0].Same, []string{"twin-cli"}) ||
+		rows[0].Name != "Twin · Twin CLI" || rows[0].Path != filepath.Join(localCfg, "AGENTS.md") {
+		t.Fatalf("twin instructions rows: %+v", rows)
 	}
 }
 
-// With the Mac's agy reading a folder of its own there, it is no twin of
-// the Antigravity here.
+// When the remote agent reads a distinct folder of its own there, it is not
+// folded into a twin of the agent here.
 func TestNoTwinOnAnotherComputerReadingItsOwn(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".gemini/antigravity/agyhub_summaries_proto.pb"), "x")
-	if targetByID("agy") != nil {
-		t.Skip("agy is found here")
-	}
+	plugTwinAppOnly(t, h)
 	if err := SetElsewhere(nil, []Computer{{ID: "mac", Name: "Mo's Mac", At: time.Now(), Agents: []HereAgent{
-		{ID: "agy", Name: "Antigravity CLI", Icon: "antigravity-color", Shape: &shape{Instructions: "/Users/mo/.agy/GEMINI.md", MCP: "/Users/mo/.agy/mcp.json", Skills: "/Users/mo/.agy/skills"}},
-		{ID: "antigravity", Name: "Antigravity", Icon: "antigravity-color", Shape: &shape{Instructions: "/Users/mo/.gemini/config/GEMINI.md", MCP: "/Users/mo/.gemini/config/mcp_config.json", Skills: "/Users/mo/.gemini/config/skills"}},
+		{ID: "twin-cli", Name: "Twin CLI", Shape: &shape{Instructions: "/Users/mo/.twin-cli/AGENTS.md", MCP: "/Users/mo/.twin-cli/mcp.json", Skills: "/Users/mo/.twin-cli/skills"}},
+		{ID: "twin-app", Name: "Twin", Shape: &shape{Instructions: "/Users/mo/.twin-shared/AGENTS.md", MCP: "/Users/mo/.twin-shared/mcp.json", Skills: "/Users/mo/.twin-shared/skills"}},
 	}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +280,7 @@ func TestNoTwinOnAnotherComputerReadingItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range lv.Agents {
-		if (a.ID == "agy" || a.ID == "antigravity") && (len(a.SameSkills) > 0 || len(a.SameMCP) > 0) {
+		if (a.ID == "twin-cli" || a.ID == "twin-app") && (len(a.SameSkills) > 0 || len(a.SameMCP) > 0) {
 			t.Errorf("%s's twins: %v %v", a.ID, a.SameSkills, a.SameMCP)
 		}
 	}
@@ -269,7 +290,7 @@ func TestNoTwinOnAnotherComputerReadingItsOwn(t *testing.T) {
 	}
 	n := 0
 	for _, a := range v.Agents {
-		if a.Agent == "agy" || a.Agent == "antigravity" {
+		if a.Agent == "twin-cli" || a.Agent == "twin-app" {
 			n++
 		}
 	}

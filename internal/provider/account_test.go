@@ -63,6 +63,31 @@ func accountFixture(t *testing.T, id, name, user string) {
 	saveLogins(t, savedLogin{Agent: "plugin:" + id, User: user, Home: id, On: true})
 }
 
+func addPluginFixtureAccount(t *testing.T, id, user string) {
+	t.Helper()
+	pp, ok := PluginOf(id)
+	if !ok {
+		t.Fatalf("no plugin fixture for %s", id)
+	}
+	key := id + "#" + user
+	pp.Accounts = append(pp.Accounts, plugin.Account{Key: key, Type: "oauth", AccountID: user})
+	plugin.UseCached([]plugin.Provider{pp})
+	auth := make(map[string]any, len(pp.Accounts))
+	for _, account := range pp.Accounts {
+		auth[account.Key] = map[string]any{
+			"type": "oauth", "refresh": "r-" + account.Key, "access": "a-" + account.Key,
+			"expires": 9e15, "accountId": account.AccountID,
+		}
+	}
+	writePluginAuth(t, auth)
+	rows := make([]savedLogin, 0, len(pp.Accounts))
+	for _, account := range pp.Accounts {
+		rows = append(rows, savedLogin{Agent: "plugin:" + id, User: account.AccountID, Home: account.Key, On: true})
+	}
+	saveLogins(t, rows...)
+	ForgetAccounts()
+}
+
 // signIn writes a Codex and a Copilot login into a temp home.
 func signIn(t *testing.T) string {
 	t.Helper()

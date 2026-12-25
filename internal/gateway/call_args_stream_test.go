@@ -81,14 +81,14 @@ func TestCallArgsStreamWhenTranslated(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "rel", Name: "Rel", Key: "k", Responses: vendor.URL + "/v1", Models: []string{"m"}}); err != nil {
 				t.Fatal(err)
 			}
-			servesSearches(t, "rel")
-			srv := httptest.NewServer(New().Handler())
+			gw := New()
+			gw.markUnfit("rel", customToolRefused("m"), provider.Responses)
+			srv := httptest.NewServer(gw.Handler())
 			t.Cleanup(srv.Close)
 			body := `{"model":"rel/m","stream":true,"input":[{"role":"user","content":"add a.go"}],
 				"tools":[{"type":"function","name":"exec_command","description":"Runs a command.","strict":false,
 				  "parameters":{"type":"object","properties":{"cmd":{"type":"string"},"yield_time_ms":{"type":"number"}},"required":["cmd"]}},
-				 {"type":"custom","name":"apply_patch","description":"Edits files.","format":{"type":"grammar","syntax":"lark","definition":"start: /.+/"}},
-				 {"type":"web_search"}],"tool_choice":"auto"}`
+				 {"type":"custom","name":"apply_patch","description":"Edits files.","format":{"type":"grammar","syntax":"lark","definition":"start: /.+/"}}],"tool_choice":"auto"}`
 			res, err := http.Post(srv.URL+"/v1/responses", "application/json", strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)

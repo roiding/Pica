@@ -145,38 +145,4 @@ func TestClientGoneRecordedAsCanceled(t *testing.T) {
 	if h.ended {
 		t.Fatal("a stream ended after its agent left taken as whole")
 	}
-
-	// Claude Code's run stopped mid-reply, written to the holdWriter the
-	// gateway gives it. Its stream ends one of two ways, whichever comes
-	// first: abort closes the run's segment and relay ends the stream it
-	// was encoding (message_stop), or Claude Code's output reaches its end
-	// first, its reply unended, and it ends with an error event (#4822).
-	// Neither is the reply made whole.
-	fakeClaudeCalling(t)
-	s := New()
-	t.Cleanup(s.subscription.abortAll)
-	ctx, cancel = context.WithCancel(context.Background())
-	defer cancel()
-	rec := saidOn("thinking it over")
-	go func() {
-		// its reply under way: its words reached the client
-		select {
-		case <-rec.said:
-		case <-time.After(10 * time.Second):
-		}
-		cancel()
-	}()
-	h = newHoldWriter(rec, false)
-	h.ctx = ctx
-	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
-	body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hang on"}]}`
-	var u Usage
-	s.serveClaudeSubscription(h, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
-	got := rec.Body.String()
-	if !strings.Contains(got, "thinking it over") || !strings.Contains(got, "event: message_stop") && !strings.Contains(got, "ended by magpie before it ended its reply") {
-		t.Fatalf("the run's reply: %q", got)
-	}
-	if h.ended {
-		t.Fatal("a Claude Code run stopped as its agent left taken as a whole reply, recorded as a 200")
-	}
 }

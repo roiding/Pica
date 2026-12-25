@@ -459,7 +459,8 @@ func TestVideoRequestsAreTurnedAway(t *testing.T) {
 }
 
 func TestVideoNeedsAMaker(t *testing.T) {
-	codexSignedIn(t) // a ChatGPT account makes no videos, and there is no Grok one
+	fresh(t) // no Grok or video-making provider is set up
+	setup(t, provider.Chat, &fake{t: t})
 	s := New()
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"prompt":"a kite"}`)
 	if code != 400 || !strings.Contains(errorOf(obj), "no model to make videos with") {

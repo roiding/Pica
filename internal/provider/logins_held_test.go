@@ -106,8 +106,9 @@ func TestOwnPausedListedOnceARequest(t *testing.T) {
 	loginsSeenAt.Store(0)
 	release := Hold()
 	defer func() { release() }()
+	home := signIn(t)
 	Logins("codex") // the first list notes the sign-in in logins.json
-	p, ok := find(All(), "codex")
+	p, ok := codexAccount(home)
 	if !ok {
 		t.Fatal("no codex provider")
 	}

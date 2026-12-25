@@ -76,15 +76,25 @@ func TestProtectionRefusalAskedOnceNobodyRests(t *testing.T) {
 		`{"detail":"response protection is unavailable"}`,
 	} {
 		t.Run(said, func(t *testing.T) {
-			codexSignedIn(t, "two@example.com", "three@example.com")
-			nativeOn(t, "codex")
-			tried := protectionUp(t, said)
-			code, body := codexPost(t, strings.Replace(protectedCompaction, "%q", `"gpt-5.5"`, 1))
+			f := &fake{t: t, refuse: func([]byte) (int, string) {
+				return http.StatusBadGateway, said
+			}}
+			setup(t, provider.Responses, f)
+			p, err := provider.Find("fake")
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Keys = []provider.KeyAccount{{Key: "k2"}, {Key: "k3"}}
+			if err := provider.Save(*p); err != nil {
+				t.Fatal(err)
+			}
+			nativeOn(t, "fake")
+			code, body := poolResponsesAsk(t, New(), strings.Replace(protectedCompaction, "%q", `"fake/m1"`, 1))
 			if code != http.StatusBadGateway || !strings.Contains(body, "response protection is unavailable") {
 				t.Fatalf("status %d: %s", code, body)
 			}
-			if len(*tried) != 1 {
-				t.Errorf("asked %d times (%v), not once", len(*tried), *tried)
+			if f.calls != 1 {
+				t.Errorf("asked %d times, not once", f.calls)
 			}
 			if r := restingNow(t); len(r) > 0 {
 				t.Errorf("resting after a refusal of the request: %v", r)
@@ -97,9 +107,10 @@ func TestProtectionRefusalAskedOnceNobodyRests(t *testing.T) {
 // refused so, it is asked again once with the conversation as plain text,
 // as vs's control experiment was answered, and Codex gets its compaction.
 func TestProtectionRefusedCompactionAsText(t *testing.T) {
-	codexSignedIn(t, "two@example.com")
+	fresh(t)
 	tried := protectionUp(t, `{"error":{"message":"response protection is unavailable","type":"server_error"}}`)
-	code, body := codexPost(t, strings.Replace(protectedCompaction, "%q", `"codex/gpt-5.5"`, 1))
+	installAccountPool(t, provider.CodexBase, "me@example.com", "two@example.com")
+	code, body := poolResponsesAsk(t, New(), strings.Replace(protectedCompaction, "%q", `"pool/gpt-5.5"`, 1))
 	if code != 200 || !strings.Contains(body, `"type":"compaction"`) || !strings.Contains(body, magpieCompaction) {
 		t.Fatalf("status %d: %s", code, body)
 	}
@@ -164,9 +175,10 @@ func brokenOffUp(t *testing.T, textFails bool) *[]string {
 // message unread and the history never asked as text. It is asked as text
 // as the 502 is, and Codex gets its compaction.
 func TestProtectionBrokenOffCompactionAsText(t *testing.T) {
-	codexSignedIn(t, "two@example.com")
+	fresh(t)
 	tried := brokenOffUp(t, false)
-	code, body := codexPost(t, strings.Replace(protectedCompaction, "%q", `"codex/gpt-6.1-sol"`, 1))
+	installAccountPool(t, provider.CodexBase, "me@example.com", "two@example.com")
+	code, body := poolResponsesAsk(t, New(), strings.Replace(protectedCompaction, "%q", `"pool/gpt-6.1-sol"`, 1))
 	if code != 200 || !strings.Contains(body, `"type":"compaction"`) || !strings.Contains(body, magpieCompaction) {
 		t.Fatalf("status %d: %s", code, body)
 	}
@@ -180,9 +192,10 @@ func TestProtectionBrokenOffCompactionAsText(t *testing.T) {
 
 // Broken off as text too, the summary is magpie's own, and Codex goes on.
 func TestProtectionBrokenOffTwiceCompactsLocally(t *testing.T) {
-	codexSignedIn(t, "two@example.com")
+	fresh(t)
 	brokenOffUp(t, true)
-	code, body := codexPost(t, strings.Replace(protectedCompaction, "%q", `"codex/gpt-6.1-sol"`, 1))
+	installAccountPool(t, provider.CodexBase, "me@example.com", "two@example.com")
+	code, body := poolResponsesAsk(t, New(), strings.Replace(protectedCompaction, "%q", `"pool/gpt-6.1-sol"`, 1))
 	if code != 200 || !strings.Contains(body, `"type":"compaction"`) {
 		t.Fatalf("status %d: %s", code, body)
 	}

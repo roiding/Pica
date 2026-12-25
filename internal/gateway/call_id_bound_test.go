@@ -103,22 +103,6 @@ func (u *callIDChecker) sent() [][]string {
 	return append([][]string(nil), u.asked...)
 }
 
-// copilotAt signs in a fake Copilot whose /responses is up, serving
-// gpt-6.1 on /responses alone.
-func copilotAt(t *testing.T, up http.Handler) {
-	t.Helper()
-	copilotAPIFake(t, map[string]string{"gpt-6.1": `["/responses"]`}, func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			io.WriteString(w, `{"data":[]}`)
-		case "/responses":
-			up.ServeHTTP(w, r)
-		default:
-			w.WriteHeader(404)
-		}
-	})
-}
-
 // checkPairBound fails unless ids are a call and its output, both
 // cursorCallID bound to 64 characters at most, the same way.
 func checkPairBound(t *testing.T, ids []string) {
@@ -134,47 +118,12 @@ func checkPairBound(t *testing.T, ids []string) {
 	}
 }
 
-// IotXws97689 on X: Claude Code Desktop routed to a GPT model on GitHub
-// Copilot, whose history held a tool call another provider had made with
-// an 87-character id. Claude Code sends Messages, magpie built Copilot's
-// /responses with the id as it came, and Copilot turned every turn away:
-// "Invalid 'input[157].call_id': string too long. Expected a string with
-// maximum length 64, but got a string with length 87 instead." The call
-// and its result now go bound the same way, the same on every turn, and a
-// call Copilot makes in its reply reaches Claude Code under Copilot's id.
-func TestCopilotTakesClaudeCodesOverlongCallID(t *testing.T) {
-	up := &callIDChecker{call: "call_copilot_next"}
-	copilotAt(t, up)
-	ask := `{"model":"copilot/gpt-6.1","max_tokens":1024,"stream":true,"messages":[
-		{"role":"user","content":"list the files"},
-		{"role":"assistant","content":[{"type":"text","text":"Listing."},{"type":"tool_use","id":"` + cursorCallID + `","name":"Bash","input":{"command":"ls"}}]},
-		{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + cursorCallID + `","content":"main.go"},{"type":"text","text":"now again"}]}]}`
-	s := New()
-	for turn := range 2 {
-		rec := httptest.NewRecorder()
-		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(ask)))
-		if rec.Code != 200 || strings.Contains(rec.Body.String(), "string too long") {
-			t.Fatalf("turn %d: %d %s", turn, rec.Code, rec.Body.String())
-		}
-		if !strings.Contains(rec.Body.String(), `"id":"call_copilot_next"`) {
-			t.Errorf("turn %d: Copilot's call reached Claude Code under another id: %s", turn, rec.Body.String())
-		}
-	}
-	asked := up.sent()
-	if len(asked) != 2 {
-		t.Fatalf("asked Copilot %d times, want once a turn", len(asked))
-	}
-	for _, ids := range asked {
-		checkPairBound(t, ids)
-	}
-}
-
 func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 	chat := `{"model":"relay/gpt-6.1","stream":true,"messages":[
 		{"role":"user","content":"list the files"},
 		{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorCallID + `","type":"function","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}}]},
 		{"role":"tool","tool_call_id":"` + cursorCallID + `","content":"main.go"}]}`
-	responses := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"web_search"}],"input":[
+	responses := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"custom","name":"apply_patch","description":"Edits files.","format":{"type":"grammar","syntax":"lark","definition":"start: /.+/"}}],"input":[
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
 		{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
 		{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
@@ -189,9 +138,12 @@ func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			servesSearches(t, "relay")
-			servesSearches(t, "other")
 			gateway := New()
+			for _, id := range []string{"relay", "other"} {
+				for _, m := range []string{"gpt-6.1", "gpt-6.2"} {
+					gateway.markUnfit(id, customToolRefused(m), provider.Responses)
+				}
+			}
 			for _, model := range []string{"relay/gpt-6.1", "relay/gpt-6.1", "relay/gpt-6.2", "other/gpt-6.1", "relay/gpt-6.1"} {
 				recorder := httptest.NewRecorder()
 				body := strings.Replace(client.body, "relay/gpt-6.1", model, 1)
@@ -279,15 +231,14 @@ func TestTranslatedResponsesCallIDRefusalBoundaries(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-6.1"}, Responses: server.URL + "/v1", PassErrors: scenario.passErrors}); err != nil {
 				t.Fatal(err)
 			}
-			servesSearches(t, "relay")
-			body := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"web_search"}],"input":[
-				{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-				{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{}"},
-				{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
+			body := `{"model":"relay/gpt-6.1","stream":true,"messages":[
+				{"role":"user","content":"list the files"},
+				{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorCallID + `","type":"function","function":{"name":"shell","arguments":"{}"}}]},
+				{"role":"tool","tool_call_id":"` + cursorCallID + `","content":"main.go"}]}`
 			gateway := New()
 			for range 2 {
 				recorder := httptest.NewRecorder()
-				gateway.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+				gateway.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
 				if recorder.Code != http.StatusBadRequest {
 					t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
 				}
@@ -369,19 +320,5 @@ func TestRelayRefusingOverlongCallIDAskedAgain(t *testing.T) {
 		}
 		checkPairBound(t, asked[1])
 		checkPairBound(t, asked[2])
-	})
-	t.Run("copilot", func(t *testing.T) {
-		up := &callIDChecker{}
-		copilotAt(t, up)
-		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(strings.Replace(ask, "%s", "copilot/gpt-6.1", 1))))
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
-			t.Fatalf("%d %s", rec.Code, rec.Body.String())
-		}
-		asked := up.sent()
-		if len(asked) != 1 {
-			t.Fatalf("asked Copilot %d times, want once", len(asked))
-		}
-		checkPairBound(t, asked[0])
 	})
 }

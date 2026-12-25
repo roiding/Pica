@@ -183,7 +183,8 @@ a removed product path is not a Pica contract. The retained native and plugin
 account boundaries are covered by `TestLoginUsageIncludesCodexNativeSignIn`,
 `TestLoginUsageCodexNativeOffWithDiscovery`, `TestCodexSignInPlanContract`,
 `TestCodexDesktopCatalog`, `TestKeepCodexDeskFreshAsksWhenDue`,
-`TestCodexAutoReviewOnAFreePlan`, `TestProviderAccountVisibilitySettings`,
+`TestCodexAutoReviewOnAFreePlan` (`internal/codexcat`),
+`TestAutoReviewFreeOnChatGPTSignIn`, `TestProviderAccountVisibilitySettings`,
 `TestChatGPTUsageReadsPastADeadIdleConnection`,
 `TestChatGPTUsageReadsPastADeadConnectionThroughLoginUsage`, and
 `TestUsageUnreadWithWithdrawnAntigravityPlugin`.

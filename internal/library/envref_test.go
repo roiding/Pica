@@ -470,16 +470,16 @@ func TestEnvRefsHubReachBoundaries(t *testing.T) {
 		server Server
 		want   bool
 	}{
-		{name: "off", id: "agy", format: fmtAntigravity, server: ref},
-		{name: "on", hub: true, id: "agy", format: fmtAntigravity, server: ref, want: true},
-		{name: "direct", hub: true, id: "agy", format: fmtAntigravity, server: Server{Transport: "http", Hub: HubDirect, Headers: ref.Headers}},
+		{name: "off", id: "claude", format: fmtClaude, server: ref},
+		{name: "on", hub: true, id: "claude", format: fmtClaude, server: ref, want: true},
+		{name: "direct", hub: true, id: "claude", format: fmtClaude, server: Server{Transport: "http", Hub: HubDirect, Headers: ref.Headers}},
 		{name: "no remote", hub: true, id: "claude-desktop", format: fmtDesktop, server: ref},
-		{name: "WSL image", hub: true, id: "agy@wsl:Ubuntu", format: fmtAntigravity, server: image},
-		{name: "native image", hub: true, id: "agy", format: fmtAntigravity, server: image, want: true},
-		{name: "stopped WSL", hub: true, id: "agy@wsl:Ubuntu", shape: &shape{MCP: "/home/u/mcp.json", NoEnvRefs: true}, server: ref, want: true},
-		{name: "stopped WSL image", hub: true, id: "agy@wsl:Ubuntu", shape: &shape{MCP: "/home/u/mcp.json", NoEnvRefs: true}, server: image},
+		{name: "WSL image", hub: true, id: "claude@wsl:Ubuntu", format: fmtClaude, server: image, want: true},
+		{name: "native image", hub: true, id: "claude", format: fmtClaude, server: image, want: true},
+		{name: "stopped WSL", hub: true, id: "claude@wsl:Ubuntu", shape: &shape{MCP: "/home/u/mcp.json", NoEnvRefs: true}, server: ref, want: true},
+		{name: "stopped WSL image", hub: true, id: "claude@wsl:Ubuntu", shape: &shape{MCP: "/home/u/mcp.json", NoEnvRefs: true}, server: image, want: true},
 		{name: "stopped no remote", hub: true, id: "desktop@wsl:Ubuntu", shape: &shape{MCP: "/home/u/mcp.json", NoRemote: true, NoEnvRefs: true}, server: ref},
-		{name: "stopped unseen MCP", hub: true, id: "agy@wsl:Ubuntu", shape: &shape{Skills: "/home/u/skills", NoEnvRefs: true}, server: ref},
+		{name: "stopped unseen MCP", hub: true, id: "claude@wsl:Ubuntu", shape: &shape{Skills: "/home/u/skills", NoEnvRefs: true}, server: ref},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := reach{hub: c.hub, mcp: map[string]*mcpFile{}, shapes: map[string]*shape{}}

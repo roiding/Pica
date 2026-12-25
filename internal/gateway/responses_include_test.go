@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -47,28 +48,40 @@ func TestResponsesKeepsInclude(t *testing.T) {
 	}
 }
 
-// The way #315 met it: Codex offering web search to a Responses provider
-// magpie doesn't know searches by itself goes through magpie's search, and
-// the request its provider gets still asks for sealed reasoning.
+// #315: Codex offering a custom tool to a Responses provider that refuses
+// custom tools is rebuilt on the same API, and the request its provider gets
+// still asks for sealed reasoning and keeps prompt_cache_key.
 func TestCodexSearchKeepsInclude(t *testing.T) {
-	f := &fake{t: t, reply: sse(
-		`data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","output":[]}}`,
-		`data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"sunny"}]}}`,
-		`data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[],"usage":{"input_tokens":9,"output_tokens":2,"total_tokens":11}}}`)}
+	f := &fake{
+		t: t,
+		refuse: func(body []byte) (int, string) {
+			if bytes.Contains(body, []byte(`"type":"custom"`)) {
+				return 400, deepSeekCustomRefusal
+			}
+			return 0, ""
+		},
+		reply: sse(
+			`data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","output":[]}}`,
+			`data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"sunny"}]}}`,
+			`data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[],"usage":{"input_tokens":9,"output_tokens":2,"total_tokens":11}}}`),
+	}
 	setup(t, provider.Responses, f)
 	servesSearches(t, "fake")
 	code, body := codexPost(t, `{"model":"fake/m1","instructions":"You are Codex","stream":true,"store":false,
 	  "include":["reasoning.encrypted_content"],"prompt_cache_key":"thread-1","reasoning":{"effort":"medium"},
-	  "tools":[{"type":"web_search"}],"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"weather?"}]}]}`)
+	  "tools":[{"type":"custom","name":"exec","description":"Execute source text.","format":{"type":"text"}},{"type":"web_search"}],
+	  "input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"weather?"}]}]}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
 	var q struct {
-		Include  []string `json:"include"`
-		CacheKey string   `json:"prompt_cache_key"`
+		Include  []string         `json:"include"`
+		CacheKey string           `json:"prompt_cache_key"`
+		Tools    []map[string]any `json:"tools"`
 	}
 	json.Unmarshal(f.got, &q)
-	if !slices.Contains(q.Include, "reasoning.encrypted_content") || q.CacheKey != "thread-1" {
+	if !slices.Contains(q.Include, "reasoning.encrypted_content") || q.CacheKey != "thread-1" ||
+		!slices.ContainsFunc(q.Tools, func(tl map[string]any) bool { return tl["name"] == "exec" && tl["type"] == "function" }) {
 		t.Errorf("provider got %s", f.got)
 	}
 }

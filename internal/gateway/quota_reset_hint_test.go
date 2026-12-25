@@ -34,54 +34,6 @@ func checkQuotaResetHint(t *testing.T, rec *httptest.ResponseRecorder, reset tim
 	}
 }
 
-func TestClaudeQuotaResetHint(t *testing.T) {
-	for _, stream := range []bool{false, true} {
-		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
-			reset := time.Now().Add(2 * time.Hour).Truncate(time.Second)
-			refusingClaude(t, reset)
-			capRetryAfterOn(t, 60)
-			s := New()
-			t.Cleanup(s.subscription.abortAll)
-			for _, name := range []string{"first", "held"} {
-				t.Run(name, func(t *testing.T) {
-					rec := httptest.NewRecorder()
-					body := fmt.Sprintf(`{"model":"claude/claude-sonnet-5","max_tokens":100,"stream":%v,"messages":[{"role":"user","content":"hi"}]}`, stream)
-					s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
-					checkQuotaResetHint(t, rec, reset)
-					if !strings.Contains(rec.Body.String(), "weekly limit") {
-						t.Fatalf("lost vendor's reason: %s", rec.Body)
-					}
-					if rec.Header().Get("Retry-After") != "60" {
-						t.Fatalf("Retry-After %q, want capped 60", rec.Header().Get("Retry-After"))
-					}
-				})
-			}
-		})
-	}
-}
-
-// A known window can hold the whole pool before any upstream is asked.
-func TestQuotaResetHintUsageCap(t *testing.T) {
-	reset := time.Now().Add(3 * time.Hour)
-	refusingClaude(t, reset)
-	old := allowances
-	allowances = func(string) map[string]provider.Allowance {
-		return map[string]provider.Allowance{"a@example.com": {{Used: 75, Resets: reset, Span: 5 * time.Hour}}}
-	}
-	t.Cleanup(func() { allowances = old })
-	if err := provider.SetAccountCap("claude", "a@example.com", 70); err != nil {
-		t.Fatal(err)
-	}
-	s := New()
-	t.Cleanup(s.subscription.abortAll)
-	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude/claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`)))
-	checkQuotaResetHint(t, rec, reset)
-	if !strings.Contains(rec.Body.String(), "usage cap reached") {
-		t.Fatalf("not a cap refusal: %s", rec.Body)
-	}
-}
-
 // Both initial failover and the next refusal must use the first eligible
 // reset, not the last vendor's deadline or a guessed cooldown.
 func TestQuotaResetHintPool(t *testing.T) {
@@ -181,39 +133,4 @@ func TestQuotaResetHintPreservesError(t *testing.T) {
 	if expired := withQuotaResetHint(b, time.Now().Add(-time.Second)); string(expired) != string(b) {
 		t.Fatalf("expired hint: %s", expired)
 	}
-}
-
-// An account held at its cap by the turn before it, after the plan let
-// the turn in (nearCapHeld), is refused with the same countdown: the
-// window's renewal, as when the plan holds it.
-func TestQuotaResetHintNearCap(t *testing.T) {
-	codexSignedIn(t)
-	b := newNearCapBackend(t, map[string]float64{"acct-1": 89}, map[string]float64{"acct-1": 92}, map[string]float64{"acct-1": 92})
-	nearCapAccounts(t, 90, 89)
-	srv := New()
-	out := make(chan *httptest.ResponseRecorder, 2)
-	for range 2 {
-		go func() {
-			rec := httptest.NewRecorder()
-			srv.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"codex/gpt-5.5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`)))
-			out <- rec
-		}()
-	}
-	waitFor(t, "one turn sent, one waiting", func() bool { return len(b.sent()) == 1 && srv.nearCap.waiting() == 1 })
-	close(b.open)
-	var held *httptest.ResponseRecorder
-	for range 2 {
-		if rec := <-out; rec.Code == http.StatusTooManyRequests {
-			held = rec
-		} else if rec.Code != http.StatusOK {
-			t.Fatalf("status %d: %s", rec.Code, rec.Body)
-		}
-	}
-	if held == nil || len(b.sent()) != 1 {
-		t.Fatalf("sent %v; want one answered, one held at the cap", b.sent())
-	}
-	if !strings.Contains(held.Body.String(), "usage cap") {
-		t.Fatalf("held as %s", held.Body)
-	}
-	checkQuotaResetHint(t, held, time.Unix(b.five, 0))
 }

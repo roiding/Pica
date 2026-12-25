@@ -1,18 +1,15 @@
 package gateway
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -150,45 +147,6 @@ func TestReasoningTextKeptWhereTaken(t *testing.T) {
 	}
 }
 
-// The group's next member is Codex's GPT on a ChatGPT sign-in, whose
-// backend takes a reasoning item's content only empty: the item never goes
-// there, and the backend is asked once.
-func TestReasoningTextNotSentToCodexAccount(t *testing.T) {
-	fresh(t)
-	home := os.Getenv("HOME")
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), mustJSON(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]any{
-		"id_token":      claims(map[string]any{"email": "me@example.com"}),
-		"access_token":  claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}),
-		"refresh_token": "r", "account_id": "acct-1"}}), 0o600)
-	provider.ForgetAccounts()
-	t.Cleanup(provider.ForgetAccounts)
-	u := &openaiStrict{}
-	srv := httptest.NewServer(u)
-	t.Cleanup(srv.Close)
-	was := provider.CodexBase
-	provider.CodexBase = srv.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.SaveGroup(provider.Group{ID: "medium", Name: "Medium", Members: []string{"codex/gpt-6.1-sol"}, Routing: provider.Ordered}); err != nil {
-		t.Fatal(err)
-	}
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(deepseekTurn("group/medium")))
-	req.Header.Set("session_id", "thread-1411")
-	New().Handler().ServeHTTP(rec, req)
-	if rec.Code != 200 {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	got := u.asked()
-	if len(got) != 1 || reasoningTexts(got[0]) != 0 || kinds(got[0])["reasoning"] != 1 || kinds(got[0])["function_call_output"] != 1 {
-		t.Fatalf("the ChatGPT backend was asked %d times: %v", len(got), got)
-	}
-}
-
 // openaiItems stands in for the ChatGPT backend and OpenAI's API as they
 // check a reasoning item (jue on Discord): one with its text in it is
 // turned away with the 400 the backend answers, naming the item; one
@@ -278,27 +236,14 @@ func switchedBackFromDeepSeek(model string) string {
 func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, model, auth string
-		spare, pauseOwn         bool
 	}{
 		{name: "turn on Codex's sign-in", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
 		{name: "compaction on Codex's sign-in", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
 		{name: "turn on Codex's API key", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
 		{name: "compaction on Codex's API key", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
-		{name: "turn on a magpie account", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
-		{name: "compaction on a magpie account", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
-		{name: "the gateway's own Responses API", path: "/v1/responses", model: "codex/gpt-6.1-sol", auth: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.spare {
-				codexSignedIn(t, "spare@example.com")
-			} else {
-				codexSignedIn(t)
-			}
-			if tc.pauseOwn {
-				if err := provider.SetLoginOn("codex", "me@example.com", false); err != nil {
-					t.Fatal(err)
-				}
-			}
+			codexSignedIn(t)
 			u := &openaiItems{}
 			srv := httptest.NewServer(u)
 			t.Cleanup(srv.Close)
@@ -336,4 +281,48 @@ func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 			}
 		})
 	}
+
+	// a client of the gateway's own /v1/responses, to OpenAI's Responses API
+	t.Run("the gateway's own Responses API", func(t *testing.T) {
+		fresh(t)
+		u := &openaiItems{}
+		up := httptest.NewServer(u)
+		t.Cleanup(up.Close)
+		if err := provider.Save(provider.Provider{ID: "oa", Name: "OA", Key: "k", Models: []string{"gpt-6.1-sol"}, Responses: "https://api.openai.com/v1"}); err != nil {
+			t.Fatal(err)
+		}
+		to, _ := url.Parse(up.URL)
+		s := New()
+		s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host != "api.openai.com" {
+				t.Errorf("request to %s", r.URL)
+			}
+			r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
+			return http.DefaultTransport.RoundTrip(r)
+		})}
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(switchedBackFromDeepSeek("oa/gpt-6.1-sol")))
+		req.Header.Set("session_id", "thread-jue")
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != 200 || strings.Contains(rec.Body.String(), "array too long") {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		paths, got := u.asked()
+		if len(got) != 1 {
+			t.Fatalf("OpenAI was asked %d times (%v), want once", len(got), paths)
+		}
+		if reasoningTexts(got[0]) != 0 {
+			t.Errorf("DeepSeek's reasoning text reached OpenAI: %v", got[0])
+		}
+		sealed := 0
+		for _, it := range got[0] {
+			if it["type"] == "reasoning" && it["encrypted_content"] == "gAAAAABo-sealed-by-openai" {
+				sealed++
+			}
+		}
+		k := kinds(got[0])
+		if sealed != 1 || k["reasoning"] != 1 || k["function_call"] != 1 || k["function_call_output"] != 1 || k["message"] < 7 {
+			t.Errorf("OpenAI's own items not all kept: %v", k)
+		}
+	})
 }

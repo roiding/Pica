@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,95 +12,54 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
-func TestSubscriptionsOnAtOnce(t *testing.T) {
-	home := signIn(t)
-	// a saved account whose access token has run out: it's refreshed in
-	// logins.json when it's used, never put back into the agent's store
-	writeFile(t, filepath.Join(home, ".codex", "auth.json"), map[string]any{
-		"auth_mode": "chatgpt",
-		"tokens": map[string]any{
-			"id_token":      fakeJWT(map[string]any{"email": "old@example.com", "https://api.openai.com/auth": map[string]any{"chatgpt_plan_type": "plus"}}),
-			"access_token":  fakeJWT(map[string]any{"exp": float64(time.Now().Add(-time.Hour).Unix())}),
-			"refresh_token": "r-old", "account_id": "acct-old",
-		},
+// twoFakeCoAccounts signs in two fakeco accounts, work@example.com first
+// and me@example.com second, served by one fake usage vendor.
+func twoFakeCoAccounts(t *testing.T, serve http.HandlerFunc) {
+	t.Helper()
+	bun := testenv.Bun(t)
+	claudeHome(t)
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
+	srv := httptest.NewServer(serve)
+	t.Cleanup(srv.Close)
+	t.Setenv("FAKE_USAGE", srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	var rows []savedLogin
+	for _, user := range []string{"work@example.com", "me@example.com"} {
+		key, err := plugin.Import(ctx, "fakeco", map[string]any{
+			"type": "oauth", "refresh": "r-" + user, "access": "a", "expires": 9e15, "accountId": user,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, savedLogin{Agent: "plugin:fakeco", User: user, Home: key, On: true})
+	}
+	saveLogins(t, rows...)
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	loginUsageCache.Lock()
+	loginUsageCache.m, loginUsageCache.pending = nil, nil
+	loginUsageCache.Unlock()
+	ForgetKeptCardsForTest()
+	plugin.ForgetLoads()
+	t.Cleanup(func() {
+		loginUsageCache.Lock()
+		loginUsageCache.m, loginUsageCache.pending = nil, nil
+		loginUsageCache.Unlock()
+		ForgetKeptCardsForTest()
+		plugin.ForgetLoads()
 	})
-	rememberLogins(true)
-	codexSignIn(t, home, "work@example.com", "r-work")
-	rememberLogins(true)
-
-	var refreshed string
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
-		json.NewDecoder(r.Body).Decode(&body)
-		refreshed = body["refresh_token"]
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "fresh-old", "refresh_token": "r-old-2"})
-	}))
-	defer fake.Close()
-	old := codexTokenURL
-	codexTokenURL = fake.URL
-	t.Cleanup(func() { codexTokenURL = old })
-
-	p, err := Find("codex")
-	if err != nil || p.Account == nil || p.Account.User != "work@example.com" {
-		t.Fatalf("codex: %+v %v", p, err)
-	}
-	if n := len(p.AlsoOn()); n != 0 {
-		t.Fatalf("%d accounts on before any was turned on", n)
-	}
-	if err := SetLoginOn("codex", "work@example.com", false); err == nil {
-		t.Fatal("turned off the account codex is signed in to")
-	}
-	if err := SetLoginOn("codex", "OLD@example.com", true); err != nil {
-		t.Fatal(err)
-	}
-	// me@ and old@ are both saved; only old@ is on
-	also := p.AlsoOn()
-	if len(also) != 1 {
-		t.Fatalf("%d accounts also on", len(also))
-	}
-	q := also[0]
-	if q.ID != "codex" || q.Account.User != "old@example.com" || p.Account.User != "work@example.com" {
-		t.Fatalf("copy %s %s, primary %s", q.ID, q.Account.User, p.Account.User)
-	}
-	tok, ok, err := q.Account.Token(context.Background())
-	if err != nil || !ok || tok != "fresh-old" || refreshed != "r-old" {
-		t.Fatalf("token %q %v %v, refreshed with %q", tok, ok, err, refreshed)
-	}
-	req, _ := http.NewRequest("POST", "http://x", nil)
-	if err := q.Account.sign(context.Background(), req, nil); err != nil || req.Header.Get("Authorization") != "Bearer fresh-old" || req.Header.Get("chatgpt-account-id") != "acct-old" {
-		t.Fatalf("signed %v %v", req.Header, err)
-	}
-	for _, l := range readLogins() {
-		if l.User == "old@example.com" && !strings.Contains(string(l.Auth), "r-old-2") {
-			t.Fatalf("the refresh wasn't kept: %s", l.Auth)
-		}
-	}
-	var live codexAuth
-	readJSON(filepath.Join(home, ".codex", "auth.json"), &live)
-	if live.Tokens.RefreshToken != "r-work" {
-		t.Fatalf("the agent's own sign-in changed: %+v", live.Tokens)
-	}
-	if _, ok, _ := p.Account.Token(context.Background()); ok {
-		t.Fatal("the agent's own account has a token of magpie's")
-	}
-
-	// switching keeps the one it replaces in use
-	if err := SwitchLogin("codex", "old@example.com"); err != nil {
-		t.Fatal(err)
-	}
-	for _, l := range Logins("codex") {
-		if l.User == "work@example.com" && !l.On || l.User == "me@example.com" && l.On {
-			t.Fatalf("after switch: %+v", l)
-		}
-	}
-	if err := SetLoginOn("codex", "work@example.com", false); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetLoginOn("codex", "nobody@example.com", true); err == nil {
-		t.Fatal("turned on an unknown account")
-	}
 }
 
 func TestLoginUsageEachAccount(t *testing.T) {
@@ -198,41 +158,28 @@ func TestLoginUsageMixedCache(t *testing.T) {
 // With several accounts, the usage page has a card for each, the one the
 // agent is signed in to first.
 func TestSubscriptionUsageEachAccount(t *testing.T) {
-	home := signIn(t)
-	rememberLogins(true)
-	codexSignIn(t, home, "work@example.com", "r-work")
-	rememberLogins(true)
-	used := map[string]float64{"acct-1": 12, "acct-work@example.com": 97}
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(404)
-			return
-		}
-		json.NewEncoder(w).Encode(map[string]any{"plan_type": "pro", "rate_limit": map[string]any{
-			"primary_window": map[string]any{"used_percent": used[r.Header.Get("chatgpt-account-id")], "limit_window_seconds": 18000}}})
+	used := map[string]float64{"me@example.com": 12, "work@example.com": 97}
+	twoFakeCoAccounts(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%v,"span":18000}]}`, used[r.Header.Get("X-Fake-Account")])
 	}))
-	defer fake.Close()
-	old := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = old })
 
 	var codex []SubscriptionQuota
 	for _, q := range fetchSubscriptionUsage(context.Background()) {
-		if q.Provider == "codex" {
+		if q.Provider == "fakeco" {
 			codex = append(codex, q)
 		}
 	}
 	if len(codex) != 2 || codex[0].User != "work@example.com" || codex[0].Windows[0].Used != 97 ||
-		codex[1].User != "me@example.com" || codex[1].Windows[0].Used != 12 || codex[1].Name != "ChatGPT" {
+		codex[1].User != "me@example.com" || codex[1].Windows[0].Used != 12 || codex[1].Name != "FakeCo" {
 		t.Fatalf("cards %+v", codex)
 	}
 }
 
-// codexCards are the Usage page's Codex cards, by account.
-func codexCards() map[string]SubscriptionQuota {
+// fakeCoCards are the Usage page's FakeCo cards, by account.
+func fakeCoCards() map[string]SubscriptionQuota {
 	out := map[string]SubscriptionQuota{}
 	for _, q := range fetchSubscriptionUsage(context.Background()) {
-		if q.Provider == "codex" {
+		if q.Provider == "fakeco" {
 			out[q.User] = q
 		}
 	}
@@ -243,30 +190,16 @@ func codexCards() map[string]SubscriptionQuota {
 // whichever is read first, the other is told it within the minute, and
 // the vendor is asked once — not twice, a moment apart, two numbers.
 func TestLoginUsageSharedWithUsagePage(t *testing.T) {
-	home := signIn(t)
-	rememberLogins(true)
-	codexSignIn(t, home, "work@example.com", "r-work")
-	rememberLogins(true)
 	var mu sync.Mutex
 	asked := map[string]int{}
 	var n atomic.Int32
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(404)
-			return
-		}
+	twoFakeCoAccounts(t, func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		asked[r.Header.Get("chatgpt-account-id")]++
+		asked[r.Header.Get("X-Fake-Account")]++
 		mu.Unlock()
 		// each reading its own, so two are told apart
-		json.NewEncoder(w).Encode(map[string]any{"plan_type": "pro", "rate_limit": map[string]any{
-			"primary_window": map[string]any{"used_percent": n.Add(1), "limit_window_seconds": 18000}}})
+		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%d,"span":18000}]}`, n.Add(1))
 	}))
-	defer fake.Close()
-	old, oldCopilot := CodexBase, CopilotUserURL
-	CodexBase = fake.URL + "/backend-api/codex"
-	CopilotUserURL = fake.URL + "/copilot" // octocat's card asks no one
-	t.Cleanup(func() { CodexBase, CopilotUserURL = old, oldCopilot })
 
 	for _, pageFirst := range []bool{false, true} {
 		loginUsageCache.Lock()
@@ -277,11 +210,11 @@ func TestLoginUsageSharedWithUsagePage(t *testing.T) {
 		mu.Unlock()
 		var rows, cards map[string]SubscriptionQuota
 		if pageFirst {
-			cards = codexCards()
-			rows = LoginUsage(context.Background(), "codex")
+			cards = fakeCoCards()
+			rows = LoginUsage(context.Background(), "fakeco")
 		} else {
-			rows = LoginUsage(context.Background(), "codex")
-			cards = codexCards()
+			rows = LoginUsage(context.Background(), "fakeco")
+			cards = fakeCoCards()
 		}
 		if len(rows) != 2 || len(cards) != 2 {
 			t.Fatalf("page first %v: rows %+v, cards %+v", pageFirst, rows, cards)
@@ -294,7 +227,7 @@ func TestLoginUsageSharedWithUsagePage(t *testing.T) {
 			}
 		}
 		mu.Lock()
-		if len(asked) != 2 || asked["acct-1"] != 1 || asked["acct-work@example.com"] != 1 {
+		if len(asked) != 2 || asked["me@example.com"] != 1 || asked["work@example.com"] != 1 {
 			t.Errorf("page first %v: asked %v, want each account once", pageFirst, asked)
 		}
 		mu.Unlock()
@@ -305,38 +238,24 @@ func TestLoginUsageSharedWithUsagePage(t *testing.T) {
 // the Usage page asking meanwhile have the one request's answer, which the
 // caller that started it giving up doesn't cut short.
 func TestLoginUsageReadOnceAtATime(t *testing.T) {
-	home := signIn(t)
-	rememberLogins(true)
-	codexSignIn(t, home, "work@example.com", "r-work")
-	rememberLogins(true)
 	var hits atomic.Int32
 	hold := make(chan struct{})
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(404)
-			return
-		}
+	twoFakeCoAccounts(t, func(w http.ResponseWriter, r *http.Request) {
 		n := hits.Add(1)
 		select {
 		case <-hold:
 		case <-r.Context().Done():
 		}
-		json.NewEncoder(w).Encode(map[string]any{"plan_type": "pro", "rate_limit": map[string]any{
-			"primary_window": map[string]any{"used_percent": n, "limit_window_seconds": 18000}}})
+		fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%d,"span":18000}]}`, n)
 	}))
-	t.Cleanup(fake.Close)
 	var released atomic.Bool
 	release := sync.OnceFunc(func() { released.Store(true); close(hold) })
 	t.Cleanup(release)
-	old, oldCopilot := CodexBase, CopilotUserURL
-	CodexBase = fake.URL + "/backend-api/codex"
-	CopilotUserURL = fake.URL + "/copilot"
-	t.Cleanup(func() { CodexBase, CopilotUserURL = old, oldCopilot })
 
 	// the first to ask starts both accounts' readings, then gives up
 	ctx, cancel := context.WithCancel(context.Background())
 	gaveUp := make(chan map[string]SubscriptionQuota, 1)
-	go func() { gaveUp <- LoginUsage(ctx, "codex") }()
+	go func() { gaveUp <- LoginUsage(ctx, "fakeco") }()
 	for deadline := time.Now().Add(5 * time.Second); hits.Load() < 2; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%d readings started, want 2", hits.Load())
@@ -351,14 +270,14 @@ func TestLoginUsageReadOnceAtATime(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			rows[i] = LoginUsage(context.Background(), "codex")
+			rows[i] = LoginUsage(context.Background(), "fakeco")
 			if !released.Load() {
 				early.Add(1)
 			}
 		}()
 		go func() {
 			defer wg.Done()
-			cards[i] = codexCards()
+			cards[i] = fakeCoCards()
 			if !released.Load() {
 				early.Add(1)
 			}

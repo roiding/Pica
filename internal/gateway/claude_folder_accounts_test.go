@@ -129,14 +129,13 @@ func TestClaudeFolderOfKey(t *testing.T) {
 	}
 }
 
-// The Claude subscription's bridge (serveClaudeSubscription), where the
-// account picked is the Claude Code magpie runs for it: a folder set to
-// b@example.com is answered on b's sign-in, the claude row, set to a, on
-// a's.
-func TestClaudeFolderHeldOnTheClaudeSubscription(t *testing.T) {
-	claudeMadeFirst(t, false)
+// On an account-backed plugin pool, a Claude Code folder set to
+// b@example.com is answered on b's account, and the claude row set to
+// me@example.com is answered on me's.
+func TestClaudeFolderHeldOnAPluginPool(t *testing.T) {
+	b := poolBackend(t, "b@example.com")
 	knowClaudeCode(t)
-	p, err := provider.Find("claude")
+	p, err := provider.Find("pool")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,21 +143,20 @@ func TestClaudeFolderHeldOnTheClaudeSubscription(t *testing.T) {
 	for _, a := range p.AccountIDs() {
 		ids[a.User] = a.ID
 	}
-	if ids["a@example.com"] == "" || ids["b@example.com"] == "" {
+	if ids["me@example.com"] == "" || ids["b@example.com"] == "" {
 		t.Fatalf("accounts %v", ids)
 	}
-	if err := provider.SetAgentAccount("claude", "claude#work", ids["b@example.com"]); err != nil {
+	if err := provider.SetAgentAccount("pool", "claude#work", ids["b@example.com"]); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAgentAccount("claude", "claude", ids["a@example.com"]); err != nil {
+	if err := provider.SetAgentAccount("pool", "claude", ids["me@example.com"]); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
-	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
-	send := func(key, text string) (int, string) {
+	send := func(key, text string) (int, string, string) {
 		t.Helper()
-		body := `{"model":"claude/claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":` + strconv.Quote(text) + `}]}`
+		body := `{"model":"pool/gpt-5.5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":` + strconv.Quote(text) + `}]}`
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		r.RemoteAddr = "127.0.0.1:1234"
 		r.Header.Set("Content-Type", "application/json")
@@ -175,19 +173,20 @@ func TestClaudeFolderHeldOnTheClaudeSubscription(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatal("no answer")
 		}
+		tried, _ := b.seen()
 		var res struct {
 			Content []struct{ Text string } `json:"content"`
 		}
 		json.Unmarshal(rec.Body.Bytes(), &res)
 		if len(res.Content) == 0 {
-			return rec.Code, rec.Body.String()
+			return rec.Code, rec.Body.String(), tried
 		}
-		return rec.Code, res.Content[0].Text
+		return rec.Code, res.Content[0].Text, tried
 	}
-	if code, got := send(TokenFor("claude#work"), "from work"); code != 200 || !strings.HasPrefix(got, "tok-b ") {
-		t.Fatalf("the folder set to b: %d %q", code, got)
+	if code, got, tried := send(TokenFor("claude#work"), "from work"); code != 200 || got != "pong" || tried != "acct-2" {
+		t.Fatalf("the folder set to b: %d %q tried %q", code, got, tried)
 	}
-	if code, got := send(Token, "from the claude row"); code != 200 || !strings.HasPrefix(got, "tok-a ") {
-		t.Fatalf("the claude row set to a: %d %q", code, got)
+	if code, got, tried := send(Token, "from the claude row"); code != 200 || got != "pong" || tried != "acct-1" {
+		t.Fatalf("the claude row set to me: %d %q tried %q", code, got, tried)
 	}
 }

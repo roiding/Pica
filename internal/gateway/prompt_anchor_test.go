@@ -111,7 +111,7 @@ func TestPromptLiveAnchoredToLastCounted(t *testing.T) {
 	const counted = 164_000
 
 	route := func(session string, done bool, p *Prompt) *Route {
-		return &Route{Agent: "alma", Session: session, Model: "auto/gpt-6.2-astra", Done: done, Prompt: p}
+		return &Route{Agent: "pi", Session: session, Model: "auto/gpt-6.2-astra", Done: done, Prompt: p}
 	}
 	prev := route("chat-1", true, prevEst.calibrated(counted, 272_000))
 	titleEst := promptOf(provider.Responses, []byte(`{"model":"auto/gpt-6.2-astra","input":"Name this chat in a few words."}`))
@@ -168,11 +168,11 @@ func TestInspectPromptAnchorsLive(t *testing.T) {
 	prevBody, _ := gptAgentBody(t, 60)
 	curBody, _ := gptAgentBody(t, 61)
 	s := &Server{}
-	prev := s.trace.begin(Route{Agent: "alma", Session: "chat-1", Model: "auto/gpt-6.2-astra"})
+	prev := s.trace.begin(Route{Agent: "pi", Session: "chat-1", Model: "auto/gpt-6.2-astra"})
 	prevEst := promptOf(provider.Responses, prevBody)
 	s.trace.update(prev, func(r *Route) { r.Done, r.Prompt = true, prevEst.calibrated(80_000, 272_000) })
 
-	cur := s.trace.begin(Route{Agent: "alma", Session: "chat-1", Model: "auto/gpt-6.2-astra"})
+	cur := s.trace.begin(Route{Agent: "pi", Session: "chat-1", Model: "auto/gpt-6.2-astra"})
 	p := s.inspectPrompt(cur, provider.Responses, curBody, curBody, true)()
 	want := 80_000 + promptOf(provider.Responses, curBody).est - prevEst.est
 	if p.Tokens != want {

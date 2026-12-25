@@ -1,16 +1,9 @@
 package gateway
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -29,33 +22,13 @@ var backendLeads = sse(
 	`event: response.metadata`+"\n"+`data: {"type":"response.metadata","sequence_number":5,"response_id":"r1","metadata":{"openai_chatgpt_moderation_metadata":{"generation":{},"tool_call":{},"tool_response":{}}}}`,
 	`event: response.completed`+"\n"+`data: {"type":"response.completed","response":{"id":"r1","status":"completed","usage":{"input_tokens":9,"output_tokens":2}}}`)
 
-// leadSignIn puts one ChatGPT sign-in in a temp home and points the
-// backend at f, as the ChatGPT answers come from there.
-func leadSignIn(t *testing.T, f http.Handler) {
+// leadUp stands in for a Responses upstream answering as the ChatGPT
+// backend does.
+func leadUp(t *testing.T) *fake {
 	t.Helper()
-	noRests() // a rest an earlier test left must not hold this account (#6717)
-	t.Cleanup(noRests)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	auth := fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"refresh_token":"r","account_id":"acct-1"}}`,
-		claims(map[string]any{"email": "me@example.com"}),
-		claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}))
-	if err := os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(auth), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	up := httptest.NewServer(f)
-	t.Cleanup(up.Close)
-	old := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = old })
+	f := &fake{t: t, ctype: "none", reply: backendLeads}
+	setup(t, provider.Responses, f)
+	return f
 }
 
 // leadTurn posts a Responses turn with some client's User-Agent and key.
@@ -79,7 +52,7 @@ func leadTurn(t *testing.T, body, ua, key string) (int, string) {
 // own request — by User-Agent or by a key of its own — still gets them,
 // which is where it reads its windows.
 func TestResponsesEventsOutsideTheEnumStayWithCodex(t *testing.T) {
-	const body = `{"model":"codex/gpt-5.5","stream":true,"input":"what is this?"}`
+	const body = `{"model":"fake/m1","stream":true,"input":"what is this?"}`
 	for _, who := range []struct {
 		ua   string
 		key  string
@@ -91,8 +64,7 @@ func TestResponsesEventsOutsideTheEnumStayWithCodex(t *testing.T) {
 		{"codex_cli_rs/0.166.0", "magpie", true, "Codex CLI"},
 		{"xai-grok-shell/1.0.45", "magpie-codex", true, "a key owned by the codex agent"},
 	} {
-		f := &fake{t: t, ctype: "none", reply: backendLeads}
-		leadSignIn(t, f)
+		f := leadUp(t)
 		code, got := leadTurn(t, body, who.ua, who.key)
 		if code != 200 || !strings.Contains(got, `"delta":"a cat"`) || !strings.Contains(got, "response.completed") {
 			t.Fatalf("%s: %d %s", who.says, code, got)
@@ -114,7 +86,7 @@ func TestResponsesEventsOutsideTheEnumStayWithCodex(t *testing.T) {
 		if !who.want && !strings.Contains(got, "\n: keepalive\n\n") {
 			t.Errorf("%s: the keepalive did not go on as a comment: %s", who.says, got)
 		}
-		if f.path != "/backend-api/codex/responses" {
+		if f.path != "/v1/responses" {
 			t.Errorf("%s: asked %s", who.says, f.path)
 		}
 	}

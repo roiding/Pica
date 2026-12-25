@@ -25,9 +25,10 @@ import (
 // asked from a Messages client without output_config, is the same path
 // (withFixedEffort) and goes at max too.
 func TestSideMaxReachesCodex(t *testing.T) {
+	fresh(t)
 	var mu sync.Mutex
 	var sent []string
-	codexUpstreamAt(t, func(w http.ResponseWriter, r *http.Request) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		sent = append(sent, string(b))
@@ -37,13 +38,18 @@ func TestSideMaxReachesCodex(t *testing.T) {
 			`data: {"type":"response.created","response":{"id":"r1","model":"gpt-6-luna"}}`,
 			`data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"[]"}]}}`,
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":1}}}`))
-	})
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-luna"}}); err != nil {
+	}))
+	t.Cleanup(up.Close)
+	base := up.URL + "/backend-api/codex"
+	was := provider.CodexBase
+	provider.CodexBase = base
+	t.Cleanup(func() { provider.CodexBase = was })
+	if err := provider.Save(provider.Provider{ID: "codex", Name: "OpenAI", Key: "sk-test", Responses: base, Models: []string{"gpt-6-luna"}}); err != nil {
 		t.Fatal(err)
 	}
 	// the account's list as the ChatGPT backend gives it, which is what
 	// Codex's models.json says of gpt-6-luna
-	if err := catalog.SaveLive("codex", provider.CodexBase, []catalog.Model{{ID: "gpt-6-luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}}}); err != nil {
+	if err := catalog.SaveLive("codex", base, []catalog.Model{{ID: "gpt-6-luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if lv := ModelEfforts("codex/gpt-6-luna"); !slices.Contains(lv, "max") {

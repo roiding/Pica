@@ -245,7 +245,7 @@ func addPluginState(ctx context.Context, s plugin.State, exact bool) (added []st
 				break
 			}
 		}
-		if kept && !exact {
+		if kept && !exact && e.AutoUpdate == "" {
 			continue
 		}
 		var err error

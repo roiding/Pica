@@ -1,9 +1,12 @@
 package gateway
 
 import (
+	"os"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/proc"
 )
 
 // TestCapturedBodyGrowsToTheLimit: a long reply's capture, written in
@@ -13,6 +16,17 @@ import (
 // before, and a bytes.Buffer ~950 KiB before that), and text again
 // allocates nothing.
 func TestCapturedBodyGrowsToTheLimit(t *testing.T) {
+	// TotalAlloc counts allocations from the whole process. Run the check
+	// on its own so background work from other gateway tests cannot affect it.
+	const child = "MAGPIE_TEST_CAPTURE_BODY_ALLOCS"
+	if os.Getenv(child) != "1" {
+		cmd := proc.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCapturedBodyGrowsToTheLimit$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("allocation check: %v\n%s", err, out)
+		}
+		return
+	}
 	reply := []byte(strings.Repeat("data: {\"type\":\"content_block_delta\"}\n\n", 300<<10/38))
 	for _, piece := range []int{1 << 10, 4 << 10, 16 << 10, 100 << 10, len(reply)} {
 		var c capturedBody

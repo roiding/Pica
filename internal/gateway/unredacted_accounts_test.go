@@ -93,47 +93,6 @@ func TestPluginProviderUnmaskedSwitch(t *testing.T) {
 	}
 }
 
-// A turn relayed on Codex's own ChatGPT sign-in goes as Codex wrote it
-// when the user set the Codex subscription to go unmasked, and masked
-// when not.
-func TestCodexSignInUnmaskedSwitch(t *testing.T) {
-	for _, on := range []bool{true, false} {
-		t.Run(map[bool]string{true: "set", false: "unset"}[on], func(t *testing.T) { codexUnmasked(t, on) })
-	}
-}
-
-func codexUnmasked(t *testing.T, on bool) {
-	{
-		codexSignedIn(t)
-		var got []byte
-		chatgptBase(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			got, _ = io.ReadAll(r.Body)
-			w.Header().Set("Content-Type", "text/event-stream")
-			io.WriteString(w, sse(
-				`data: {"type":"response.created","response":{"id":"r1","model":"gpt-5.5"}}`,
-				`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`))
-		}))
-		if err := settings.Save(settings.Settings{Redact: true}); err != nil {
-			t.Fatal(err)
-		}
-		p, err := provider.Find("codex")
-		if err != nil || p.Account == nil {
-			t.Fatalf("Find(codex) = %+v, %v", p, err)
-		}
-		p.Unredacted = on
-		if err := provider.Save(*p); err != nil {
-			t.Fatal(err)
-		}
-		code, body := codexPost(t, `{"model":"gpt-5.5","stream":true,"input":"my key is `+unmaskedKey+`"}`)
-		if code != 200 {
-			t.Fatalf("%d %s", code, body)
-		}
-		if whole := strings.Contains(string(got), unmaskedKey); whole != on {
-			t.Fatalf("sent whole %v, set %v: %s", whole, on, got)
-		}
-	}
-}
-
 // chatgptBase stands the ChatGPT backend in with h for this test.
 func chatgptBase(t *testing.T, h http.Handler) {
 	t.Helper()

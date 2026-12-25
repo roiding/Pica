@@ -28,6 +28,27 @@ func plugMCPFixture(t *testing.T, home, file, format string) string {
 	return id
 }
 
+// miniMaxUserMCP is a server of the user's own in MiniMax Code's mcp.json,
+// as its desktop app writes one (@minimax-ai/code 0.8.8: type, enabled,
+// configured and builtin, a timeout in ms, then the command), turned off
+// in the app.
+const miniMaxUserMCP = `{
+  "mcpServers": {
+    "mine": {
+      "type": "stdio",
+      "enabled": false,
+      "configured": true,
+      "builtin": false,
+      "timeout": 30000,
+      "command": "uvx",
+      "args": [
+        "mine"
+      ]
+    }
+  }
+}
+`
+
 func TestAgentMCPFiles(t *testing.T) {
 	type entry = map[string]any
 	for _, c := range []struct {
@@ -381,26 +402,93 @@ func TestAgentMCPFiles(t *testing.T) {
 	}
 }
 
-// With none of its three files there, CodeBuddy Code's servers go where
-// its own `mcp add -s user` puts them, .mcp.json in its folder; one there
-// later than ~/.codebuddy.json is still read first (#1266).
-func TestCodeBuddyMCPFile(t *testing.T) {
+// The page asks whether an agent takes a remote server at all with a
+// server of no URL; every format answers it as it answers a plain https
+// one, so a rule about the URL itself never greys every remote server
+// for an agent.
+func TestRemoteProbeAsAnHTTPSServer(t *testing.T) {
+	for f := range owned {
+		file := &mcpFile{Format: f}
+		probe := file.supports(&Server{Transport: "http"})
+		https := file.supports(&Server{Name: "web", Transport: "http", URL: "https://mcp.example.com/mcp"})
+		if (probe == nil) != (https == nil) {
+			t.Errorf("format %d: the probe says %v, an https server %v", f, probe, https)
+		}
+	}
+	for name, f := range pluginMCP {
+		if _, ok := owned[f]; !ok {
+			t.Errorf("pluginMCP[%q] format %d is missing from owned", name, f)
+		}
+	}
+}
+
+// Plugin agents using mcpFormat "antigravity" write remote servers with
+// serverUrl (and type: "sse" for SSE) into even an empty mcp_config.json,
+// preserving user keys such as disabled: true and unrelated entries.
+func TestAntigravityPluginMCP(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".codebuddy/models.json"), "")
-	holdCLI(t, h, "codebuddy") // the folder alone is gone (#2177)
-	tg := targetByID("codebuddy")
-	if tg == nil || tg.MCP == nil || tg.MCP.Path != filepath.Join(h, ".codebuddy/.mcp.json") {
-		t.Fatalf("with no file: %+v", tg)
+	p := filepath.Join(h, ".agy-plug", "mcp_config.json")
+	write(t, p, "")
+	id := plugMCPFixture(t, h, p, "antigravity")
+	agents := []string{id}
+	stdio := Server{Name: "fs", Transport: "stdio", Command: "npx", Args: []string{"-y", "@mcp/fs"}, Env: map[string]string{"K": "V"}, Agents: agents}
+	web := Server{Name: "web", Transport: "http", URL: "https://example.com/mcp", Headers: map[string]string{"Authorization": "Bearer x"}, Agents: agents}
+	sse := Server{Name: "old", Transport: "sse", URL: "https://example.com/sse", Agents: agents}
+	for _, s := range []Server{stdio, web, sse} {
+		ok(t)(SaveServer("", s))
 	}
-	write(t, filepath.Join(h, ".codebuddy.json"), `{"mcpServers": {}}`)
-	if p := targetByID("codebuddy").MCP.Path; p != filepath.Join(h, ".codebuddy.json") {
-		t.Errorf("with only ~/.codebuddy.json: %s", p)
+
+	var f struct {
+		MCPServers map[string]map[string]any `json:"mcpServers"`
 	}
-	write(t, filepath.Join(h, ".codebuddy/.mcp.json"), `{"mcpServers": {}}`)
-	if p := targetByID("codebuddy").MCP.Path; p != filepath.Join(h, ".codebuddy/.mcp.json") {
-		t.Errorf("with both: %s", p)
+	if err := json.Unmarshal([]byte(read(t, p)), &f); err != nil {
+		t.Fatalf("%v:\n%s", err, read(t, p))
 	}
-	if s := targetByID("codebuddy").Skills; s != filepath.Join(h, ".codebuddy/skills") {
-		t.Errorf("skills: %s", s)
+	w := f.MCPServers["web"]
+	if w["serverUrl"] != "https://example.com/mcp" || w["url"] != nil || w["httpUrl"] != nil || w["type"] != nil {
+		t.Errorf("web: %v", w)
+	}
+	if hdr, _ := w["headers"].(map[string]any); hdr["Authorization"] != "Bearer x" {
+		t.Errorf("web headers: %v", w)
+	}
+	if o := f.MCPServers["old"]; o["serverUrl"] != "https://example.com/sse" || o["type"] != "sse" {
+		t.Errorf("sse: %v", o)
+	}
+	if fs := f.MCPServers["fs"]; fs["command"] != "npx" || fs["serverUrl"] != nil {
+		t.Errorf("fs: %v", fs)
+	}
+	got, err := targetByID(id).MCP.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Server{stdio, web, sse} {
+		if s := got[want.Name]; s == nil || !s.same(&want) {
+			t.Errorf("%s read back as %+v", want.Name, s)
+		}
+	}
+
+	write(t, p, `{"mcpServers": {"mine": {"url": "https://mine.example/mcp"},
+		"web": {"disabled": true, "headers": {"Authorization": "Bearer x"}, "serverUrl": "https://example.com/mcp"},
+		"fs": {"args": ["-y", "@mcp/fs"], "command": "npx", "env": {"K": "V"}},
+		"old": {"serverUrl": "https://example.com/sse", "type": "sse"}}}`)
+	before := read(t, p)
+	ok(t)(Sync())
+	if read(t, p) != before {
+		t.Errorf("a sync rewrote servers that are as the library has them:\n%s", read(t, p))
+	}
+	ok(t)(SaveServer("web", Server{Name: "web", Transport: "http", URL: "https://example.com/v2", Agents: agents}))
+	if err := json.Unmarshal([]byte(read(t, p)), &f); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.MCPServers["web"]; w["disabled"] != true || w["serverUrl"] != "https://example.com/v2" {
+		t.Errorf("web after edit: %v", w)
+	}
+
+	for _, s := range []string{"fs", "web", "old"} {
+		ok(t)(RemoveServer(s))
+	}
+	got, _ = targetByID(id).MCP.read()
+	if len(got) != 1 || got["mine"] == nil || got["mine"].URL != "https://mine.example/mcp" {
+		t.Errorf("after: %+v\n%s", got, read(t, p))
 	}
 }

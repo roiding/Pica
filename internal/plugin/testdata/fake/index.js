@@ -390,9 +390,10 @@ export const FakePlugin = async ({ client, magpie }) => ({
         if (options?.printOnly === true) u.searchParams.set("printOnly", a.accountId ?? "")
         if (options?.asked === true) u.searchParams.set("asked", a.accountId ?? "")
         if (options?.usageCmdOnly === true) u.searchParams.set("usageCmdOnly", a.accountId ?? "")
-        const r = await fetch(u)
+        const r = await fetch(u, a.accountId ? { headers: { "x-fake-account": a.accountId } } : undefined)
         // a 401 there: the vendor refused the sign-in
         if (r.status === 401) return { error: "the FakeCo sign-in has expired — sign in again" }
+        if (r.status >= 500) return { error: "HTTP " + r.status }
         // a JSON body is the whole reading, windows and all
         const said = await r.text()
         return said.startsWith("{") ? JSON.parse(said) : { plan: said }

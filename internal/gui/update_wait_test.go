@@ -173,6 +173,7 @@ func restartWhenIdle(t *testing.T) {
 // version's first check finds the newer ones.
 func TestRestartWhenIdleIntoTheWaiting(t *testing.T) {
 	sandboxHome(t)
+	autoDownloads(t)
 	busy := &fakeBusy{}
 	u := &updater{}
 	quick(t, busy, u)

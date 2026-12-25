@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -13,6 +12,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/agentenv"
+	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 func isolateRefreshes(t *testing.T) {
@@ -40,6 +41,11 @@ func isolateRefreshes(t *testing.T) {
 		lastQuotas.Lock()
 		lastQuotas.m, lastQuotas.loaded = nil, false
 		lastQuotas.Unlock()
+		loginUsageCache.Lock()
+		loginUsageCache.m, loginUsageCache.pending = nil, nil
+		loginUsageCache.Unlock()
+		ForgetKeptCardsForTest()
+		plugin.ForgetLoads()
 	}
 	reset()
 	t.Cleanup(reset)
@@ -212,10 +218,10 @@ func TestRefreshUsageKeepsNewerSubscription(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("late error=%t", refused), func(t *testing.T) {
 			isolateRefreshes(t)
-			home := signIn(t)
-			if err := os.RemoveAll(filepath.Join(home, ".config", "github-copilot")); err != nil {
-				t.Fatal(err)
-			}
+			bun := testenv.Bun(t)
+			claudeHome(t)
+			t.Setenv("MAGPIE_BUN", bun)
+			t.Cleanup(plugin.Settle)
 			arrived, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			var mu sync.Mutex
@@ -238,18 +244,30 @@ func TestRefreshUsageKeepsNewerSubscription(t *testing.T) {
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
-				fmt.Fprintf(w, `{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":%d,"limit_window_seconds":18000}}}`, value)
+				fmt.Fprintf(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":%d,"span":18000}]}`, value)
 			}))
 			t.Cleanup(srv.Close)
-			old := CodexBase
-			CodexBase = srv.URL + "/backend-api/codex"
-			t.Cleanup(func() { CodexBase = old })
+			t.Setenv("FAKE_USAGE", srv.URL)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+			if _, err := plugin.Add(ctx, abs); err != nil {
+				t.Fatal(err)
+			}
+			key, err := plugin.Import(ctx, "fakeco", map[string]any{
+				"type": "oauth", "refresh": "r-ok", "access": "a", "expires": 9e15, "accountId": "me@example.com",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			saveLogins(t, savedLogin{Agent: "plugin:fakeco", User: "me@example.com", Home: key, On: true})
+			if _, err := plugin.Providers(ctx); err != nil {
+				t.Fatal(err)
+			}
 			c := &subscriptionUsageCache
 			c.Lock()
-			c.data = []SubscriptionQuota{{Provider: "codex", User: "me@example.com", Windows: []QuotaWindow{{Used: 10}}}}
+			c.data = []SubscriptionQuota{{Provider: "fakeco", Name: "FakeCo", User: "me@example.com", Windows: []QuotaWindow{{Used: 10}}}}
 			c.Unlock()
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
 			SubscriptionUsage(ctx)
 			c.Lock()
 			done := c.pending
@@ -259,11 +277,11 @@ func TestRefreshUsageKeepsNewerSubscription(t *testing.T) {
 				<-done
 			})
 			waitRefresh(t, arrived)
-			RefreshUsage(ctx, "codex", "me@example.com")
+			RefreshUsage(ctx, "fakeco", "me@example.com")
 			once.Do(func() { close(release) })
 			waitRefresh(t, done)
 			got := SubscriptionUsage(ctx)
-			if len(got) != 1 || got[0].Error != "" || len(got[0].Windows) != 1 || got[0].Windows[0].Used != 80 {
+			if len(got) != 1 || got[0].Error != "" || got[0].Provider != "fakeco" || len(got[0].Windows) != 1 || got[0].Windows[0].Used != 80 {
 				t.Fatalf("after late subscription response: %+v, want 80%%", got)
 			}
 			lastQuotas.Lock()
@@ -273,7 +291,7 @@ func TestRefreshUsageKeepsNewerSubscription(t *testing.T) {
 			c.at, c.asked = time.Time{}, true
 			c.Unlock()
 			got = SubscriptionUsage(ctx)
-			if len(got) != 1 || got[0].Error != "" || len(got[0].Windows) != 1 || got[0].Windows[0].Used != 80 || got[0].AsOf == nil {
+			if len(got) != 1 || got[0].Error != "" || got[0].Provider != "fakeco" || len(got[0].Windows) != 1 || got[0].Windows[0].Used != 80 || got[0].AsOf == nil {
 				t.Fatalf("subscription fallback: %+v, want saved 80%%", got)
 			}
 		})

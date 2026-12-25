@@ -300,13 +300,11 @@ func TestAntigravityAnswersHermesAndCodexByDefault(t *testing.T) {
 	if sent != strings.Replace(strings.Replace(hermesOldSystem, "created by", "built by", 1), "You are Hermes", "You're Hermes", 1) {
 		t.Fatalf("Hermes' prompt went as %q", sent)
 	}
-	for _, search := range []bool{false, true} {
-		if code, out := codexAGPost(s, codexAGTurn(true, search)); code != 200 || !strings.Contains(out, "from google") {
-			t.Fatalf("Codex's switched thread (search=%v): %d %s", search, code, out)
-		}
-		if !strings.Contains(sent, "You are Codex, an agent built on GPT-5.") || antigravityTurnsAway(sent) {
-			t.Fatalf("Codex's prompt went as %q", sent)
-		}
+	if code, out := codexAGPost(s, codexAGTurn(true)); code != 200 || !strings.Contains(out, "from google") {
+		t.Fatalf("Codex's switched thread: %d %s", code, out)
+	}
+	if !strings.Contains(sent, "You are Codex, an agent built on GPT-5.") || antigravityTurnsAway(sent) {
+		t.Fatalf("Codex's prompt went as %q", sent)
 	}
 
 	p, err := provider.Find("antigravity")
@@ -327,7 +325,7 @@ func TestAntigravityAnswersHermesAndCodexByDefault(t *testing.T) {
 	if hint, _ := json.Marshal(antigravityHermesHint); code != http.StatusBadRequest || !strings.Contains(out, strings.Trim(string(hint), `"`)) {
 		t.Fatalf("Hermes, as written: %d %s", code, out)
 	}
-	code, out = codexAGPost(s, codexAGTurn(true, false))
+	code, out = codexAGPost(s, codexAGTurn(true))
 	if !strings.Contains(sent, codexGPT5System) {
 		t.Fatalf("sent as written, Codex's prompt went as %q", sent)
 	}

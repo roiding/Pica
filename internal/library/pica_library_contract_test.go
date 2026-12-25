@@ -285,7 +285,6 @@ func TestWSLTargets(t *testing.T) {
 		wslCodex:  {".codex/AGENTS.md", ".codex/config.toml", ".codex/skills"},
 		wslClaude: {".claude/CLAUDE.md", ".claude.json", ".claude/skills"},
 		wslPi:     {".pi/agent/AGENTS.md", ".pi/agent/mcp.json", ".pi/agent/skills"},
-		wslOmO:    {".omo/agent/AGENTS.md", ".omo/agent/mcp.json", ".omo/agent/skills"},
 	}
 	for id, w := range want {
 		tg := targetByID(id)
@@ -319,15 +318,12 @@ func TestWSLTargets(t *testing.T) {
 func TestWSLServers(t *testing.T) {
 	h := wslSandbox(t)
 	ok(t)(SaveServer("", Server{Name: "fetch", Transport: "stdio", Command: "uvx", Args: []string{"mcp-server-fetch"},
-		Agents: []string{"codex", wslCodex, wslClaude, wslOmO}}))
+		Agents: []string{"codex", wslCodex, wslClaude}}))
 	if s := read(t, filepath.Join(h, ".codex/config.toml")); !strings.Contains(s, "[mcp_servers.fetch]") || !strings.Contains(s, `command = "uvx"`) || !strings.Contains(s, `model = "gpt-5.5"`) {
 		t.Errorf("codex@wsl config.toml:\n%s", s)
 	}
 	if s := read(t, filepath.Join(h, ".claude.json")); !strings.Contains(s, `"fetch"`) || !strings.Contains(s, `"uvx"`) {
 		t.Errorf("claude@wsl .claude.json:\n%s", s)
-	}
-	if s := read(t, filepath.Join(h, ".omo/agent/mcp.json")); !strings.Contains(s, `"fetch"`) {
-		t.Errorf("omo@wsl mcp.json:\n%s", s)
 	}
 	res, err := SaveServer("", Server{Name: "win", Transport: "stdio", Command: `C:\Program Files\nodejs\npx.cmd`, Args: []string{"x"},
 		Agents: []string{"codex", wslCodex}})

@@ -130,9 +130,10 @@ func sentTools(t *testing.T, b []byte) (tools, additional []string, choice any, 
 // sees it. A conversation that searched the web failed so every time; one
 // that didn't was answered.
 func TestSearchedConversationCompactsOnAnAccount(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	got := protectedSearch(t)
-	code, body := post(t, "/v1/responses", `{"model":"codex/gpt-6-astra","stream":true,"store":false,"tools":[],"tool_choice":"auto","parallel_tool_calls":false,"input":[`+
+	installAccountPool(t, provider.CodexBase, "me@example.com")
+	code, body := post(t, "/v1/responses", `{"model":"pool/gpt-6-astra","stream":true,"store":false,"tools":[],"tool_choice":"auto","parallel_tool_calls":false,"input":[`+
 		searchedHistory+`,{"type":"message","role":"user","content":[{"type":"input_text","text":"You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary for another LLM that will resume the task."}]}]}`)
 	if code != 200 || strings.Contains(body, "response protection") || !strings.Contains(body, "response.completed") {
 		t.Fatalf("status %d: %s", code, body)
@@ -150,9 +151,10 @@ func TestSearchedConversationCompactsOnAnAccount(t *testing.T) {
 // the backend writes the summary from the history as it came, once,
 // rather than refusing it and leaving magpie to ask again as text.
 func TestSearchedConversationCompactionTrigger(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	got := protectedSearch(t)
-	code, body := codexPost(t, `{"model":"codex/gpt-6.1-sol","stream":true,"store":false,"tools":[],"input":[`+searchedHistory+`,{"type":"compaction_trigger"}]}`)
+	installAccountPool(t, provider.CodexBase, "me@example.com")
+	code, body := post(t, "/v1/responses", `{"model":"pool/gpt-6.1-sol","stream":true,"store":false,"tools":[],"input":[`+searchedHistory+`,{"type":"compaction_trigger"}]}`)
 	if code != 200 || !strings.Contains(body, `"type":"compaction"`) {
 		t.Fatalf("status %d: %s", code, body)
 	}
@@ -168,9 +170,10 @@ func TestSearchedConversationCompactionTrigger(t *testing.T) {
 // A turn with Codex's function tools but not web search (search turned
 // off since the conversation searched) keeps its tools callable as asked.
 func TestSearchedConversationFunctionTools(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	got := protectedSearch(t)
-	code, body := post(t, "/v1/responses", `{"model":"codex/gpt-6.1-sol","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}}],"tool_choice":"auto","input":[`+searchedHistory+`]}`)
+	installAccountPool(t, provider.CodexBase, "me@example.com")
+	code, body := post(t, "/v1/responses", `{"model":"pool/gpt-6.1-sol","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}}],"tool_choice":"auto","input":[`+searchedHistory+`]}`)
 	if code != 200 || strings.Contains(body, "response protection") {
 		t.Fatalf("status %d: %s", code, body)
 	}
@@ -223,7 +226,7 @@ const webRunTool = `{"type":"namespace","name":"web","description":"Tools in the
 // goes as Codex sent it, on Codex's own sign-in and on a ChatGPT account in
 // Pica, Lite or not; Pica does not execute web.run as a gateway side call.
 func TestSearchedConversationUnderWebRun(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	got := protectedSearch(t)
 	lite := `{"model":"gpt-6.1-sol","stream":true,"store":false,"parallel_tool_calls":false,"reasoning":{"effort":"medium","context":"all_turns"},"input":[{"type":"additional_tools","role":"developer","tools":[` + webRunTool + `]},` + searchedHistory + `]}`
 	rec := httptest.NewRecorder()
@@ -239,9 +242,10 @@ func TestSearchedConversationUnderWebRun(t *testing.T) {
 		t.Errorf("Lite on Codex's sign-in relayed changed:\n%s\n%s", lite, sent)
 	}
 
+	installAccountPool(t, provider.CodexBase, "me@example.com")
 	for _, in := range []string{
-		`{"model":"codex/gpt-6.1-sol","stream":true,"reasoning":{"effort":"medium","context":"all_turns"},"input":[{"type":"additional_tools","role":"developer","tools":[` + webRunTool + `]},` + searchedHistory + `]}`,
-		`{"model":"codex/gpt-5.5","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}},` + webRunTool + `],"tool_choice":"auto","input":[` + searchedHistory + `]}`,
+		`{"model":"pool/gpt-6.1-sol","stream":true,"reasoning":{"effort":"medium","context":"all_turns"},"input":[{"type":"additional_tools","role":"developer","tools":[` + webRunTool + `]},` + searchedHistory + `]}`,
+		`{"model":"pool/gpt-5.5","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}},` + webRunTool + `],"tool_choice":"auto","input":[` + searchedHistory + `]}`,
 	} {
 		code, body := post(t, "/v1/responses", in)
 		if code != 200 || !strings.Contains(body, "response.completed") {

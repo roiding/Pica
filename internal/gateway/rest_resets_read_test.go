@@ -108,12 +108,8 @@ func restByRefusal(t *testing.T, id string, resets time.Time) {
 // was tried first in its group and refused again every few minutes, all
 // of them saying the same reset, with nothing gained by one.
 func TestReadingKeepsARefusalsRest(t *testing.T) {
-	codexSignedIn(t)
-	p, err := provider.Find("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := candidate{p: *p, model: "gpt-6.1-sol"}.restKey()
+	fresh(t)
+	id := "codex@me@example.com"
 	resets := time.Now().Add(92 * time.Minute).Truncate(time.Second)
 	var used atomic.Int64 // read by the reading's goroutine
 	used.Store(100)

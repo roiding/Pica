@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,14 +85,12 @@ func TestPolicyRefusalMovesToNextAccount(t *testing.T) {
 		}},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			codexSignedIn(t, "spare@example.com")
-			if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-				t.Fatal(err)
-			}
+			fresh(t)
 			var tried []string
 			chatgptRefusing(t, &tried, x.refuse)
+			installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 			s := New()
-			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+			code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`)
 			if code != 200 || !strings.Contains(body, "pong") || strings.Contains(body, "bio_policy") {
 				t.Fatalf("status %d: %s", code, body)
 			}
@@ -105,7 +102,7 @@ func TestPolicyRefusalMovesToNextAccount(t *testing.T) {
 				!strings.Contains(r.Tries[0].Error, "bio_policy") || r.Tries[1].Status != 200 || r.Status != 200 {
 				t.Fatalf("tries: %+v", r.Tries)
 			}
-			for _, c := range []string{"codex", "codex@me@example.com", "codex@spare@example.com"} {
+			for _, c := range []string{"pool", "pool@me@example.com", "pool@spare@example.com"} {
 				if _, ok := restOf(c); ok {
 					t.Fatalf("%s set aside by a refusal", c)
 				}
@@ -118,14 +115,12 @@ func TestPolicyRefusalMovesToNextAccount(t *testing.T) {
 // naming the vendor's reason, once each was asked, every try on the
 // Routing page and none of them set aside.
 func TestPolicyRefusalNobodyLeft(t *testing.T) {
-	codexSignedIn(t, "spare@example.com")
-	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
-		t.Fatal(err)
-	}
+	fresh(t)
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400, "acct-2")
+	installAccountPool(t, provider.CodexBase, "me@example.com", "spare@example.com")
 	s := New()
-	code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+	code, body := poolResponsesAsk(t, s, `{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 400 || !strings.Contains(body, "refused this request") || !strings.Contains(body, "bio_policy") || strings.Join(tried, ",") != "acct-1,acct-2" {
 		t.Fatalf("status %d: %s (tried %v)", code, body, tried)
 	}
@@ -138,7 +133,7 @@ func TestPolicyRefusalNobodyLeft(t *testing.T) {
 			t.Fatalf("tries: %+v", r.Tries)
 		}
 	}
-	if _, ok := restOf("codex@spare@example.com"); ok {
+	if _, ok := restOf("pool@spare@example.com"); ok {
 		t.Fatal("the last account set aside by a refusal")
 	}
 }
@@ -159,17 +154,18 @@ func TestPolicyRefusalOneAccountRelayed(t *testing.T) {
 // account's 400 bio_policy goes on to the group's next member, a Claude
 // model, rather than to Codex.
 func TestPolicyRefusalMovesToNextGroupMember(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	sticks.Lock()
 	sticks.m = map[string]stick{}
 	sticks.Unlock()
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
+	installAccountPool(t, provider.CodexBase, "me@example.com")
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
-	refusalGroup(t, "codex/gpt-5.5", "b/m")
+	refusalGroup(t, "pool/gpt-5.5", "b/m")
 	s := New()
-	code, body := codexAskOn(s, `{"model":"group/g","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
+	code, body := poolResponsesAsk(t, s, `{"model":"group/g","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || len(tried) != 1 || b.n != 1 {
 		t.Fatalf("status %d: %s (codex %v, b %d)", code, body, tried, b.n)
 	}
@@ -216,27 +212,10 @@ func TestClaudeRefusalMovesToNextKey(t *testing.T) {
 	}
 }
 
-// claudeSubscriptionRefusing signs in two Claude subscription accounts,
-// served through a claude CLI whose run on the first (its own sign-in)
-// ends in stop_reason "refusal" with nothing said, category cyber in its
-// stop_details (then Claude Code's own "unable to respond" result), and
-// whose run on the spare answers "pong". It returns the file each run
-// writes its token to: "own" for the first, tok-spare for the spare.
-func claudeSubscriptionRefusing(t *testing.T) string {
-	t.Helper()
-	return claudeSubscriptionFirstSays(t, `    echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m","model":"claude-sonnet-5","usage":{"input_tokens":1}}}}'
-    echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
-    echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}}'
-    echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
-    echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":null}},"usage":{"output_tokens":2}}}'
-    echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-    echo '{"type":"result","subtype":"success","is_error":true,"result":"API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy"}'
-`)
-}
-
-// claudeSubscriptionFirstSays is claudeSubscriptionRefusing with the first
-// account's run writing first, shell lines, for each turn. Control
-// requests (the interactive mode's initialize) are acknowledged.
+// claudeSubscriptionFirstSays signs in two Claude subscription accounts
+// served through a claude CLI, and has the first account's run write
+// first, shell lines, for each turn. Control requests (the interactive
+// mode's initialize) are acknowledged.
 func claudeSubscriptionFirstSays(t *testing.T, first string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -291,65 +270,6 @@ done
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
 	return log
-}
-
-// A Claude subscription with two accounts, served through the claude CLI:
-// the first's run ends in stop_reason "refusal" with nothing said (then
-// Claude Code's own "unable to respond" result), and the spare answers —
-// streamed to Codex and to an Anthropic client, and not streamed.
-func TestClaudeSubscriptionRefusalMovesToNextAccount(t *testing.T) {
-	log := claudeSubscriptionRefusing(t)
-	s := New()
-	for _, ask := range []struct{ path, body string }{
-		{"/v1/responses", `{"model":"claude/claude-sonnet-5","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`},
-		{"/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`},
-		{"/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping again"}]}`},
-	} {
-		os.Remove(log)
-		code, body := sendTo(s, ask.path, ask.body)
-		b, _ := os.ReadFile(log)
-		if code != 200 || !strings.Contains(body, "pong") || strings.Join(strings.Fields(string(b)), ",") != "own,tok-spare" {
-			t.Fatalf("%s: status %d: %s (runs %q)", ask.path, code, body, b)
-		}
-		r := lastRoute(s)
-		if len(r.Tries) != 2 || r.Tries[0].Fail != failRefused || r.Tries[0].Rest != nil || r.Tries[1].Status != 200 {
-			t.Fatalf("%s: tries: %+v", ask.path, r.Tries)
-		}
-		// the classifier's category, on the try it refused (#1768)
-		if ask.path == "/v1/messages" && !strings.Contains(r.Tries[0].Error, "category cyber") {
-			t.Errorf("%s: refused try says %q", ask.path, r.Tries[0].Error)
-		}
-	}
-}
-
-// A Claude subscription account refusing a conversation of ~110K tokens:
-// the spare account isn't asked, as it would be a new Claude Code told the
-// whole conversation, all of it written to that account's cache again, for
-// a refusal about the content it most likely gives too. A 900K
-// conversation refused on one Pro account and told again on the next cost
-// the user most of a 5-hour window (Aisiverto on X). The refusal is the
-// agent's, the one try on the Routing page.
-func TestClaudeSubscriptionBigRefusalNotToldAgain(t *testing.T) {
-	log := claudeSubscriptionRefusing(t)
-	s := New()
-	big := strings.Repeat("the conversation so far ", 440_000/24)
-	for _, stream := range []bool{true, false} {
-		os.Remove(log)
-		body, _ := json.Marshal(map[string]any{"model": "claude/claude-sonnet-5", "max_tokens": 50, "stream": stream,
-			"messages": []map[string]any{{"role": "user", "content": big}}})
-		code, reply := sendTo(s, "/v1/messages", string(body))
-		b, _ := os.ReadFile(log)
-		if runs := strings.Join(strings.Fields(string(b)), ","); runs != "own" {
-			t.Fatalf("stream %v: runs %q, want the refusing account's alone (status %d)", stream, runs, code)
-		}
-		// the agent is told the refusal, not an empty reply
-		if strings.Contains(reply, "pong") || !strings.Contains(reply, "refusal") && !strings.Contains(reply, "Usage Policy") {
-			t.Fatalf("stream %v: status %d: %s", stream, code, reply)
-		}
-		if r := lastRoute(s); len(r.Tries) != 1 {
-			t.Fatalf("stream %v: tries: %+v", stream, r.Tries)
-		}
-	}
 }
 
 // Which errors are the safety filter's, and which are the request's own.

@@ -82,18 +82,3 @@ func TestCodexLoginUntil(t *testing.T) {
 		t.Fatalf("the list the GUI reads has no until: %s", b)
 	}
 }
-
-// A ChatGPT API account's row says it too, from its own sign-in's tokens.
-func TestSIWCLoginUntil(t *testing.T) {
-	signIn(t)
-	c := siwcCreds{ClientID: "c", HostID: "h", Email: "api@example.com", Access: "a", Refresh: "r", Expires: time.Now().Add(time.Hour),
-		IDToken: claimsToken(`{"email":"api@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus","chatgpt_subscription_active_until":"2099-11-19T16:12:01+00:00"}}`)}
-	auth, _ := json.Marshal(c)
-	if err := writeLogins([]savedLogin{{Agent: ChatGPTAPIID, User: "api@example.com", Auth: auth}}); err != nil {
-		t.Fatal(err)
-	}
-	ls := Logins(ChatGPTAPIID)
-	if len(ls) != 1 || ls[0].Until == nil || !ls[0].Until.Equal(time.Date(2099, 11, 19, 16, 12, 1, 0, time.UTC)) {
-		t.Fatalf("ChatGPT API rows: %+v", ls)
-	}
-}

@@ -12,12 +12,9 @@ import (
 // where each keeps one called name.
 func ruleAgents(t *testing.T, h, name string) map[string]string {
 	t.Helper()
-	write(t, filepath.Join(h, ".cline/data/globalState.json"), "")
-	holdCLI(t, h, "cline")
 	holdCLI(t, h, "kiro-cli")
 	return map[string]string{
 		"claude":   filepath.Join(h, ".claude/rules", name+".md"),
-		"cline":    filepath.Join(h, ".cline/rules", name+".md"),
 		"kiro-cli": filepath.Join(h, ".kiro/steering", name+".md"),
 	}
 }
@@ -37,7 +34,7 @@ func ruleProblems(res *Result) map[string]string {
 func TestRulesEachAgentsFile(t *testing.T) {
 	h := sandbox(t)
 	files := ruleAgents(t, h, "style")
-	r := Rule{Name: "style", Body: "# Style\r\n\r\nTabs, not spaces.\n\n", Agents: []string{"claude", "cline", "kiro-cli"}}
+	r := Rule{Name: "style", Body: "# Style\r\n\r\nTabs, not spaces.\n\n", Agents: []string{"claude", "kiro-cli"}}
 	res, err := SaveRule("", r)
 	if err != nil {
 		t.Fatal(err)
@@ -54,18 +51,18 @@ func TestRulesEachAgentsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Rules) != 1 || len(v.Rules[0].Files) != 3 || len(v.Rules[0].Problems) != 0 {
+	if len(v.Rules) != 1 || len(v.Rules[0].Files) != 2 || len(v.Rules[0].Problems) != 0 {
 		t.Errorf("view: %+v", v.Rules)
 	}
 	var listed []string
 	for _, av := range v.RuleAgents {
 		listed = append(listed, av.ID)
-		if av.Paths != (av.ID != "cline") || av.No != "" || av.Dir != filepath.Dir(files[av.ID]) {
+		if !av.Paths || av.No != "" || av.Dir != filepath.Dir(files[av.ID]) {
 			t.Errorf("agent view %+v", av)
 		}
 	}
 	slices.Sort(listed)
-	if !slices.Equal(listed, []string{"claude", "cline", "kiro-cli"}) {
+	if !slices.Equal(listed, []string{"claude", "kiro-cli"}) {
 		t.Errorf("agents listed: %v", listed)
 	}
 
@@ -76,11 +73,7 @@ func TestRulesEachAgentsFile(t *testing.T) {
 		t.Errorf("claude's: %q", got)
 	}
 
-	// unticked: its file goes; renamed: the old name's go
-	ok(t)(RuleAgentsSet("style", []string{"claude", "kiro-cli"}))
-	if _, err := os.Stat(files["cline"]); !os.IsNotExist(err) {
-		t.Errorf("cline's file after untick: %v", err)
-	}
+	// renamed: the old name's go
 	r.Name, r.Agents = "tabs", []string{"claude", "kiro-cli"}
 	ok(t)(SaveRule("style", r))
 	if read(t, files["claude"]) != "" || read(t, files["kiro-cli"]) != "" {
@@ -108,13 +101,12 @@ func TestRulesEachAgentsFile(t *testing.T) {
 	}
 }
 
-// A rule kept to some files: Claude Code reads paths, Kiro CLI a
-// fileMatch inclusion; Cline, which reads every rule always, gets no file
-// and the page says why.
+// A rule kept to some files: Claude Code reads paths and Kiro CLI a
+// fileMatch inclusion.
 func TestRulesKeptToTheirPaths(t *testing.T) {
 	h := sandbox(t)
 	files := ruleAgents(t, h, "api")
-	r := Rule{Name: "api", Paths: []string{" src/api/**/*.ts \n\n*.md", "src/api/**/*.ts"}, Body: "Every endpoint validates its input.", Agents: []string{"claude", "cline", "kiro-cli"}}
+	r := Rule{Name: "api", Paths: []string{" src/api/**/*.ts \n\n*.md", "src/api/**/*.ts"}, Body: "Every endpoint validates its input.", Agents: []string{"claude", "kiro-cli"}}
 	res, err := SaveRule("", r)
 	if err != nil {
 		t.Fatal(err)
@@ -125,38 +117,26 @@ func TestRulesKeptToTheirPaths(t *testing.T) {
 	if got := read(t, files["kiro-cli"]); got != "---\ninclusion: fileMatch\nfileMatchPattern: [\"src/api/**/*.ts\", \"*.md\"]\n---\n\nEvery endpoint validates its input.\n" {
 		t.Errorf("kiro's: %q", got)
 	}
-	if _, err := os.Stat(files["cline"]); !os.IsNotExist(err) {
-		t.Errorf("cline was given a rule it would read always: %v", err)
-	}
-	if p := ruleProblems(res); len(p) != 1 || !strings.Contains(p["cline"], "every conversation") {
+	if p := ruleProblems(res); len(p) != 0 {
 		t.Errorf("problems: %+v", p)
 	}
 	v, err := Read(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(v.Rules[0].Paths, []string{"src/api/**/*.ts", "*.md"}) || !strings.Contains(v.Rules[0].Problems["cline"], "every conversation") {
+	if !slices.Equal(v.Rules[0].Paths, []string{"src/api/**/*.ts", "*.md"}) || len(v.Rules[0].Problems) != 0 {
 		t.Errorf("view: %+v", v.Rules[0])
 	}
-	// no paths any more: Cline gets it, and the problem is gone
+	// no paths any more: both get the plain Markdown rule
 	r.Paths = nil
-	res, err = SaveRule("api", r)
+	_, err = SaveRule("api", r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := ruleProblems(res); len(p) != 0 {
-		t.Errorf("problems: %+v", p)
-	}
-	if got := read(t, files["cline"]); got != "Every endpoint validates its input.\n" {
-		t.Errorf("cline's: %q", got)
-	}
-	// paths again: magpie's Cline file goes, for it would say the wrong thing
-	r.Paths = []string{"*.go"}
-	if _, err := SaveRule("api", r); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(files["cline"]); !os.IsNotExist(err) {
-		t.Errorf("cline's stale file stayed: %v", err)
+	for id, f := range files {
+		if got := read(t, f); got != "Every endpoint validates its input.\n" {
+			t.Errorf("%s's: %q", id, got)
+		}
 	}
 }
 
@@ -169,7 +149,7 @@ func TestRulesLeaveTheUsersFiles(t *testing.T) {
 	files := ruleAgents(t, h, "style")
 	mine := "My own style.\n"
 	write(t, files["claude"], mine)
-	r := Rule{Name: "style", Body: "Tabs.", Agents: []string{"claude", "cline"}}
+	r := Rule{Name: "style", Body: "Tabs.", Agents: []string{"claude", "kiro-cli"}}
 	res, err := SaveRule("", r)
 	if err != nil {
 		t.Fatal(err)
@@ -180,23 +160,23 @@ func TestRulesLeaveTheUsersFiles(t *testing.T) {
 	if read(t, files["claude"]) != mine {
 		t.Fatal("the user's own file was written over")
 	}
-	edited := read(t, files["cline"]) + "And no trailing spaces.\n"
-	write(t, files["cline"], edited)
+	edited := read(t, files["kiro-cli"]) + "And no trailing spaces.\n"
+	write(t, files["kiro-cli"], edited)
 	r.Body = "Tabs, always."
 	res, err = SaveRule("style", r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read(t, files["cline"]) != edited {
+	if read(t, files["kiro-cli"]) != edited {
 		t.Error("the user's edit was written over")
 	}
-	if !strings.Contains(ruleProblems(res)["cline"], "of its own") {
+	if !strings.Contains(ruleProblems(res)["kiro-cli"], "of its own") {
 		t.Errorf("problems: %+v", res.Problems)
 	}
 	if _, err := RemoveRules([]string{"style"}); err != nil {
 		t.Fatal(err)
 	}
-	if read(t, files["cline"]) != edited || read(t, files["claude"]) != mine {
+	if read(t, files["kiro-cli"]) != edited || read(t, files["claude"]) != mine {
 		t.Error("removing took the user's files")
 	}
 	l, _ := load()

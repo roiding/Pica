@@ -251,19 +251,20 @@ func TestRateLimitedCodexAccountsHeldUntilTheirReset(t *testing.T) {
 	for _, x := range cases {
 		for _, spares := range [][]string{nil, {"spare@example.com"}} {
 			t.Run(x.name+"/"+strconv.Itoa(len(spares)+1)+" accounts", func(t *testing.T) {
-				codexSignedIn(t, spares...)
+				fresh(t)
 				up := &limitedUp{refuse: x.refuse}
 				srv := httptest.NewServer(up)
 				t.Cleanup(srv.Close)
 				was := provider.CodexBase
 				provider.CodexBase = srv.URL + "/backend-api/codex"
 				t.Cleanup(func() { provider.CodexBase = was })
+				installAccountPool(t, provider.CodexBase, append([]string{"me@example.com"}, spares...)...)
 				s := New()
 				ask := func() *httptest.ResponseRecorder {
 					rec := httptest.NewRecorder()
-					req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(oneAccountTurn))
-					req.Header.Set("Authorization", "Bearer chatgpt-token")
-					req.Header.Set("chatgpt-account-id", "acct-1")
+					req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"pool/gpt-5.5","stream":true,"input":"ping"}`))
+					req.RemoteAddr = "127.0.0.1:5000"
+					req.Header.Set("Authorization", "Bearer magpie")
 					s.Handler().ServeHTTP(rec, req)
 					return rec
 				}

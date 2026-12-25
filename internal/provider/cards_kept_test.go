@@ -3,10 +3,16 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // cardOf is the card cs has of provider and user, nil when none.
@@ -22,18 +28,33 @@ func cardOf(cs []SubscriptionQuota, provider, user string) *SubscriptionQuota {
 // A plugin usage reading is shared with the peer card, and the same
 // reading is available with its timestamp after a restart (#1313).
 func TestCachedCardsTellBackgroundReadings(t *testing.T) {
-	const id = "cards-bg"
-	cardFixture(t, id, "Cards Background", "me@example.com")
+	bun := testenv.Bun(t)
+	claudeHome(t)
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
 	var asked atomic.Int32
-	t.Cleanup(func() { LoginUsageVia(nil) })
-	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
-		if agent != "plugin:"+id {
-			t.Errorf("the background read asked %q, want %q", agent, "plugin:"+id)
-			return map[string]SubscriptionQuota{}
-		}
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
-		return map[string]SubscriptionQuota{"me@example.com": cardQuota(id, 37)}
+		w.Write([]byte(`{"plan":"Fake Pro","windows":[{"name":"5 hours","used":37,"span":18000}]}`))
+	}))
+	defer vendor.Close()
+	t.Setenv("FAKE_USAGE", vendor.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	key, err := plugin.Import(ctx, "fakeco", map[string]any{
+		"type": "oauth", "refresh": "r-ok", "access": "a", "expires": 9e15, "accountId": "me@example.com",
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveLogins(t, savedLogin{Agent: "plugin:fakeco", User: "me@example.com", Home: key, On: true, Auth: []byte(`{"refresh":"r-ok","access":"a","expires":9e15,"accountId":"me@example.com"}`)})
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
 	forget := func() {
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
@@ -46,18 +67,18 @@ func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 	forget()
 	t.Cleanup(forget)
 
-	if q := cardOf(CachedCards(time.Now()), id, "me@example.com"); q != nil {
+	if q := cardOf(CachedCards(time.Now()), "fakeco", "me@example.com"); q != nil {
 		t.Fatalf("a card before anything was read: %+v", q)
 	}
-	LoginUsage(context.Background(), "plugin:"+id)
+	LoginUsage(ctx, "fakeco")
 	used := func(q *SubscriptionQuota) float64 {
 		if q == nil || len(q.Windows) == 0 {
 			return -1
 		}
 		return q.Windows[0].Used
 	}
-	q := cardOf(CachedCards(time.Now()), id, "me@example.com")
-	if used(q) != 37 || q.Name != "Cards Background" || q.Kind != "subscription" || q.AsOf != nil || q.Error != "" {
+	q := cardOf(CachedCards(time.Now()), "fakeco", "me@example.com")
+	if used(q) != 37 || q.Name != "FakeCo" || q.Kind != "subscription" || q.AsOf != nil || q.Error != "" {
 		t.Fatalf("after the background read: %+v", q)
 	}
 	// restarted: nothing read yet, the reading kept on disk, dated
@@ -65,8 +86,8 @@ func TestCachedCardsTellBackgroundReadings(t *testing.T) {
 	loginUsageCache.m = nil
 	loginUsageCache.Unlock()
 	ForgetKeptCardsForTest()
-	q = cardOf(CachedCards(time.Now()), id, "me@example.com")
-	if used(q) != 37 || q.AsOf == nil || q.Name != "Cards Background" {
+	q = cardOf(CachedCards(time.Now()), "fakeco", "me@example.com")
+	if used(q) != 37 || q.AsOf == nil || q.Name != "FakeCo" {
 		t.Fatalf("after a restart: %+v", q)
 	}
 	if n := asked.Load(); n != 1 {
@@ -122,14 +143,6 @@ func cardFixture(t *testing.T, id, name, user string) {
 	}
 	forget()
 	t.Cleanup(forget)
-}
-
-func cardQuota(agent string, used float64) SubscriptionQuota {
-	reset := time.Now().Add(time.Hour)
-	return SubscriptionQuota{Provider: agent, User: "me@example.com", Windows: []QuotaWindow{
-		{Name: "5 hours", Used: used, Span: 5 * time.Hour, ResetsAt: &reset},
-		{Name: "Weekly", Used: used / 3, Span: 7 * 24 * time.Hour, ResetsAt: &reset},
-	}}
 }
 
 // Two keys of one provider given the same name are two cards: each is

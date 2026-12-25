@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -18,13 +17,7 @@ import (
 // the routing trace says it went past its cap. Before, the cap held the
 // check too and it went to the spare.
 func TestAccountCapLeavesTheAutoModeCheck(t *testing.T) {
-	answer := `    echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m","model":"claude-sonnet-5","usage":{"input_tokens":1}}}}'
-    echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"pong"}}}'
-    echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}}'
-    echo '{"type":"stream_event","event":{"type":"message_stop"}}'
-    echo '{"type":"result","subtype":"success","is_error":false,"result":"pong"}'
-`
-	log := claudeSubscriptionFirstSays(t, answer)
+	b := poolBackend(t, "spare@example.com")
 	// package agent lists the agents (usage.Agents), and isn't linked here
 	was := usage.PluginAgents
 	usage.PluginAgents = func() []usage.Known {
@@ -32,32 +25,29 @@ func TestAccountCapLeavesTheAutoModeCheck(t *testing.T) {
 	}
 	t.Cleanup(func() { usage.PluginAgents = was })
 	capUsage(t, map[string]float64{"me@example.com": 75, "spare@example.com": 20})
-	if err := provider.SetRouting("claude", provider.Ordered); err != nil {
+	if err := provider.SetRouting("pool", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAccountCap("claude", "me@example.com", 70); err != nil {
+	if err := provider.SetAccountCap("pool", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(body string) (Route, string) {
 		t.Helper()
-		os.Remove(log)
 		s := New()
-		t.Cleanup(s.subscription.abortAll)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("User-Agent", "claude-cli/2.1.316 (external, cli)")
 		req.Header.Set("anthropic-version", "2023-06-01")
 		s.Handler().ServeHTTP(rec, req)
-		b, _ := os.ReadFile(log)
-		runs := strings.Join(strings.Fields(string(b)), ",")
+		tried, _ := b.seen()
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
-			t.Fatalf("status %d: %.400s (runs %q)", rec.Code, rec.Body.String(), runs)
+			t.Fatalf("status %d: %.400s (tried %q)", rec.Code, rec.Body.String(), tried)
 		}
-		return lastRoute(s), runs
+		return lastRoute(s), tried
 	}
 
-	r, runs := ask(`{"model":"claude/claude-sonnet-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`)
-	if runs != "tok-spare" {
+	r, runs := ask(`{"model":"pool/gpt-5.5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`)
+	if runs != "acct-2" {
 		t.Fatalf("main request ran on %q, want the spare: the cap holds it", runs)
 	}
 	capped := false
@@ -68,9 +58,9 @@ func TestAccountCapLeavesTheAutoModeCheck(t *testing.T) {
 		t.Fatalf("main request: the capped account not left out at its cap: %+v", r.Left)
 	}
 
-	r, runs = ask(autoModeAsk("claude/claude-sonnet-5"))
-	if runs != "own" {
-		t.Fatalf("auto mode check ran on %q, want the capped account (own): a cap doesn't hold it", runs)
+	r, runs = ask(autoModeAsk("pool/gpt-5.5"))
+	if runs != "acct-1" {
+		t.Fatalf("auto mode check ran on %q, want the capped account (acct-1): a cap doesn't hold it", runs)
 	}
 	if len(r.Order) == 0 || r.Order[0].Who != "me@example.com" || !r.Order[0].PastCap {
 		t.Fatalf("auto mode check: the capped account not first and told past its cap: %+v", r.Order)

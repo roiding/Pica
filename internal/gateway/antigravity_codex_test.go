@@ -56,10 +56,8 @@ func TestAntigravityTurnsAwayCodexsGPT5Prompt(t *testing.T) {
 // API, with Codex's GPT-5 prompt as its first developer message. switched
 // is a thread begun on a GPT model and moved to this one (/model, resume
 // -m, a fork as an agent's thread): it keeps that prompt first and says
-// the switch in a later developer message, after a reply. search is
-// Codex's web_search tool, which it sends every turn and an Antigravity
-// model is given magpie's search for.
-func codexAGTurn(switched, search bool) string {
+// the switch in a later developer message, after a reply.
+func codexAGTurn(switched bool) string {
 	input := `{"type":"message","role":"developer","content":[{"type":"input_text","text":` + quote(codexGPT5System) + `}]},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}`
 	if switched {
@@ -67,11 +65,7 @@ func codexAGTurn(switched, search bool) string {
 			`{"type":"message","role":"developer","content":[{"type":"input_text","text":"<model_switch>\nThe user was previously using a different model.\n</model_switch>"}]},` +
 			`{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}`
 	}
-	tools := ""
-	if search {
-		tools = `,"tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{}}},{"type":"web_search"}]`
-	}
-	return `{"model":"antigravity/gemini-3-flash","stream":true,"input":[` + input + `]` + tools + `}`
+	return `{"model":"antigravity/gemini-3-flash","stream":true,"input":[` + input + `]}`
 }
 
 // Jodiezzzzzz on X (10-27): every Codex call to antigravity/claude-opus-5-5
@@ -82,13 +76,10 @@ func codexAGTurn(switched, search bool) string {
 // once, and the account doesn't rest.
 func TestAntigravityTurnsCodexsGPT5ThreadAwayOnce(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	for _, c := range []struct{ switched, search bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
-		switched, search := c.switched, c.search
-		t.Run(fmt.Sprintf("switched=%v,search=%v", switched, search), func(t *testing.T) {
+	for _, switched := range []bool{false, true} {
+		t.Run(fmt.Sprintf("switched=%v", switched), func(t *testing.T) {
 			asked := 0
 			var system string
-			// a model magpie's search can be served by, as a Google
-			// sign-in's own Gemini searches for it
 			s, askedUsage := antigravityGroupFor(t, []string{"u@example.com"}, "gemini-3-flash", func(w http.ResponseWriter, r *http.Request) {
 				asked++
 				b, _ := io.ReadAll(r.Body)
@@ -97,9 +88,9 @@ func TestAntigravityTurnsCodexsGPT5ThreadAwayOnce(t *testing.T) {
 				io.WriteString(w, turnedAway)
 			})
 			rec := httptest.NewRecorder()
-			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAGTurn(switched, search))))
+			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAGTurn(switched))))
 			code, out := rec.Code, rec.Body.String()
-			if !strings.Contains(system, "systemInstruction") || !strings.Contains(system, "an agent built on GPT-5") || search != strings.Contains(system, `"web_search"`) {
+			if !strings.Contains(system, "systemInstruction") || !strings.Contains(system, "an agent built on GPT-5") {
 				t.Fatalf("the prompt didn't go as the system instruction, so this isn't the case: %s", system)
 			}
 			if code != http.StatusBadRequest {

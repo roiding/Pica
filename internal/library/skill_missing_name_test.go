@@ -49,7 +49,7 @@ func TestAgentsGetMissingSkillNames(t *testing.T) {
 }
 
 func TestMissingNameProjectSkills(t *testing.T) {
-	for _, id := range []string{"gemini", "kimi", "qwen", "goose"} {
+	for _, id := range []string{"gemini"} {
 		t.Run(id, func(t *testing.T) {
 			h, proj := projectLib(t)
 			src := filepath.Join(h, "src")

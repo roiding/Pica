@@ -1,51 +1,32 @@
 package gateway
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/provider"
 )
 
-// Two Pi turns at once on one Codex (ChatGPT) sign-in are both out at the
+// Two turns at once on one Codex (ChatGPT) sign-in are both out at the
 // vendor at once: the second is not held in "routing" until the first has
 // been answered (tmr11235 on X, v0.1.3852).
-func TestPiTwoTurnsOnCodexAreOutTogether(t *testing.T) {
+func TestTwoTurnsOnCodexAreOutTogether(t *testing.T) {
 	for _, socket := range []bool{false, true} {
-		t.Run(fmt.Sprint("socket=", socket), func(t *testing.T) { piTwoTurns(t, socket) })
+		t.Run(fmt.Sprint("socket=", socket), func(t *testing.T) { twoTurnsOnCodex(t, socket) })
 	}
 }
 
-func piTwoTurns(t *testing.T, socket bool) {
+func twoTurnsOnCodex(t *testing.T, socket bool) {
 	if socket {
 		socketOn(t)
 	}
 	noRests() // a rest an earlier test left must not hold this account (#6717)
 	t.Cleanup(noRests)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	claims := func(m map[string]any) string {
-		b, _ := json.Marshal(m)
-		return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
-	}
-	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
-	auth := fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"refresh_token":"r","account_id":"acct-1"}}`,
-		claims(map[string]any{"email": "me@example.com"}), claims(map[string]any{"exp": time.Now().Add(time.Hour).Unix()}))
-	os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(auth), 0o600)
 
 	var out, peak atomic.Int32
 	release := make(chan struct{})
@@ -67,6 +48,10 @@ func piTwoTurns(t *testing.T, socket bool) {
 		}
 		out.Add(-1)
 	}
+	reply := sse(
+		`event: response.created`+"\n"+`data: {"type":"response.created","response":{"id":"r1","model":"gpt-6.1-sol"}}`,
+		`event: response.output_text.delta`+"\n"+`data: {"type":"response.output_text.delta","delta":"pong"}`,
+		`event: response.completed`+"\n"+`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`)
 	var h0 http.Handler
 	if socket {
 		f := &fakeSocketBackend{keep: false, frames: func(socketTurn) []string {
@@ -75,21 +60,19 @@ func piTwoTurns(t *testing.T, socket bool) {
 		}}
 		h0 = f
 	} else {
+		first := strings.SplitAfter(reply, "\n\n")[0]
 		h0 = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			io.Copy(io.Discard, r.Body)
 			w.Header()["Content-Type"] = nil
-			io.WriteString(w, strings.SplitAfter(piReply, "\n\n")[0])
+			io.WriteString(w, first)
 			w.(http.Flusher).Flush()
 			hold() // mid-reply: the first has begun answering
-			io.WriteString(w, strings.TrimPrefix(piReply, strings.SplitAfter(piReply, "\n\n")[0]))
+			io.WriteString(w, strings.TrimPrefix(reply, first))
 		})
 	}
-	up := httptest.NewServer(h0)
-	defer up.Close()
-	old := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	defer func() { provider.CodexBase = old }()
+	chatgpt(t, h0.ServeHTTP)
 
+	const body = `{"model":"gpt-6.1-sol","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"ping"}]}]}`
 	h := New().Handler()
 	var wg sync.WaitGroup
 	for i := 0; i < 2; i++ {
@@ -97,7 +80,10 @@ func piTwoTurns(t *testing.T, socket bool) {
 		go func() {
 			defer wg.Done()
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(piResponses, "codex/gpt-6.1-sol")))
+			req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer chatgpt-token")
+			req.Header.Set("chatgpt-account-id", "acct-1")
+			req.Header.Set("Accept", "text/event-stream")
 			h.ServeHTTP(rec, req)
 			if rec.Code != 200 {
 				t.Errorf("reply: %d %s", rec.Code, rec.Body.String())

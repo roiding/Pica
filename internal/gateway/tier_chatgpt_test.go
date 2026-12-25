@@ -22,15 +22,22 @@ import (
 // routed try and on Codex's own sign-in relayed, never as "default". The
 // events are jjt's real-priority.sse's, cut to the fields read.
 func TestChatGPTBackendTierUnknown(t *testing.T) {
-	proOut := false
-	tried := tierAccounts(t, &proOut, nil, func(string) (string, string) { return "auto", "default" })
-	to, _ := url.Parse(provider.CodexBase)
-	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
+	t.Setenv("FAKE_TIERS", "1")
+	pid := besideFake(t, "tiered", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, sse(
+			`data: {"type":"response.created","response":{"id":"r1","model":"fake-1","service_tier":"auto"}}`,
+			`data: {"type":"response.output_text.delta","delta":"pong"}`,
+			`data: {"type":"response.completed","response":{"id":"r1","service_tier":"default","usage":{"input_tokens":7,"output_tokens":1}}}`))
+	}))
+	// p.VendorHost() is the plugin's host ("tiered"); pointing CodexBase
+	// at the same host marks its "auto"/"default" as the ChatGPT backend's
+	// words (servedTierAt)
+	was := provider.CodexBase
+	provider.CodexBase = "https://tiered/backend-api/codex"
+	t.Cleanup(func() { provider.CodexBase = was })
 	s := New()
-	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
-		return http.DefaultTransport.RoundTrip(r)
-	})}
 	last := func() usage.Record {
 		t.Helper()
 		recs := usage.Load(time.Time{})
@@ -41,12 +48,11 @@ func TestChatGPTBackendTierUnknown(t *testing.T) {
 	}
 
 	for _, tier := range []string{"priority", ""} {
-		ask := `{"model":"codex/gpt-6-luna","input":"ping"}`
+		ask := `{"model":"` + pid + `/fake-1","input":"ping"}`
 		if tier != "" {
-			ask = `{"model":"codex/gpt-6-luna","input":"ping","service_tier":"` + tier + `"}`
+			ask = `{"model":"` + pid + `/fake-1","input":"ping","service_tier":"` + tier + `"}`
 		}
-		r := postFrom(t, s, "omp", "/v1/responses", ask)
-		tried()
+		r := postFrom(t, s, "pi", "/v1/responses", ask)
 		if sr := sessionRouteOf(r); sr.TierServed != "" || len(sr.Tries) == 0 || sr.Tries[len(sr.Tries)-1].TierServed != "" {
 			t.Errorf("%q route: %+v", tier, sr)
 		}
@@ -57,13 +63,21 @@ func TestChatGPTBackendTierUnknown(t *testing.T) {
 	}
 
 	// Codex's own sign-in, relayed as it sent it
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, sse(
+			`data: {"type":"response.created","response":{"id":"r1","model":"gpt-6-luna","service_tier":"auto"}}`,
+			`data: {"type":"response.completed","response":{"id":"r1","service_tier":"default","usage":{"input_tokens":9,"output_tokens":2}}}`))
+	}))
+	t.Cleanup(relay.Close)
+	provider.CodexBase = relay.URL + "/backend-api/codex"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"priority"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-plus")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")
 	s.Handler().ServeHTTP(rec, req)
-	tried()
 	if got := last(); rec.Code != 200 || got.TierSent != "priority" || got.TierServed != "" {
 		t.Errorf("codex relay: %d sent %q served %q", rec.Code, got.TierSent, got.TierServed)
 	}
@@ -109,7 +123,7 @@ func TestOpenAIAPITierKept(t *testing.T) {
 			ask["service_tier"] = c.asked
 		}
 		b, _ := json.Marshal(ask)
-		r := postFrom(t, s, "omp", "/v1/responses", string(b))
+		r := postFrom(t, s, "pi", "/v1/responses", string(b))
 		if sr := sessionRouteOf(r); sr.TierServed != c.want {
 			t.Errorf("%q route: %+v", c.asked, sr)
 		}

@@ -72,12 +72,13 @@ func TestSuspendedAccountsNotAskedWhileTheyRest(t *testing.T) {
 // ZCode's risk control, on a ChatGPT account): the lone account resting
 // as restricted is not asked by the next requests.
 func TestRestrictedLoneAccountNotAskedWhileItRests(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	var tried []string
 	chatgptRefusing(t, &tried, riskBlocked)
+	installAccountPool(t, provider.CodexBase, "me@example.com")
 	s := New()
 	for n := 1; n <= 3; n++ {
-		code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
+		code, body := postAs(t, s, "", `{"model":"pool/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 		if code != http.StatusForbidden || !strings.Contains(body, provider.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
 			t.Fatalf("request %d: %d %s; asked %v", n, code, body, tried)
 		}

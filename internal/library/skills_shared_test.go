@@ -1,20 +1,26 @@
 package library
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/yetone/magpie/internal/agent"
 )
 
-func setOmpVersion(t *testing.T, v string) {
+func plugSharedSkillsHolders(t *testing.T, h string, ids ...string) {
 	t.Helper()
-	was := ompVersion
-	ompVersion = func(*agent.Agent) string { return v }
-	t.Cleanup(func() { ompVersion = was })
+	var srcs []string
+	for _, id := range ids {
+		dir := "~/." + id
+		write(t, filepath.Join(h, "."+id, "client.json"), "{}")
+		srcs = append(srcs, fmt.Sprintf(`export const agent = {
+  id: %q, name: %q, dir: %q, config: %q, model: "model",
+  library: { skills: "~/.agents/skills" }
+};`, id, id, dir, dir+"/client.json"))
+	}
+	plugAgents(t, h, srcs...)
 }
 
 func alwaysOf(t *testing.T, name string) []string {
@@ -33,54 +39,33 @@ func alwaysOf(t *testing.T, name string) []string {
 }
 
 // usrname1833: Pi reads ~/.agents/skills itself, from 0.54.0 (its
-// CHANGELOG, package-manager.js userAgentsSkillsDir), omp from 11.0.0
-// (discovery/agents.ts) and OmO's senpi in every version on npm. A skill
-// kept there is theirs whatever is ticked (the lock), and no second link
-// is made in their own folders; an older or unknown one is as before.
+// CHANGELOG, package-manager.js userAgentsSkillsDir). A skill kept there
+// is Pi's whatever is ticked (the lock), and no second link is made in its
+// own folder; an older or unknown one is as before.
 func TestPiReadsSharedSkillsFromItsVersion(t *testing.T) {
 	h := sandbox(t)
-	os.RemoveAll(filepath.Join(h, ".config/goose"))
-	os.Remove(filepath.Join(h, "bin/goose"))
-	os.Remove(filepath.Join(h, "bin/goose.exe"))
-	write(t, filepath.Join(h, ".omp/agent/mcp.json"), "{}")
-	holdCLI(t, h, "omp")
-	write(t, filepath.Join(h, ".omo/agent/settings.json"), "{}")
-	holdCLI(t, h, "omo")
 	shared := filepath.Join(h, ".agents/skills")
 	skill(t, filepath.Join(shared, "orch"), "orch", "Orchestrate")
-	own := map[string]string{
-		"pi":  filepath.Join(h, ".pi/agent/skills/orch"),
-		"omp": filepath.Join(h, ".omp/agent/skills/orch"),
-		"omo": filepath.Join(h, ".omo/agent/skills/orch"),
-	}
+	own := filepath.Join(h, ".pi/agent/skills/orch")
 
 	setPiVersion(t, "0.53.0")
-	setOmpVersion(t, "10.6.2")
 	ok(t)(ImportSkill("orch"))
-	ok(t)(SkillAgents("orch", []string{"claude", "pi", "omp", "omo"}))
-	for _, id := range []string{"pi", "omp"} {
-		if !ours(own[id], "orch") {
-			t.Errorf("%s before it read ~/.agents/skills hasn't its own link", id)
-		}
-	}
-	if _, err := os.Lstat(own["omo"]); !os.IsNotExist(err) {
-		t.Errorf("omo reads ~/.agents/skills, yet got a second link: %v", err)
+	ok(t)(SkillAgents("orch", []string{"claude", "pi"}))
+	if !ours(own, "orch") {
+		t.Error("pi before it read ~/.agents/skills hasn't its own link")
 	}
 	a := alwaysOf(t, "orch")
-	if slices.Contains(a, "pi") || slices.Contains(a, "omp") || !slices.Contains(a, "omo") || !slices.Contains(a, "codex") {
+	if slices.Contains(a, "pi") || !slices.Contains(a, "codex") {
 		t.Errorf("always before: %v", a)
 	}
 
 	setPiVersion(t, "0.54.0")
-	setOmpVersion(t, "11.0.0")
 	ok(t)(Sync())
-	for _, id := range []string{"pi", "omp"} {
-		if _, err := os.Lstat(own[id]); !os.IsNotExist(err) {
-			t.Errorf("%s reads ~/.agents/skills now, yet keeps a second link: %v", id, err)
-		}
+	if _, err := os.Lstat(own); !os.IsNotExist(err) {
+		t.Errorf("pi reads ~/.agents/skills now, yet keeps a second link: %v", err)
 	}
 	a = alwaysOf(t, "orch")
-	for _, id := range []string{"pi", "omp", "omo", "codex"} {
+	for _, id := range []string{"pi", "codex"} {
 		if !slices.Contains(a, id) {
 			t.Errorf("%s isn't said to have it always: %v", id, a)
 		}
@@ -92,7 +77,7 @@ func TestPiReadsSharedSkillsFromItsVersion(t *testing.T) {
 	// a version not known is taken as an older one, as before
 	setPiVersion(t, "")
 	ok(t)(Sync())
-	if !ours(own["pi"], "orch") || slices.Contains(alwaysOf(t, "orch"), "pi") {
+	if !ours(own, "orch") || slices.Contains(alwaysOf(t, "orch"), "pi") {
 		t.Error("a pi of no known version isn't as before")
 	}
 }
@@ -233,19 +218,96 @@ func TestSkillsWhereShared(t *testing.T) {
 	}
 }
 
-// A skill ticked for Kimi Code, whose folder ~/.agents/skills is, and then
-// unticked for it stays there while the setting keeps it there.
-func TestSkillsWhereSharedWithKimi(t *testing.T) {
+// A skill given to a plugin agent whose skills folder is ~/.agents/skills
+// is one link there, shared with other holders; Gemini CLI, which reads
+// that folder as well, gets no second link in its own, while Codex keeps
+// its own link to the library's folder for ChatGPT's Work.
+func TestSharedSkillsWrittenOnce(t *testing.T) {
 	h := sandbox(t)
-	write(t, filepath.Join(h, ".kimi/config.toml"), "")
+	plugSharedSkillsHolders(t, h, "shared-a", "shared-b")
+	src := filepath.Join(h, "src/skills")
+	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
+	shared := filepath.Join(h, ".agents/skills/pdf")
+	cx, cl := filepath.Join(h, ".codex/skills/pdf"), filepath.Join(h, ".claude/skills/pdf")
+
+	ok(t)(InstallSkills(src, []string{"pdf"}, []string{"claude", "codex", "shared-a"}))
+	if !ours(shared, "pdf") {
+		t.Error("~/.agents/skills/pdf isn't the library's")
+	}
+	if !ours(cl, "pdf") {
+		t.Error("claude hasn't it")
+	}
+	if !ours(cx, "pdf") || realDir(cx) != realDir(shared) {
+		t.Error("codex hasn't its own link to the library's")
+	}
+	v, err := Read(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	also := map[string][]string{}
+	for _, a := range v.Agents {
+		also[a.ID] = a.SkillsAlso
+	}
+	for id, w := range map[string]string{"codex": "shared-a", "gemini": "shared-b", "shared-a": "shared-b", "shared-b": "shared-a"} {
+		if !slices.Contains(also[id], w) {
+			t.Errorf("%s reads %s's skills too: %v", id, w, also[id])
+		}
+	}
+	if slices.Contains(also["claude"], "shared-a") {
+		t.Errorf("claude reads no ~/.agents/skills: %v", also["claude"])
+	}
+
+	ok(t)(SkillAgents("pdf", []string{"claude", "codex"}))
+	if !ours(cx, "pdf") {
+		t.Error("codex hasn't it")
+	}
+	if _, err := os.Lstat(shared); !os.IsNotExist(err) {
+		t.Error("~/.agents/skills still has it")
+	}
+	ok(t)(SkillAgents("pdf", []string{"claude", "codex", "shared-b"}))
+	if !ours(cx, "pdf") || !ours(shared, "pdf") {
+		t.Error("not once in ~/.agents/skills, beside codex's own")
+	}
+	if _, err := os.Stat(filepath.Join(src, "pdf/SKILL.md")); err != nil {
+		t.Error("the user's folder went")
+	}
+}
+
+// A skill of the user's own in ~/.agents/skills brought into the library
+// stays there as it is, and a plugin agent whose folder it is has it
+// without a word of an "own skill by that name".
+func TestImportSharedSkillForPluginHolder(t *testing.T) {
+	h := sandbox(t)
+	plugSharedSkillsHolders(t, h, "shared-a")
+	shared := filepath.Join(h, ".agents/skills/orca")
+	skill(t, shared, "orca", "Orca")
+	ok(t)(ImportSkill("orca"))
+	if fi, err := os.Lstat(shared); err != nil || !fi.IsDir() {
+		t.Errorf("the shared folder's skill: %v", err)
+	}
+	v, err := Read(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Skills) != 1 || !slices.Equal(v.Skills[0].Agents, []string{"shared-a"}) || len(v.Skills[0].Problems) != 0 {
+		t.Errorf("skills: %+v", v.Skills)
+	}
+	ok(t)(Sync())
+}
+
+// A skill ticked for an agent whose folder ~/.agents/skills is, and then
+// unticked for it, stays there while SkillsInShared keeps it there.
+func TestSkillsWhereSharedWithPluginHolder(t *testing.T) {
+	h := sandbox(t)
+	plugSharedSkillsHolders(t, h, "shared-a")
 	src := filepath.Join(h, "src/skills")
 	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
 	pdf := filepath.Join(h, ".agents/skills/pdf")
-	ok(t)(InstallSkills(src, []string{"pdf"}, []string{"kimi"}))
+	ok(t)(InstallSkills(src, []string{"pdf"}, []string{"shared-a"}))
 	ok(t)(SetSkillsWhere(SkillsInShared))
 	ok(t)(SkillAgents("pdf", []string{"claude"}))
 	if !ours(pdf, "pdf") {
-		t.Fatal("unticked for Kimi Code, pdf left ~/.agents/skills")
+		t.Fatal("unticked for shared-a, pdf left ~/.agents/skills")
 	}
 	ok(t)(Sync())
 	if !ours(pdf, "pdf") {

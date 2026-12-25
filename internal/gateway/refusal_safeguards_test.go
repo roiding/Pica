@@ -3,8 +3,6 @@ package gateway
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,49 +106,6 @@ func TestAnthropicSafeguards502NeverRetriesInPlace(t *testing.T) {
 	}
 	if _, rested := restOf("remote"); rested {
 		t.Fatalf("remote account was rested after safeguards refusal")
-	}
-}
-
-// A local Claude subscription where Claude Code emits only a <synthetic>
-// refusal and a result with api_error_status 0 (pre-generation safeguards
-// refusal, #10216) must return 400 (not 502), ask account 1 only once (no
-// 7x retry storm), never move to the spare Claude subscription account, and
-// keep the safeguards explanation.
-func TestClaudeSubscriptionSafeguardsPreGenerationStopsAtOne(t *testing.T) {
-	was := retryPause
-	retryPause = time.Millisecond
-	t.Cleanup(func() { retryPause = was })
-
-	lines := strings.Join([]string{
-		`{"error":"invalid_request","message":{"id":"syn_1","model":"<synthetic>","role":"assistant","stop_reason":"refusal","stop_sequence":"","type":"message","usage":{"input_tokens":0,"output_tokens":0},"content":[{"type":"text","text":"` + anthropicSafeguardsAUPMsg + `"}]},"type":"assistant"}`,
-		`{"api_error_status":0,"is_error":true,"result":"` + anthropicSafeguardsAUPMsg + `","subtype":"error_during_execution","type":"result"}`,
-	}, "\n") + "\n"
-	said := filepath.Join(t.TempDir(), "safeguards-lines")
-	if err := os.WriteFile(said, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	log := claudeSubscriptionFirstSays(t, "    cat '"+said+"'\n")
-	s := New()
-
-	for _, stream := range []bool{true, false} {
-		_ = os.Remove(log)
-		ask := `{"model":"claude/claude-opus-5-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`
-		if !stream {
-			ask = `{"model":"claude/claude-opus-5-5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`
-		}
-		code, body := sendTo(s, "/v1/messages", ask)
-		if code != 400 || !strings.Contains(body, "safeguards flagged this message") {
-			t.Fatalf("stream=%v: status %d: %s", stream, code, body)
-		}
-		b, _ := os.ReadFile(log)
-		runs := strings.Fields(string(b))
-		if len(runs) != 1 || runs[0] != "own" {
-			t.Fatalf("stream=%v: runs %v, want [own] (no retry, no spare Claude account)", stream, runs)
-		}
-		r := lastRoute(s)
-		if len(r.Tries) != 1 || r.Tries[0].Fail != failRefused || r.Tries[0].Rest != nil {
-			t.Fatalf("stream=%v: tries: %+v", stream, r.Tries)
-		}
 	}
 }
 

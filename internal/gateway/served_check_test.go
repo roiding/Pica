@@ -237,11 +237,7 @@ func TestServedCheckUnlikeOthers(t *testing.T) {
 // and says which the backend moved to another model, by its header, and
 // which answered the count wrong. One turned off isn't asked.
 func TestCheckServedAsksEachAccount(t *testing.T) {
-	codexSignedIn(t, "spare@example.com", "third@example.com", "off@example.com")
-	// one turned off takes no request, so it isn't asked
-	if err := provider.SetLoginOn("codex", "off@example.com", false); err != nil {
-		t.Fatal(err)
-	}
+	fresh(t)
 	var mu sync.Mutex
 	asked := map[string][]string{}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -266,11 +262,16 @@ func TestCheckServedAsksEachAccount(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","model":"gpt-5.5","usage":{"input_tokens":20,"output_tokens":120,"output_tokens_details":{"reasoning_tokens":8}}}}`))
 	}))
 	t.Cleanup(up.Close)
+	installAccountPool(t, up.URL+"/backend-api/codex", "me@example.com", "spare@example.com", "third@example.com", "off@example.com")
+	// one turned off takes no request, so it isn't asked
+	if err := provider.SetLoginOn("pool", "off@example.com", false); err != nil {
+		t.Fatal(err)
+	}
 	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
+	provider.CodexBase = "https://pool"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	res := New().CheckServed(context.Background(), "codex", "gpt-5.5")
+	res := New().CheckServed(context.Background(), "pool", "gpt-5.5")
 	if len(res.Accounts) != 3 {
 		t.Fatalf("%+v", res)
 	}

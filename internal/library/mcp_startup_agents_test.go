@@ -1,40 +1,55 @@
 package library
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
 )
 
-// These are independent startup fields in the agents' own decoders:
-// Grok/Kigi's McpServerConfig, Hermes' _discover_and_register_server and
-// Crush's MCPConfig/createSession. A tool-call timeout is a separate value
-// (Crush has none), never a substitute for the startup timeout (#3536).
-var startupAgents = []struct{ id, key, call string }{
-	{"grok", "startup_timeout_sec", "tool_timeout_sec"},
-	{"grok-app", "startup_timeout_sec", "tool_timeout_sec"},
-	{"kigi", "startup_timeout_sec", "tool_timeout_sec"},
-	{"hermes", "connect_timeout", "timeout"},
-	{"crush", "timeout", ""},
+// Plugin agents using mcpFormat "grok", "hermes" and "crush" each carry an
+// independent startup timeout key in seconds, distinct from any tool-call
+// timeout (#3536).
+var startupAgents = []struct{ id, format, rel, key, call string }{
+	{"grok-plug", "grok", ".grok-plug/config.toml", "startup_timeout_sec", "tool_timeout_sec"},
+	{"hermes-plug", "hermes", ".hermes-plug/config.yaml", "connect_timeout", "timeout"},
+	{"crush-plug", "crush", ".crush-plug/crush.json", "timeout", ""},
 }
 
 func startupSandbox(t *testing.T) string {
 	t.Helper()
 	h := sandbox(t)
-	t.Setenv("GROK_APP_HOME", filepath.Join(h, "grok-app-data"))
-	t.Setenv("HERMES_HOME", filepath.Join(h, ".hermes"))
-	for _, rel := range []string{".grok/config.toml", ".kigi/config.toml", "grok-app-data/agent-home/config.toml", ".hermes/config.yaml"} {
-		write(t, filepath.Join(h, rel), "")
+	var srcs []string
+	for _, c := range startupAgents {
+		dir := "~/" + filepath.ToSlash(filepath.Dir(c.rel))
+		write(t, filepath.Join(h, filepath.Dir(c.rel), "client.json"), "{}")
+		init := ""
+		if c.format == "crush" {
+			init = "{}"
+		}
+		write(t, filepath.Join(h, c.rel), init)
+		srcs = append(srcs, fmt.Sprintf(`export const agent = {
+  id: %q, name: %q, dir: %q, config: %q, model: "model",
+  library: { mcp: %q, mcpFormat: %q }
+};`, c.id, c.id, dir, dir+"/client.json", "~/"+c.rel, c.format))
 	}
-	holdCLI(t, h, "hermes")
+	plugAgents(t, h, srcs...)
 	return h
+}
+
+func startupAgentIDs(extra ...string) []string {
+	ids := make([]string, 0, len(startupAgents)+len(extra))
+	for _, c := range startupAgents {
+		ids = append(ids, c.id)
+	}
+	return append(ids, extra...)
 }
 
 // SaveServer writes actual config files, then an unchanged sync must still
 // carry the new startup value: encode alone would miss the behind check.
 func TestAgentStartupTimeoutFollowsLibrary(t *testing.T) {
 	startupSandbox(t)
-	ids := []string{"grok", "grok-app", "kigi", "hermes", "crush", "claude"}
+	ids := startupAgentIDs("claude")
 	for _, transport := range []string{"stdio", "http"} {
 		srv := Server{Name: "slow-" + transport, Transport: transport, Command: "npx", URL: "https://example.invalid/mcp", Agents: ids, CallTimeout: 120}
 		if transport == "stdio" {
@@ -45,8 +60,7 @@ func TestAgentStartupTimeoutFollowsLibrary(t *testing.T) {
 		ok(t)(SaveServer("", srv))
 		for _, n := range []int{1, 73, maxStartupTimeout, 0} {
 			srv.StartupTimeout = n
-			_, err := SaveServer(srv.Name, srv)
-			if err != nil {
+			if _, err := SaveServer(srv.Name, srv); err != nil {
 				t.Fatal(err)
 			}
 			for _, c := range startupAgents {
@@ -79,7 +93,7 @@ func TestAgentStartupTimeoutFollowsLibrary(t *testing.T) {
 // records remain in seconds, as for Codex before other agents had one.
 func TestAgentStartupTimeoutKeepsUsers(t *testing.T) {
 	startupSandbox(t)
-	srv := Server{Name: "slow", Transport: "stdio", Command: "npx", Agents: []string{"grok", "grok-app", "kigi", "hermes", "crush"}, CallTimeout: 120}
+	srv := Server{Name: "slow", Transport: "stdio", Command: "npx", Agents: startupAgentIDs(), CallTimeout: 120}
 	ok(t)(SaveServer("", srv))
 	set := func(n int) {
 		t.Helper()

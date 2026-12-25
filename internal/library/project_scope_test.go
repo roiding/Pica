@@ -270,7 +270,7 @@ func TestProjectWorktreeFollows(t *testing.T) {
 	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
 	ok(t)(InstallSkills(src, []string{"pdf"}, nil))
 	ok(t)(ProjectSkill(proj, "pdf", []string{"claude"}))
-	ok(t)(ProjectServer(proj, "erp", []string{"cursor"}))
+	ok(t)(ProjectServer(proj, "erp", []string{"gemini"}))
 
 	// git worktree add ../shop-wt
 	wt := filepath.Join(filepath.Dir(proj), "shop-wt")
@@ -286,10 +286,10 @@ func TestProjectWorktreeFollows(t *testing.T) {
 	if p := filepath.Join(wt, ".claude", "skills", "pdf"); !isLink(t, p) {
 		t.Errorf("the worktree hasn't the project's skill")
 	}
-	if s := servers(t, filepath.Join(wt, ".cursor", "mcp.json"), "mcpServers"); s["erp"] == nil {
+	if s := servers(t, filepath.Join(wt, ".gemini", "settings.json"), "mcpServers"); s["erp"] == nil {
 		t.Errorf("the worktree hasn't the project's server: %v", s)
 	}
-	if g := excluded(t, proj); strings.Count(g, "/.claude/skills/pdf\n") != 1 || !strings.Contains(g, "/.cursor/mcp.json\n") {
+	if g := excluded(t, proj); strings.Count(g, "/.claude/skills/pdf\n") != 1 || !strings.Contains(g, "/.gemini/settings.json\n") {
 		t.Errorf("info/exclude:\n%s", g)
 	}
 	v, _ := Read(nil)
@@ -326,7 +326,7 @@ func TestProjectMainOnly(t *testing.T) {
 	skill(t, filepath.Join(src, "pdf"), "pdf", "Read PDFs")
 	ok(t)(InstallSkills(src, []string{"pdf"}, nil))
 	ok(t)(ProjectSkill(proj, "pdf", []string{"claude"}))
-	ok(t)(ProjectServer(proj, "erp", []string{"cursor"}))
+	ok(t)(ProjectServer(proj, "erp", []string{"gemini"}))
 	ok(t)(ProjectPi(proj, "npm:pi-demo", "on"))
 
 	// git worktree add ../shop-wt
@@ -340,7 +340,7 @@ func TestProjectMainOnly(t *testing.T) {
 	if !strings.Contains(read(t, wtPi), "pi-demo") {
 		t.Fatal("the worktree hasn't the project's Pi package")
 	}
-	if s := servers(t, filepath.Join(wt, ".cursor", "mcp.json"), "mcpServers"); s["erp"] == nil {
+	if s := servers(t, filepath.Join(wt, ".gemini", "settings.json"), "mcpServers"); s["erp"] == nil {
 		t.Fatal("the worktree hasn't the project's server")
 	}
 
@@ -348,7 +348,7 @@ func TestProjectMainOnly(t *testing.T) {
 	gone(t, filepath.Join(wt, ".claude", "skills", "pdf"))
 	gone(t, wtPi)
 	// the file held only magpie's server, so it goes with it
-	gone(t, filepath.Join(wt, ".cursor", "mcp.json"))
+	gone(t, filepath.Join(wt, ".gemini", "settings.json"))
 	// the project itself keeps all of it
 	if !isLink(t, filepath.Join(proj, ".claude", "skills", "pdf")) || !strings.Contains(read(t, filepath.Join(proj, ".pi", "settings.json")), "pi-demo") {
 		t.Error("the project lost its own set")

@@ -148,30 +148,19 @@ func TestAccountOrderPluginAccounts(t *testing.T) {
 // unsupported native switch refuses that second step, and only the ranks
 // are restored: the sign-ins stay as they were.
 func TestAccountOrderRestoredWhenSwitchFailsAfterRanksSaved(t *testing.T) {
-	const id = "staticco"
-	accountFixture(t, id, "Static Co", "one@fake")
-	plugin.UseCached([]plugin.Provider{{
-		ID: id, Name: "Static Co", Spec: "@magpie-community/opencode-" + id + "-auth",
-		Usage: true, SignedIn: true,
-		Accounts: []plugin.Account{
-			{Key: "one", Type: "oauth", AccountID: "one@fake"},
-			{Key: "two", Type: "oauth", AccountID: "two@fake"},
-		},
-	}})
-	writePluginAuth(t, map[string]any{
-		"one": map[string]any{"type": "oauth", "refresh": "r-one"},
-		"two": map[string]any{"type": "oauth", "refresh": "r-two"},
-	})
-	saveLogins(t,
-		savedLogin{Agent: "plugin:" + id, User: "one@fake", On: true, Auth: []byte(`{"refresh":"r-one"}`)},
-		savedLogin{Agent: "plugin:" + id, User: "two@fake", On: true, Auth: []byte(`{"refresh":"r-two"}`)},
-	)
+	w := agyWorld(t, true)
+	if err := SetLoginOn(agyCLIID, "b@x.com", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetAccountOrder(agyCLIID, []string{"a@x.com", "b@x.com"}); err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.ReadFile(loginsPath())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	if err := SetAccountOrder(id, []string{"two@fake", "one@fake"}); err == nil {
+	w.googleUp.Store(false)
+	if err := SetAccountOrder(agyCLIID, []string{"b@x.com", "a@x.com"}); err == nil {
 		t.Fatal("expected the switch to fail")
 	}
 	after, err := os.ReadFile(loginsPath())

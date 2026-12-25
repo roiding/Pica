@@ -112,12 +112,23 @@ func TestArchiveOn(t *testing.T) {
 
 	// a failed local save is said, and the next one clears it
 	dir := filepath.Join(settings.Dir(), "request-archive")
-	os.Chmod(dir, 0o500)
+	aside := dir + ".aside"
+	if err := os.Rename(dir, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	rec = archivePost(t, s)
 	if e, _ := ArchiveError(); !strings.Contains(e, "request archive") {
 		t.Errorf("failure not kept: %q, response %d", e, rec.Code)
 	}
-	os.Chmod(dir, 0o700)
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(aside, dir); err != nil {
+		t.Fatal(err)
+	}
 	archivePost(t, s)
 	if e, _ := ArchiveError(); e != "" {
 		t.Errorf("after a good save: %q", e)

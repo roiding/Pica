@@ -37,12 +37,12 @@ func listedIDs(t *testing.T, r *http.Request) []string {
 
 // love1sbug on X, moving from CLIProxyAPI: the old clients ask for
 // gpt-5.6-sol and pick from /v1/models, and magpie listed only
-// codex/gpt-5.6-sol, whatever Names in agents' lists said. With Model ids
+// pool/gpt-5.6-sol, whatever Names in agents' lists said. With Model ids
 // without the provider on, the list has gpt-5.6-sol too, after the
 // provider/model ids it had, and a request for it on each API reaches the
-// Codex account as gpt-5.6-sol. Off, as by default, the list is as it was.
+// provider as gpt-5.6-sol. Off, as by default, the list is as it was.
 func TestBareModelIDsReporterCase(t *testing.T) {
-	codexSignedIn(t)
+	fresh(t)
 	var mu sync.Mutex
 	var asked []string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,22 +50,20 @@ func TestBareModelIDsReporterCase(t *testing.T) {
 		mu.Lock()
 		asked = append(asked, modelOf(b))
 		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(
 			`data: {"type":"response.created","response":{"id":"r1","model":"gpt-5.6-sol"}}`,
 			`data: {"type":"response.output_text.delta","delta":"pong"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":7,"output_tokens":1}}}`))
 	}))
 	t.Cleanup(up.Close)
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.6-sol"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "pool", Name: "Pool", Key: "k", Responses: up.URL + "/v1", Models: []string{"gpt-5.6-sol"}}); err != nil {
 		t.Fatal(err)
 	}
 
 	list := func() []string { return listedIDs(t, httptest.NewRequest("GET", "/v1/models", nil)) }
 	before := list()
-	if !slices.Contains(before, "codex/gpt-5.6-sol") || slices.Contains(before, "gpt-5.6-sol") {
+	if !slices.Contains(before, "pool/gpt-5.6-sol") || slices.Contains(before, "gpt-5.6-sol") {
 		t.Fatalf("off, as by default: %v", before)
 	}
 	if err := provider.SetBareModelIDs(true); err != nil {
@@ -99,7 +97,7 @@ func TestBareModelIDsReporterCase(t *testing.T) {
 		req.Header.Set("User-Agent", "python-requests/2.31") // a client magpie doesn't know, as CLIProxyAPI's are
 		rec := httptest.NewRecorder()
 		New().Handler().ServeHTTP(rec, req)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") || rec.Header().Get("X-Magpie-Provider") != "codex" {
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") || rec.Header().Get("X-Magpie-Provider") != "pool" {
 			t.Fatalf("%s: %d by %q %s", c.path, rec.Code, rec.Header().Get("X-Magpie-Provider"), rec.Body.String())
 		}
 		if !slices.Equal(asked, []string{"gpt-5.6-sol"}) {

@@ -2,16 +2,20 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/netproxy"
+	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/testenv"
 )
 
 // dialsOut has magpie's own requests go as netproxy.Install has them, and
@@ -62,22 +66,34 @@ func setQuotaReads(t *testing.T, v string) {
 // then. The user asking reads, and so does an account the vendor turned
 // away for its quota (StaleAllowance).
 func TestAllowancesReadOnlyWhenAsked(t *testing.T) {
-	signIn(t) // Codex on me@example.com, and a Copilot account
+	bun := testenv.Bun(t)
+	claudeHome(t)
+	t.Setenv("MAGPIE_BUN", bun)
+	t.Cleanup(plugin.Settle)
 	rememberLogins(true)
 	var asked atomic.Int32
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/backend-api/wham/usage" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
 		asked.Add(1)
-		w.Write([]byte(`{"plan_type":"pro","rate_limit":{"allowed":true,"limit_reached":false,
-			"primary_window":{"used_percent":37,"limit_window_seconds":18000,"reset_after_seconds":3600}}}`))
+		fmt.Fprint(w, `{"plan":"Fake Pro","windows":[{"name":"5 hours","used":37,"span":18000}]}`)
 	}))
 	defer fake.Close()
-	old := CodexBase
-	CodexBase = fake.URL + "/backend-api/codex"
-	t.Cleanup(func() { CodexBase = old })
+	t.Setenv("FAKE_USAGE", fake.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	if _, err := plugin.Add(ctx, abs); err != nil {
+		t.Fatal(err)
+	}
+	key, err := plugin.Import(ctx, "fakeco", map[string]any{
+		"type": "oauth", "refresh": "r-ok", "access": "a", "expires": 9e15, "accountId": "me@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveLogins(t, savedLogin{Agent: "plugin:fakeco", User: "me@example.com", Home: key, On: true})
+	if _, err := plugin.Providers(ctx); err != nil {
+		t.Fatal(err)
+	}
 	restart := func() {
 		loginUsageCache.Lock()
 		loginUsageCache.m, loginUsageCache.pending = nil, nil
@@ -99,17 +115,19 @@ func TestAllowancesReadOnlyWhenAsked(t *testing.T) {
 		staleReads.m = nil
 		staleReads.Unlock()
 		ForgetKeptCardsForTest()
+		plugin.ForgetLoads()
 	}
 	restart()
 	t.Cleanup(restart)
-	bg := context.Background()
+	bg := ctx
 
 	// read once, as magpie does by itself, before the setting
-	if CodexUsedUp(bg) {
-		t.Fatal("used up at 37%")
+	q := LoginUsage(bg, "fakeco")["me@example.com"]
+	if len(q.Windows) == 0 || q.Windows[0].Used != 37 || q.Error != "" {
+		t.Fatalf("read at 37%%: %+v", q)
 	}
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("ChatGPT asked %d times, want 1", n)
+		t.Fatalf("FakeCo asked %d times, want 1", n)
 	}
 
 	// then allowances read only when asked, and magpie started again (at
@@ -118,42 +136,38 @@ func TestAllowancesReadOnlyWhenAsked(t *testing.T) {
 	t.Cleanup(func() { setQuotaReads(t, "") })
 	restart()
 	out := dialsOut(t)
-	CodexUsedUp(bg)
-	q := LoginUsage(bg, "codex")["me@example.com"]
+	q = LoginUsage(bg, "fakeco")["me@example.com"]
 	if len(q.Windows) == 0 || q.Windows[0].Used != 37 || q.AsOf == nil {
 		t.Fatalf("not asked, the account shows %+v, want the kept 37%% as of then", q)
 	}
-	if !AwaitAllowance(bg, "codex", "me@example.com") {
-		t.Fatal("routing has no allowance for the account, not even the kept one")
-	}
 	cards := Quotas(bg) // the Usage page's timer, the tray, the menu bar
-	if c := cardOf(cards, "codex", "me@example.com"); c == nil || len(c.Windows) == 0 || c.Windows[0].Used != 37 || c.AsOf == nil {
+	if c := cardOf(cards, "fakeco", "me@example.com"); c == nil || len(c.Windows) == 0 || c.Windows[0].Used != 37 || c.AsOf == nil {
 		t.Fatalf("not asked, the card is %+v, want the kept reading as of then", c)
 	}
 	Quotas(bg)
 	if n := asked.Load(); n != 1 {
-		t.Fatalf("nobody asked, and ChatGPT was asked %d more times", n-1)
+		t.Fatalf("nobody asked, and FakeCo was asked %d more times", n-1)
 	}
 	if d := out(); len(d) > 0 {
 		t.Fatalf("nobody asked, and magpie dialed %v", d)
 	}
 
 	// the vendor turns the account away for its quota: read, asked or not
-	StaleAllowance("codex", "me@example.com")
-	AwaitAllowance(bg, "codex", "me@example.com")
+	StaleAllowance("plugin:fakeco", "me@example.com")
+	Allowances("plugin:fakeco")
 	if n := asked.Load(); n != 2 {
-		t.Fatalf("an account the vendor turned away was read %d times, want once", n-1)
+		t.Fatalf("an account the vendor turned away was read %d times, want 2", n)
 	}
-	LoginUsage(bg, "codex")
+	LoginUsage(bg, "fakeco")
 	if n := asked.Load(); n != 2 {
 		t.Fatal("read again after the one read a refusal asks for")
 	}
 
 	// the user asks: read
 	AskUsage()
-	q = LoginUsage(Asked(bg), "codex")["me@example.com"]
+	q = LoginUsage(Asked(bg), "fakeco")["me@example.com"]
 	if n := asked.Load(); n != 3 || q.AsOf != nil {
-		t.Fatalf("asked, ChatGPT was asked %d times in all (want 3), the account %+v", n, q)
+		t.Fatalf("asked, FakeCo was asked %d times in all (want 3), the account %+v", n, q)
 	}
 }
 

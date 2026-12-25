@@ -14,12 +14,23 @@ import (
 	"github.com/yetone/magpie/internal/agent"
 )
 
+// detectAll reads every adapter, not only the six clients Pica offers, so
+// Copilot (JetBrains)'s look on its byok.json is the one that can hang
+// here as it did (#8245).
+func detectAll(t *testing.T) {
+	t.Helper()
+	was := detectAgents
+	t.Cleanup(func() { detectAgents = was })
+	detectAgents = agent.All
+}
+
 // On tburman's Mac the Library tab spun for good and `magpie library`
 // printed nothing: finding Copilot (JetBrains) opened a folder whose open
 // never returned (#8245). Here that open is a FIFO's with no writer, at the
 // byok.json the agent is found by; the Library is read all the same.
 func TestLibraryReadWithAnAgentFileThatNeverOpens(t *testing.T) {
 	h := sandbox(t)
+	detectAll(t)
 	t.Setenv("XDG_DATA_HOME", "")
 	byok := filepath.Join(h, ".config", "github-copilot", "byok.json")
 	if err := os.MkdirAll(filepath.Dir(byok), 0o700); err != nil {
@@ -114,6 +125,7 @@ func letFIFOGo(t *testing.T, p string, done func() bool) {
 // mcp_reap's endDropped).
 func TestNoServerEndedWhileAnAgentLookHasNotAnswered(t *testing.T) {
 	h := sandbox(t)
+	detectAll(t)
 	t.Setenv("XDG_DATA_HOME", "")
 	byok := filepath.Join(h, ".config", "github-copilot", "byok.json")
 	if err := os.MkdirAll(filepath.Dir(byok), 0o700); err != nil {

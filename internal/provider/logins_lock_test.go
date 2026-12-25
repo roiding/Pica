@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -65,20 +64,16 @@ func loginsUnchanged(t *testing.T, raw []byte, mod time.Time) bool {
 func TestReadOnlyRunLeavesLogins(t *testing.T) {
 	home := signIn(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	noAnthropic(t)
-	claudeSignIn(t, home, time.Now().Add(time.Hour))
-	writeFile(t, filepath.Join(home, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"emailAddress": "own@example.com"}})
 	rememberLogins(true)
-	if ls := Logins(""); len(ls) < 2 {
+	if ls := Logins("codex"); len(ls) < 1 {
 		t.Fatalf("listed: %+v", ls)
 	}
 
 	raw, mod := seenAgo(t, time.Minute)
 	for range 3 {
 		newProcess()
-		Logins("")
 		Logins("codex")
-		Logins("claude")
+		Logins("codex")
 		All()
 	}
 	if !loginsUnchanged(t, raw, mod) {
@@ -89,7 +84,7 @@ func TestReadOnlyRunLeavesLogins(t *testing.T) {
 	// seen long enough ago, it is written: the time still moves on
 	raw, mod = seenAgo(t, time.Hour)
 	newProcess()
-	Logins("")
+	Logins("codex")
 	if loginsUnchanged(t, raw, mod) {
 		t.Fatal("an account last seen an hour ago wasn't written as seen now")
 	}
@@ -98,7 +93,7 @@ func TestReadOnlyRunLeavesLogins(t *testing.T) {
 	raw, mod = seenAgo(t, time.Minute)
 	codexSignIn(t, home, "me@example.com", "r-refreshed")
 	newProcess()
-	Logins("")
+	Logins("codex")
 	if loginsUnchanged(t, raw, mod) {
 		t.Fatal("Codex's refreshed sign-in wasn't saved")
 	}
@@ -228,16 +223,13 @@ func TestLoginsReadAfreshUnderLock(t *testing.T) {
 func TestSeenOnlyWriteBuildsNothingAnew(t *testing.T) {
 	home := signIn(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	noAnthropic(t)
-	claudeSignIn(t, home, time.Now().Add(time.Hour))
-	writeFile(t, filepath.Join(home, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"emailAddress": "own@example.com"}})
 	rememberLogins(true)
-	Logins("") // the side accounts (Copilot) found once, written as new
+	Logins("codex")
 
 	raw, mod := seenAgo(t, time.Hour)
 	stamp := StampNow()
 	newProcess()
-	Logins("")
+	Logins("codex")
 	if loginsUnchanged(t, raw, mod) {
 		t.Fatal("an account last seen an hour ago wasn't written as seen now")
 	}
@@ -252,7 +244,7 @@ func TestSeenOnlyWriteBuildsNothingAnew(t *testing.T) {
 	stamp = StampNow()
 	codexSignIn(t, home, "me@example.com", "r-refreshed")
 	newProcess()
-	Logins("")
+	Logins("codex")
 	if loginsUnchanged(t, raw, mod) {
 		t.Fatal("Codex's refreshed sign-in wasn't saved")
 	}

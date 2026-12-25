@@ -82,17 +82,20 @@ func TestWalletSpendCounted(t *testing.T) {
 // capped account's wallet reads as what it spent of what its period had,
 // and the cap holds it.
 func TestWalletCapHolds(t *testing.T) {
-	signIn(t)
+	const id = "walletco"
+	accountFixture(t, id, "WalletCo", "me@example.com")
 	// today's local noon, so the reads up to 5 minutes on never cross
 	// into the next day and restart its spend (#6474)
 	y, m, d := time.Now().Date()
 	now := time.Date(y, m, d, 12, 0, 0, 0, time.Local)
-	if err := SetAccountCap("codex", "me@example.com", 4); err != nil {
+	if err := SetAccountCap(id, "me@example.com", 4); err != nil {
 		t.Fatal(err)
 	}
-	caps := AccountCapsOf("codex", "me@example.com")
+	caps := AccountCapsOf(id, "me@example.com")
 	read := func(left float64, at time.Time) QuotaWindow {
-		return withWalletSpend(wallet(left), "me@example.com", at).Windows[0]
+		q := wallet(left)
+		q.Provider = id
+		return withWalletSpend(q, "me@example.com", at).Windows[0]
 	}
 	w := read(10000, now)
 	if h := allowanceOf([]QuotaWindow{w}, now).CapHeld("any", caps, now); h != nil {
@@ -111,25 +114,25 @@ func TestWalletCapHolds(t *testing.T) {
 		t.Fatalf("500 of 10,000 spent, cap 4: held %+v (window %+v)", h, w)
 	}
 	// a window's own cap holds it as well
-	if err := SetAccountCap("codex", "me@example.com", 0); err != nil {
+	if err := SetAccountCap(id, "me@example.com", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowCap("codex", "me@example.com", "通用积分", 4); err != nil {
+	if err := SetWindowCap(id, "me@example.com", "通用积分", 4); err != nil {
 		t.Fatal(err)
 	}
-	caps = AccountCapsOf("codex", "me@example.com")
+	caps = AccountCapsOf(id, "me@example.com")
 	w = read(9400, now.Add(3*time.Minute))
 	if h := allowanceOf([]QuotaWindow{w}, now).CapHeld("any", caps, now); h == nil {
 		t.Fatalf("the wallet's own cap 4 not held at %+v", w)
 	}
 	// 9won's own ask: at most 700 credits of the wallet a day, an amount
-	if err := SetWindowCap("codex", "me@example.com", "通用积分", 0); err != nil {
+	if err := SetWindowCap(id, "me@example.com", "通用积分", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetWindowAmount("codex", "me@example.com", []string{"通用积分"}, 700); err != nil {
+	if err := SetWindowAmount(id, "me@example.com", []string{"通用积分"}, 700); err != nil {
 		t.Fatal(err)
 	}
-	caps = AccountCapsOf("codex", "me@example.com")
+	caps = AccountCapsOf(id, "me@example.com")
 	w = read(9350, now.Add(4*time.Minute)) // 650 spent
 	if h := allowanceOf([]QuotaWindow{w}, now).CapHeld("any", caps, now); h != nil {
 		t.Fatalf("held at 650 of an amount cap of 700: %+v (window %+v)", h, w)

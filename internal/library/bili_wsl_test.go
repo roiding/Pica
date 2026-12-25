@@ -56,9 +56,8 @@ func newBiliDistro(t *testing.T) *biliDistroFake {
 	home := filepath.Join(root, "home", "me")
 	write(t, filepath.Join(home, ".claude", "settings.json"), "{}\n")
 	write(t, filepath.Join(home, ".pi", "agent", "settings.json"), "{}\n")
-	write(t, filepath.Join(home, ".hermes", "config.yaml"), "model: {}\n")
 	t.Cleanup(agent.FakeWSL(map[string]string{
-		"Ubuntu-24.04": "home:/home/me\ndir:.claude\ndir:.pi\ndir:.hermes\nbin:claude " + wslClaudeBin + "\n",
+		"Ubuntu-24.04": "home:/home/me\ndir:.claude\ndir:.pi\nbin:claude " + wslClaudeBin + "\n",
 	}, map[string]string{"Ubuntu-24.04": root}))
 	f := &biliDistroFake{home: home, sys: t.TempDir(), ran: &sync.Map{}}
 	f.bili = &fakeBili{t: t, h: home, on: map[string]bool{}, last: map[string]string{}, proxy: "http://127.0.0.1:18787/bili/"}
@@ -140,7 +139,6 @@ func biliRow(t *testing.T, v *BiliView, id string) BiliAgent {
 
 const (
 	wslDistro = "Ubuntu-24.04"
-	wslHermes = "hermes@wsl:Ubuntu-24.04"
 )
 
 // Claude Code in WSL gets billion-context (Oxidane1 on X): listed, with
@@ -159,17 +157,11 @@ func TestBiliWSL(t *testing.T) {
 		t.Fatalf("WSL Claude Code's row: %+v", a)
 	}
 	biliRow(t, v, wslPi)
-	if a := biliRow(t, v, wslHermes); !a.NoLane || a.On {
-		t.Fatalf("WSL Hermes, whose lane is this computer's bili start: %+v", a)
-	}
 	if len(v.WSL) != 1 || v.WSL[0].Name != wslDistro || v.WSL[0].Path != "" || v.WSL[0].Node != "22.11.0" || v.WSL[0].Need != "" || !strings.HasPrefix(v.WSL[0].Install, "npm install -g billion-context --prefix=~/.local") {
 		t.Fatalf("the distro's bili, none installed: %+v", v.WSL)
 	}
 	if _, err := SetBili(wslClaude, true); err == nil || !strings.Contains(err.Error(), "isn't installed in WSL "+wslDistro) {
 		t.Fatalf("switched on with no bili in the distro: %v", err)
-	}
-	if _, err := SetBili(wslHermes, true); err == nil || !strings.Contains(err.Error(), "can't switch it on there") {
-		t.Fatalf("WSL Hermes switched: %v", err)
 	}
 	if _, err := InstallBiliIn("no-such-distro"); err == nil {
 		t.Fatal("installed in a distro no agent is in")
