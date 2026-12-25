@@ -23,9 +23,6 @@ import (
 // first 100; its ETag changes when Codex uses another, so Codex asks again.
 func TestCodexModelListKeepsUsedModelsInTheAppsHundred(t *testing.T) {
 	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.5"}}); err != nil {
-		t.Fatal(err)
-	}
 	var ms []string
 	for i := range 130 {
 		ms = append(ms, fmt.Sprintf("model-%03d", i))

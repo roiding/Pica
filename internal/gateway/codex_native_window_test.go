@@ -82,9 +82,7 @@ func TestCodexNativeTurnTakesCodexWindow(t *testing.T) {
 		t.Errorf("with the subscription's list: prompt %+v, want 258000", r.Prompt)
 	}
 	// the user's own window on the codex provider is the one Codex is told
-	if err := provider.Save(provider.Provider{ID: "codex", Contexts: map[string]int{"gpt-5.5": 400000}}); err != nil {
-		t.Fatal(err)
-	}
+	saveLegacyCodexRelay(t, provider.Provider{Contexts: map[string]int{"gpt-5.5": 400000}})
 	if r := turn(); r.Prompt == nil || r.Prompt.Window != 400000 {
 		t.Errorf("with a window set: prompt %+v, want the user's 400000", r.Prompt)
 	}

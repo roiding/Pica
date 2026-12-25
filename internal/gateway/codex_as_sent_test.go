@@ -77,13 +77,8 @@ func TestCodexAsSent(t *testing.T) {
 	}
 }
 
-// Codex offers web_search on every turn, and a request offering it to a
-// model that doesn't search by itself was translated for magpie's search
-// before anything else: the developer messages merged into instructions,
-// web_search left out, max_output_tokens added. A relay set codex=as-sent
-// got that shape all the same (maralica on Discord). It now gets Codex's
-// turn byte for byte, web_search in it, its model name alone swapped; a
-// relay left at the default is still translated and searched for.
+// A search-capable Responses relay gets the client's native web search.
+// With as-sent enabled, the rest of the turn also keeps its original bytes.
 func TestCodexAsSentWebSearch(t *testing.T) {
 	codex, err := os.ReadFile("testdata/workdir/codex-0.162.0.json")
 	if err != nil {
@@ -126,8 +121,8 @@ func TestCodexAsSentWebSearch(t *testing.T) {
 	}
 
 	ask()
-	if bytes.Contains(f.got, []byte(`{"type":"web_search"`)) || !bytes.Contains(f.got, []byte(`"max_output_tokens"`)) {
-		t.Fatalf("by default the turn is translated for magpie's search: %.400s", f.got)
+	if !bytes.Contains(f.got, []byte(`"type":"web_search"`)) {
+		t.Fatalf("native web search missing from the relay request: %.400s", f.got)
 	}
 
 	p, err := provider.Find("fake")

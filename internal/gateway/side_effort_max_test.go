@@ -14,17 +14,9 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// xMopf7RF on X: Memory's "Learn from conversations" on a Codex account's
-// gpt-6-luna, its reasoning picked at Max, went to the ChatGPT backend at
-// xhigh. gpt-6-luna takes max (Codex's own models.json, testdata
-// codex-rust-v0.166.0), and the row offers it; the side request asked it
-// as a thinking budget, and budgetOf gives xhigh and max the same 32000,
-// which the Responses route read back as xhigh. Max now reaches the
-// backend as max, and the call is listed at max, asked and sent; every
-// other level goes as before. A routing group's member fixed at Max,
-// asked from a Messages client without output_config, is the same path
-// (withFixedEffort) and goes at max too.
-func TestSideMaxReachesCodex(t *testing.T) {
+// A side request and a group member both keep max distinct from xhigh
+// when Messages is translated for a Responses relay.
+func TestSideMaxReachesResponses(t *testing.T) {
 	fresh(t)
 	var mu sync.Mutex
 	var sent []string
@@ -40,19 +32,16 @@ func TestSideMaxReachesCodex(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":1}}}`))
 	}))
 	t.Cleanup(up.Close)
-	base := up.URL + "/backend-api/codex"
-	was := provider.CodexBase
-	provider.CodexBase = base
-	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.Save(provider.Provider{ID: "codex", Name: "OpenAI", Key: "sk-test", Responses: base, Models: []string{"gpt-6-luna"}}); err != nil {
+	base := up.URL + "/v1"
+	if err := provider.Save(provider.Provider{ID: "relay", Name: "OpenAI", Key: "sk-test", Responses: base, Models: []string{"gpt-6-luna"}}); err != nil {
 		t.Fatal(err)
 	}
 	// the account's list as the ChatGPT backend gives it, which is what
 	// Codex's models.json says of gpt-6-luna
-	if err := catalog.SaveLive("codex", base, []catalog.Model{{ID: "gpt-6-luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}}}); err != nil {
+	if err := catalog.SaveLive("relay", base, []catalog.Model{{ID: "gpt-6-luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if lv := ModelEfforts("codex/gpt-6-luna"); !slices.Contains(lv, "max") {
+	if lv := ModelEfforts("relay/gpt-6-luna"); !slices.Contains(lv, "max") {
 		t.Fatalf("gpt-6-luna's levels %q, which the row offers", lv)
 	}
 	s := New()
@@ -75,9 +64,9 @@ func TestSideMaxReachesCodex(t *testing.T) {
 		}
 		return gjson.Parse(sent[len(sent)-1])
 	}
-	const plain = `{"model":"codex/gpt-6-luna","max_tokens":4096,"system":"s","messages":[{"role":"user","content":"u"}]}`
+	const plain = `{"model":"relay/gpt-6-luna","max_tokens":4096,"system":"s","messages":[{"role":"user","content":"u"}]}`
 	for _, want := range []string{"low", "medium", "high", "xhigh", "max"} {
-		q := ask(WithSideEffort([]byte(plain), "codex/gpt-6-luna", want))
+		q := ask(WithSideEffort([]byte(plain), "relay/gpt-6-luna", want))
 		if got := q.Get("reasoning.effort").String(); got != want {
 			t.Errorf("picked %s, the backend was sent %q: %s", want, got, q.Raw)
 		}
@@ -99,7 +88,7 @@ func TestSideMaxReachesCodex(t *testing.T) {
 
 	// a member fixed at max, from a Messages request that asks no level or
 	// a budget alone
-	for _, in := range []string{plain, `{"model":"codex/gpt-6-luna","max_tokens":40000,"thinking":{"type":"enabled","budget_tokens":10000},"messages":[{"role":"user","content":"u"}]}`} {
+	for _, in := range []string{plain, `{"model":"relay/gpt-6-luna","max_tokens":40000,"thinking":{"type":"enabled","budget_tokens":10000},"messages":[{"role":"user","content":"u"}]}`} {
 		if got := requestEffort(provider.Anthropic, withFixedEffort(provider.Anthropic, []byte(in), "max")); got != "max" {
 			t.Errorf("fixed at max from %s: read as %q", in, got)
 		}

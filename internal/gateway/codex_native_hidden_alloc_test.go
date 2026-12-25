@@ -15,9 +15,6 @@ import (
 // models list with every new conversation.
 func TestCodexNativeHiddenCopiesNoCatalog(t *testing.T) {
 	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.5", "gpt-5-codex"}}); err != nil {
-		t.Fatal(err)
-	}
 	var models []string
 	for i := range 400 {
 		models = append(models, "m"+strconv.Itoa(i))
@@ -25,22 +22,13 @@ func TestCodexNativeHiddenCopiesNoCatalog(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: models}); err != nil {
 		t.Fatal(err)
 	}
-	var id string
-	for _, e := range provider.Catalog() {
-		if acc := e.Provider.Account; acc != nil && acc.Agent == "codex" && e.Model == "gpt-5-codex" {
-			id = e.ID
-		}
-	}
-	if id == "" {
-		t.Fatal("no catalog entry for the account's gpt-5-codex")
-	}
-	if err := provider.SetHiddenModels("codex", []string{id, "relay/m3"}); err != nil {
+	// Hiding a relay model cannot hide the client's native model.
+	if err := provider.SetHiddenModels("codex", []string{"relay/m3"}); err != nil {
 		t.Fatal(err)
 	}
 	defer provider.Hold()()
-	off := provider.CodexNativeHidden()
-	if len(off) != 1 || !off["gpt-5-codex"] {
-		t.Fatalf("Codex's own taken out: %v (want gpt-5-codex alone)", off)
+	if off := provider.CodexNativeHidden(); len(off) != 0 {
+		t.Fatalf("relay models treated as native: %v", off)
 	}
 	list := uint64(len(provider.Catalog())) * uint64(unsafe.Sizeof(provider.Entry{}))
 	// TotalAlloc counts every goroutine, and the gateway's tests leave

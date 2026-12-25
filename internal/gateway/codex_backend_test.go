@@ -130,11 +130,9 @@ func codexChatGPTAuth(t *testing.T, email string) {
 	t.Cleanup(provider.ForgetAccounts)
 }
 
-// A turn relayed on Codex's own ChatGPT sign-in is that codex account's
-// in the ledger. Recorded as openai with no account, the card's window
-// (keyed codex + the email) never sees it. The Routing view still calls
-// the seat openai, and the row is still not a lead's answerer (#1367).
-func TestCodexOwnModelRecordedAsCodexAccount(t *testing.T) {
+// A native Codex relay records the tokens served by OpenAI. The local
+// client's sign-in never becomes a provider account or a lead's answerer.
+func TestCodexOwnModelRecordedAsRelay(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -151,7 +149,7 @@ func TestCodexOwnModelRecordedAsCodexAccount(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	u := usage.Load(time.Time{})
-	if len(u) != 1 || u[0].Provider != "codex" || u[0].ProviderAccount != "me@example.com" || u[0].Input != 9 || u[0].Output != 2 {
+	if len(u) != 1 || u[0].Provider != "openai" || u[0].ProviderAccount != "" || u[0].Input != 9 || u[0].Output != 2 {
 		t.Fatalf("usage %+v", u)
 	}
 	if strings.Contains(u[0].Host, " as ") {
@@ -273,11 +271,8 @@ func routeHasItsCall(t *testing.T, s *Server, status int) {
 	}
 }
 
-// A compaction signed by another account is that account's, not the
-// sign-in the request would have relayed on. A request naming another
-// ChatGPT account than the sign-in magpie reads (a Codex in WSL, or
-// under another CODEX_HOME) is not put on that sign-in, and with no
-// sign-in to name it stays openai, so no row is half a codex account.
+// Only an explicit signer can attribute a relay to a provider account.
+// Matching the native client's account id alone conveys no such authority.
 func TestCodexServedNamesTheAccountThatSigned(t *testing.T) {
 	on := &provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "spare@example.com"}}
 	id, acct := codexServed(provider.CodexBase, http.Header{}, on)
@@ -288,7 +283,7 @@ func TestCodexServedNamesTheAccountThatSigned(t *testing.T) {
 	codexChatGPTAuth(t, "me@example.com")
 	h := http.Header{}
 	h.Set("chatgpt-account-id", "acct-synthetic")
-	if id, acct = codexServed(provider.CodexBase, h, nil); id != "codex" || acct != "me@example.com" {
+	if id, acct = codexServed(provider.CodexBase, h, nil); id != "openai" || acct != "" {
 		t.Fatalf("its own account: %s %s", id, acct)
 	}
 	h.Set("chatgpt-account-id", "acct-elsewhere")
@@ -302,10 +297,8 @@ func TestCodexServedNamesTheAccountThatSigned(t *testing.T) {
 	}
 }
 
-// Codex's own sign-in relay is not a lead's answerer, under the name it
-// was logged by before (openai) or the codex account it is logged by now.
-// A row an account answered — host "as email", or another provider, or
-// /v1 — still is. One codex row is not counted twice.
+// Both current OpenAI relay rows and older Codex relay rows stay out
+// of lead attribution. Routed answers still count once.
 func TestCodexOwnRelayAnswersNoLead(t *testing.T) {
 	setHome(t, t.TempDir())
 	// usage.Path follows the first home a process reads; -count keeps
@@ -627,14 +620,32 @@ func TestCodexModelList(t *testing.T) {
 	}
 }
 
-// The user's model picks on the ChatGPT account narrow the backend's own
-// list too: Codex is shown only the native models kept, not every one the
-// account can reach.
-func TestCodexModelListNarrowedByPicks(t *testing.T) {
-	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-sol"}}); err != nil {
+// A relay saved under the now reserved id "codex" still contributes
+// its model picks and context settings to the native model list. Write
+// the original file in a fresh home, then use the normal editor path.
+func saveLegacyCodexRelay(t *testing.T, p provider.Provider) {
+	t.Helper()
+	path := provider.Path()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if err := os.WriteFile(path, []byte(`{"providers":[{"id":"codex","responses":"http://127.0.0.1:1/v1","key":"k"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	p.ID, p.Key, p.Responses = "codex", "k", "http://127.0.0.1:1/v1"
+	if err := provider.Save(p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The relay's picks narrow the native list to the models kept.
+func TestCodexModelListNarrowedByPicks(t *testing.T) {
+	codexSignedIn(t)
+	saveLegacyCodexRelay(t, provider.Provider{Models: []string{"gpt-6-sol"}})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"models":[{"slug":"gpt-6-sol","priority":1},{"slug":"gpt-5.5","priority":2},{"slug":"gpt-5-codex","priority":3}]}`)
 	}))
@@ -672,9 +683,7 @@ func TestCodexModelListNarrowedByPicks(t *testing.T) {
 // charged to the relay (#1460).
 func TestCodexModelListPicksKeepHidden(t *testing.T) {
 	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-sol"}}); err != nil {
-		t.Fatal(err)
-	}
+	saveLegacyCodexRelay(t, provider.Provider{Models: []string{"gpt-6-sol"}})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"models":[{"slug":"gpt-6-sol","priority":1,"visibility":"list"},{"slug":"gpt-5.5","priority":2,"visibility":"list"},{"slug":"codex-auto-review","priority":3,"visibility":"hide"}]}`)
 	}))
@@ -1143,9 +1152,7 @@ func TestCodexBackendKeepsNativeSession(t *testing.T) {
 // when it is switched on again.
 func TestCodexModelListNotNarrowedWhileOff(t *testing.T) {
 	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-sol"}, Off: true}); err != nil {
-		t.Fatal(err)
-	}
+	saveLegacyCodexRelay(t, provider.Provider{Models: []string{"gpt-6-sol"}, Off: true})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"models":[{"slug":"gpt-6-sol","priority":1},{"slug":"gpt-5.5","priority":2}]}`)
 	}))
@@ -1418,15 +1425,9 @@ func TestCodexOwnSignInKeepsItsMaskingTime(t *testing.T) {
 	}
 }
 
-// Show Codex's own models turned off (iiiiiimone on X: with the Codex
-// subscription provider off, the switch left Codex's own models in its
-// picker) leaves them out of the list the gateway hands Codex, so the picker
-// offers magpie's alone. The model Codex is set to and a hidden job stay.
+// Hiding Codex's own models still keeps the selected model and hidden jobs.
 func TestCodexListWithOwnModelsOff(t *testing.T) {
 	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Off: true}); err != nil {
-		t.Fatal(err)
-	}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"v1"`)
 		io.WriteString(w, `{"models":[{"slug":"gpt-6-sol","priority":1,"visibility":"list"},{"slug":"gpt-5.5","priority":2,"visibility":"list"},{"slug":"codex-auto-review","priority":3,"visibility":"hide"}]}`)
@@ -1479,13 +1480,9 @@ func TestCodexListWithOwnModelsOff(t *testing.T) {
 	}
 }
 
-// A turn on Codex's own sign-in says whose sign-in it is beside its name
-// ("Codex's own sign-in"), in the trace and in the day's tallies, so the
-// Routing page finds that account's card on the Usage page
-// (kdEdw5K1b842289 on X: "what's left not known yet" there while Usage
-// showed its week): the account the Usage ledger counts the turn to. A
-// token of another ChatGPT account names none.
-func TestCodexOwnSignInSeatNamesItsAccount(t *testing.T) {
+// A relay stays anonymous in both the live trace and the stored tally,
+// even if the local client's sign-in matches the request.
+func TestCodexOwnSignInSeatKeepsClientAccountPrivate(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -1511,17 +1508,17 @@ func TestCodexOwnSignInSeatNamesItsAccount(t *testing.T) {
 			t.Fatalf("routes %+v", rs)
 		}
 		w := rs[before].Order[0]
-		// the account the ledger counts the turn to, whose card it is
+		// The ledger and trace agree for each caller.
 		if u := usage.Load(time.Time{}); len(u) != before+1 || u[before].ProviderAccount != w.User {
 			t.Fatalf("seat %+v, ledger %+v", w, u)
 		}
 		return w
 	}
 	w := turn("acct-synthetic")
-	if w.Who != "Codex's own sign-in" || w.User != "me@example.com" || w.Provider != "openai" || w.Agent != "codex" {
+	if w.Who != "Codex's own sign-in" || w.User != "" || w.Provider != "openai" || w.Agent != "codex" {
 		t.Fatalf("own sign-in's seat %+v", w)
 	}
-	if w := turn(""); w.User != "me@example.com" {
+	if w := turn(""); w.User != "" {
 		t.Fatalf("a turn naming no account, on the one sign-in: %+v", w)
 	}
 	// a token of another ChatGPT account (a Codex in WSL) is no card here
@@ -1529,7 +1526,7 @@ func TestCodexOwnSignInSeatNamesItsAccount(t *testing.T) {
 		t.Fatalf("another account's token named as the sign-in's: %+v", w)
 	}
 	// the day's tallies carry it, for a page opened after the request
-	line, _ := json.Marshal(tallied{Time: time.Now(), Order: []Weighed{w, {ID: "codex", Provider: "openai", Who: "Codex's own sign-in", User: "me@example.com", Kind: "account", Agent: "codex"}},
+	line, _ := json.Marshal(tallied{Time: time.Now(), Order: []Weighed{w},
 		Tries: []Try{{ID: "codex", Done: true, Status: 200, Start: time.Now()}}})
 	tallies := map[string]*Tally{}
 	foldTally(tallies, line)
@@ -1537,7 +1534,7 @@ func TestCodexOwnSignInSeatNamesItsAccount(t *testing.T) {
 		t.Fatalf("tallies %+v", tallies)
 	}
 	for _, a := range tallies {
-		if a.User != "me@example.com" || a.Who != "Codex's own sign-in" || a.OK != 1 {
+		if a.User != "" || a.Who != "Codex's own sign-in" || a.OK != 1 {
 			t.Fatalf("tally %+v", a)
 		}
 	}

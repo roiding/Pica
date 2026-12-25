@@ -49,14 +49,13 @@ func TestCodexOwnSignInAskedAgainAfterEOF(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-luna"}}); err != nil {
+	if err := provider.Save(provider.Provider{ID: "relay", Key: "k", Responses: provider.CodexBase, Models: []string{"gpt-6-luna"}}); err != nil {
 		t.Fatal(err)
 	}
 
 	s := New()
-	// the bare name goes on Codex's own sign-in; codex/ through the
-	// accounts loop, which asked again already
-	for _, m := range []string{"gpt-6-luna", "codex/gpt-6-luna"} {
+	// Exercise the native relay and the routed Responses endpoint.
+	for _, m := range []string{"gpt-6-luna", "relay/gpt-6-luna"} {
 		posts.Store(0)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"`+m+`","stream":true,"input":"ping"}`))

@@ -26,9 +26,7 @@ func TestCodexNativeModelsTakeSetCompact(t *testing.T) {
 	codexSignedIn(t)
 	forgetCodexLists(t)
 	// the reporter's settings: window 1m, Compact at 272k, native off
-	if err := provider.Save(provider.Provider{ID: "codex", Contexts: map[string]int{"*": 1000000}}); err != nil {
-		t.Fatal(err)
-	}
+	saveLegacyCodexRelay(t, provider.Provider{Contexts: map[string]int{"*": 1000000}})
 	if err := provider.SetNativeCompaction("codex", false); err != nil {
 		t.Fatal(err)
 	}

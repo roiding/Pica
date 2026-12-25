@@ -73,9 +73,6 @@ func codexUpstreamAt(t *testing.T, h http.HandlerFunc) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6.1-sol"}}); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // wjh66 on Discord (0.1.2696, Windows): a Codex turn on gpt-6.1-sol showed

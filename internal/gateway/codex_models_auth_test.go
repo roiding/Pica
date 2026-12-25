@@ -53,7 +53,7 @@ func TestCodexModelsKeepOAuthBesideGatewayKey(t *testing.T) {
 				io.WriteString(w, `{"models":[{"slug":"gpt-6-astra","priority":1,"context_window":272000,"max_context_window":872000,"effective_context_window_percent":95}]}`)
 			})
 			codexChatGPTAuth(t, "local-account@example.com")
-			if err := provider.Save(provider.Provider{ID: "codex", Contexts: map[string]int{"gpt-6-astra": 872000}}); err != nil {
+			if err := provider.SetAgentContexts("codex", map[string]int{"gpt-6-astra": 872000}); err != nil {
 				t.Fatal(err)
 			}
 			_, secrets := newCaller(t, "Codex")

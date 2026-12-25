@@ -23,9 +23,7 @@ import (
 func TestCodexNativeModelsTakeSetWindows(t *testing.T) {
 	codexSignedIn(t)
 	forgetCodexLists(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Contexts: map[string]int{"gpt-6.1-sol": 600000, "gpt-5.5": 400000}}); err != nil {
-		t.Fatal(err)
-	}
+	saveLegacyCodexRelay(t, provider.Provider{Contexts: map[string]int{"gpt-6.1-sol": 600000, "gpt-5.5": 400000}})
 	const backend = `{"models":[
 		{"slug":"gpt-6.1-sol","priority":1,"context_window":272000,"max_context_window":872000,"base_instructions":"sol prompt","effective_context_window_percent":95},
 		{"slug":"gpt-6-astra","priority":2,"context_window":272000,"max_context_window":872000},
@@ -155,9 +153,7 @@ func TestCodexDesktopCatalogTakesAgentWindow(t *testing.T) {
 		{"", 350000, 64000, 350000},
 	} {
 		if c.providerWindow > 0 {
-			if err := provider.Save(provider.Provider{ID: "codex", Contexts: map[string]int{"gpt-6-luna": c.providerWindow}}); err != nil {
-				t.Fatal(err)
-			}
+			saveLegacyCodexRelay(t, provider.Provider{Contexts: map[string]int{"gpt-6-luna": c.providerWindow}})
 		}
 		before := codexListTag()
 		var windows map[string]int
